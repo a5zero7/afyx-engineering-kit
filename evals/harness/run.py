@@ -14,6 +14,7 @@ import random
 import re
 import signal
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,12 @@ AFYX_SKILLS = (
     "prompt-master",
     "afyx-engineering-expert",
 )
+SKILL_CANONICAL_NAMES = {
+    "efficient-coding": "afyx-efficient-coding",
+    "odoo-engineering": "afyx-odoo-engineering",
+    "prompt-master": "prompt-master",
+    "afyx-engineering-expert": "afyx-engineering-expert",
+}
 EVALUATION_PERMISSION_PROFILE = "afyx-evaluation"
 
 
@@ -850,7 +857,11 @@ def activation_evidence(parsed: dict, active_skills: list[str]) -> dict[str, dic
     """Classify activation from completed host events without inferring from prose."""
     evidence = {}
     for name in AFYX_SKILLS:
-        path_pattern = re.compile(rf"{re.escape(name)}[\\/]+SKILL\.md", re.I)
+        canonical = SKILL_CANONICAL_NAMES.get(name, name)
+        aliases = sorted({name, canonical}, key=len, reverse=True)
+        alias_group = "|".join(re.escape(alias) for alias in aliases)
+        path_pattern = re.compile(rf"(?:{alias_group})[\\/]+SKILL\.md", re.I)
+        name_pattern = re.compile(rf"\bname:\s*(?:{alias_group})\b", re.I)
         related = [
             event for event in parsed["command_events"]
             if path_pattern.search(event["trace"])
@@ -858,7 +869,7 @@ def activation_evidence(parsed: dict, active_skills: list[str]) -> dict[str, dic
         successful = [
             event for event in related
             if not event["failed"]
-            and re.search(rf"\bname:\s*{re.escape(name)}\b", event["output"], re.I)
+            and name_pattern.search(event["output"])
         ]
         failed = [event for event in related if event["failed"]]
         if successful:
@@ -869,6 +880,7 @@ def activation_evidence(parsed: dict, active_skills: list[str]) -> dict[str, dic
             state = "ACTIVATION_NOT_OBSERVABLE"
         evidence[name] = {
             "available": name in active_skills,
+            "canonical_name": canonical,
             "discovery_or_selection_attempted": bool(related),
             "skill_md_read_attempted": bool(related),
             "successful_skill_md_read": bool(successful),
@@ -876,6 +888,290 @@ def activation_evidence(parsed: dict, active_skills: list[str]) -> dict[str, dic
             "state": state,
         }
     return evidence
+
+
+def verify_graph_index_readiness(work: Path) -> dict:
+    """Verify local Graph index presence, schema readability, extraction version, and non-empty graph state."""
+    index_db = work / ".afyx-graph" / "index.db"
+    if not index_db.is_file():
+        return {
+            "ready": False,
+            "status": "MISSING_INDEX",
+            "index_path": None,
+            "extraction_version": None,
+            "node_count": None,
+            "project_root_match": None,
+            "detail": "No .afyx-graph/index.db present in evaluated workspace.",
+        }
+    conn = None
+    try:
+        conn = sqlite3.connect(f"file:{index_db.as_posix()}?mode=ro", uri=True, timeout=5.0)
+        cur = conn.cursor()
+        tables = {row[0] for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "nodes" not in tables:
+            return {
+                "ready": False,
+                "status": "CORRUPT_OR_EMPTY",
+                "index_path": index_db.as_posix(),
+                "extraction_version": None,
+                "node_count": 0,
+                "project_root_match": None,
+                "detail": "Graph index database is missing required nodes table.",
+            }
+        node_count = int(cur.execute("SELECT COUNT(*) FROM nodes").fetchone()[0])
+        meta: dict[str, str] = {}
+        if "meta" in tables:
+            for key, val in cur.execute("SELECT key, value FROM meta").fetchall():
+                meta[str(key)] = str(val)
+        extraction_version = meta.get("extraction_version") or meta.get("schema_version")
+        recorded_root = meta.get("project_root") or meta.get("root_path")
+        project_root_match = (
+            Path(recorded_root).resolve() == work.resolve()
+            if recorded_root else None
+        )
+        if node_count <= 0:
+            return {
+                "ready": False,
+                "status": "CORRUPT_OR_EMPTY",
+                "index_path": index_db.as_posix(),
+                "extraction_version": extraction_version,
+                "node_count": node_count,
+                "project_root_match": project_root_match,
+                "detail": "Graph index database contains zero indexed nodes.",
+            }
+        if project_root_match is False:
+            return {
+                "ready": False,
+                "status": "STALE_OR_MISMATCHED",
+                "index_path": index_db.as_posix(),
+                "extraction_version": extraction_version,
+                "node_count": node_count,
+                "project_root_match": False,
+                "detail": f"Graph index project root mismatch (recorded={recorded_root}).",
+            }
+        return {
+            "ready": True,
+            "status": "READY",
+            "index_path": index_db.as_posix(),
+            "extraction_version": extraction_version,
+            "node_count": node_count,
+            "project_root_match": project_root_match,
+            "detail": f"Graph index ready with {node_count} nodes.",
+        }
+    except sqlite3.Error as err:
+        return {
+            "ready": False,
+            "status": "CORRUPT_OR_EMPTY",
+            "index_path": index_db.as_posix(),
+            "extraction_version": None,
+            "node_count": None,
+            "project_root_match": None,
+            "detail": f"Graph index unreadable: {err}",
+        }
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def build_isolated_validation_env(work: Path, isolated_tmp: Path) -> dict[str, str]:
+    """Construct a minimal allowlisted environment for executing model-modified validation code."""
+    allowlist = (
+        ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT")
+        if os.name == "nt"
+        else ("PATH", "LANG", "LC_ALL")
+    )
+    env = {k: os.environ[k] for k in allowlist if k in os.environ}
+    tmp_str = str(isolated_tmp)
+    env.update({
+        "HOME": tmp_str,
+        "TMP": tmp_str,
+        "TEMP": tmp_str,
+        "TMPDIR": tmp_str,
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "AFYX_VALIDATION_ISOLATED": "1",
+    })
+    if os.name == "nt":
+        env.update({
+            "USERPROFILE": tmp_str,
+            "APPDATA": tmp_str,
+            "LOCALAPPDATA": tmp_str,
+        })
+    return env
+
+
+def run_isolated_validation(
+    val_cmd: list[str],
+    work: Path,
+    timeout: int,
+    *,
+    require_os_sandbox: bool | None = None,
+    platform_name: str | None = None,
+) -> dict:
+    """Execute model-modified validation code under strict env allowlist and OS/process bounds."""
+    strict = (
+        os.environ.get("AFYX_EVAL_REQUIRE_SANDBOX") == "1"
+        if require_os_sandbox is None
+        else require_os_sandbox
+    )
+    effective_os = os.name if platform_name is None else platform_name
+    with tempfile.TemporaryDirectory(prefix="afyx-val-tmp-") as iso_tmp_str:
+        iso_tmp = Path(iso_tmp_str)
+        iso_env = build_isolated_validation_env(work, iso_tmp)
+        if effective_os != "nt":
+            bwrap = shutil.which("bwrap")
+            if bwrap:
+                wrapped = [
+                    bwrap,
+                    "--ro-bind", "/", "/",
+                    "--dev", "/dev",
+                    "--proc", "/proc",
+                    "--tmpfs", "/tmp",
+                    "--bind", str(work), str(work),
+                    "--bind", str(iso_tmp), str(iso_tmp),
+                    "--unshare-net",
+                    "--die-with-parent",
+                    "--chdir", str(work),
+                    *val_cmd,
+                ]
+                proc = bounded_process(wrapped, work, timeout, env=iso_env)
+                return {
+                    "returncode": proc["returncode"],
+                    "output": proc["stdout"] + proc["stderr"],
+                    "timed_out": proc["timed_out"],
+                    "isolation": {
+                        "mode": "posix-bwrap-net-isolated",
+                        "env_allowlisted": True,
+                        "network_isolated": True,
+                        "resource_bounded": True,
+                        "isolated_tmp_used": True,
+                    },
+                }
+            if strict:
+                raise RuntimeError(
+                    "VALIDATION_ISOLATION_UNAVAILABLE: bubblewrap (bwrap) is required for strict POSIX validation isolation"
+                )
+            proc = bounded_process(val_cmd, work, timeout, env=iso_env)
+            return {
+                "returncode": proc["returncode"],
+                "output": proc["stdout"] + proc["stderr"],
+                "timed_out": proc["timed_out"],
+                "isolation": {
+                    "mode": "posix-env-and-process-group-isolated",
+                    "env_allowlisted": True,
+                    "network_isolated": False,
+                    "resource_bounded": True,
+                    "isolated_tmp_used": True,
+                },
+            }
+        # Windows: bounded_process enforces Job Object kill-on-close + minimal allowlisted env + isolated HOME/TEMP.
+        proc = bounded_process(val_cmd, work, timeout, env=iso_env)
+        return {
+            "returncode": proc["returncode"],
+            "output": proc["stdout"] + proc["stderr"],
+            "timed_out": proc["timed_out"],
+            "isolation": {
+                "mode": "windows-job-object-env-isolated",
+                "env_allowlisted": True,
+                "network_isolated": False,
+                "resource_bounded": True,
+                "isolated_tmp_used": True,
+            },
+        }
+
+
+def classify_evaluation_dimensions(
+    *,
+    capabilities: dict,
+    active_skills: list[str],
+    observed_skill_reads: list[str],
+    activation: dict[str, dict],
+    mcp_activity: list[dict],
+    functional_correctness: str,
+    measurement_coverage: str,
+    graph_index_readiness: dict | None = None,
+) -> dict:
+    """Explicitly separate functional correctness, treatment availability, actual activation, telemetry integrity, and attributable utility."""
+    mcp_enabled = bool(capabilities.get("graph") or capabilities.get("ace") or capabilities.get("forge"))
+    mcp_calls_count = len(mcp_activity)
+    mcp_servers_invoked = sorted({str(item.get("server")) for item in mcp_activity if item.get("server")})
+    any_skill_failed = any(item.get("state") == "SKILL_MD_READ_FAILED" for item in activation.values())
+    any_skill_attempted = any(item.get("skill_md_read_attempted") for item in activation.values())
+
+    if not mcp_enabled and not active_skills:
+        availability_status = "NOT_APPLICABLE"
+    elif capabilities.get("graph") and graph_index_readiness and not graph_index_readiness.get("ready"):
+        availability_status = "DEGRADED_OR_UNAVAILABLE"
+    elif mcp_calls_count > 0 or observed_skill_reads:
+        availability_status = "VERIFIED_AVAILABLE"
+    else:
+        availability_status = "CONFIGURED_ONLY"
+
+    treatment_availability = {
+        "status": availability_status,
+        "configured_capabilities": {
+            "graph": bool(capabilities.get("graph")),
+            "ace": bool(capabilities.get("ace")),
+            "forge": bool(capabilities.get("forge")),
+        },
+        "skills_staged": list(active_skills),
+        "mcp_overrides_configured": mcp_enabled,
+        "graph_index_readiness": graph_index_readiness,
+    }
+
+    if not mcp_enabled and not active_skills:
+        activation_status = "NOT_APPLICABLE"
+        activated = False
+    elif mcp_enabled:
+        activated = mcp_calls_count > 0
+        activation_status = "ACTIVATED" if activated else "NOT_ACTIVATED"
+    else:
+        activated = len(observed_skill_reads) > 0
+        activation_status = "ACTIVATED" if activated else "NOT_ACTIVATED"
+
+    actual_capability_activation = {
+        "status": activation_status,
+        "activated": activated,
+        "skills_activated": list(observed_skill_reads),
+        "mcp_calls": mcp_calls_count,
+        "mcp_servers_invoked": mcp_servers_invoked,
+    }
+
+    skill_telemetry_status = (
+        "FAILED" if any_skill_failed
+        else "OK" if (observed_skill_reads or not any_skill_attempted)
+        else "UNOBSERVABLE"
+    )
+    usage_complete = measurement_coverage == "COMPLETE"
+    telemetry_status = (
+        "MISSING" if measurement_coverage == "NOT_EXECUTED"
+        else ("COMPLETE" if usage_complete and skill_telemetry_status == "OK" else "PARTIAL")
+    )
+    telemetry_integrity = {
+        "status": telemetry_status,
+        "usage_complete": usage_complete,
+        "mcp_telemetry_present": mcp_calls_count > 0,
+        "skill_telemetry_status": skill_telemetry_status,
+    }
+
+    if functional_correctness == "NOT_RUN":
+        attributable_utility = "NOT_EVALUATED"
+    elif not mcp_enabled and not active_skills:
+        attributable_utility = "NOT_APPLICABLE_BASELINE"
+    elif mcp_enabled and mcp_calls_count == 0:
+        attributable_utility = "INCONCLUSIVE_ZERO_ACTIVATION"
+    elif not mcp_enabled and active_skills and not observed_skill_reads:
+        attributable_utility = "INCONCLUSIVE_ZERO_ACTIVATION"
+    else:
+        attributable_utility = "ATTRIBUTABLE_OBSERVED"
+
+    return {
+        "functional_correctness": functional_correctness,
+        "treatment_availability": treatment_availability,
+        "actual_capability_activation": actual_capability_activation,
+        "telemetry_integrity": telemetry_integrity,
+        "attributable_utility": attributable_utility,
+    }
 
 
 def resolve_configuration(manifest: dict, name: str) -> tuple[str, list[str]]:
@@ -1529,18 +1825,17 @@ def run_cell(
         validation_exit = None
         validation_output = None
         validation_commands = []
+        validation_isolation = None
+        graph_index_readiness = verify_graph_index_readiness(work) if capabilities.get("graph") else None
         if scenario["validation_command"]:
             val_cmd = list(scenario["validation_command"])
             if val_cmd and val_cmd[0] == "python" and shutil.which("python") is None:
                 val_cmd[0] = sys.executable
             validation_commands.append(val_cmd)
-            validation = subprocess.run(
-                val_cmd, cwd=work, text=True,
-                encoding="utf-8", errors="replace",
-                capture_output=True, timeout=timeout,
-            )
-            validation_exit = validation.returncode
-            validation_output = validation.stdout + validation.stderr
+            validation = run_isolated_validation(val_cmd, work, timeout)
+            validation_exit = validation["returncode"]
+            validation_output = validation["output"]
+            validation_isolation = validation["isolation"]
         output = parsed["message"]
         response_path = None
         if scenario["output_kind"] in {"generated_prompt", "advisory"}:
@@ -1661,6 +1956,16 @@ def run_cell(
         input_tokens - cached_input_tokens
         if input_tokens is not None and cached_input_tokens is not None else None
     )
+    dimensions = classify_evaluation_dimensions(
+        capabilities=capabilities,
+        active_skills=active_skills,
+        observed_skill_reads=observed_skill_reads,
+        activation=activation,
+        mcp_activity=mcp_activity,
+        functional_correctness=functional_correctness,
+        measurement_coverage=measurement_coverage,
+        graph_index_readiness=graph_index_readiness,
+    )
     xml_forbidden_patterns = scenario.get("xml_forbidden_patterns")
     record = {
         "schema_version": 2,
@@ -1681,7 +1986,12 @@ def run_cell(
             "forge": bool(capabilities.get("forge")),
         },
         "configured_capability": capabilities,
-        "observed_capability_availability": None,
+        "observed_capability_availability": dimensions["treatment_availability"]["status"],
+        "treatment_availability": dimensions["treatment_availability"],
+        "actual_capability_activation": dimensions["actual_capability_activation"],
+        "telemetry_integrity": dimensions["telemetry_integrity"],
+        "attributable_utility": dimensions["attributable_utility"],
+        "validation_isolation": validation_isolation,
         "configured_wiring": {
             "skills_staged": active_skills,
             "mcp_overrides": bool(capabilities.get("graph") or capabilities.get("ace") or capabilities.get("forge")),

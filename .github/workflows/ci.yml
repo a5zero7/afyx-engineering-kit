@@ -56,7 +56,7 @@ jobs:
       - name: Deterministic tests (component contract, project detector, doctor, routing guard)
         run: python -m unittest discover -s scripts/tests -p 'test_*.py' -v
       - name: Native universal integration and security regressions (serialized)
-        run: node --test --test-concurrency=1 scripts/tests/test_native_universal_integration.mjs scripts/tests/test_native_skill_broker.mjs scripts/tests/test_native_skill_host_adapter.mjs scripts/tests/test_capability_orchestrator.mjs scripts/tests/test_host_bridge.mjs scripts/tests/test_universal_runtime.mjs
+        run: node --test --test-concurrency=1 scripts/tests/test_native_universal_integration.mjs scripts/tests/test_native_skill_broker.mjs scripts/tests/test_native_skill_host_adapter.mjs scripts/tests/test_capability_orchestrator.mjs scripts/tests/test_host_bridge.mjs scripts/tests/test_universal_runtime.mjs scripts/tests/test_batch01_security_containment.mjs scripts/tests/test_batch02_state_reliability.mjs scripts/tests/test_batch03_lifecycle_integrity.mjs scripts/tests/test_antigravity_provider_contract.mjs
       - name: Afyx Forge Core unit and acceptance tests
         run: |
           node --test afyx-forge/test/*.test.js
@@ -126,7 +126,7 @@ jobs:
       - name: Forge frozen input newline portability
         run: python -m unittest scripts.tests.test_forge_portability -v
       - name: Native universal integration and security regressions (serialized)
-        run: node --test --test-concurrency=1 scripts/tests/test_native_universal_integration.mjs scripts/tests/test_native_skill_broker.mjs scripts/tests/test_native_skill_host_adapter.mjs scripts/tests/test_capability_orchestrator.mjs scripts/tests/test_host_bridge.mjs scripts/tests/test_universal_runtime.mjs
+        run: node --test --test-concurrency=1 scripts/tests/test_native_universal_integration.mjs scripts/tests/test_native_skill_broker.mjs scripts/tests/test_native_skill_host_adapter.mjs scripts/tests/test_capability_orchestrator.mjs scripts/tests/test_host_bridge.mjs scripts/tests/test_universal_runtime.mjs scripts/tests/test_batch01_security_containment.mjs scripts/tests/test_batch02_state_reliability.mjs scripts/tests/test_batch03_lifecycle_integrity.mjs scripts/tests/test_antigravity_provider_contract.mjs
       - name: Afyx Forge Core unit and acceptance tests
         shell: pwsh
         run: |
@@ -153,7 +153,8 @@ jobs:
             @('scripts/tests/test_artifact_identity.py'),
             @('scripts/tests/test_project_detect.py'),
             @('scripts/tests/test_doctor.py'),
-            @('scripts/tests/test_forge_lifecycle_regressions.py')
+            @('scripts/tests/test_forge_lifecycle_regressions.py'),
+            @('-m', 'unittest', 'scripts.tests.test_b4_benchmark_readiness', 'scripts.tests.test_batch04_eval_integrity', '-v')
           )
           $failed = $false
           foreach ($arguments in $commands) {
@@ -201,7 +202,7 @@ jobs:
           ! grep -q '^\[FAIL\] Prompt Master' verify.out
           rm -f verify.out
       - name: Native universal integration and security regressions (serialized)
-        run: node --test --test-concurrency=1 scripts/tests/test_native_universal_integration.mjs scripts/tests/test_native_skill_broker.mjs scripts/tests/test_native_skill_host_adapter.mjs scripts/tests/test_capability_orchestrator.mjs scripts/tests/test_host_bridge.mjs scripts/tests/test_universal_runtime.mjs
+        run: node --test --test-concurrency=1 scripts/tests/test_native_universal_integration.mjs scripts/tests/test_native_skill_broker.mjs scripts/tests/test_native_skill_host_adapter.mjs scripts/tests/test_capability_orchestrator.mjs scripts/tests/test_host_bridge.mjs scripts/tests/test_universal_runtime.mjs scripts/tests/test_batch01_security_containment.mjs scripts/tests/test_batch02_state_reliability.mjs scripts/tests/test_batch03_lifecycle_integrity.mjs scripts/tests/test_antigravity_provider_contract.mjs
       - name: Afyx Forge Core unit and acceptance tests
         run: |
           node --test afyx-forge/test/*.test.js

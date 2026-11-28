@@ -291,3 +291,18 @@ Status saat ini NO_GO. Selesaikan gerbang B7, D.6, provider dan kandidat yang te
 - Antigravity 1.13.0 memulai kedua server dari workspace terisolasi dan menyimpan skema tool. Permintaan terdahulu tercatat ketika discovery berlangsung. Penerimaan tool pada deklarasi efektif sesi baru masih menunggu observasi host. Claude tetap BLOCKED_AUTHENTICATION.
 - Artefak historis \`f684bfe\` tetap menjadi bukti historis. Penggantinya perlu identitas baru dan uji terpasang terfokus untuk Forge dan Workflow. Ledger historis B7 mencatat 3 dari 16 reservasi, dengan 13 tersisa dan 0 dari 5 pasangan selesai. Eksekusi menunggu fingerprint subjek pengganti dan kelanjutan anggaran yang terikat ke identitas tersebut.
 - Keputusan rilis tetap **NO_GO** selama penerimaan provider, B7, D.6, dan gerbang rilis yang berlaku masih terbuka.
+
+### Ringkasan Historis B7 (`07c3422` / `campA-5a3df32768c2`) & Konsolidasi Stabilisasi Pra-V1.3.0 (2026-11-29)
+
+- **Identitas & Anggaran Historis B7 (Dipelihara Utuh, 0 Pemanggilan Live Baru):**
+  - Subjek historis: `07c3422a095396ddd3249cef0032baa77b6f0321` (`campaign_id: campA-5a3df32768c2`, ledger: `evals/results/b7-budget-07c3422.json`, SHA-256 kandidat: `d5eec8c8bd6aa621f7a348c5bc01a8b4c46f44daf935db7695141b07950247e8`).
+  - Kontrol: **`2/2 PASS`** (`child_health-1-64ffa9f5`, `isolation_canary-2-fadf5415`).
+  - Sel discovery: **`10/10 PASS`** secara fungsional (`N/F`, `S/G`, `S/A`, `S/R`, `N/S` — 5 pasangan lengkap).
+  - Konsumsi anggaran kumulatif: **`15/16`** (`3` historis + `12` di `campA-5a3df32768c2`), **`1` cadangan tak teralokasi tersisa** (`0` pemanggilan live baru pada fase stabilisasi ini).
+- **Observasi Overhead & Utilitas Kapabilitas (`INCONCLUSIVE_ZERO_ACTIVATION`):**
+  - Pada seluruh sel perlakuan MCP (`G`, `A`, `R`, `F`), jumlah pemanggilan MCP aktual teramati adalah **`0`** (`actual_capability_invocation.mcp_calls == 0`), sementara overhead token & waktu dinding teramati meningkat pada fixture kecil (`b7-localized-edit-001`: `F` `136,750` input / `29.5s` vs `N` `94,808` / `20.5s`; `b7-graph-multi-module-001`: `G` `181,757` / `48.8s` vs `S` `105,296` / `29.8s`).
+  - Selain itu, telemetri pembacaan skill historis mencatat `observed_skill_reads: []` pada `efficient-coding` dan `odoo-engineering` meskipun upaya baca `SKILL.md` terjadi (`effTry=true`, `odooTry=true`), karena frontmatter kanonik `name: afyx-efficient-coding` / `name: afyx-odoo-engineering` tidak cocok dengan regex alias lama di `evals/harness/run.py`.
+  - **Kesimpulan Evaluasi yang Sah:** Kebenaran fungsional `10/10 PASS` **tidak** diklaim sebagai bukti utilitas kapabilitas MCP yang terverifikasi (`attributable_utility: INCONCLUSIVE_ZERO_ACTIVATION` untuk perlakuan tanpa aktivasi aktual).
+- **Penutupan Stabilisasi Terkonsolidasi (Batch 01–04):**
+  - Seluruh cacat prioritas `N1–N15` dan temuan terkait telah ditutup dan terdokumentasi di [AFYX_V130_CONSOLIDATED_DEFECT_REGISTER.md](AFYX_V130_CONSOLIDATED_DEFECT_REGISTER.md).
+  - Keputusan rilis tetap **`NO_GO`** untuk publikasi otomatis sebelum `FINAL-02` diotorisasi Owner dan gerbang eksternal (evaluasi utilitas dengan aktivasi aktual bila diotorisasi, `D.6`, host eksternal) selesai.
