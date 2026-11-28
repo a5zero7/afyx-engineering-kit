@@ -459,16 +459,39 @@ function Install-AfyxSkillTransaction {
     $old = Join-Path (Split-Path -Parent $Target) ".$((Split-Path -Leaf $Target)).afyx-old"
     $backup = ''
     $hadExisting = Test-Path -LiteralPath $Target
-    if ($hadExisting) { $backup = Backup-AfyxSkill -Component $Component -Target $Target -Protect; Move-Item -LiteralPath $Target -Destination $old -ErrorAction Stop }
+    $movedToOld = $false
+    $movedStageToTarget = $false
+    if ($hadExisting) {
+        $backup = Backup-AfyxSkill -Component $Component -Target $Target -Protect
+        Move-Item -LiteralPath $Target -Destination $old -ErrorAction Stop
+        $movedToOld = $true
+    }
     try {
         Move-Item -LiteralPath $Stage -Destination $Target -ErrorAction Stop
+        $movedStageToTarget = $true
         $installed = Get-AfyxSkillOwnership -Target $Target -Component $Component -ExpectedOwner $Owner
         if ($installed -notin @('AFYX_OWNED_UNMODIFIED', 'EXTERNAL_UPSTREAM')) { throw "$Name post-install ownership verification failed." }
-        if ($hadExisting) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction Stop }
+        if ($movedToOld) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction Stop }
         if ($backup) { Remove-Item -LiteralPath "$backup.afyx-active" -Force -ErrorAction SilentlyContinue; Write-Verbose "Backup: $backup" }
     } catch {
-        if (Test-Path -LiteralPath $Target) { Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue }
-        if ($hadExisting -and (Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $Target)) { Move-Item -LiteralPath $old -Destination $Target -ErrorAction SilentlyContinue }
+        $rollbackOk = $true
+        if ($movedStageToTarget -and (Test-Path -LiteralPath $Target)) {
+            Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if ($movedToOld -and (Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $Target)) {
+            Move-Item -LiteralPath $old -Destination $Target -ErrorAction SilentlyContinue
+            $restored = Get-AfyxSkillOwnership -Target $Target -Component $Component -ExpectedOwner $Owner
+            if ($restored -in @('AFYX_OWNED_UNMODIFIED', 'AFYX_OWNED_MODIFIED', 'EXTERNAL_UPSTREAM')) {
+                if ($backup) { Remove-Item -LiteralPath "$backup.afyx-active" -Force -ErrorAction SilentlyContinue }
+            } else {
+                $rollbackOk = $false
+            }
+        } elseif ($movedToOld) {
+            $rollbackOk = $false
+        }
+        if (-not $rollbackOk) {
+            throw "$Name installation failed and rollback verification was incomplete; protected backup preserved at $backup."
+        }
         throw
     }
 }

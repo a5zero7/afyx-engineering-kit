@@ -170,6 +170,44 @@ export function getCandidateTagsForRevision(revision) {
 /**
  * Downloads and verifies revision-matched release artifacts into afyx-graph/engine/release/.
  */
+export function validateRemoteReleaseCache(releaseDir, expectedRevision) {
+  const originPath = join(releaseDir, '.afyx-remote-release-cache.json');
+  if (!existsSync(originPath)) return { valid: false, reason: 'CACHE_ABSENT' };
+  let marker;
+  try {
+    marker = JSON.parse(readFileSync(originPath, 'utf8'));
+  } catch {
+    return { valid: false, reason: 'CACHE_MARKER_MALFORMED' };
+  }
+  if (marker?.sourceRevision !== expectedRevision || marker?.status === 'STAGING') {
+    return { valid: false, reason: 'STALE_OR_INCOMPLETE_REMOTE_CACHE', cachedRevision: marker?.sourceRevision ?? null };
+  }
+  const manifestPath = join(releaseDir, 'RELEASE-MANIFEST.json');
+  if (!existsSync(manifestPath)) return { valid: false, reason: 'MANIFEST_MISSING' };
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch {
+    return { valid: false, reason: 'MANIFEST_MALFORMED' };
+  }
+  if (manifest?.source_revision !== expectedRevision) {
+    return { valid: false, reason: 'MANIFEST_REVISION_MISMATCH', manifestRevision: manifest?.source_revision ?? null };
+  }
+  const artifacts = marker?.artifacts;
+  if (!artifacts || typeof artifacts !== 'object' || Object.keys(artifacts).length === 0) {
+    return { valid: false, reason: 'CACHE_ARTIFACTS_EMPTY' };
+  }
+  for (const [name, expectedSha] of Object.entries(artifacts)) {
+    const filePath = join(releaseDir, name);
+    if (!existsSync(filePath)) return { valid: false, reason: `MISSING_ARTIFACT:${name}` };
+    const actualSha = createHash('sha256').update(readFileSync(filePath)).digest('hex').toLowerCase();
+    if (actualSha !== String(expectedSha).toLowerCase()) {
+      return { valid: false, reason: `CHECKSUM_MISMATCH:${name}` };
+    }
+  }
+  return { valid: true, revision: expectedRevision };
+}
+
 export async function resolveAndStageGitReleaseArtifacts(root, revision, options = {}) {
   if (!revision || !/^[0-9a-f]{40}$/.test(revision)) {
     throw new Error(`Valid 40-character Git commit SHA is required (got: "${revision}")`);
@@ -294,13 +332,19 @@ export async function resolveAndStageGitReleaseArtifacts(root, revision, options
       attested[archiveName] = computedSha;
     }
 
-    // Keep a remote-origin marker even if a later copy is interrupted.
+    // Mark staging state before replacing files so an interrupted copy is never mistaken for a committed cache.
     const originFile = '.afyx-remote-release-cache.json';
-    writeFileSync(join(tempStage, originFile), JSON.stringify({ sourceRevision: revision, artifacts: attested }));
-    copyFileSync(join(tempStage, originFile), join(releaseDir, originFile));
+    const originDest = join(releaseDir, originFile);
+    writeFileSync(originDest, JSON.stringify({ status: 'STAGING', sourceRevision: revision, artifacts: attested }));
     // Stage files only after every archive passed required attestation.
-    for (const file of ['RELEASE-MANIFEST.json', 'SHA256SUMS', ...graphManifestTargets(manifestObj).map(graphArchiveName)]) {
+    const stagedFiles = ['RELEASE-MANIFEST.json', 'SHA256SUMS', ...graphManifestTargets(manifestObj).map(graphArchiveName)];
+    for (const file of stagedFiles) {
       copyFileSync(join(tempStage, file), join(releaseDir, file));
+    }
+    writeFileSync(originDest, JSON.stringify({ status: 'COMMITTED', sourceRevision: revision, tag: resolvedTag, artifacts: attested }));
+    const cacheCheck = validateRemoteReleaseCache(releaseDir, revision);
+    if (!cacheCheck.valid) {
+      throw new Error(`Remote release cache verification failed after staging: ${cacheCheck.reason}`);
     }
 
     return {

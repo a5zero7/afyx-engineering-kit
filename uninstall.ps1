@@ -135,24 +135,39 @@ if ($RemoveProviderConfiguration) {
     $claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
     $installedEntry = Join-Path $graphRoot 'current\lib\dist\bin\afyx-graph.js'
     if (-not $nodeCommand) { throw 'Node.js is required to remove owned provider entries.' }
-    if ('codex' -in $Provider -and -not $codexCommand) { throw "Codex MCP removal requires a native Codex CLI. $($codexHost.Detail)" }
     $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-    $arguments = @((Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'), '--providers', ($Provider -join ','), '--scope', $ProviderScope,
-        '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome, '--codex-home', $codexHome, '--node', $nodeCommand.Source,
-        '--entry', $installedEntry, '--uninstall')
-    if ($codexCommand) { $arguments += @('--codex', $codexCommand.Source) }
-    if ($claudeCommand) { $arguments += @('--claude', $claudeCommand.Source) }
-    if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
-    if (-not $WhatIfPreference) { $arguments += '--apply' }
-    if ($WhatIfPreference) { Write-Host "WhatIf: would remove only Afyx-owned provider MCP entries at $ProviderScope scope" }
-    else {
-        $providerJson = (& $nodeCommand.Source @arguments) -join ''
-        $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20
-        Write-Host "Provider removal: $($providerResult.status)"
-        if ($LASTEXITCODE -ne 0 -or $providerResult.status -eq 'BLOCKED') { throw "Provider removal failed: $providerJson" }
+    $codexConfigFile = Join-Path $codexHome 'config.toml'
+    $codexHasAfyxEntries = (Test-Path -LiteralPath $codexConfigFile -PathType Leaf) -and ((Get-Content -Raw -LiteralPath $codexConfigFile -ErrorAction SilentlyContinue) -match '\[mcp_servers\.(?:afyx_graph|afyx_workflow)\]')
+    $effectiveRemoveProviders = @($Provider)
+    $codexRemovalBlocked = $false
+    if ('codex' -in $Provider -and -not $codexCommand) {
+        if (-not $codexHasAfyxEntries) {
+            Write-Host "Codex MCP: skipped (Codex CLI unavailable and no AFYX Codex MCP entries found in $codexConfigFile)."
+            $effectiveRemoveProviders = @($Provider | Where-Object { $_ -ne 'codex' })
+        } else {
+            Write-Warning "Codex CLI is unavailable; owned AFYX MCP entries in $codexConfigFile were preserved untouched for safety and require Codex CLI or manual removal."
+            $effectiveRemoveProviders = @($Provider | Where-Object { $_ -ne 'codex' })
+            $codexRemovalBlocked = $true
+        }
+    }
+    if ($effectiveRemoveProviders.Count) {
+        $arguments = @((Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'), '--providers', ($effectiveRemoveProviders -join ','), '--scope', $ProviderScope,
+            '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome, '--codex-home', $codexHome, '--node', $nodeCommand.Source,
+            '--entry', $installedEntry, '--uninstall')
+        if ($codexCommand) { $arguments += @('--codex', $codexCommand.Source) }
+        if ($claudeCommand) { $arguments += @('--claude', $claudeCommand.Source) }
+        if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
+        if (-not $WhatIfPreference) { $arguments += '--apply' }
+        if ($WhatIfPreference) { Write-Host "WhatIf: would remove only Afyx-owned provider MCP entries at $ProviderScope scope" }
+        else {
+            $providerJson = (& $nodeCommand.Source @arguments) -join ''
+            $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20
+            Write-Host "Provider removal: $($providerResult.status)"
+            if ($LASTEXITCODE -ne 0 -or $providerResult.status -eq 'BLOCKED') { throw "Provider removal failed: $providerJson" }
+        }
     }
 
-    $workflowProviders = @($Provider | Where-Object {
+    $workflowProviders = @($effectiveRemoveProviders | Where-Object {
         ($_ -eq 'antigravity') -or
         ($_ -eq 'claude') -or
         ($_ -eq 'codex' -and $ProviderScope -eq 'global')
@@ -173,6 +188,9 @@ if ($RemoveProviderConfiguration) {
             $wfResult = $wfJson | ConvertFrom-AfyxJson -Depth 20
             if ($LASTEXITCODE -ne 0 -or $wfResult.status -eq 'BLOCKED') { throw "Host bridge provider removal failed: $wfJson" }
         }
+    }
+    if ($codexRemovalBlocked -and $effectiveRemoveProviders.Count -eq 0) {
+        throw "Codex MCP removal requires a native Codex CLI because AFYX entries remain in $codexConfigFile. $($codexHost.Detail)"
     }
 }
 if (Test-Path -LiteralPath $graphRoot) {

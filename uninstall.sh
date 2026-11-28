@@ -169,14 +169,38 @@ for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}
   done
 done
 if "$remove_provider_configuration"; then
-  provider_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$provider_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --uninstall)
-  command -v codex >/dev/null 2>&1 && provider_args+=(--codex "$(command -v codex)")
-  if command -v claude >/dev/null 2>&1; then provider_args+=(--claude "$(command -v claude)"); else
-    for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { provider_args+=(--claude-extension); break; }; done
+  effective_providers=()
+  codex_removal_blocked=false
+  codex_config_file="$codex_home/config.toml"
+  IFS=',' read -r -a requested_providers <<< "$provider_list"
+  for prov in "${requested_providers[@]}"; do
+    [[ -z "$prov" ]] && continue
+    if [[ "$prov" == "codex" ]] && ! command -v codex >/dev/null 2>&1; then
+      if [[ -f "$codex_config_file" ]] && grep -Eq '(afyx_graph|afyx_workflow)' "$codex_config_file"; then
+        codex_removal_blocked=true
+        printf 'Warning: Codex CLI is unavailable; skipping Codex MCP removal while AFYX entries remain in %s.\n' "$codex_config_file" >&2
+      else
+        printf 'Codex MCP removal skipped: Codex CLI is unavailable and no AFYX Codex MCP entries were detected.\n'
+      fi
+      continue
+    fi
+    effective_providers+=("$prov")
+  done
+  if ((${#effective_providers[@]} > 0)); then
+    effective_provider_list="$(IFS=','; printf '%s' "${effective_providers[*]}")"
+    provider_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$effective_provider_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --uninstall)
+    command -v codex >/dev/null 2>&1 && provider_args+=(--codex "$(command -v codex)")
+    if command -v claude >/dev/null 2>&1; then provider_args+=(--claude "$(command -v claude)"); else
+      for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { provider_args+=(--claude-extension); break; }; done
+    fi
+    [[ -n "$claude_config_dir" ]] && provider_args+=(--claude-config-dir "$claude_config_dir")
+    if "$dry_run"; then printf 'Dry-run: would remove only Afyx-owned provider MCP entries at %s scope.\n' "$provider_scope"
+    else provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || { printf 'Provider removal failed: %s\n' "$provider_json" >&2; exit 1; }; fi
   fi
-  [[ -n "$claude_config_dir" ]] && provider_args+=(--claude-config-dir "$claude_config_dir")
-  if "$dry_run"; then printf 'Dry-run: would remove only Afyx-owned provider MCP entries at %s scope.\n' "$provider_scope"
-  else provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || { printf 'Provider removal failed: %s\n' "$provider_json" >&2; exit 1; }; fi
+  if "$codex_removal_blocked" && ((${#effective_providers[@]} == 0)); then
+    printf 'Codex MCP removal requires the native Codex CLI because AFYX entries remain in %s.\n' "$codex_config_file" >&2
+    exit 1
+  fi
 fi
 if [[ -e "$graph_root" ]]; then
   if ! "$remove_afyx_graph" && ! "$non_interactive" && [[ -t 0 && -z "${CI:-}" ]] && ! "$dry_run"; then

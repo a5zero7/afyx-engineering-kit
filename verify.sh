@@ -276,6 +276,23 @@ if [[ ",$provider_list," == *,antigravity,* && "$AFYX_STATE" == HEALTHY ]] && co
   case "$provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Antigravity MCP' "$provider_state" ;; BLOCKED|INCOMPATIBLE) result FAIL 'Antigravity MCP' "$provider_json"; core_failure=true ;; *) result INFO 'Antigravity MCP' "${provider_state:-UNAVAILABLE}" ;; esac
   : "$provider_exit"
 fi
+if [[ ",$provider_list," == *,claude,* && "$AFYX_STATE" == HEALTHY ]] && command -v node >/dev/null 2>&1 && ! "$skip_provider_configuration"; then
+  set +e
+  claude_verify_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js")
+  if command -v claude >/dev/null 2>&1; then
+    claude_verify_args+=(--claude "$(command -v claude)")
+  else
+    for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-* "$HOME"/.vscode-server/extensions/anthropic.claude-code-*; do
+      [[ -d "$extension" ]] && { claude_verify_args+=(--claude-extension); break; }
+    done
+  fi
+  [[ -n "${CLAUDE_CONFIG_DIR:-}" ]] && claude_verify_args+=(--claude-config-dir "$CLAUDE_CONFIG_DIR")
+  claude_provider_json="$(node "${claude_verify_args[@]}" 2>/dev/null)"; claude_provider_exit=$?
+  set -e
+  claude_provider_state="$(printf '%s' "$claude_provider_json" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')"
+  case "$claude_provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Claude Code MCP' "$claude_provider_state" ;; BLOCKED|INCOMPATIBLE) result FAIL 'Claude Code MCP' "$claude_provider_json"; core_failure=true ;; *) result INFO 'Claude Code MCP' "${claude_provider_state:-UNAVAILABLE}" ;; esac
+  : "$claude_provider_exit"
+fi
 
 verify_component_evaluate afyx-context
 case "$AFYX_STATE" in

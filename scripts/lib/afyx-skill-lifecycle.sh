@@ -353,7 +353,18 @@ afyx_promote_skill() {
   afyx_classify_skill "$target" "$component" "$expected"
   if [[ "$AFYX_OWNERSHIP_STATE" != AFYX_OWNED_UNMODIFIED && "$AFYX_OWNERSHIP_STATE" != EXTERNAL_UPSTREAM ]]; then
     rm -rf -- "$target"
-    [[ -n "$old" && -e "$old" ]] && mv "$old" "$target"
+    if [[ -n "$old" && -e "$old" ]]; then
+      if mv "$old" "$target"; then
+        afyx_classify_skill "$target" "$component" "$expected"
+        if [[ "$AFYX_OWNERSHIP_STATE" == AFYX_OWNED_UNMODIFIED || "$AFYX_OWNERSHIP_STATE" == AFYX_OWNED_MODIFIED || "$AFYX_OWNERSHIP_STATE" == EXTERNAL_UPSTREAM ]]; then
+          [[ -z "$backup" ]] || rm -f -- "$backup.afyx-active"
+          printf '%s post-install ownership verification failed (previous skill restored safely).\n' "$label" >&2
+          return 1
+        fi
+      fi
+      printf '%s post-install ownership verification failed and rollback verification was incomplete; protected backup preserved at %s.\n' "$label" "$backup" >&2
+      return 1
+    fi
     printf '%s post-install ownership verification failed.\n' "$label" >&2
     return 1
   fi

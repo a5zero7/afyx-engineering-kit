@@ -310,7 +310,20 @@ export function inspectAntigravity(options) {
       }
     }
     if (options.workspaceRoot) {
-      historicalWorkspace = inspectHistoricalAntigravityWorkspace(options);
+      try {
+        historicalWorkspace = inspectHistoricalAntigravityWorkspace(options);
+      } catch (err) {
+        historicalWorkspace = {
+          paths: antigravityHistoricalWorkspacePaths(options),
+          ownership: null,
+          state: 'HISTORICAL_MALFORMED',
+          owned: false,
+          actual: null,
+          hasForeignEntries: false,
+          server,
+          detail: err instanceof Error ? err.message : String(err),
+        };
+      }
     }
   }
   const actual = document.mcpServers?.[server] ?? null;
@@ -530,6 +543,15 @@ export async function integrateAntigravity(options) {
     }
   }
   if (options.apply && options.migrateHistoricalWorkspace && inspection.historicalWorkspace) {
+    if (inspection.historicalWorkspace.state === 'HISTORICAL_MALFORMED') {
+      return {
+        ...result,
+        status: 'BLOCKED',
+        reason: 'HISTORICAL_MALFORMED',
+        detail: inspection.historicalWorkspace.detail
+          || `Historical workspace configuration at ${inspection.historicalWorkspace.paths.config} is malformed and was preserved unchanged.`,
+      };
+    }
     if (inspection.historicalWorkspace.state === 'HISTORICAL_FOREIGN') {
       return {
         ...result,
@@ -555,7 +577,9 @@ export async function integrateAntigravity(options) {
     ? ` Historical AFYX-owned workspace MCP entry detected at ${result.historicalWorkspace.configPath}; run with --migrate-historical-workspace or uninstall to clean it safely.`
     : result.historicalWorkspace?.state === 'HISTORICAL_MIGRATED'
       ? ` Historical AFYX-owned workspace MCP entry at ${result.historicalWorkspace.configPath} migrated safely.`
-      : '';
+      : result.historicalWorkspace?.state === 'HISTORICAL_MALFORMED'
+        ? ` Historical workspace MCP configuration at ${result.historicalWorkspace.configPath} is malformed and was preserved unchanged.`
+        : '';
   result.detail = `${probe.detail} Provider configuration read-back matched the absolute runtime entry.${historicalNote}`;
   return result;
 }
