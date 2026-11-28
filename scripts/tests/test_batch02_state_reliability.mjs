@@ -66,6 +66,24 @@ test('N4: ACE retention works beyond 128 sessions, never extends live TTL indefi
   assert.equal(existsSync(join(stateDir, 'content', `${sha256(sharedContent)}.txt`)), true, 'live ref must be preserved');
 });
 
+test('N4: collection fails closed above 4096 sessions and leaves expired bytes intact', (t) => {
+  const stateDir = tempDir(t, 'afyx-b02-n4-cap-');
+  const store = new ContextStore({ stateDir, ownerId: 'owner-n4', sessionId: 'session-n4' });
+  const content = 'synthetic expired original';
+  store.persist([{ id: 'expired', classification: 'normal', content, provenance: { source: 'test' } }]);
+  const session = JSON.parse(readFileSync(store.sessionPath, 'utf8'));
+  session.expiresAt[sha256(content)] = 1;
+  writeFileSync(store.sessionPath, JSON.stringify(session));
+  assert.throws(() => store.retrieve(store.reference(content)), { code: 'REFERENCE_EXPIRED' });
+
+  const sessionsRoot = dirname(store.sessionDir);
+  for (let i = 0; i < 4096; i += 1) {
+    mkdirSync(join(sessionsRoot, sha256('synthetic-session-' + i)));
+  }
+  assert.throws(() => store.collectExpired(), { code: 'RESOURCE_LIMIT' });
+  assert.equal(readFileSync(join(stateDir, 'content', sha256(content) + '.txt'), 'utf8'), content);
+});
+
 test('N5: Trace lock recovers dead owner and dead recovery claim while refusing live owner', (t) => {
   const dir = tempDir(t, 'afyx-b02-n5-');
   const traceFile = join(dir, 'invocations.jsonl');

@@ -973,111 +973,53 @@ def verify_graph_index_readiness(work: Path) -> dict:
             conn.close()
 
 
-def build_isolated_validation_env(work: Path, isolated_tmp: Path) -> dict[str, str]:
-    """Construct a minimal allowlisted environment for executing model-modified validation code."""
-    allowlist = (
-        ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT")
-        if os.name == "nt"
-        else ("PATH", "LANG", "LC_ALL")
-    )
-    env = {k: os.environ[k] for k in allowlist if k in os.environ}
-    tmp_str = str(isolated_tmp)
-    env.update({
-        "HOME": tmp_str,
-        "TMP": tmp_str,
-        "TEMP": tmp_str,
-        "TMPDIR": tmp_str,
+def build_isolated_validation_env() -> dict[str, str]:
+    """Fixed environment for validation inside the filesystem namespace."""
+    return {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/tmp",
+        "TMP": "/tmp",
+        "TEMP": "/tmp",
+        "TMPDIR": "/tmp",
         "PYTHONNOUSERSITE": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
         "AFYX_VALIDATION_ISOLATED": "1",
-    })
-    if os.name == "nt":
-        env.update({
-            "USERPROFILE": tmp_str,
-            "APPDATA": tmp_str,
-            "LOCALAPPDATA": tmp_str,
-        })
-    return env
+    }
 
 
-def run_isolated_validation(
-    val_cmd: list[str],
-    work: Path,
-    timeout: int,
-    *,
-    require_os_sandbox: bool | None = None,
-    platform_name: str | None = None,
-) -> dict:
-    """Execute model-modified validation code under strict env allowlist and OS/process bounds."""
-    strict = (
-        os.environ.get("AFYX_EVAL_REQUIRE_SANDBOX") == "1"
-        if require_os_sandbox is None
-        else require_os_sandbox
-    )
-    effective_os = os.name if platform_name is None else platform_name
-    with tempfile.TemporaryDirectory(prefix="afyx-val-tmp-") as iso_tmp_str:
-        iso_tmp = Path(iso_tmp_str)
-        iso_env = build_isolated_validation_env(work, iso_tmp)
-        if effective_os != "nt":
-            bwrap = shutil.which("bwrap")
-            if bwrap:
-                wrapped = [
-                    bwrap,
-                    "--ro-bind", "/", "/",
-                    "--dev", "/dev",
-                    "--proc", "/proc",
-                    "--tmpfs", "/tmp",
-                    "--bind", str(work), str(work),
-                    "--bind", str(iso_tmp), str(iso_tmp),
-                    "--unshare-net",
-                    "--die-with-parent",
-                    "--chdir", str(work),
-                    *val_cmd,
-                ]
-                proc = bounded_process(wrapped, work, timeout, env=iso_env)
-                return {
-                    "returncode": proc["returncode"],
-                    "output": proc["stdout"] + proc["stderr"],
-                    "timed_out": proc["timed_out"],
-                    "isolation": {
-                        "mode": "posix-bwrap-net-isolated",
-                        "env_allowlisted": True,
-                        "network_isolated": True,
-                        "resource_bounded": True,
-                        "isolated_tmp_used": True,
-                    },
-                }
-            if strict:
-                raise RuntimeError(
-                    "VALIDATION_ISOLATION_UNAVAILABLE: bubblewrap (bwrap) is required for strict POSIX validation isolation"
-                )
-            proc = bounded_process(val_cmd, work, timeout, env=iso_env)
-            return {
-                "returncode": proc["returncode"],
-                "output": proc["stdout"] + proc["stderr"],
-                "timed_out": proc["timed_out"],
-                "isolation": {
-                    "mode": "posix-env-and-process-group-isolated",
-                    "env_allowlisted": True,
-                    "network_isolated": False,
-                    "resource_bounded": True,
-                    "isolated_tmp_used": True,
-                },
-            }
-        # Windows: bounded_process enforces Job Object kill-on-close + minimal allowlisted env + isolated HOME/TEMP.
-        proc = bounded_process(val_cmd, work, timeout, env=iso_env)
-        return {
-            "returncode": proc["returncode"],
-            "output": proc["stdout"] + proc["stderr"],
-            "timed_out": proc["timed_out"],
-            "isolation": {
-                "mode": "windows-job-object-env-isolated",
-                "env_allowlisted": True,
-                "network_isolated": False,
-                "resource_bounded": True,
-                "isolated_tmp_used": True,
-            },
-        }
+def run_isolated_validation(val_cmd: list[str], work: Path, timeout: int) -> dict:
+    """Run untrusted workspace validation only inside a restricted Linux namespace."""
+    bwrap = shutil.which("bwrap", path="/usr/bin:/bin") if sys.platform == "linux" else None
+    if not bwrap:
+        raise RuntimeError("VALIDATION_ISOLATION_UNAVAILABLE: Linux system bubblewrap is required")
+
+    # No host root, /etc, home, user runtime directories, or inherited temp.
+    # Distro executables and libraries are read-only. The disposable workspace
+    # is writable and the private tmpfs is also the validator's HOME.
+    wrapped = [bwrap, "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent"]
+    for runtime in ("/usr/bin", "/usr/lib", "/usr/lib64", "/bin", "/lib", "/lib64"):
+        if Path(runtime).is_dir():
+            wrapped.extend(("--ro-bind", runtime, runtime))
+    wrapped.extend((
+        "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+        "--bind", str(work.resolve(strict=True)), "/work", "--chdir", "/work",
+    ))
+    proc = bounded_process([*wrapped, "--", *val_cmd], work, timeout, env=build_isolated_validation_env())
+    if not proc["started"] or (proc["returncode"] != 0 and proc["stderr"].startswith("bwrap:")):
+        raise RuntimeError("VALIDATION_ISOLATION_UNAVAILABLE: bubblewrap could not launch validation")
+    return {
+        "returncode": proc["returncode"],
+        "output": proc["stdout"] + proc["stderr"],
+        "timed_out": proc["timed_out"],
+        "isolation": {
+            "mode": "linux-bwrap-restricted",
+            "env_allowlisted": True,
+            "filesystem_isolated": True,
+            "network_isolated": True,
+            "resource_bounded": True,
+            "isolated_tmp_used": True,
+        },
+    }
 
 
 def classify_evaluation_dimensions(
@@ -1520,6 +1462,24 @@ class CampaignBudgetLedger:
         atomic_write_json(self.path, self.data)
 
 
+def campaign_confirmation_limit(environment: dict, plan: dict) -> int:
+    """Honor both the planned capacity and any frozen campaign ceiling."""
+    planned = plan["confirmation_budget"]
+    b7 = any(scenario.get("stage") == "b7-targeted" for scenario, _, _ in plan["discovery_cells"])
+    policy = environment.get("b7_budget", {})
+    if not isinstance(policy, dict):
+        raise ValueError("b7_budget must be an object")
+    maximum = policy.get("max_confirmation_invocations", 0 if b7 else planned)
+    if type(maximum) is not int or maximum < 0:
+        raise ValueError("max_confirmation_invocations must be a non-negative integer")
+    return min(planned, maximum)
+
+
+def confirmation_slots(ledger: CampaignBudgetLedger, limit: int) -> int:
+    used = sum(row.get("kind") == "confirmation" for row in ledger.data["invocations"])
+    return max(0, min(ledger.remaining, limit - used))
+
+
 def select_confirmation_cells(records: list[dict], remaining_budget: int) -> list[tuple[str, str]]:
     """Select ambiguous scenario/config pairs for bounded confirmation within remaining budget."""
     if remaining_budget <= 0:
@@ -1829,8 +1789,8 @@ def run_cell(
         graph_index_readiness = verify_graph_index_readiness(work) if capabilities.get("graph") else None
         if scenario["validation_command"]:
             val_cmd = list(scenario["validation_command"])
-            if val_cmd and val_cmd[0] == "python" and shutil.which("python") is None:
-                val_cmd[0] = sys.executable
+            if val_cmd and val_cmd[0] == "python":
+                val_cmd[0] = "python3"
             validation_commands.append(val_cmd)
             validation = run_isolated_validation(val_cmd, work, timeout)
             validation_exit = validation["returncode"]
@@ -2365,6 +2325,11 @@ def main() -> int:
             campaign_plan = build_campaign_a_plan(
                 manifest, max_budget=min(27, args.budget), configs=args.config, scenario_filter=args.scenario
             )
+            try:
+                confirmation_limit = campaign_confirmation_limit(environment, campaign_plan)
+            except ValueError as error:
+                print(f"ERROR: {error}", file=sys.stderr)
+                return 2
             c_fingerprint = compute_campaign_fingerprint(manifest, environment, campaign_plan, args.mode)
             ledger_path = Path(args.ledger_path) if args.ledger_path else (RESULTS_ROOT / "campaign-a-budget.json")
             ledger = CampaignBudgetLedger(
@@ -2550,7 +2515,7 @@ def main() -> int:
             confirmation_error: str | None = None
             if ledger and ledger.remaining > 0 and not quota_exhausted:
                 scenario_map = {s["scenario_id"]: s for s in manifest.get("scenarios", [])}
-                conf_candidates = select_confirmation_cells(records, ledger.remaining)
+                conf_candidates = select_confirmation_cells(records, confirmation_slots(ledger, confirmation_limit))
                 for c_idx, (sid, cfg) in enumerate(conf_candidates):
                     conf_key = f"{sid}::{cfg}::r2"
                     if ledger.is_cell_completed(conf_key):

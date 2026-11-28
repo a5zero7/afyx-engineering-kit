@@ -33,3 +33,14 @@ Dokumen ini merupakan register kanonik tunggal untuk seluruh cacat keamanan, kon
 1. **Incremental AST / Index Delta Caching lintas-sesi Graph** — tidak menghalangi stabilitas atau keamanan V1.3.0; dijadwalkan pasca-V1.3.0.
 2. **Kompresi streaming adaptif multi-tahap untuk log >100 MiB pada ACE** — batas 64 KiB + spill terverifikasi (N7) sudah menjamin keamanan memori dan pemulihan lossless; optimasi throughput ditunda ke pasca-V1.3.0.
 3. **Standalone Windows EXE Signing (`AfyxSetup.exe`)** — ditunda sesuai keputusan distribusi resmi Owner (`NPM_DISTRIBUTION` + `DEFER_STANDALONE_WINDOWS_EXE`).
+
+
+## Disposisi tinjauan akhir AFYX-375
+
+Bagian ini memperbarui status tiga residu setelah checkpoint #11523. Tabel Batch 01–04 di atas merekam disposisi saat batch ditutup. Bukti penerimaan dan gerbang rilis terkini ada di [RELEASE_READINESS.md](RELEASE_READINESS.md#matriks-penerimaan-terkini-afyx-375).
+
+| Residu | Status saat ini | Koreksi, bukti, dan batas |
+|---|---|---|
+| N15 | PASS untuk isolasi validator Linux dan penolakan pada host tanpa isolasi | Harness hanya menjalankan validator di bubblewrap Linux dengan namespace terpisah, runtime distro baca-saja, workspace temporer dan tmpfs privat. Windows, macOS, bubblewrap absen, dan startup isolasi gagal menolak eksekusi. Uji WSL2 memakai marker file, variabel dan listener loopback sintetis. Penerimaan validator pada host yang tidak mendukung konfigurasi ini tetap BLOCKED. |
+| N4 | PARTIAL | TTL referensi baru default 30 hari. Persist ulang sebelum kedaluwarsa mempertahankan TTL, sedangkan persist setelah kedaluwarsa memulai periode baru. Referensi lama tanpa TTL masih dapat diakses sesuai kompatibilitas. Pembersihan fisik memerlukan pemanggilan eksplisit API collectExpired() dan mempertahankan blob yang masih dirujuk sesi aktif. Tidak ada pemanggil produk otomatis pada CLI atau Workflow. Pemindaian menolak lebih dari 4096 entri sesi per state, tanpa penghapusan parsial. Satu pemanggilan membatasi 64 penghapusan secara default dan maksimal 256. Metadata sesi tetap disimpan. Batas ini memerlukan penerimaan lingkup dari pemilik jika kontrak rilis mengizinkan pembersihan yang dipicu pemanggil. |
+| Kebijakan konfirmasi | PASS | Seleksi konfirmasi mengambil minimum batas rencana, kontrak environment, dan saldo ledger. Seluruh reservasi konfirmasi terdahulu, termasuk gagal atau tertunda, mengurangi kapasitas pada resume. B7 tanpa batas eksplisit tidak mengalokasikan konfirmasi. Regresi memakai ledger sintetis dan tidak membuka ulang B7 historis. |

@@ -124,43 +124,79 @@ class Batch04EvalIntegrityTests(unittest.TestCase):
             self.assertEqual(ready["extraction_version"], "29")
             self.assertEqual(ready["node_count"], 1)
 
-    def test_n15_isolated_validation_strips_host_secrets_and_fails_closed_when_strict_posix_missing_bwrap(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp)
-            secret_env = {
-                "OPENAI_API_KEY": "sk-secret-do-not-leak-12345",
-                "GITHUB_TOKEN": "ghp_secret_token_99999",
-                "CODEX_AUTH_TOKEN": "codex-secret-token",
-            }
-            with mock.patch.dict(os.environ, secret_env, clear=False):
-                val = run.run_isolated_validation(
-                    [
-                        sys.executable,
-                        "-c",
-                        "import os, json; print(json.dumps({k: os.environ.get(k) for k in ('OPENAI_API_KEY','GITHUB_TOKEN','CODEX_AUTH_TOKEN','AFYX_VALIDATION_ISOLATED','PYTHONNOUSERSITE')}))",
-                    ],
-                    work,
-                    timeout=15,
-                )
-            self.assertEqual(val["returncode"], 0)
-            payload = json.loads(val["output"].strip())
-            self.assertIsNone(payload["OPENAI_API_KEY"])
-            self.assertIsNone(payload["GITHUB_TOKEN"])
-            self.assertIsNone(payload["CODEX_AUTH_TOKEN"])
-            self.assertEqual(payload["AFYX_VALIDATION_ISOLATED"], "1")
-            self.assertEqual(payload["PYTHONNOUSERSITE"], "1")
-            self.assertTrue(val["isolation"]["env_allowlisted"])
+    def test_n15_fails_closed_without_adequate_os_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(run, "bounded_process") as process:
+            for platform in ("win32", "darwin", "linux"):
+                with self.subTest(platform=platform), mock.patch.object(run.sys, "platform", platform), \
+                        mock.patch.object(run.shutil, "which", return_value=None):
+                    with self.assertRaisesRegex(RuntimeError, "VALIDATION_ISOLATION_UNAVAILABLE"):
+                        run.run_isolated_validation(["python3", "-c", "print(1)"], Path(tmp), 10)
+            process.assert_not_called()
 
-            # Strict POSIX sandbox must fail closed if bwrap is unavailable
-            with mock.patch.object(run.shutil, "which", return_value=None):
-                with self.assertRaisesRegex(RuntimeError, "VALIDATION_ISOLATION_UNAVAILABLE"):
-                    run.run_isolated_validation(
-                        [sys.executable, "-c", "print(1)"],
-                        work,
-                        timeout=10,
-                        require_os_sandbox=True,
-                        platform_name="posix",
-                    )
+    def test_n15_rejects_bubblewrap_startup_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(run.sys, "platform", "linux"), \
+                mock.patch.object(run.shutil, "which", return_value="/usr/bin/bwrap"), \
+                mock.patch.object(run, "bounded_process", return_value={
+                    "started": True, "returncode": 1, "stderr": "bwrap: namespace unavailable",
+                }) as process:
+            with self.assertRaisesRegex(RuntimeError, "VALIDATION_ISOLATION_UNAVAILABLE"):
+                run.run_isolated_validation(["python3", "-c", "print(1)"], Path(tmp), 10)
+            args = process.call_args.args[0]
+            self.assertIn("--unshare-all", args)
+            self.assertIn("--disable-userns", args)
+            self.assertNotIn("/", args)
+            self.assertEqual(process.call_count, 1)
+
+    @unittest.skipUnless(sys.platform == "linux" and run.shutil.which("bwrap", path="/usr/bin:/bin"),
+                         "requires Linux system bubblewrap")
+    def test_n15_real_namespace_hides_host_data_and_network(self) -> None:
+        import socket
+        with tempfile.TemporaryDirectory() as tmp, socket.socket() as host:
+            root = Path(tmp)
+            work = root / "fixture"
+            work.mkdir()
+            marker = root / "synthetic-host-only.txt"
+            marker.write_text("SYNTHETIC_HOST_CONTENT", encoding="utf-8")
+            host.bind(("127.0.0.1", 0))
+            host.listen(1)
+            port = host.getsockname()[1]
+            program = (
+                "import os, pathlib, socket\n"
+                f"assert not pathlib.Path({str(marker)!r}).exists()\n"
+                "assert os.getenv('AFYX_SYNTHETIC_SECRET') is None\n"
+                "assert os.path.expanduser('~') == '/tmp'\n"
+                "assert not pathlib.Path('/etc/passwd').exists()\n"
+                "pathlib.Path('result').write_text('sandbox write')\n"
+                "try:\n"
+                f"    socket.create_connection(('127.0.0.1', {port}), 1).close()\n"
+                "except OSError:\n"
+                "    pass\n"
+                "else:\n"
+                "    raise AssertionError('host loopback is reachable')\n"
+            )
+            with mock.patch.dict(os.environ, {"AFYX_SYNTHETIC_SECRET": "SYNTHETIC"}):
+                result = run.run_isolated_validation(["python3", "-c", program], work, 15)
+            self.assertEqual(result["returncode"], 0, result["output"])
+            self.assertTrue(result["isolation"]["filesystem_isolated"])
+            self.assertTrue(result["isolation"]["network_isolated"])
+            self.assertEqual((work / "result").read_text(), "sandbox write")
+
+
+    def test_confirmation_policy_enforces_declared_and_spent_capacity(self) -> None:
+        plan = {"confirmation_budget": 5, "discovery_cells": [({"stage": "b7-targeted"}, "N", 1)]}
+        self.assertEqual(run.campaign_confirmation_limit({}, plan), 0)
+        self.assertEqual(run.campaign_confirmation_limit({"b7_budget": {"max_confirmation_invocations": 0}}, plan), 0)
+        self.assertEqual(run.campaign_confirmation_limit({"b7_budget": {"max_confirmation_invocations": 8}}, plan), 5)
+        with self.assertRaises(ValueError):
+            run.campaign_confirmation_limit({"b7_budget": {"max_confirmation_invocations": True}}, plan)
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = run.CampaignBudgetLedger(Path(tmp) / "synthetic-ledger.json", 13)
+            self.assertEqual(run.confirmation_slots(ledger, 0), 0)
+            self.assertEqual(run.confirmation_slots(ledger, 1), 1)
+            ledger.reserve("confirmation", "synthetic-cell")
+            resumed = run.CampaignBudgetLedger(ledger.path, 13, resume=True)
+            self.assertGreater(resumed.remaining, 0)
+            self.assertEqual(run.confirmation_slots(resumed, 1), 0)
 
 
 if __name__ == "__main__":
