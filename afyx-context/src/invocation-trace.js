@@ -152,25 +152,64 @@ function atomicWriteTrace(traceFile, content) {
   }
 }
 
+function acquireRecoveryClaim(claimPath, currentHost) {
+  const payload = JSON.stringify({ format: LOCK_FORMAT, pid: process.pid, host: currentHost, token: randomUUID() });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let fd;
+    try {
+      fd = openSync(claimPath, 'wx', 0o600);
+      writeFileSync(fd, payload, { encoding: 'utf8' });
+      fsyncSync(fd);
+      closeSync(fd);
+      fd = undefined;
+      return true;
+    } catch (error) {
+      if (fd !== undefined) { try { closeSync(fd); } catch {} }
+      if (error?.code !== 'EEXIST') return false;
+      // Check if existing recovery claim belongs to a dead local process
+      try {
+        const stat = lstatSync(claimPath);
+        if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 16_384) return false;
+        const claimant = JSON.parse(readFileSync(claimPath, 'utf8'));
+        if (claimant?.format !== LOCK_FORMAT || claimant.host !== currentHost || processPresence(claimant.pid) !== 'absent') {
+          return false;
+        }
+        rmSync(claimPath, { force: true });
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
 function tryReclaimDeadLock(lockPath, currentHost) {
+  const claimPath = `${lockPath}.recovery`;
+  if (!acquireRecoveryClaim(claimPath, currentHost)) return false;
   try {
     const stat = lstatSync(lockPath);
     if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 16_384) {
       return false;
     }
-    const owner = JSON.parse(readFileSync(lockPath, 'utf8'));
-    if (owner?.format !== LOCK_FORMAT || typeof owner.pid !== 'number' || typeof owner.host !== 'string') {
+    const raw = readFileSync(lockPath, 'utf8');
+    const owner = JSON.parse(raw);
+    if (owner?.format !== LOCK_FORMAT || typeof owner.pid !== 'number' || typeof owner.host !== 'string' || typeof owner.token !== 'string') {
       return false;
     }
     // Never reclaim while the owner process is alive on this host or host is foreign
     if (owner.host !== currentHost) return false;
     if (processPresence(owner.pid) !== 'absent') return false;
+    // Re-read inside serialized claim to guarantee no double ownership
+    const currentRaw = readFileSync(lockPath, 'utf8');
+    if (currentRaw !== raw) return false;
     const abandoned = `${lockPath}.abandoned.${randomUUID()}`;
     renameSync(lockPath, abandoned);
     rmSync(abandoned, { force: true });
     return true;
   } catch {
     return false;
+  } finally {
+    rmSync(claimPath, { force: true });
   }
 }
 

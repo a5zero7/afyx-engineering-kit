@@ -80,6 +80,8 @@ function readRegularJson(file, description) {
   }
 }
 
+const OWNER_TEMP = new RegExp(`^\\.owner\\.(${UUID})\\.tmp$`, 'i');
+
 function validToken(value) {
   return typeof value === 'string' && new RegExp(`^${UUID}$`, 'i').test(value);
 }
@@ -252,8 +254,58 @@ export class StateCoordinator {
     }
   }
 
+  #recoverIncompleteOwner() {
+    let entries;
+    try {
+      const stat = fs.lstatSync(this.lockPath);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
+      entries = fs.readdirSync(this.lockPath).sort();
+    } catch {
+      return false;
+    }
+    if (entries.length !== 1 || !OWNER_TEMP.test(entries[0])) return false;
+    const tempFile = path.join(this.lockPath, entries[0]);
+    let incompleteOwner;
+    try {
+      incompleteOwner = this.#validateIdentity(
+        readRegularJson(tempFile, 'incomplete lock owner metadata'),
+        LOCK_FORMAT,
+        'incomplete lock owner metadata',
+      );
+    } catch {
+      return false;
+    }
+    const state = this.#liveness(incompleteOwner);
+    if (state === 'alive') return false;
+    if (state === 'unknown') {
+      throw coordinationError('incomplete lock owner liveness cannot be verified; manual inspection is required');
+    }
+    const claim = this.#identity(CLAIM_FORMAT);
+    try {
+      writeExclusiveJson(path.join(this.lockPath, CLAIM_FILE), claim);
+    } catch (error) {
+      if (error?.code === 'EEXIST') return false;
+      if (error?.code === 'ENOENT') return true;
+      throw error;
+    }
+    const abandoned = path.join(this.stateDir, `.ace-lock.abandoned.${claim.token}`);
+    fs.renameSync(this.lockPath, abandoned);
+    try { fs.unlinkSync(path.join(abandoned, CLAIM_FILE)); } catch {}
+    try { fs.unlinkSync(path.join(abandoned, entries[0])); } catch {}
+    try { fs.rmdirSync(abandoned); } catch {}
+    return true;
+  }
+
   #recoverAbandonedLock() {
-    const first = this.#readDirectory(this.lockPath, { allowMissing: true });
+    let first;
+    try {
+      first = this.#readDirectory(this.lockPath, { allowMissing: true });
+    } catch (error) {
+      if (error instanceof AceError && error.code === 'LOCK_RECOVERY_UNSAFE' && this.#recoverIncompleteOwner()) {
+        return true;
+      }
+      throw error;
+    }
     if (!first) return true;
     const ownerState = this.#liveness(first.owner);
     if (ownerState === 'alive') return false;

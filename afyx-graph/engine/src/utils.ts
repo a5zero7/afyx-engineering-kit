@@ -276,9 +276,30 @@ export class FileLock {
     }
 
     const claim = this.lockPath + '.recovery';
+    const claimOwner = String(process.pid) + ' ' + randomBytes(16).toString('hex');
     let claimFd: number | undefined;
     try {
-      claimFd = fs.openSync(claim, 'wx', 0o600);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          claimFd = fs.openSync(claim, 'wx', 0o600);
+          fs.writeFileSync(claimFd, claimOwner, { encoding: 'utf8' });
+          break;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || attempt === 1) throw blocked();
+          // Reclaim stale .recovery file only if its recorded PID is confirmed dead (ESRCH)
+          const rawClaim = fs.readFileSync(claim, 'utf8').trim();
+          const claimMatch = /^([1-9][0-9]{0,9})(?: [a-f0-9]{32})?$/.exec(rawClaim);
+          const claimPid = Number(claimMatch?.[1]);
+          if (!claimMatch || claimPid > 0x7fffffff) throw blocked();
+          try {
+            process.kill(claimPid, 0);
+            throw blocked();
+          } catch (killErr) {
+            if ((killErr as NodeJS.ErrnoException).code !== 'ESRCH') throw blocked();
+          }
+          fs.unlinkSync(claim);
+        }
+      }
       const before = this.readOwner();
       const match = /^([1-9][0-9]{0,9})(?: [a-f0-9]{32})?$/.exec(before);
       const pid = Number(match?.[1]);
@@ -297,7 +318,7 @@ export class FileLock {
     } finally {
       if (claimFd !== undefined) {
         fs.closeSync(claimFd);
-        fs.unlinkSync(claim);
+        try { fs.unlinkSync(claim); } catch { /* already removed */ }
       }
     }
   }

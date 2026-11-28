@@ -80,6 +80,26 @@ export class CliCompactor {
     this.spillBaseDir = options.spillDir || tmpdir();
     this.enableSpill = options.enableSpill !== false;
     this.maxSpillSizeBytes = options.maxSpillSizeBytes || 50 * 1024 * 1024;
+    const requestedMaxCompacted = Number(options.maxCompactedBytes ?? 64 * 1024);
+    this.maxCompactedBytes = Number.isSafeInteger(requestedMaxCompacted) && requestedMaxCompacted >= 1024
+      ? Math.min(requestedMaxCompacted, 512 * 1024)
+      : 64 * 1024;
+  }
+
+  _boundCompactedBody(body, spillFilePath) {
+    if (Buffer.byteLength(body, 'utf8') <= this.maxCompactedBytes) {
+      return { text: body, outputBounded: false };
+    }
+    const notice = spillFilePath
+      ? `\n\n... [Compacted output bounded to ${this.maxCompactedBytes} bytes; inspect verified spill for full diagnostics] ...\n\n`
+      : `\n\n... [Compacted output bounded to ${this.maxCompactedBytes} bytes; raw spill unavailable] ...\n\n`;
+    const budget = Math.max(256, this.maxCompactedBytes - Buffer.byteLength(notice, 'utf8'));
+    const headLen = Math.floor(budget * 0.6);
+    const tailLen = Math.max(128, budget - headLen);
+    const head = Buffer.from(body, 'utf8').subarray(0, headLen).toString('utf8');
+    const buf = Buffer.from(body, 'utf8');
+    const tail = buf.subarray(Math.max(0, buf.length - tailLen)).toString('utf8');
+    return { text: `${head}${notice}${tail}`, outputBounded: true };
   }
 
   /**
@@ -228,10 +248,11 @@ export class CliCompactor {
       failuresPreserved = res.failuresCount;
     }
 
-    // 3. Assemble standardized compacted header and footer
+    // 3. Assemble standardized compacted header and footer (bounded)
+    const bounded = this._boundCompactedBody(compactedBody, spillFilePath);
     const finalCompactedText = [
       COMPACTED_OUTPUT_MARKER,
-      compactedBody,
+      bounded.text,
       spillFilePath ? `[Raw output spilled to: ${spillFilePath}]` : '',
     ].filter(Boolean).join('\n\n');
 
@@ -257,7 +278,8 @@ export class CliCompactor {
       failuresPreserved,
       exitCode,
       truncated: spillResult.truncated,
-      losslessRecovery: spillResult.losslessRecovery,
+      outputBounded: bounded.outputBounded,
+      losslessRecovery: Boolean(spillFilePath && spillResult.hash && !spillResult.truncated),
       spillHash: spillResult.hash,
       spillBytes: spillResult.bytesWritten,
     };
@@ -470,9 +492,10 @@ export class CliCompactor {
         }
 
         const spillFilePath = filePath;
+        const bounded = this._boundCompactedBody(compactedBody, spillFilePath);
         const finalCompactedText = [
           COMPACTED_OUTPUT_MARKER,
-          compactedBody,
+          bounded.text,
           spillFilePath ? `[Raw output spilled to: ${spillFilePath}]` : '',
         ].filter(Boolean).join('\n\n');
 
@@ -498,7 +521,8 @@ export class CliCompactor {
           failuresPreserved: failedCount,
           exitCode,
           truncated,
-          losslessRecovery: !truncated && Boolean(spillFilePath),
+          outputBounded: bounded.outputBounded,
+          losslessRecovery: Boolean(spillFilePath && spillHash && !truncated),
           spillHash,
           spillBytes: bytesWrittenToSpill,
         });

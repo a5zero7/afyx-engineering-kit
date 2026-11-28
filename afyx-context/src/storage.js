@@ -300,14 +300,18 @@ export class ContextStore {
     const known = new Set(session.content);
     const records = { ...session.records };
     const expiresAt = { ...session.expiresAt };
-    const expires = Date.now() + this.contentTtlMs;
+    const now = Date.now();
+    const expires = now + this.contentTtlMs;
     const pending = [];
     for (const segment of segments) {
       if (!canPersistSegment(segment)) continue;
       const { content } = segment;
       const digest = sha256(content);
       known.add(digest);
-      expiresAt[digest] = expires;
+      // Bounded retention: do not indefinitely extend an already-live digest's expiration.
+      if (expiresAt[digest] === undefined || expiresAt[digest] <= now) {
+        expiresAt[digest] = expires;
+      }
       const observation = {
         id: segment.id,
         classification: segment.classification,
@@ -351,8 +355,8 @@ export class ContextStore {
     }
     return this.withExclusiveAccess(() => {
       const sessionsRoot = path.dirname(this.sessionDir);
-      const hashes = fs.readdirSync(sessionsRoot);
-      if (hashes.length > 128 || hashes.some((hash) => !/^[0-9a-f]{64}$/.test(hash))) {
+      const hashes = fs.readdirSync(sessionsRoot).sort();
+      if (hashes.length > 4096 || hashes.some((hash) => !/^[0-9a-f]{64}$/.test(hash))) {
         throw new AceError('RESOURCE_LIMIT', 'cannot verify all ACE sessions within collection bounds');
       }
       const live = new Set();
@@ -378,7 +382,7 @@ export class ContextStore {
         fs.unlinkSync(file);
         if (++removed >= maxDeletes) break;
       }
-      return { removed };
+      return { removed, sessionsScanned: hashes.length };
     });
   }
 
