@@ -1523,7 +1523,6 @@ def build_campaign_a_plan(
     ]
     # Reserve up to 5 confirmation runs when budget allows (2 controls + 20 discovery + 5 confirmation = 27)
     max_discovery = min(usable, 20) if usable >= 25 else usable
-    confirmation_budget = usable - max_discovery
 
     cells = []
     for scenario in all_scenarios:
@@ -1544,7 +1543,7 @@ def build_campaign_a_plan(
         "control_invocations": control_invocations,
         "discovery_cells": cells,
         "planned_scenario_cells": len(cells),
-        "confirmation_budget": confirmation_budget,
+        "confirmation_budget": min(5, usable - len(cells)),
         "configurations": target_configs,
     }
 
