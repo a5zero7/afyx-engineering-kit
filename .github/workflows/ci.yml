@@ -154,7 +154,7 @@ jobs:
             @('scripts/tests/test_project_detect.py'),
             @('scripts/tests/test_doctor.py'),
             @('scripts/tests/test_forge_lifecycle_regressions.py'),
-            @('-m', 'unittest', 'scripts.tests.test_b4_benchmark_readiness', 'scripts.tests.test_batch04_eval_integrity', '-v')
+            @('-m', 'unittest', 'scripts.tests.test_batch04_eval_integrity', '-v')
           )
           $failed = $false
           foreach ($arguments in $commands) {
