@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -16,7 +16,8 @@ import { createInstalledHostAdapters } from '../afyx-host-adapters.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
 const HOST_BRIDGE = resolve(REPO_ROOT, 'scripts', 'afyx-host-bridge.mjs');
-const GRAPH_UTILS = pathToFileURL(resolve(REPO_ROOT, 'afyx-graph', 'engine', 'dist', 'utils.js')).href;
+const GRAPH_UTILS_PATH = resolve(REPO_ROOT, 'afyx-graph', 'engine', 'dist', 'utils.js');
+const GRAPH_UTILS = pathToFileURL(GRAPH_UTILS_PATH).href;
 
 test('N3: Unified secret detection, redaction, sensitive-file exclusion, and persistence policy (synthetic credentials)', async () => {
   // Synthetic test fixtures only
@@ -53,14 +54,16 @@ test('N3: Unified secret detection, redaction, sensitive-file exclusion, and per
   assert.equal(isSensitiveFilePath('.env.example'), false);
   assert.equal(isSensitiveFilePath('src/service.ts'), false);
 
-  // Verify afyx-graph dist utils redaction & sensitive-file parity
-  const graphUtils = await import(GRAPH_UTILS);
-  assert.equal(graphUtils.isSensitiveFilePath('.env.local'), true);
-  assert.equal(graphUtils.isSensitiveFilePath('.env.example'), false);
-  const graphRedacted = graphUtils.redactSourceLiterals(
-    'const url = "postgres://synth:pass123@db.invalid/db";\nconst tok = "ghp_1234567890abcdef1234567890abcdef1234";\n',
-  );
-  assert.doesNotMatch(graphRedacted, /pass123|ghp_1234567890/);
+  // Verify afyx-graph dist utils redaction & sensitive-file parity when compiled dist is present
+  if (existsSync(GRAPH_UTILS_PATH)) {
+    const graphUtils = await import(GRAPH_UTILS);
+    assert.equal(graphUtils.isSensitiveFilePath('.env.local'), true);
+    assert.equal(graphUtils.isSensitiveFilePath('.env.example'), false);
+    const graphRedacted = graphUtils.redactSourceLiterals(
+      'const url = "postgres://synth:pass123@db.invalid/db";\nconst tok = "ghp_1234567890abcdef1234567890abcdef1234";\n',
+    );
+    assert.doesNotMatch(graphRedacted, /pass123|ghp_1234567890/);
+  }
 });
 
 test('N13: Forge distinguishes read-only vs implementation intents and refuses destructive directives', () => {

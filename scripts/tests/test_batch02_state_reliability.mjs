@@ -167,6 +167,11 @@ test('N7: Compactor bounds massive output and only claims losslessRecovery with 
 });
 
 test('N9: Graph FileLock recovers stale .recovery claim from dead PID and blocks live claim', async (t) => {
+  const graphUtilsPath = resolve(REPO_ROOT, 'afyx-graph', 'engine', 'dist', 'utils.js');
+  if (!existsSync(graphUtilsPath)) {
+    t.skip('afyx-graph/engine/dist/utils.js not built in zero-build CI job; covered by graph-build.yml');
+    return;
+  }
   const dir = tempDir(t, 'afyx-b02-n9-');
   const { FileLock } = await import(GRAPH_UTILS);
   const lockPath = join(dir, 'graph.lock');
