@@ -2544,7 +2544,7 @@
     {
       "path": "afyx-graph/engine/src/utils.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "280915b66b3499dc68370928584fddb803f62fb577c449d4c7c7dba718b2462d",
+      "reviewedSha256": "630983869f63e285a7b7acb526b3e002b2af1a0c10707e8024c30495e827560f",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {

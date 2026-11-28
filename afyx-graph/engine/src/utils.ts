@@ -116,11 +116,11 @@ export function isSensitiveFilePath(filePath: string): boolean {
   return /\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(base);
 }
 
-/** Mask common secret assignments, tokens, credential URLs, and private keys while retaining line structure. */
+/** Mask common secret literals, env assignments, tokens, credential URLs, and private keys while preserving code syntax and line structure. */
 export function redactSourceLiterals(text: string): string {
   const quotedAssignment = /((?:\b|["\x27])(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|auth[_-]?token|db[_-]?password)["\x27]?\s*[:=]\s*)(["\x27`])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)\2/gi;
-  const unquotedAssignment = /(\b(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key)\s*[:=]\s*)([^\s,;'"`#{}()[\]]+)/gi;
-  const bearerBasic = /\b(Bearer|Basic)(\s+)([^\s,;"'`]+)/gi;
+  const envUnquotedAssignment = /^([ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|CLIENT_SECRET|DATABASE_URL)[ \t]*=[ \t]*)([^\s,;'"`#{}()[\].]+)(?=[ \t]*(?:#.*)?$)/gm;
+  const bearerBasic = /\b(Bearer|Basic)([ \t]+)([A-Za-z0-9._~+/=-]{8,})/g;
   const credUrl = /(\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/)([^\s"'<>:@/]+:[^\s"'<>@/]+)(@[^\s"'<>]+)/gi;
   const knownToken = /\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g;
   const privateKeyLine = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g;
@@ -132,7 +132,7 @@ export function redactSourceLiterals(text: string): string {
     .replace(knownToken, (match) => '*'.repeat(match.length))
     .replace(quotedAssignment, (_match, prefix: string, quote: string, value: string) =>
       prefix + quote + '*'.repeat(value.length) + quote)
-    .replace(unquotedAssignment, (_match, prefix: string, value: string) =>
+    .replace(envUnquotedAssignment, (_match, prefix: string, value: string) =>
       prefix + '*'.repeat(value.length));
 }
 
