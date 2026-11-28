@@ -44,9 +44,21 @@ function boundedLimits(policy) {
   }
   return limits;
 }
+const SENSITIVE_DOC_NAMES = new Set([
+  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass',
+  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
+]);
+function isSensitiveDocumentName(fileName) {
+  const lower = String(fileName || '').toLowerCase();
+  if (SENSITIVE_DOC_NAMES.has(lower)) return true;
+  if (lower.startsWith('.env.') && lower !== '.env.example' && lower !== '.env.sample' && lower !== '.env.template') return true;
+  return /\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(lower);
+}
+
 function safeFile(path, policy, limits) {
   if (!isAbsolute(policy.workspaceRoot ?? '')) throw new Error('DOCUMENT_WORKSPACE_REQUIRED');
   const root = resolve(policy.workspaceRoot); const target = resolve(root, path);
+  if (isSensitiveDocumentName(basename(target))) throw new Error('DOCUMENT_SENSITIVE_FILE_DENIED');
   const rel = relative(root, target);
   if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('DOCUMENT_PATH_OUTSIDE_WORKSPACE');
   if (/[\x00-\x1f:]/.test(rel)) throw new Error('DOCUMENT_PATH_INVALID');

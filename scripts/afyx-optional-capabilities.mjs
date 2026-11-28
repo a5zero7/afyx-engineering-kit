@@ -9,11 +9,23 @@ export const OPTIONAL_CAPABILITIES = Object.freeze([
 
 const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
 
-export function createOptionalCapabilityHost({ projectRoot = process.cwd(), browser = {}, document = {} } = {}) {
-  const logicalRoot = resolve(projectRoot);
+export function createOptionalCapabilityHost({ projectRoot = undefined, resolveProjectRoot = null, browser = {}, document = {} } = {}) {
   const enabled = browser.enabled === true || document.enabled === true;
-  if (enabled && (!lstatSync(logicalRoot).isDirectory() || lstatSync(logicalRoot).isSymbolicLink())) throw new Error('CAPABILITY_WORKSPACE_UNSAFE');
-  const root = enabled ? realpathSync(logicalRoot) : logicalRoot;
+  const resolveVerifiedRoot = () => {
+    const candidate = typeof resolveProjectRoot === 'function'
+      ? resolveProjectRoot()
+      : (projectRoot ?? process.cwd());
+    const logicalRoot = resolve(candidate);
+    const stat = lstatSync(logicalRoot);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('CAPABILITY_WORKSPACE_UNSAFE');
+    return realpathSync(logicalRoot);
+  };
+  let root = null;
+  if (typeof resolveProjectRoot !== 'function') {
+    const logicalRoot = resolve(projectRoot ?? process.cwd());
+    if (enabled && (!lstatSync(logicalRoot).isDirectory() || lstatSync(logicalRoot).isSymbolicLink())) throw new Error('CAPABILITY_WORKSPACE_UNSAFE');
+    root = enabled ? realpathSync(logicalRoot) : logicalRoot;
+  }
   // Clone plain policy data so later caller mutation cannot change authority.
   const browserPolicy = structuredClone(browser);
   const documentPolicy = structuredClone(document);
@@ -128,8 +140,9 @@ export function createOptionalCapabilityHost({ projectRoot = process.cwd(), brow
       const api = await import('./afyx-document-intelligence.mjs');
       if (args.action === 'list_supported_formats') return api.listSupportedFormats();
       if (typeof args.path !== 'string' || !args.path) throw new Error('DOCUMENT_PATH_REQUIRED');
+      const activeRoot = typeof resolveProjectRoot === 'function' ? resolveVerifiedRoot() : root;
       const input = { path: args.path, ...(args.mime ? { mime: args.mime } : {}) };
-      const policy = { ...documentPolicy, workspaceRoot: root };
+      const policy = { ...documentPolicy, workspaceRoot: activeRoot };
       if (args.action === 'inspect_document') return api.inspectDocument(input, policy);
       if (args.action === 'convert_document') return api.convertDocument(input, policy);
       throw new Error(`UNKNOWN_DOCUMENT_ACTION: '${args.action}'. Supported actions: list_supported_formats, inspect_document, convert_document`);
@@ -200,7 +213,11 @@ export function createOptionalCapabilityHost({ projectRoot = process.cwd(), brow
       case 'typeText': return session.typeText(args.selector, args.text);
       case 'pressKey': return session.pressKey(args.key);
       case 'handleDialog': return session.handleDialog(args.options);
-      case 'uploadFile': return session.uploadFile(args.selector, typeof args.path === 'string' ? resolve(root, args.path) : args.path);
+      case 'uploadFile': {
+        if (!browserPolicy.uploadRoot) throw new Error('BROWSER_FILE_SCOPE_REQUIRED');
+        const activeRoot = resolve(browserPolicy.uploadRoot);
+        return session.uploadFile(args.selector, typeof args.path === 'string' ? resolve(activeRoot, args.path) : args.path);
+      }
       case 'snapshot': return session.snapshot(args.options);
       case 'inspect': return session.inspectPage();
       case 'styles': return session.getComputedStyles(args.selector, args.options?.properties);
@@ -212,7 +229,11 @@ export function createOptionalCapabilityHost({ projectRoot = process.cwd(), brow
       case 'screenshot': return { screenshotBase64: await session.takeScreenshot() };
       case 'traceStart': return session.traceStart();
       case 'traceStop': return session.traceStop();
-      case 'exportTrace': return session.exportTrace(typeof args.path === 'string' ? resolve(root, args.path) : args.path);
+      case 'exportTrace': {
+        if (!browserPolicy.exportRoot) throw new Error('BROWSER_FILE_SCOPE_REQUIRED');
+        const activeRoot = resolve(browserPolicy.exportRoot);
+        return session.exportTrace(typeof args.path === 'string' ? resolve(activeRoot, args.path) : args.path);
+      }
       case 'performanceMetrics': return session.performanceMetrics();
       case 'emulate': return session.emulate(args.options);
       default: throw new Error('UNKNOWN_BROWSER_ACTION');

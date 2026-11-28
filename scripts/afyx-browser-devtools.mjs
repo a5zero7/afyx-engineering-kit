@@ -86,8 +86,14 @@ const LIMIT = 256;
 const diagnosticSessions = new WeakMap();
 const sensitive = /(?:authorization|cookie|password|passwd|secret|token|api.?key|credential)/i;
 function redact(value) {
-  return String(value ?? '').replace(/\b(?:Bearer|Basic)\s+[^\s,;]+/gi, '[REDACTED]')
-    .replace(/((?:password|passwd|secret|token|api[_-]?key|credential)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]').slice(0, 4096);
+  return String(value ?? '')
+    .replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/\b(?:Bearer|Basic)\s+[^\s,;'"`]+/gi, '[REDACTED]')
+    .replace(/\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s"'<>:@/]+:[^\s"'<>@/]+@([^\s"'<>]+)/gi, '[REDACTED_URL]@$1')
+    .replace(/\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g, '[REDACTED_TOKEN]')
+    .replace(/(\b(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|secret|token|api[_-]?key|credential|authorization|cookie)\s*["']?\s*[=:]\s*)(?:"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`|[^\s,;'"`]+)/gi, '$1[REDACTED]')
+    .slice(0, 4096);
 }
 function safeUrl(value) {
   try { const url = new URL(value); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; return url.href; }

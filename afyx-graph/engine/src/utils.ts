@@ -100,11 +100,40 @@ export function lexicalPathWithinRoot(projectRoot: string, filePath: string): st
   return isInsideRoot(path.resolve(projectRoot), resolved) ? resolved : null;
 }
 
-/** Mask common single-line secret assignments while retaining source positions. */
+const SENSITIVE_FILE_BASENAMES = new Set([
+  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass',
+  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
+  'credentials.json', 'secrets.json', 'secrets.yaml', 'secrets.yml',
+]);
+
+/** Whether a file path refers to a known sensitive credential or key file. */
+export function isSensitiveFilePath(filePath: string): boolean {
+  if (typeof filePath !== 'string' || !filePath.trim()) return false;
+  const base = filePath.replace(/\\/g, '/').trim().split('/').pop()?.toLowerCase() ?? '';
+  if (!base) return false;
+  if (SENSITIVE_FILE_BASENAMES.has(base)) return true;
+  if (base.startsWith('.env.') && base !== '.env.example' && base !== '.env.sample' && base !== '.env.template') return true;
+  return /\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(base);
+}
+
+/** Mask common secret assignments, tokens, credential URLs, and private keys while retaining line structure. */
 export function redactSourceLiterals(text: string): string {
-  const assignment = /((?:\b|["\x27])(?:password|passwd|api[_-]?key|access[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key)["\x27]?\s*[:=]\s*)(["\x27])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)\2/gi;
-  return text.replace(assignment, (_match, prefix: string, quote: string, value: string) =>
-    prefix + quote + '*'.repeat(value.length) + quote);
+  const quotedAssignment = /((?:\b|["\x27])(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|auth[_-]?token|db[_-]?password)["\x27]?\s*[:=]\s*)(["\x27`])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)\2/gi;
+  const unquotedAssignment = /(\b(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key)\s*[:=]\s*)([^\s,;'"`#{}()[\]]+)/gi;
+  const bearerBasic = /\b(Bearer|Basic)(\s+)([^\s,;"'`]+)/gi;
+  const credUrl = /(\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/)([^\s"'<>:@/]+:[^\s"'<>@/]+)(@[^\s"'<>]+)/gi;
+  const knownToken = /\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g;
+  const privateKeyLine = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g;
+
+  return text
+    .replace(privateKeyLine, (match) => '*'.repeat(match.length))
+    .replace(credUrl, (_m, scheme: string, creds: string, host: string) => scheme + '*'.repeat(creds.length) + host)
+    .replace(bearerBasic, (_m, scheme: string, ws: string, val: string) => scheme + ws + '*'.repeat(val.length))
+    .replace(knownToken, (match) => '*'.repeat(match.length))
+    .replace(quotedAssignment, (_match, prefix: string, quote: string, value: string) =>
+      prefix + quote + '*'.repeat(value.length) + quote)
+    .replace(unquotedAssignment, (_match, prefix: string, value: string) =>
+      prefix + '*'.repeat(value.length));
 }
 
 /** Resolve a path and require its canonical existing ancestor to stay inside the root. */

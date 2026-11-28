@@ -169,11 +169,26 @@ export function resolveMcpProjectRoot({
  * @param {string} [serverOptions.projectRoot]
  * @param {string} [serverOptions.provider]
  */
+const MAX_MCP_LINE_BYTES = 2 * 1024 * 1024;
+const MAX_CONCURRENT_REQUESTS = 4;
+const SHUTDOWN_TIMEOUT_MS = 5000;
+
 export function serveHostMcpBridge(serverOptions = {}) {
   let clientWorkspaceRoot = null;
-  const optional = createOptionalCapabilityHost({ projectRoot: serverOptions.projectRoot || undefined,
+  let activeRequests = 0;
+  const resolveSessionProjectRoot = () => resolveMcpProjectRoot({
+    pinnedProjectRoot: serverOptions.projectRoot,
+    clientRoot: clientWorkspaceRoot,
+    envProjectRoot: (serverOptions.environment ?? process.env)?.AFYX_PROJECT_ROOT,
+    cwd: process.cwd(),
+    installRoot: serverOptions.installRoot,
+  });
+  const optional = createOptionalCapabilityHost({
+    projectRoot: serverOptions.projectRoot || undefined,
+    resolveProjectRoot: resolveSessionProjectRoot,
     browser: serverOptions.trustedCapabilities?.browser,
-    document: serverOptions.trustedCapabilities?.document });
+    document: serverOptions.trustedCapabilities?.document,
+  });
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -188,7 +203,20 @@ export function serveHostMcpBridge(serverOptions = {}) {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    optional.close().then(() => process.exit(0), () => {
+    const boundedClose = Promise.race([
+      optional.close().then(() => 'CLOSED'),
+      new Promise((resolveTimeout) => {
+        const timer = setTimeout(() => resolveTimeout('TIMEOUT'), SHUTDOWN_TIMEOUT_MS);
+        timer.unref?.();
+      }),
+    ]);
+    boundedClose.then((outcome) => {
+      if (outcome === 'TIMEOUT') {
+        process.stderr.write('AFYX_OPTIONAL_CLEANUP_TIMEOUT\n');
+        process.exit(1);
+      }
+      process.exit(0);
+    }, () => {
       process.stderr.write('AFYX_OPTIONAL_CLEANUP_FAILED\n');
       process.exit(1);
     });
@@ -198,6 +226,14 @@ export function serveHostMcpBridge(serverOptions = {}) {
   process.once('SIGINT', shutdown);
 
   rl.on('line', async (line) => {
+    if (Buffer.byteLength(line, 'utf8') > MAX_MCP_LINE_BYTES) {
+      sendResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32600, message: `REQUEST_TOO_LARGE: JSON-RPC payload exceeds ${MAX_MCP_LINE_BYTES} bytes` },
+      });
+      return;
+    }
     const trimmed = line.trim();
     if (!trimmed) return;
 
@@ -219,6 +255,17 @@ export function serveHostMcpBridge(serverOptions = {}) {
     if (id === undefined || id === null) {
       return;
     }
+
+    if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32001, message: 'SERVER_BUSY: concurrent MCP request limit exceeded' },
+      });
+      return;
+    }
+    activeRequests += 1;
+    try {
 
     switch (method) {
       case 'initialize': {
@@ -371,6 +418,9 @@ export function serveHostMcpBridge(serverOptions = {}) {
         });
         break;
       }
+    }
+    } finally {
+      activeRequests = Math.max(0, activeRequests - 1);
     }
   });
 

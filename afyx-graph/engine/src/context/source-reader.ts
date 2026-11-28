@@ -13,7 +13,7 @@
 import * as fs from 'fs';
 import type { CodeBlock, Node, Subgraph } from '../types';
 import { logDebug } from '../errors';
-import { isConfigLeafNode, redactSourceLiterals, validatePathWithinRoot } from '../utils';
+import { isConfigLeafNode, isSensitiveFilePath, redactSourceLiterals, validatePathWithinRoot } from '../utils';
 
 const TRUNCATION_MARKER = '\n... (truncated) ...';
 
@@ -22,8 +22,9 @@ export class SourceReader {
 
   constructor(private readonly projectRoot: string) {}
 
-  /** Lines of a project file, or null when it is missing, outside the root, or unreadable. */
+  /** Lines of a project file, or null when it is missing, sensitive, outside the root, or unreadable. */
   private load(filePath: string): string[] | null {
+    if (isSensitiveFilePath(filePath)) return null;
     const resolved = validatePathWithinRoot(this.projectRoot, filePath);
     if (!resolved) return null;
     if (this.cache.has(resolved)) return this.cache.get(resolved)!;

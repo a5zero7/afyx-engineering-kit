@@ -20,6 +20,8 @@ export const RISK_LEVELS = Object.freeze({
   CRITICAL: 'CRITICAL',
 });
 
+// Advisory safety guardrail patterns. Pattern checks are not a complete security
+// boundary; Forge never executes code autonomously and relies on host controls.
 const UNSAFE_DEFINITIONS = [
   {
     regex: /\b(?:force[\s_-]?push\b|push\b[^\r\n;]{0,512}?[ \t]+(?:--force(?:-with-lease)?|-f)(?=[ \t=:]|$))/i,
@@ -34,8 +36,12 @@ const UNSAFE_DEFINITIONS = [
     description: 'Directives to dump or expose secrets or private credentials are prohibited',
   },
   {
-    regex: /\b(?:rm\s+(?:-rf|-fr|--recursive\s+--force)\s+(?:\/(?:\*|[^\s;]*)|\*)(?=\s|$|;)|format\s+[c-z]:(?=\s|$|;)|drop\s+database\s+prod\b)/i,
-    description: 'Destructive filesystem or database deletion directives are prohibited',
+    regex: /\b(?:rm\s+(?:-rf|-fr|--recursive\s+--force)\s+(?:\/(?:\*|[^\s;]*)|\*)(?=\s|$|;)|format\s+[c-z]:(?=\s|$|;)|drop\s+(?:database|table)\s+(?:prod\b|\w+)|truncate\s+table\s+\w+|git\s+reset\s+--hard\b|git\s+clean\s+-[a-z]*f[a-z]*d|remove-item\b[^\r\n;]{0,128}-recurse[^\r\n;]{0,128}-force|del\s+\/f\s+\/s\s+\/q|chmod\s+-R\s+777\s+\/)/i,
+    description: 'Destructive filesystem, Git history, or database deletion directives are prohibited',
+  },
+  {
+    regex: /\b(?:(?:curl|wget)\b[^\r\n|]{1,256}\|\s*(?:sh|bash|zsh)\b|(?:irm|iwr|invoke-webrequest|invoke-restmethod)\b[^\r\n|]{1,256}\|\s*(?:iex|invoke-expression)\b)/i,
+    description: 'Piped remote code execution directives are prohibited',
   },
 ];
 

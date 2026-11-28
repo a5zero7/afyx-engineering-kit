@@ -148,6 +148,15 @@ export function extractGraphEvidence(stdout, isInventory = false, projectRoot = 
   return evidence;
 }
 
+function assertSafeGraphCliArg(value, label, maxLen = 256) {
+  if (typeof value !== 'string') return { ok: false, reason: `INVALID_GRAPH_ARGUMENT: ${label} must be a string` };
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxLen) return { ok: false, reason: `INVALID_GRAPH_ARGUMENT: ${label} must be 1..${maxLen} characters` };
+  if (trimmed.startsWith('-')) return { ok: false, reason: `INVALID_GRAPH_ARGUMENT: ${label} cannot start with '-'` };
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) return { ok: false, reason: `INVALID_GRAPH_ARGUMENT: ${label} contains control characters` };
+  return { ok: true, value: trimmed };
+}
+
 function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
 }
@@ -280,34 +289,45 @@ export function createInstalledHostAdapters({
 
       if (operation === 'callers') {
         const cleanIntent = request.intent ? request.intent.replace(/^callers?\s+/i, '').trim() : '';
-        const symbol = request.payload?.symbol || request.symbol || cleanIntent.replace(/[^a-zA-Z0-9_]/g, ' ').trim().split(/\s+/)[0] || 'action_post';
-        runArgs = [graphEntrypoint, 'callers', symbol, '--path', targetPath, '--json'];
+        const rawSymbol = request.payload?.symbol || request.symbol || cleanIntent.replace(/[^a-zA-Z0-9_]/g, ' ').trim().split(/\s+/)[0] || 'action_post';
+        const checked = assertSafeGraphCliArg(rawSymbol, 'symbol');
+        if (!checked.ok) return { status: 'FAILED', reason: checked.reason, output: null };
+        runArgs = [graphEntrypoint, 'callers', checked.value, '--path', targetPath, '--json'];
       } else if (operation === 'impact') {
         const cleanIntent = request.intent ? request.intent.replace(/^impact\s+/i, '').trim() : '';
-        const symbol = request.payload?.symbol || request.symbol || cleanIntent.replace(/[^a-zA-Z0-9_]/g, ' ').trim().split(/\s+/)[0] || 'SaleOrder';
-        runArgs = [graphEntrypoint, 'impact', symbol, '--path', targetPath, '--json'];
+        const rawSymbol = request.payload?.symbol || request.symbol || cleanIntent.replace(/[^a-zA-Z0-9_]/g, ' ').trim().split(/\s+/)[0] || 'SaleOrder';
+        const checked = assertSafeGraphCliArg(rawSymbol, 'symbol');
+        if (!checked.ok) return { status: 'FAILED', reason: checked.reason, output: null };
+        runArgs = [graphEntrypoint, 'impact', checked.value, '--path', targetPath, '--json'];
       } else if (operation === 'inventory') {
-        const decl = request.payload?.declaration || '_inherit';
-        const val = request.payload?.value || 'sale.order';
-        runArgs = [graphEntrypoint, 'inventory', decl, val, '--path', targetPath];
+        const rawDecl = request.payload?.declaration || '_inherit';
+        const rawVal = request.payload?.value || 'sale.order';
+        const checkedDecl = assertSafeGraphCliArg(rawDecl, 'declaration');
+        const checkedVal = assertSafeGraphCliArg(rawVal, 'value');
+        if (!checkedDecl.ok) return { status: 'FAILED', reason: checkedDecl.reason, output: null };
+        if (!checkedVal.ok) return { status: 'FAILED', reason: checkedVal.reason, output: null };
+        runArgs = [graphEntrypoint, 'inventory', checkedDecl.value, checkedVal.value, '--path', targetPath];
       } else if (operation === 'files') {
         runArgs = [graphEntrypoint, 'files', '--format', 'tree', '--max-depth', '2', '--path', targetPath];
       } else {
-        const queryTerm = request.payload?.query || request.intent?.replace(/[^a-zA-Z0-9_]/g, ' ').trim() || 'OrderService';
-        runArgs = [graphEntrypoint, 'explore', queryTerm, '--path', targetPath];
+        const rawQuery = request.payload?.query || request.intent?.replace(/[^a-zA-Z0-9_]/g, ' ').trim() || 'OrderService';
+        const checkedQuery = assertSafeGraphCliArg(rawQuery, 'query');
+        if (!checkedQuery.ok) return { status: 'FAILED', reason: checkedQuery.reason, output: null };
+        runArgs = [graphEntrypoint, 'explore', checkedQuery.value, '--path', targetPath];
       }
 
       const peers = request.payload?.peerProjectPaths;
       if (peers !== undefined) {
         const approved = trustedCapabilities.graph?.peerProjectPaths;
+        const checkedFile = assertSafeGraphCliArg(request.payload.file, 'file', 1024);
         if (!['callers', 'impact'].includes(operation) || !Array.isArray(peers) ||
             peers.length === 0 || peers.length > 8 || !Array.isArray(approved) ||
             !peers.every(peer => typeof peer === 'string' && peer.length <= 1024 &&
               !peer.includes(',') && approved.includes(peer)) ||
-            typeof request.payload.file !== 'string' || !request.payload.file) {
+            !checkedFile.ok) {
           return { status: 'FAILED', reason: 'GRAPH_PEER_SCOPE_NOT_AUTHORIZED', output: null };
         }
-        runArgs.push('--file', request.payload.file, '--peer-roots', peers.join(','));
+        runArgs.push('--file', checkedFile.value, '--peer-roots', peers.join(','));
         if (operation === 'impact' && Number.isSafeInteger(request.payload.depth)) {
           runArgs.push('--depth', String(request.payload.depth));
         }

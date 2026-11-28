@@ -12,7 +12,7 @@ import {
   type WorktreeIndexMismatch,
 } from '../sync/worktree';
 import type { Edge, Node, NodeKind } from '../types';
-import { redactSourceLiterals, validatePathWithinRoot, validateProjectPath } from '../utils';
+import { isSensitiveFilePath, redactSourceLiterals, validatePathWithinRoot, validateProjectPath } from '../utils';
 import { describeSynthesizedEdge, type SynthesizedEdgeNote } from './dynamic-edge-notes';
 import { executeExploreTool, getExploreBudget } from './explore-tool';
 import { executeFilesTool } from './files-tool';
@@ -47,6 +47,65 @@ import {
   errorToolResult,
   stripInternalToolResult,
 } from './tool-results';
+
+function normalizeScopePrefix(prefix: string): string {
+  return prefix.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+}
+
+function isFileWithinScope(filePath: string | undefined | null, scopePrefix: string): boolean {
+  if (!scopePrefix) return true;
+  if (typeof filePath !== 'string' || !filePath) return false;
+  const norm = filePath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  const prefix = normalizeScopePrefix(scopePrefix);
+  if (process.platform === 'win32') {
+    const ln = norm.toLowerCase();
+    const lp = prefix.toLowerCase();
+    return ln === lp || ln.startsWith(`${lp}/`);
+  }
+  return norm === prefix || norm.startsWith(`${prefix}/`);
+}
+
+function createScopedGraphProxy(cg: AfyxGraph, scopePrefix: string): AfyxGraph {
+  const prefix = normalizeScopePrefix(scopePrefix);
+  if (!prefix) return cg;
+  const filterNodes = (nodes: Node[]) => nodes.filter((n) => isFileWithinScope(n.filePath, prefix));
+  return new Proxy(cg, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== 'function') return value;
+      switch (prop) {
+        case 'getNode':
+          return (...args: unknown[]) => {
+            const node = value.apply(target, args) as Node | null | undefined;
+            return node && isFileWithinScope(node.filePath, prefix) ? node : null;
+          };
+        case 'getNodesByName':
+        case 'searchNodes':
+        case 'getNodesByFile':
+        case 'getFileNodes':
+        case 'findSymbols':
+          return (...args: unknown[]) => filterNodes(value.apply(target, args) as Node[]);
+        case 'getCallers':
+        case 'getCallees':
+          return (...args: unknown[]) => {
+            const items = value.apply(target, args) as Array<{ node?: Node; filePath?: string }>;
+            return items.filter((item) => isFileWithinScope(item.node?.filePath ?? item.filePath, prefix));
+          };
+        case 'getFiles':
+        case 'getAllFiles':
+          return (...args: unknown[]) => {
+            const files = value.apply(target, args) as Array<string | { path?: string; filePath?: string }>;
+            return files.filter((item) => {
+              const p = typeof item === 'string' ? item : (item.filePath ?? item.path);
+              return isFileWithinScope(p, prefix);
+            });
+          };
+        default:
+          return value.bind(target);
+      }
+    },
+  });
+}
 
 export { PathRefusalError } from '../errors';
 export {
@@ -226,10 +285,32 @@ export class ToolHandler {
         return await this.handleStatus(args);
       }
 
-      const raw =
-        this.queryPool?.healthy && this.queryPool.ready
-          ? await this.queryPool.run(toolName, args)
-          : await this.executeReadTool(toolName, args);
+      const scopePrefix = typeof args.__authorizedScopePrefix === 'string'
+        ? normalizeScopePrefix(args.__authorizedScopePrefix)
+        : '';
+      if (scopePrefix) {
+        for (const key of ['file', 'path'] as const) {
+          const val = args[key];
+          if (typeof val === 'string' && val.trim()) {
+            const norm = val.replace(/\\/g, '/').replace(/^\.\//, '');
+            if (norm.startsWith('..') || norm.includes('/../') || (norm.startsWith('/') && !isFileWithinScope(norm, scopePrefix))) {
+              return this.errorResult('Requested path is outside the authorized workspace scope.');
+            }
+          }
+        }
+      }
+
+      const prevScope = this.activeScopePrefix;
+      this.activeScopePrefix = scopePrefix;
+      let raw: ToolResult;
+      try {
+        raw =
+          !scopePrefix && this.queryPool?.healthy && this.queryPool.ready
+            ? await this.queryPool.run(toolName, args)
+            : await this.executeReadTool(toolName, args);
+      } finally {
+        this.activeScopePrefix = prevScope;
+      }
 
       const projectPath = args.projectPath as string | undefined;
       return this.withStalenessNotice(
@@ -355,10 +436,15 @@ export class ToolHandler {
     return new NotIndexedError(guidance.filter(Boolean).join('\n'));
   }
 
+  private activeScopePrefix = '';
+
   private getAfyxGraph(projectPath?: string): AfyxGraph {
+    const wrap = (graph: AfyxGraph) => this.activeScopePrefix
+      ? createScopedGraphProxy(graph, this.activeScopePrefix)
+      : graph;
     if (!projectPath) {
       if (!this.cg) throw this.buildMissingDefaultError();
-      return this.reopenIfReplaced(this.cg);
+      return wrap(this.reopenIfReplaced(this.cg));
     }
 
     if (existsSync(projectPath)) {
@@ -377,15 +463,15 @@ export class ToolHandler {
     }
 
     if (this.cg && this.cg.getProjectRoot() === indexRoot) {
-      return this.reopenIfReplaced(this.cg);
+      return wrap(this.reopenIfReplaced(this.cg));
     }
 
     const existing = this.projectCache.get(indexRoot);
-    if (existing) return this.reopenIfReplaced(existing);
+    if (existing) return wrap(this.reopenIfReplaced(existing));
 
     const opened = loadGraphClass().openSync(indexRoot);
     this.projectCache.set(indexRoot, opened);
-    return opened;
+    return wrap(opened);
   }
 
   private reopenIfReplaced(graph: AfyxGraph): AfyxGraph {
@@ -589,6 +675,8 @@ export class ToolHandler {
       validateSymbol: (value) => this.validateString(value, 'symbol'),
       isFileStale: (filePath) => this.isFileStaleOnDisk(cg, filePath),
       readCurrentFile: (filePath) => {
+        if (isSensitiveFilePath(filePath)) return null;
+        if (this.activeScopePrefix && !isFileWithinScope(filePath, this.activeScopePrefix)) return null;
         const absolute = validatePathWithinRoot(cg.getProjectRoot(), filePath);
         if (!absolute) return null;
         try {
@@ -616,8 +704,15 @@ export class ToolHandler {
 
   private async handleFiles(args: Record<string, unknown>): Promise<ToolResult> {
     const cg = this.getAfyxGraph(args.projectPath as string | undefined);
+    let scopedPath = args.path as string | undefined;
+    if (this.activeScopePrefix) {
+      if (!scopedPath) scopedPath = this.activeScopePrefix;
+      else if (!isFileWithinScope(scopedPath, this.activeScopePrefix)) {
+        scopedPath = `${this.activeScopePrefix}/${scopedPath.replace(/^\/+/, '')}`;
+      }
+    }
     return executeFilesTool(cg, {
-      path: args.path as string | undefined,
+      path: scopedPath,
       pattern: args.pattern as string | undefined,
       format: args.format,
       includeMetadata: args.includeMetadata,

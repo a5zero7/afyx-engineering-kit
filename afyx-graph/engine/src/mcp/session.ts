@@ -12,7 +12,8 @@
  * `__tests__/mcp-initialize.test.ts` still drive this code path.
  */
 
-import { resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validatePathWithinRoot, validateProjectPath } from '../utils';
 import { JsonRpcRequest, JsonRpcNotification, JsonRpcTransport, ErrorCodes } from './transport';
@@ -211,9 +212,9 @@ export class MCPSession {
     });
 
     if (explicitPath) {
-      this.projectRoots = [this.explicitProjectPath
-        ? resolveServerRoot(explicitPath).root ?? explicitPath
-        : explicitPath];
+      // Keep authorized query scope strictly at the requested workspace root;
+      // never widen authorization up to a shared parent index storage root.
+      this.projectRoots = [resolve(explicitPath)];
       // Kick off engine init in the background. If another session in the
       // same daemon already opened the project, `ensureInitialized` is a
       // ~free no-op — N concurrent clients pay exactly one open.
@@ -267,35 +268,64 @@ export class MCPSession {
     const hasRequestedPath = typeof requestedPath === 'string' && requestedPath.length > 0;
     const projectPath = hasRequestedPath
       ? resolve(requestedPath)
-      : this.engine.getProjectPath();
-    if (projectPath && (hasRequestedPath || this.projectRoots.length > 0) && !this.isProjectAuthorized(projectPath)) {
+      : (this.projectRoots[0] ?? this.engine.getProjectPath());
+    const authScope = projectPath && (hasRequestedPath || this.projectRoots.length > 0)
+      ? this.authorizeProjectScope(projectPath)
+      : { authorized: true, scopePrefix: '' };
+    if (!authScope.authorized) {
       this.transport.sendError(request.id, ErrorCodes.InvalidParams, 'Project path is outside the MCP session workspace roots.');
       return;
+    }
+
+    const sanitizedArgs: Record<string, unknown> = { ...toolArgs };
+    delete sanitizedArgs.__authorizedScopePrefix;
+    if (authScope.scopePrefix) {
+      sanitizedArgs.__authorizedScopePrefix = authScope.scopePrefix;
     }
 
     const handler = this.engine.getToolHandler();
     const result = await this.context.execute(
       toolName,
-      toolArgs,
+      sanitizedArgs,
       (name, args) => handler.executeRuntime(name, args),
     );
     if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} done\n`);
     const publicResult = await this.ace.maybeOptimize(
-      toolName, toolArgs, result, this.engine.getProjectPath() ?? this.explicitProjectPath,
+      toolName, sanitizedArgs, result, this.engine.getProjectPath() ?? this.explicitProjectPath,
     );
     this.transport.sendResult(request.id, publicResult);
   }
 
-  private isProjectAuthorized(projectPath: string): boolean {
+  private canonicalPath(target: string): string {
+    const resolved = resolve(target);
+    try { return realpathSync(resolved); } catch { return resolved; }
+  }
+
+  private authorizeProjectScope(projectPath: string): { authorized: boolean; scopePrefix: string } {
     const fallbackRoot = this.engine.getProjectPath() ?? (resolveServerRoot(process.cwd()).root ?? process.cwd());
     const roots = this.projectRoots.length > 0
       ? this.projectRoots
       : [fallbackRoot];
-    return roots.some((root) => {
-      if (validatePathWithinRoot(root, projectPath) === null) return false;
+    for (const root of roots) {
+      if (validatePathWithinRoot(root, projectPath) === null) continue;
       const indexRoot = findNearestAfyxGraphRoot(projectPath);
-      return indexRoot === null || validatePathWithinRoot(root, indexRoot) !== null;
-    });
+      if (indexRoot === null || validatePathWithinRoot(root, indexRoot) !== null) {
+        return { authorized: true, scopePrefix: '' };
+      }
+      const realRoot = this.canonicalPath(root);
+      const realIndex = this.canonicalPath(indexRoot);
+      const parentOfRoot = this.canonicalPath(dirname(realRoot));
+      const sameParent = process.platform === 'win32'
+        ? realIndex.toLowerCase() === parentOfRoot.toLowerCase()
+        : realIndex === parentOfRoot;
+      if (sameParent) {
+        const rel = relative(realIndex, realRoot).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        if (rel && !rel.startsWith('..')) {
+          return { authorized: true, scopePrefix: rel };
+        }
+      }
+    }
+    return { authorized: false, scopePrefix: '' };
   }
 
   /**

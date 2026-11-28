@@ -1,10 +1,17 @@
 /** Bounded, deterministic planning facts. No source edit or tool execution occurs here. */
 
 // Scope is independent of domain classification and does not grant execution rights.
-const INSPECTION_SCOPE = /\b(?:read[\s-]+only|(?:investigation|audit|advisory|analysis|inspection)[\s-]+only|(?:investigat(?:e|ion)|analy(?:ze|se|sis)|inspect(?:ion)|review|audit)\s+only|only\s+(?:investigate|analyze|analyse|inspect|review|audit)|security audit|audit keamanan|baca[\s-]+saja|(?:investigasi|audit|analisis|inspeksi|panduan|saran)\s+saja|(?:do not|must not|without|no)\s+(?:(?:modify|edit|change|write)(?:ing)?\s+(?:the\s+)?(?:source|code|files)|(?:code|source|file)\s+(?:changes|edits))|(?:jangan|tanpa|dilarang)\s+(?:mengubah|ubah|menyunting|edit|modifikasi|perubahan)\s+(?:kode|berkas|file))\b/i;
+const EXPLICIT_READ_ONLY_SCOPE = /\b(?:read[\s-]+only|(?:investigation|audit|advisory|analysis|inspection)[\s-]+only|(?:investigat(?:e|ion)|analy(?:ze|se|sis)|inspect(?:ion)|review|audit)\s+only|only\s+(?:investigate|analyze|analyse|inspect|review|audit)|security audit|audit keamanan|baca[\s-]+saja|(?:investigasi|audit|analisis|inspeksi|panduan|saran)\s+saja|(?:do not|must not|without|no)\s+(?:(?:modify|edit|change|write)(?:ing)?\s+(?:the\s+)?(?:source|code|files|anything)|(?:code|source|file)\s+(?:changes|edits))|(?:jangan|tanpa|dilarang)\s+(?:mengubah|ubah|menyunting|edit|modifikasi|perubahan)\s+(?:kode|berkas|file|apa\s*pun))\b/i;
+
+const READ_ONLY_INTENT_VERBS = /\b(?:explain|summarize|summarise|describe|inspect|review|audit|analyze|analyse|investigate|diagnose|list\s+(?:callers|callees|files|dependencies|symbols)|find\s+(?:callers|callees|references|usages)|check\s+(?:what|why|how|whether|if)|jelaskan|ringkas|periksa|tinjau|analisis|investigasi|temukan\s+pemanggil)\b/i;
+
+const IMPLEMENTATION_INTENT_VERBS = /\b(?:fix|implement|refactor|update|patch|edit|modify|add|create|delete|remove|write|migrate|upgrade|replace|rename|perbaiki|implementasikan|ubah|tambahkan|hapus|buat|tulis|refaktor)\b/i;
 
 export function requiresInspectionPlan(taskText) {
-  return INSPECTION_SCOPE.test(taskText);
+  const text = String(taskText || '');
+  if (EXPLICIT_READ_ONLY_SCOPE.test(text)) return true;
+  if (READ_ONLY_INTENT_VERBS.test(text) && !IMPLEMENTATION_INTENT_VERBS.test(text)) return true;
+  return false;
 }
 
 const MAX_ITEMS = 12;
