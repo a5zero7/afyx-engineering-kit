@@ -77,7 +77,7 @@ export const COMMAND_ALLOWED_OPTIONS = {
     'contextRuntimeRoot', 'forgeRuntimeRoot', 'graphRuntimeRoot',
     'customComponents', 'componentActions',
     'dryRun', 'validateOnly', 'force', 'allowDowngrade', 'offline', 'noBuildFallback', 'verifyAttestation',
-    'skipProviderConfiguration', 'nonInteractive', 'ui'
+    'skipProviderConfiguration', 'skipGraphPathUpdate', 'nonInteractive', 'ui'
   ]),
   verify: new Set([
     'preset', 'provider', 'providerScope', 'workspaceRoot', 'skillsRoot',
@@ -94,7 +94,7 @@ export const COMMAND_ALLOWED_OPTIONS = {
     'contextRuntimeRoot', 'forgeRuntimeRoot', 'graphRuntimeRoot',
     'customComponents', 'componentActions',
     'dryRun', 'allowDowngrade', 'offline', 'noBuildFallback', 'verifyAttestation', 'skipProviderConfiguration',
-    'skipSelfUpdate', 'nonInteractive'
+    'skipSelfUpdate', 'skipGraphPathUpdate', 'nonInteractive'
   ]),
   uninstall: new Set([
     'skillsRoot', 'provider', 'providerScope', 'workspaceRoot',
@@ -114,6 +114,7 @@ const OPTIONS = {
   offline: { key: 'offline', type: 'boolean' },
   'no-build-fallback': { key: 'noBuildFallback', type: 'boolean' },
   'verify-attestation': { key: 'verifyAttestation', type: 'boolean' },
+  'skip-graph-path-update': { key: 'skipGraphPathUpdate', type: 'boolean' },
   'skip-provider-configuration': { key: 'skipProviderConfiguration', type: 'boolean' },
   'skip-self-update': { key: 'skipSelfUpdate', type: 'boolean' },
   'remove-provider-configuration': { key: 'removeProviderConfiguration', type: 'boolean' },
@@ -188,6 +189,7 @@ Options:
   --graph-runtime-root <path>     Explicit runtime root for Afyx Graph (Windows)
   --custom-component <id>         Specify individual component (repeatable)
   --component <id=action>         Individual component lifecycle action (repeatable)
+  --skip-graph-path-update        Prevent Graph from editing Windows User PATH
   --skip-provider-configuration   Bypass AI provider host MCP and skill registration
   --skip-self-update              Skip git self-update during update command
   --remove-provider-configuration Remove configured provider entries during uninstall
@@ -418,6 +420,7 @@ export function buildSubprocessCall(command, options = {}, platform = process.pl
     if (effectiveOptions.allowDowngrade && (command === 'install' || command === 'update')) psArgs.push('-AllowDowngrade');
     if (effectiveOptions.offline && (command === 'install' || command === 'update')) psArgs.push('-Offline');
     if (effectiveOptions.noBuildFallback && (command === 'install' || command === 'update')) psArgs.push('-NoBuildFallback');
+    if (effectiveOptions.skipGraphPathUpdate && (command === 'install' || command === 'update')) psArgs.push('-SkipGraphPathUpdate');
     if (effectiveOptions.skipProviderConfiguration && (command === 'install' || command === 'update' || command === 'verify')) psArgs.push('-SkipProviderConfiguration');
     if (effectiveOptions.skipSelfUpdate && command === 'update' && isGitRepo) psArgs.push('-SkipSelfUpdate');
     if (effectiveOptions.removeProviderConfiguration && command === 'uninstall') psArgs.push('-RemoveProviderConfiguration');

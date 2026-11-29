@@ -2769,7 +2769,7 @@
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c3e6de8a645df8849f986c987793d98ffcdf2e50424edd782deae8e3fb6bd4c9",
+      "reviewedSha256": "b7a0b2303addbd7aefb4a52905d4af84530d0daafe7e9ebb33be8d753fb62a2b",
       "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362)."
     },
     {
@@ -2973,8 +2973,8 @@
     {
       "path": "scripts/afyx-npm-installer.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "17a5d1b4794a54655540c7eb4944924660fd9de276728ae3ae3152d099ef36b6",
-      "evidence": "Installer UX v2 with synchronized universal capability summaries, help text, and version 0.1.0-alpha.12 (AFYX-77)."
+      "reviewedSha256": "178c50e07cf430f73d0eb085301c079dead9bca154740a0b40b24150f3543e44",
+      "evidence": "Installer UX v2 universal capability summaries and CLI dispatch; AFYX-388 preserves the safe Windows Graph PATH opt-out through the npm CLI."
     },
     {
       "path": "scripts/afyx-optional-capabilities.mjs",
@@ -3171,25 +3171,25 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "51b6df8e68c0bd452b925e3af0ff1f6b044cc68ac4d239ea77fe93eca6f925ce",
+      "reviewedSha256": "4b544728d7c4b6f23886778a0a3f200049197dc46b6234d38264c5db9ba1e388",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "beca36c6df6b2dc5213ac2d48de092579acf52d37e447cd24fd2e1a981365eec",
+      "reviewedSha256": "1432501cc8fca2dc798570d83f3858eb58e1b442709b502a472381efa1382343",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5c6746e9acaeef28e4966e4c98cf00fc0f020da461c9a114150e76a87997e6f6",
+      "reviewedSha256": "f57b43098f60a93fc1f7b6f8489addf4e0e93c19dab67babbbb4e25b44050a51",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "56ab9c5752427a7e8bc09380b3dea29eb49cb39215b8f7d5dd43ed5fd878c1c1",
+      "reviewedSha256": "919774ef8e6c1802663f4fd75839f732fdd7789a9797517b81373168da977d99",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

@@ -70,6 +70,12 @@ case "$AFYX_STATE" in
   'NOT INSTALLED') line INFO 'Afyx Engineering Expert' 'not installed (optional)' ;;
   *) line WARN 'Afyx Engineering Expert' "$AFYX_STATE: $AFYX_DETAIL" ;;
 esac
+afyx_component_evaluate afyx-ui-architect
+case "$AFYX_STATE" in
+  HEALTHY) line OK 'Afyx UI Architect' "$AFYX_VERSION" ;;
+  'NOT INSTALLED') line INFO 'Afyx UI Architect' 'not installed (optional)' ;;
+  *) line WARN 'Afyx UI Architect' "$AFYX_STATE: $AFYX_DETAIL" ;;
+esac
 afyx_component_evaluate afyx-graph
 case "$AFYX_STATE" in
   HEALTHY) line OK 'Afyx Graph' "$AFYX_VERSION"; printf '     State: %s\n' "$AFYX_STATE" ;;

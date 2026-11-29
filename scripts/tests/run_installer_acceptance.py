@@ -23,7 +23,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parents[2]
-ENTER, DOWN, HOME, END = b"\r", b"\x1b[B", b"\x1b[H", b"\x1b[F"
+ENTER, ESC, DOWN, HOME, END = b"\r", b"\x1b", b"\x1b[B", b"\x1b[H", b"\x1b[F"
 
 
 def digest(path):
@@ -45,7 +45,7 @@ def main():
     parser.add_argument("--cases", default="minimal,recommended,custom,full,reinstall")
     args = parser.parse_args()
     cases = args.cases.split(",")
-    if any(case not in {"minimal", "recommended", "custom", "full", "reinstall"} for case in cases):
+    if any(case not in {"minimal", "recommended", "custom", "custom-ui", "full", "reinstall"} for case in cases):
         parser.error("Unknown acceptance case")
     source_root = Path(args.source).resolve()
     output = Path(args.output).resolve(); output.mkdir(parents=True, exist_ok=True)
@@ -110,7 +110,7 @@ def main():
     receipt = output / "acceptance-result.json"
     receipt.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     for case in cases:
-        preset = "full" if case == "reinstall" else case
+        preset = "full" if case == "reinstall" else "custom" if case == "custom-ui" else case
         previous_logs = set((fixture / "temp").glob("afyx-installer-execution-*/backend.log"))
         started = time.monotonic(); terminal = TerminalProcess(command, project, env)
         case_dir = output / case; case_dir.mkdir(exist_ok=True)
@@ -134,14 +134,37 @@ def main():
             configure_marker = terminal.send((str(preset_index + 1).encode() if args.plain else (b'' if args.legacy_navigation else HOME) + DOWN * preset_index) + ENTER)
             if preset == "custom":
                 frame("03-components", "Space: toggle components.", after=configure_marker)
-                configure_marker = terminal.send((b"1,2" if args.plain else b" " + DOWN + b" ") + ENTER)
+                if case == "custom-ui":
+                    configure_marker = terminal.send((b"4" if args.plain else DOWN * 3 + b" ") + ENTER)
+                else:
+                    configure_marker = terminal.send((b"1,2" if args.plain else b" " + DOWN + b" ") + ENTER)
             frame("03-configure", "Global provider scope", after=configure_marker)
             review_marker = terminal.send(ENTER)
             frame("04-review", "Apply exactly", after=review_marker)
             apply_marker = terminal.send(ENTER)
             frame("05-finish", "Finish - PASS" if args.plain else "Finish — PASS", after=apply_marker)
             assert "verify exit=0" in (terminal.raw.decode("utf-8", "replace") if args.plain else terminal.screen()), terminal.screen()
-            terminal.send(ENTER)
+            if case == "custom-ui":
+                ui_skill = fixture / "skills" / "afyx-ui-architect" / "SKILL.md"
+                assert ui_skill.is_file(), f"Custom TUI selection did not install UI Architect: {ui_skill}"
+                new_logs = set((fixture / "temp").glob("afyx-installer-execution-*/backend.log")) - previous_logs
+                verification_reports = [log.with_name("verification.json") for log in new_logs]
+                selected_ui_verified = False
+                for report_path in verification_reports:
+                    if not report_path.is_file():
+                        continue
+                    report = json.loads(report_path.read_text(encoding="utf-8-sig"))
+                    rows = report.get("rows", [])
+                    selected_ui_verified = selected_ui_verified or any(
+                        row.get("name") == "Plan/afyx-ui-architect" and row.get("state") == "OK"
+                        for row in rows if isinstance(row, dict)
+                    )
+                assert selected_ui_verified, "TUI verification did not record Plan/afyx-ui-architect: OK"
+                result["selectedComponents"] = ["afyx-ui-architect"]
+                result["installedSkillSha256"] = digest(ui_skill)
+            # The finish screen's explicit action is Esc: finish. Enter can
+            # leave the selected receipt panel open on Windows ConPTY.
+            terminal.send(ESC)
             deadline = time.monotonic() + 20
             while terminal.poll() is None and time.monotonic() < deadline: terminal.pump()
             assert terminal.poll() == 0, terminal.screen()

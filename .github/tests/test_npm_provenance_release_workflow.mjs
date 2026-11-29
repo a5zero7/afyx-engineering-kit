@@ -19,14 +19,21 @@ test('release workflow regression is wired into dev CI and tag staging', () => {
 
 test('publish is gated by exact staged artifact acceptance without publish credentials', () => {
   const accept = workflow.split('  accept:\n')[1]?.split('  publish:\n')[0] ?? '';
+  const acceptWindows = workflow.split('  accept-windows:\n')[1]?.split('  publish:\n')[0] ?? '';
   const publish = workflow.split('  publish:\n')[1] ?? '';
   assert.ok(accept.startsWith('    needs: stage\n'));
   assert.ok(accept.includes('name: afyx-npm-release-candidate'));
   assert.ok(accept.includes('AFYX_NPM_RELEASE_TARBALL="$candidate" node --test scripts/tests/test_npm_package_smoke.mjs'));
+  assert.ok(accept.includes('python3 scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/afyx-ui-tui-acceptance" --tarball "$candidate" --npx-cli "$(command -v npx)" --cases custom-ui'));
+  assert.ok(packageSmoke.includes('complete platform full selection plus explicit UI Architect'));
+  assert.ok(acceptWindows.startsWith('    needs: stage\n'));
+  assert.ok(acceptWindows.includes('runs-on: windows-latest'));
+  assert.ok(acceptWindows.includes('AFYX_NPM_RELEASE_TARBALL=$candidate'));
+  assert.ok(acceptWindows.includes('node --test scripts/tests/test_npm_package_smoke.mjs'));
   assert.ok(accept.includes('npm install --offline --ignore-scripts'));
   assert.ok(!accept.includes('NPM_TOKEN'));
   assert.ok(!accept.includes('id-token: write'));
-  assert.ok(publish.startsWith('    needs: accept\n'));
+  assert.ok(publish.startsWith('    needs: [accept, accept-windows]\n'));
 });
 
 test('publish consumes a verified regular local tarball and keeps provenance', () => {

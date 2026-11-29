@@ -32,7 +32,7 @@ $SelectedComponent = @($SelectedComponent | ForEach-Object { $_ -split ',' } | F
 $Provider = @($Provider | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 
-Write-Host 'Afyx Engineering Kit v1.3.1 — Windows uninstaller (PowerShell)'
+Write-Host 'Afyx Engineering Kit v1.3.2 — Windows uninstaller (PowerShell)'
 if ($All) {
     $RemoveProviderConfiguration = $true
     $RemoveUsageTracker = $true

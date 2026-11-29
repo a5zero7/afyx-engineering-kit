@@ -131,8 +131,47 @@ jobs:
           installed_version=$(node -e 'console.log(require(process.argv[1]).version)' "${{ runner.temp }}/afyx-npm-installed/node_modules/afyx-engineering-kit/package.json")
           test "$installed_version" = "$version"
           AFYX_NPM_RELEASE_TARBALL="$candidate" node --test scripts/tests/test_npm_package_smoke.mjs
+      - name: Exercise custom UI Architect selection in TUI against the exact staged package
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          candidate="$RUNNER_TEMP/afyx-publish-candidate/afyx-npm-release/afyx-engineering-kit-$version.tgz"
+          python3 scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/afyx-ui-tui-acceptance" --tarball "$candidate" --npx-cli "$(command -v npx)" --cases custom-ui
+  accept-windows:
+    needs: stage
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: afyx-npm-release-candidate
+          path: ${{ runner.temp }}/afyx-publish-candidate
+      - name: Accept complete Windows installation from the exact staged candidate
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $candidate = Join-Path $env:RUNNER_TEMP "afyx-publish-candidate/afyx-npm-release/afyx-engineering-kit-$version.tgz"
+          if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "Exact staged candidate is missing: $candidate" }
+          "AFYX_NPM_RELEASE_TARBALL=$candidate" | Out-File -LiteralPath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Smoke-test exact Windows package and full component selection
+        shell: pwsh
+        run: |
+          node --test scripts/tests/test_npm_package_smoke.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   publish:
-    needs: accept
+    needs: [accept, accept-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1,5 +1,26 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.3.2 — Checkpoint korektif pra-publikasi (2026-11-29)
+
+**Status:** koreksi AFYX-388 diterapkan. Validasi working-source dan lima gerbang repository lokal telah lulus pada checkpoint sebelumnya; DEV_CI/MAIN_CI pada SHA final, kandidat persis, tag, publikasi, dan public acceptance tetap menunggu. Bagian ini tidak menyatakan V1.3.2 tersedia untuk publik. Identitas rilis final dan hasil pasca-tag harus dicatat pada receipt rilis dan Jira.
+
+**Akar masalah terverifikasi:** manifest sudah mendaftarkan `afyx-ui-architect` sebagai komponen skill opsional dan TUI dapat merencanakan seleksinya, tetapi dispatch installer PowerShell/Bash tidak memasukkan ID tersebut ke seluruh daftar komponen, definisi skill, dan proyeksi. Verify/doctor juga tidak menampilkan status komponen opsional secara konsisten. Tarball npm V1.3.1 terverifikasi dengan SHA-256 `361ed4811a461b11fc4859674a96c03a79b908d7a526e85dd82e06436c66785e` dan source `e64b3891a98e2a3ab8a06bbdc889dbb48191a31f`; smoke terarah mereproduksi instalasi terpilih tanpa skill serta `Plan/afyx-ui-architect - MISSING; ownership=NONE; repair=INSTALL`.
+
+**Perubahan:** kedua backend installer kini mengakui komponen terpilih, memasang dan memproyeksikannya melalui lifecycle skill yang ada, dan menyediakan status untuk verify/doctor. Ketika tidak dipilih, UI Architect tetap opsional dan tidak dipasang otomatis. Ownership asing/korup tetap mengikuti penolakan lifecycle yang ada. Regression mencakup install, verifikasi, missing-selected negative case, repair/update, idempotensi, proyeksi enam root, targeted/full uninstall, preservasi file asing, minimal/opsional, serta jalur TUI custom. Tidak ada perubahan pada kebijakan preset.
+
+| Acceptance | Status | Bukti dan batas |
+|---|---|---|
+| Reproduksi V1.3.1 | `PASS` | Tarball npm historis di `C:\Users\afif\AppData\Local\Temp\afyx-v131-residual-11530\public-evidence`; SHA dan source dicatat di atas. Baseline test gagal pada komponen terpilih seperti yang diharapkan. |
+| Lifecycle Windows pada working source | `PASS` | Receipt `afyx-v132-ui-architect-acceptance-20261129\lifecycle-28956\lifecycle-acceptance.json`; sembilan operasi, termasuk satu negative verify yang memang harus gagal; keenam root skill dan hash konten diverifikasi. |
+| TUI custom pada working source | `PASS` | Receipt `tui-esc-acceptance-20261129\acceptance-result.json`; `custom-ui`, hanya `afyx-ui-architect`, install/verify exit 0, `Plan/afyx-ui-architect: OK`, tanpa penulisan profil harian. Ini diagnostik working source, bukan exact-artifact acceptance. |
+| Gerbang repository pada working source | `PASS` | Ownership native, legacy identity, Graph, component, workspace hygiene self-tests, dan `git diff --check` lulus pada checkpoint lokal. Kandidat tetap perlu melewati CI sesuai SHA. |
+| Instalasi tujuh komponen Windows pada working tree kotor | `FAIL — CACHE FIXTURE` | Pengujian berhenti sebelum UI Architect karena cache arsip Graph bertanda `66911bb` ditolak terhadap sumber `e64b389` yang kotor. Ini bukan bukti acceptance produk dan tidak boleh dihitung PASS; kandidat CI bersih harus menjalankan acceptance paket yang sama. |
+| POSIX dan gerbang repository pada source final | `PENDING` | Harus lulus pada DEV_CI/MAIN_CI setelah commit. |
+| Exact-artifact acceptance sebelum publikasi | `PENDING` | TAG_CI menjalankan package smoke pada arsip staging yang sama di Ubuntu dan Windows; smoke memuat seluruh komponen `full` yang didukung platform serta UI Architect eksplisit, dan gate Linux juga menjalankan TUI custom terhadap arsip tersebut. |
+| Tag, provenance, distribusi, parity, dan public lifecycle | `PENDING` | Belum ada identitas V1.3.2 yang boleh dinyatakan publik sebelum seluruh gate aktual lulus. |
+
+Disposisi scope V1.3.1 tetap berlaku tanpa perubahan: N4 adalah batas retensi yang diterima; N15 fail-closed di luar isolasi terverifikasi; Engineering Expert tetap preview; Claude eksternal, pilot macOS, D.6, dan T07 tetap `DEFERRED_BY_OWNER_SCOPE`; B7 tetap tertutup dengan utilitas `INCONCLUSIVE` dan satu cadangan tak teralokasi; distribusi npm/GitHub tetap berlaku dan standalone Windows EXE tetap ditunda.
+
 ## V1.3.1 — Status Penerimaan Final (2026-11-29)
 
 ### Ringkasan otoritatif saat finalisasi

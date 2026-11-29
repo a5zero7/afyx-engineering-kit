@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.2] - 2026-11-29
+
+- Memperbaiki regresi AFYX-388: seleksi eksplisit `afyx-ui-architect` kini diteruskan melalui installer PowerShell dan Bash, dipasang pada root skill kanonis serta proyeksi provider, dan diverifikasi dengan ownership yang benar.
+- Menjaga UI Architect tetap opt-in: `minimal` tidak memasangnya; verify dan doctor melaporkan absennya sebagai informasi, sementara komponen yang dipilih tetapi hilang tetap gagal diverifikasi.
+- Menyelaraskan repair/update, uninstall terarah, dan pelaporan doctor/verify. Menambahkan regression lifecycle dan acceptance TUI pada gate paket rilis persis.
+- Menambahkan `--skip-graph-path-update` pada CLI npm agar acceptance instalasi penuh di Windows dapat memakai installer Graph tanpa mengubah User PATH.
+- Versi Kit menjadi 1.3.2; versi Graph standalone tetap 1.2.1. Status distribusi publik hanya ditetapkan oleh receipt rilis.
+
 ## [1.3.1] - 2026-11-29
 
 Tanggal ini adalah target identitas rilis; ketersediaan publik hanya diklaim setelah diverifikasi pada receipt rilis.

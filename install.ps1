@@ -62,9 +62,11 @@ if ($Provider.Count) {
 $bundledEfficientCoding = if (Test-Path (Join-Path $packageRoot 'skills\afyx-efficient-coding')) { Join-Path $packageRoot 'skills\afyx-efficient-coding' } else { Join-Path $packageRoot 'skills\efficient-coding' }
 $bundledOdooEngineering = if (Test-Path (Join-Path $packageRoot 'skills\afyx-odoo-engineering')) { Join-Path $packageRoot 'skills\afyx-odoo-engineering' } else { Join-Path $packageRoot 'skills\odoo-engineering' }
 $bundledEngineeringExpert = Join-Path $packageRoot 'skills\afyx-engineering-expert'
+$bundledUiArchitect = Join-Path $packageRoot 'skills\afyx-ui-architect'
 $efficientTarget = Join-Path $SkillsRoot 'afyx-efficient-coding'
 $odooTarget = Join-Path $SkillsRoot 'afyx-odoo-engineering'
 $expertTarget = Join-Path $SkillsRoot 'afyx-engineering-expert'
+$uiArchitectTarget = Join-Path $SkillsRoot 'afyx-ui-architect'
 $usageTrackerInstaller = Join-Path $packageRoot 'scripts\install-codex-usage-tracker.ps1'
 $graphInstaller = Join-Path $packageRoot 'scripts\install-afyx-graph.ps1'
 $graphMetadataPath = Join-Path $packageRoot 'afyx-graph\afyx-graph.json'
@@ -155,7 +157,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.3.1 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.3.2 | Midnight Circuit'
 }
 
 try {
@@ -277,6 +279,7 @@ $additionalSkillRoots = @($providerSkillRoots |
 $efficientTarget = Join-Path $SkillsRoot 'afyx-efficient-coding'
 $odooTarget = Join-Path $SkillsRoot 'afyx-odoo-engineering'
 $expertTarget = Join-Path $SkillsRoot 'afyx-engineering-expert'
+$uiArchitectTarget = Join-Path $SkillsRoot 'afyx-ui-architect'
 $componentContext = New-AfyxComponentContext -SkillsRoot $SkillsRoot -GraphRoot $graphRuntimeRoot -ContextRoot $ContextRuntimeRoot -ForgeRoot $ForgeRuntimeRoot -CodexHome $codexHome
 $componentStates = @{}
 foreach ($componentState in (Get-AfyxComponentStates -Context $componentContext)) { $componentStates[$componentState.Id] = $componentState }
@@ -312,7 +315,7 @@ foreach ($specification in $ComponentAction) {
     }
     $componentActions[$id] = $Matches[2]
 }
-$knownSelectable = @('afyx-efficient-coding', 'afyx-odoo-engineering', 'efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-graph', 'afyx-context', 'afyx-forge', 'afyx-usage-intelligence', 'codex-usage-tracking')
+$knownSelectable = @('afyx-efficient-coding', 'afyx-odoo-engineering', 'efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-ui-architect', 'afyx-graph', 'afyx-context', 'afyx-forge', 'afyx-usage-intelligence', 'codex-usage-tracking')
 foreach ($id in $componentActions.Keys) { if ($id -notin $knownSelectable) { throw "Unknown selectable component: $id" } }
 if ($Preset -and $Preset -notin @('minimal', 'recommended', 'full', 'custom')) { throw "Unknown preset: $Preset" }
 if (-not $Preset -and $CustomComponent.Count) { throw '-CustomComponent requires -Preset custom.' }
@@ -327,6 +330,7 @@ function Get-AvailableVersion([string]$Id) {
         { $_ -in @('afyx-efficient-coding', 'efficient-coding') } { return Get-AfyxSkillVersion -Directory $bundledEfficientCoding }
         { $_ -in @('afyx-odoo-engineering', 'odoo-engineering') } { return Get-AfyxSkillVersion -Directory $bundledOdooEngineering }
         'afyx-engineering-expert' { return Get-AfyxSkillVersion -Directory $bundledEngineeringExpert }
+        'afyx-ui-architect' { return Get-AfyxSkillVersion -Directory $bundledUiArchitect }
         'afyx-graph' { return (Get-Content -Raw -LiteralPath $graphMetadataPath | ConvertFrom-Json).product_version }
         'afyx-context' { return (Get-Content -Raw -LiteralPath $contextMetadataPath | ConvertFrom-Json).product_version }
         'afyx-forge' { return (Get-Content -Raw -LiteralPath $forgeMetadataPath | ConvertFrom-Json).product_version }
@@ -524,6 +528,7 @@ function Adopt-LegacySkillSafely([string]$Component, [string]$Name, [string]$Tar
 if (-not (Test-SkillManifest $bundledEfficientCoding)) { throw 'Bundled Efficient Coding is invalid or missing.' }
 if (-not (Test-SkillManifest $bundledOdooEngineering)) { throw 'Bundled Odoo Engineering is invalid or missing.' }
 if (-not (Test-SkillManifest $bundledEngineeringExpert)) { throw 'Bundled Afyx Engineering Expert is invalid or missing.' }
+if (-not (Test-SkillManifest $bundledUiArchitect)) { throw 'Bundled Afyx UI Architect is invalid or missing.' }
 if (-not (Test-Path -LiteralPath $graphMetadataPath -PathType Leaf)) { throw 'Bundled Afyx Graph metadata is missing.' }
 if (-not (Test-Path -LiteralPath $contextMetadataPath -PathType Leaf)) { throw 'Bundled Afyx Context metadata is missing.' }
 
@@ -531,6 +536,7 @@ $componentLabels = [ordered]@{
     'afyx-efficient-coding' = 'Afyx Efficient Coding'
     'afyx-odoo-engineering' = 'Afyx Odoo Engineering'
     'afyx-engineering-expert' = 'Afyx Engineering Expert'
+    'afyx-ui-architect' = 'Afyx UI Architect'
     'afyx-graph' = 'Afyx Graph'
     'afyx-context' = 'Afyx Context Engine'
     'afyx-forge' = 'Afyx Forge Core'
@@ -579,7 +585,7 @@ if ($PlanJson -or $ExpectedPlan) {
     $planInput.additionalTargets = @()
     foreach ($root in @($SkillsRoot) + @($additionalSkillRoots)) {
         foreach ($item in @($controlPlan.Components | Where-Object { $_.Desired })) {
-            if ($item.Id -in @('afyx-efficient-coding', 'afyx-odoo-engineering', 'afyx-engineering-expert', 'efficient-coding', 'odoo-engineering') -or
+            if ($item.Id -in @('afyx-efficient-coding', 'afyx-odoo-engineering', 'afyx-engineering-expert', 'afyx-ui-architect', 'efficient-coding', 'odoo-engineering') -or
                 (-not $SkipProviderConfiguration -and $item.Id -in @('afyx-context', 'afyx-forge'))) {
                 $planInput.additionalTargets += [ordered]@{ id = $item.Id; type = 'skill'; target = (Join-Path $root $item.Id) }
             }
@@ -618,6 +624,7 @@ $states = [ordered]@{
     'Afyx Efficient Coding' = $(if ($componentStates.ContainsKey('afyx-efficient-coding')) { $componentStates['afyx-efficient-coding'].State } elseif ($componentStates.ContainsKey('efficient-coding')) { $componentStates['efficient-coding'].State } else { 'NOT INSTALLED' })
     'Afyx Odoo Engineering' = $(if ($componentStates.ContainsKey('afyx-odoo-engineering')) { $componentStates['afyx-odoo-engineering'].State } elseif ($componentStates.ContainsKey('odoo-engineering')) { $componentStates['odoo-engineering'].State } else { 'NOT INSTALLED' })
     'Afyx Engineering Expert' = $(if ($componentStates.ContainsKey('afyx-engineering-expert')) { $componentStates['afyx-engineering-expert'].State } else { 'NOT INSTALLED' })
+    'Afyx UI Architect' = $(if ($componentStates.ContainsKey('afyx-ui-architect')) { $componentStates['afyx-ui-architect'].State } else { 'NOT INSTALLED' })
     'Afyx Graph' = $(if ($componentStates.ContainsKey('afyx-graph')) { $componentStates['afyx-graph'].State } else { 'NOT INSTALLED' })
     'Afyx Context Engine' = $(if ($componentStates.ContainsKey('afyx-context')) { $componentStates['afyx-context'].State } else { 'NOT INSTALLED' })
     'Afyx Forge Core' = $(if ($componentStates.ContainsKey('afyx-forge')) { $componentStates['afyx-forge'].State } else { 'NOT INSTALLED' })
@@ -631,6 +638,7 @@ foreach ($entry in $states.GetEnumerator()) {
         'Afyx Odoo Engineering' { 'afyx-odoo-engineering' }
         'Odoo Engineering' { 'afyx-odoo-engineering' }
         'Afyx Engineering Expert' { 'afyx-engineering-expert' }
+        'Afyx UI Architect' { 'afyx-ui-architect' }
         'Afyx Graph' { 'afyx-graph' }
         'Afyx Context Engine' { 'afyx-context' }
         'Afyx Forge Core' { 'afyx-forge' }
@@ -791,6 +799,10 @@ if ($ValidateOnly) {
         InstalledAfyxEngineeringExpert = $states['Afyx Engineering Expert'] -eq 'HEALTHY'
         AfyxEngineeringExpertState = $states['Afyx Engineering Expert']
         AfyxEngineeringExpertVersion = $(if ($componentStates.ContainsKey('afyx-engineering-expert')) { $componentStates['afyx-engineering-expert'].Version } else { '' })
+        BundledAfyxUiArchitect = Test-SkillManifest $bundledUiArchitect
+        InstalledAfyxUiArchitect = $states['Afyx UI Architect'] -eq 'HEALTHY'
+        AfyxUiArchitectState = $states['Afyx UI Architect']
+        AfyxUiArchitectVersion = $(if ($componentStates.ContainsKey('afyx-ui-architect')) { $componentStates['afyx-ui-architect'].Version } else { '' })
         BundledAfyxGraphSource = Test-Path -LiteralPath (Join-Path $packageRoot 'afyx-graph\engine\package.json')
         InstalledAfyxGraph = $states['Afyx Graph'] -eq 'HEALTHY'
         AfyxGraphState = $states['Afyx Graph']
@@ -997,7 +1009,8 @@ $skillActions = @{}
 $skillDefinitions = @(
     @{ Id = 'afyx-efficient-coding'; Name = 'Afyx Efficient Coding'; Source = $bundledEfficientCoding; Target = $efficientTarget },
     @{ Id = 'afyx-odoo-engineering'; Name = 'Afyx Odoo Engineering'; Source = $bundledOdooEngineering; Target = $odooTarget },
-    @{ Id = 'afyx-engineering-expert'; Name = 'Afyx Engineering Expert'; Source = $bundledEngineeringExpert; Target = $expertTarget }
+    @{ Id = 'afyx-engineering-expert'; Name = 'Afyx Engineering Expert'; Source = $bundledEngineeringExpert; Target = $expertTarget },
+    @{ Id = 'afyx-ui-architect'; Name = 'Afyx UI Architect'; Source = $bundledUiArchitect; Target = $uiArchitectTarget }
 )
 # Prevalidate selected runtime companions before skill, runtime, or MCP mutation.
 # A foreign or modified provider skill must block the plan, not cause a partial
@@ -1234,6 +1247,7 @@ foreach ($entry in $summary.GetEnumerator()) {
         'Afyx Odoo Engineering' { 'afyx-odoo-engineering' }
         'Odoo Engineering' { 'afyx-odoo-engineering' }
         'Afyx Engineering Expert' { 'afyx-engineering-expert' }
+        'Afyx UI Architect' { 'afyx-ui-architect' }
         'Afyx Graph' { 'afyx-graph' }
         'Afyx Context Engine' { 'afyx-context' }
         'Afyx Forge Core' { 'afyx-forge' }

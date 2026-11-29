@@ -11,6 +11,7 @@ source "$PACKAGE_ROOT/scripts/lib/afyx-installer-progress.sh"
 BUNDLED_ODOO="$PACKAGE_ROOT/skills/afyx-odoo-engineering"
 [[ -d "$BUNDLED_ODOO" ]] || BUNDLED_ODOO="$PACKAGE_ROOT/skills/odoo-engineering"
 BUNDLED_EXPERT="$PACKAGE_ROOT/skills/afyx-engineering-expert"
+BUNDLED_UI_ARCHITECT="$PACKAGE_ROOT/skills/afyx-ui-architect"
 skills_root="${CODEX_SKILLS_ROOT:-$HOME/.agents/skills}"
 skills_root_explicit=false
 graph_root="${AFYX_GRAPH_RUNTIME_ROOT:-$HOME/.afyx/graph}"
@@ -155,7 +156,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-printf 'Afyx Engineering Kit v1.3.1 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v1.3.2 — Linux/macOS installer (Bash)\n'
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -174,7 +175,7 @@ if [[ -n "$preset" ]] && { ((component_action_count)) || [[ "$force" == true ]];
 fi
 old_ifs=$IFS; IFS=';'
 for custom_id in $custom_component_list; do
-  case "$custom_id" in prompt-master|headroom) retired_component_error "$custom_id" ;; afyx-efficient-coding|afyx-odoo-engineering|efficient-coding|odoo-engineering|afyx-engineering-expert|afyx-graph|afyx-context|afyx-forge|afyx-usage-intelligence|codex-usage-tracking) ;; *) printf 'Unknown custom component: %s\n' "$custom_id" >&2; exit 2 ;; esac
+  case "$custom_id" in prompt-master|headroom) retired_component_error "$custom_id" ;; afyx-efficient-coding|afyx-odoo-engineering|efficient-coding|odoo-engineering|afyx-engineering-expert|afyx-ui-architect|afyx-graph|afyx-context|afyx-forge|afyx-usage-intelligence|codex-usage-tracking) ;; *) printf 'Unknown custom component: %s\n' "$custom_id" >&2; exit 2 ;; esac
 done
 IFS=$old_ifs
 for specification in ${component_actions[@]+"${component_actions[@]}"}; do
@@ -210,6 +211,7 @@ available_version() {
     afyx-efficient-coding|efficient-coding) afyx_skill_version "$BUNDLED_EFFICIENT" ;;
     afyx-odoo-engineering|odoo-engineering) afyx_skill_version "$BUNDLED_ODOO" ;;
     afyx-engineering-expert) afyx_skill_version "$BUNDLED_EXPERT" ;;
+    afyx-ui-architect) afyx_skill_version "$BUNDLED_UI_ARCHITECT" ;;
     afyx-graph) sed -n 's/.*"product_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/afyx-graph/afyx-graph.json" ;;
     afyx-context) sed -n 's/.*"product_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/afyx-context/afyx-context.json" ;;
     afyx-forge) sed -n 's/.*"product_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/afyx-forge/afyx-forge.json" ;;
@@ -229,7 +231,7 @@ explicit_action() {
   local wanted="$1" specification id action
   for specification in ${component_actions[@]+"${component_actions[@]}"}; do
     case "$specification" in *=*) id="${specification%%=*}"; action="${specification#*=}" ;; *) printf 'Invalid --component value: %s\n' "$specification" >&2; return 2 ;; esac
-    case "$id" in prompt-master|headroom) retired_component_error "$id" ;; afyx-efficient-coding|afyx-odoo-engineering|efficient-coding|odoo-engineering|afyx-engineering-expert|afyx-graph|afyx-context|afyx-forge|afyx-usage-intelligence|codex-usage-tracking) ;; *) printf 'Unknown selectable component: %s\n' "$id" >&2; return 2 ;; esac
+    case "$id" in prompt-master|headroom) retired_component_error "$id" ;; afyx-efficient-coding|afyx-odoo-engineering|efficient-coding|odoo-engineering|afyx-engineering-expert|afyx-ui-architect|afyx-graph|afyx-context|afyx-forge|afyx-usage-intelligence|codex-usage-tracking) ;; *) printf 'Unknown selectable component: %s\n' "$id" >&2; return 2 ;; esac
     case "$action" in skip|install|update|repair|adopt) ;; *) printf 'Invalid action for %s: %s\n' "$id" "$action" >&2; return 2 ;; esac
     case "$id" in
       efficient-coding|odoo-engineering) id="afyx-$id" ;;
@@ -380,6 +382,7 @@ adopt_legacy_skill() {
 valid_manifest "$BUNDLED_EFFICIENT" || { printf 'Bundled Efficient Coding is invalid.\n' >&2; exit 1; }
 valid_manifest "$BUNDLED_ODOO" || { printf 'Bundled Odoo Engineering is invalid.\n' >&2; exit 1; }
 valid_manifest "$BUNDLED_EXPERT" || { printf 'Bundled Afyx Engineering Expert is invalid.\n' >&2; exit 1; }
+valid_manifest "$BUNDLED_UI_ARCHITECT" || { printf 'Bundled Afyx UI Architect invalid.\n' >&2; exit 1; }
 [[ -s "$PACKAGE_ROOT/afyx-graph/afyx-graph.json" ]] || { printf 'Bundled Afyx Graph metadata is missing.\n' >&2; exit 1; }
 [[ -s "$PACKAGE_ROOT/afyx-context/afyx-context.json" ]] || { printf 'Bundled Afyx Context metadata is missing.\n' >&2; exit 1; }
 [[ -s "$PACKAGE_ROOT/afyx-forge/afyx-forge.json" ]] || { printf 'Bundled Afyx Forge metadata is missing.\n' >&2; exit 1; }
@@ -387,9 +390,11 @@ valid_manifest "$BUNDLED_EXPERT" || { printf 'Bundled Afyx Engineering Expert is
 efficient_target="$skills_root/afyx-efficient-coding"
 odoo_target="$skills_root/afyx-odoo-engineering"
 expert_target="$skills_root/afyx-engineering-expert"
+ui_architect_target="$skills_root/afyx-ui-architect"
 efficient_state="$(component_state afyx-efficient-coding)"
 odoo_state="$(component_state afyx-odoo-engineering)"
 expert_state="$(component_state afyx-engineering-expert)"
+ui_architect_state="$(component_state afyx-ui-architect)"
 afyx_graph_state="$(component_state afyx-graph)"
 afyx_context_state="$(component_state afyx-context)"
 afyx_forge_state="$(component_state afyx-forge)"
@@ -398,6 +403,7 @@ printf '\nComponent Inventory\n'
 printf 'Efficient Coding: %s; installed=%s; available=%s; ownership=afyx\n' "$efficient_state" "$(component_version afyx-efficient-coding)" "$(available_version afyx-efficient-coding)"
 printf 'Odoo Engineering: %s; installed=%s; available=%s; ownership=afyx\n' "$odoo_state" "$(component_version afyx-odoo-engineering)" "$(available_version afyx-odoo-engineering)"
 printf 'Afyx Engineering Expert: %s; installed=%s; available=%s; ownership=afyx\n' "$expert_state" "$(component_version afyx-engineering-expert)" "$(available_version afyx-engineering-expert)"
+printf 'Afyx UI Architect: %s; installed=%s; available=%s; ownership=afyx\n' "$ui_architect_state" "$(component_version afyx-ui-architect)" "$(available_version afyx-ui-architect)"
 printf 'Afyx Graph: %s; installed=%s; available=%s; ownership=afyx\n' "$afyx_graph_state" "$(component_version afyx-graph)" "$(available_version afyx-graph)"
 printf 'Afyx Context Engine: %s; installed=%s; available=%s; ownership=afyx\n' "$afyx_context_state" "$(component_version afyx-context)" "$(available_version afyx-context)"
 printf 'Afyx Forge Core: %s; installed=%s; available=%s; ownership=afyx\n' "$afyx_forge_state" "$(component_version afyx-forge)" "$(available_version afyx-forge)"
@@ -506,6 +512,7 @@ if "$validate_only"; then
   printf 'BundledEfficientCoding: true\nInstalledEfficientCoding: %s\nEfficientCodingState: %s\nEfficientCodingVersion: %s\n' "$([[ "$efficient_state" == HEALTHY ]] && echo true || echo false)" "$efficient_state" "$(component_version afyx-efficient-coding)"
   printf 'BundledOdooEngineering: true\nInstalledOdooEngineering: %s\nOdooEngineeringState: %s\nOdooEngineeringVersion: %s\n' "$([[ "$odoo_state" == HEALTHY ]] && echo true || echo false)" "$odoo_state" "$(component_version afyx-odoo-engineering)"
   printf 'BundledAfyxEngineeringExpert: true\nInstalledAfyxEngineeringExpert: %s\nAfyxEngineeringExpertState: %s\nAfyxEngineeringExpertVersion: %s\n' "$([[ "$expert_state" == HEALTHY ]] && echo true || echo false)" "$expert_state" "$(component_version afyx-engineering-expert)"
+  printf 'BundledAfyxUiArchitect: true\nInstalledAfyxUiArchitect: %s\nAfyxUiArchitectState: %s\nAfyxUiArchitectVersion: %s\n' "$([[ "$ui_architect_state" == HEALTHY ]] && echo true || echo false)" "$ui_architect_state" "$(component_version afyx-ui-architect)"
   printf 'BundledAfyxGraphSource: true\nInstalledAfyxGraph: %s\nAfyxGraphState: %s\nAfyxGraphVersion: %s\n' "$([[ "$afyx_graph_state" == HEALTHY ]] && echo true || echo false)" "$afyx_graph_state" "$graph_version"
   context_version="$(available_version afyx-context)"
   printf 'BundledAfyxContextSource: true\nInstalledAfyxContext: %s\nAfyxContextState: %s\nAfyxContextVersion: %s\nAfyxContextRuntimeRoot: %s\n' "$([[ "$afyx_context_state" == HEALTHY ]] && echo true || echo false)" "$afyx_context_state" "$context_version" "$context_root"
@@ -581,8 +588,9 @@ command -v git >/dev/null 2>&1 || { printf 'Git is required for Afyx source vali
 efficient_action="$(component_action afyx-efficient-coding 'Afyx Efficient Coding' "$efficient_state" "$(component_version afyx-efficient-coding)")"
 odoo_action="$(component_action afyx-odoo-engineering 'Afyx Odoo Engineering' "$odoo_state" "$(component_version afyx-odoo-engineering)")"
 expert_action="$(component_action afyx-engineering-expert 'Afyx Engineering Expert' "$expert_state" "$(component_version afyx-engineering-expert)")"
+ui_architect_action="$(component_action afyx-ui-architect 'Afyx UI Architect' "$ui_architect_state" "$(component_version afyx-ui-architect)")"
 for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
-  for skill_spec in "afyx-efficient-coding|$efficient_action" "afyx-odoo-engineering|$odoo_action" "afyx-engineering-expert|$expert_action"; do
+  for skill_spec in "afyx-efficient-coding|$efficient_action" "afyx-odoo-engineering|$odoo_action" "afyx-engineering-expert|$expert_action" "afyx-ui-architect|$ui_architect_action"; do
     skill_id="${skill_spec%%|*}"; skill_action="${skill_spec#*|}"
     if ! "$implicit_preset" && [[ -n "$preset" ]] && afyx_component_desired "$skill_id" "$preset" "$custom_component_list" "$provider_list"; then skill_action=install; fi
     [[ "$skill_action" != skip && "$skill_action" != adopt ]] || continue
@@ -606,6 +614,7 @@ run mkdir -p "$skills_root"
 efficient_result=skipped
 odoo_result=skipped
 expert_result=skipped
+ui_architect_result=skipped
 if [[ "$efficient_action" == adopt ]]; then efficient_result="$(adopt_legacy_skill afyx-efficient-coding 'Afyx Efficient Coding' "$efficient_target")"
 elif [[ "$efficient_action" != skip ]]; then efficient_result="$(afyx_run_install_operation afyx-efficient-coding install "Installing afyx-efficient-coding" safe_skill_install afyx-efficient-coding 'Afyx Efficient Coding' "$BUNDLED_EFFICIENT" "$efficient_target" "$([[ "$efficient_action" == install ]] && printf false || printf true)")"; fi
 if [[ "$odoo_action" == adopt ]]; then odoo_result="$(adopt_legacy_skill afyx-odoo-engineering 'Afyx Odoo Engineering' "$odoo_target")"
@@ -614,6 +623,7 @@ if [[ "$expert_action" == adopt ]]; then
   printf 'Afyx Engineering Expert has no trusted legacy provenance and cannot be adopted.\n' >&2
   exit 1
 elif [[ "$expert_action" != skip ]]; then expert_result="$(afyx_run_install_operation afyx-engineering-expert install "Installing afyx-engineering-expert" safe_skill_install afyx-engineering-expert 'Afyx Engineering Expert' "$BUNDLED_EXPERT" "$expert_target" "$([[ "$expert_action" == install ]] && printf false || printf true)")"; fi
+if [[ "$ui_architect_action" == adopt ]]; then printf 'Afyx UI Architect has no trusted legacy provenance and cannot be adopted.\n' >&2; exit 1; elif [[ "$ui_architect_action" != skip ]]; then ui_architect_result="$(afyx_run_install_operation afyx-ui-architect install "Installing afyx-ui-architect" safe_skill_install afyx-ui-architect 'Afyx UI Architect' "$BUNDLED_UI_ARCHITECT" "$ui_architect_target" "$([[ "$ui_architect_action" == install ]] && printf false || printf true)")"; fi
 
 replicate_provider_skill() {
   local id="$1" label="$2" source="$3" action="$4" root target replace result
@@ -640,6 +650,7 @@ replicate_provider_skill() {
 replicate_provider_skill afyx-efficient-coding 'Afyx Efficient Coding' "$BUNDLED_EFFICIENT" "$efficient_action"
 replicate_provider_skill afyx-odoo-engineering 'Afyx Odoo Engineering' "$BUNDLED_ODOO" "$odoo_action"
 replicate_provider_skill afyx-engineering-expert 'Afyx Engineering Expert' "$BUNDLED_EXPERT" "$expert_action"
+replicate_provider_skill afyx-ui-architect 'Afyx UI Architect' "$BUNDLED_UI_ARCHITECT" "$ui_architect_action"
 
 graph_result=skipped
 graph_action="$(component_action afyx-graph 'Afyx Graph' "$afyx_graph_state" "$(component_version afyx-graph)")"
@@ -765,7 +776,8 @@ if "$forge_companion_desired" && { [[ "$forge_action" != skip ]] || [[ "$afyx_fo
   done
 fi
 
-printf '\nInstallation Summary (v1.3.1)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
+printf '\nInstallation Summary (v1.3.2)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
+printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
 if [[ "$context_result" != skipped && "$context_result" != NOT_INSTALLED ]]; then
   printf '[NOT PROBED] Capability: afyx-work-ledger (local task ledger and integrity receipts)\n'
   printf '[NOT PROBED] Capability: afyx-impact-simulator (deterministic change blast radius simulation)\n'

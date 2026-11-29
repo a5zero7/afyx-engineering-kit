@@ -1,7 +1,7 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +19,7 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
   let pkgDir;
   let cliPath;
   let isoSkills;
+  let optionalSkills;
   let foreignDir;
   let mockBinDir;
   let isolatedEnv;
@@ -54,6 +55,8 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     // Setup isolated skills root with a foreign directory
     isoSkills = join(tempRoot, 'iso-skills');
     mkdirSync(isoSkills, { recursive: true });
+    optionalSkills = join(tempRoot, 'optional-skills');
+    mkdirSync(optionalSkills, { recursive: true });
     foreignDir = join(isoSkills, 'custom-foreign-skill');
     mkdirSync(foreignDir, { recursive: true });
     writeFileSync(join(foreignDir, 'SKILL.md'), '# Preserved Foreign Skill\n');
@@ -202,6 +205,7 @@ node "%~dp0codex.js" %*
       '--preset', 'custom',
       '--custom-component', 'afyx-efficient-coding',
       '--custom-component', 'afyx-odoo-engineering',
+      '--custom-component', 'afyx-ui-architect',
       '--skip-provider-configuration',
       '--skills-root', isoSkills,
       '--non-interactive',
@@ -214,6 +218,7 @@ node "%~dp0codex.js" %*
     );
     assert.ok(existsSync(join(isoSkills, 'afyx-efficient-coding')), 'afyx-efficient-coding must be installed');
     assert.ok(existsSync(join(isoSkills, 'afyx-odoo-engineering')), 'afyx-odoo-engineering must be installed');
+    assert.ok(existsSync(join(isoSkills, 'afyx-ui-architect')), 'selected afyx-ui-architect must be installed');
     assert.ok(existsSync(join(foreignDir, 'SKILL.md')), 'Foreign skill must be preserved untouched');
   });
 
@@ -224,6 +229,7 @@ node "%~dp0codex.js" %*
       '--preset', 'custom',
       '--custom-component', 'afyx-efficient-coding',
       '--custom-component', 'afyx-odoo-engineering',
+      '--custom-component', 'afyx-ui-architect',
       '--skills-root', isoSkills,
       '--skip-provider-configuration',
     ], {
@@ -247,6 +253,97 @@ node "%~dp0codex.js" %*
       combined.includes('codex-cli 0.1.0-test-mock'),
       `Expected exact mock Codex host identity in verify output, got:\n${combined}`
     );
+    assert.ok(combined.includes('Afyx UI Architect'), `Expected selected UI Architect verification, got:\n${combined}`);
+  });
+
+  test('packaged CLI preserves UI Architect opt-in behavior when unselected', () => {
+    const install = spawnSync(process.execPath, [
+      cliPath, 'install', '--preset', 'minimal', '--skip-provider-configuration', '--skills-root', optionalSkills, '--non-interactive',
+    ], { encoding: 'utf8', env: isolatedEnv });
+    assert.equal(install.status, 0, `Exit: ${install.status}\nSTDOUT:\n${install.stdout}\nSTDERR:\n${install.stderr}`);
+    assert.equal(existsSync(join(optionalSkills, 'afyx-ui-architect')), false, 'Minimal preset must preserve UI Architect opt-in');
+
+    const verify = spawnSync(process.execPath, [
+      cliPath, 'verify', '--preset', 'minimal', '--skip-provider-configuration', '--skills-root', optionalSkills,
+    ], { encoding: 'utf8', env: mockHostEnv });
+    assert.equal(verify.status, 0, `Exit: ${verify.status}\nSTDOUT:\n${verify.stdout}\nSTDERR:\n${verify.stderr}`);
+    assert.match(verify.stdout + verify.stderr, /Afyx UI Architect.*not installed \(optional\)/i);
+
+    const doctor = spawnSync(process.execPath, [cliPath, 'doctor', '--skills-root', optionalSkills], {
+      encoding: 'utf8', env: isolatedEnv,
+    });
+    assert.equal(doctor.status, 0, `Exit: ${doctor.status}\nSTDOUT:\n${doctor.stdout}\nSTDERR:\n${doctor.stderr}`);
+    assert.match(doctor.stdout + doctor.stderr, /Afyx UI Architect.*not installed \(optional\)/i);
+  });
+
+  test('packaged CLI installs the complete platform full selection plus explicit UI Architect safely', () => {
+    const platform = process.platform === 'win32' ? 'windows' : process.platform;
+    const manifest = JSON.parse(readFileSync(join(pkgDir, 'scripts', 'components.json'), 'utf8'));
+    const componentIds = manifest.components
+      .filter((component) => component.presets.split(';').includes('full'))
+      .filter((component) => component.platforms === 'all' || component.platforms.split(';').includes(platform))
+      .map((component) => component.id);
+    componentIds.push('afyx-ui-architect');
+    assert.ok(componentIds.includes('afyx-ui-architect'));
+
+    const fullRoot = join(tempRoot, 'full-install');
+    const profile = join(fullRoot, 'profile');
+    const temp = join(fullRoot, 'temp');
+    const skills = join(fullRoot, 'skills');
+    const workspace = join(fullRoot, 'workspace');
+    const graphRoot = join(profile, '.afyx', 'graph');
+    const contextRoot = join(profile, '.afyx', 'context');
+    const forgeRoot = join(profile, '.afyx', 'forge');
+    const backupRoot = join(fullRoot, 'backups');
+    for (const path of [profile, temp, skills, workspace, backupRoot]) mkdirSync(path, { recursive: true });
+
+    const fullEnv = {
+      ...mockHostEnv,
+      HOME: profile,
+      USERPROFILE: profile,
+      APPDATA: join(profile, 'AppData', 'Roaming'),
+      LOCALAPPDATA: join(profile, 'AppData', 'Local'),
+      CODEX_HOME: join(profile, '.codex'),
+      AFYX_GEMINI_HOME: join(profile, '.gemini'),
+      CLAUDE_CONFIG_DIR: join(profile, '.claude'),
+      AFYX_INSTALL_ROOT: join(profile, '.afyx'),
+      AFYX_GRAPH_RUNTIME_ROOT: graphRoot,
+      AFYX_CONTEXT_RUNTIME_ROOT: contextRoot,
+      AFYX_FORGE_RUNTIME_ROOT: forgeRoot,
+      AFYX_HOST_BRIDGE_RUNTIME_ROOT: join(profile, '.afyx', 'host-bridge'),
+      AFYX_BACKUP_ROOT: backupRoot,
+      AFYX_CONTEXT_OPT_IN: '1',
+      TEMP: temp,
+      TMP: temp,
+      TMPDIR: temp,
+    };
+    const customSelection = componentIds.flatMap((id) => ['--custom-component', id]);
+    const pathBefore = process.platform === 'win32'
+      ? spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', '[Environment]::GetEnvironmentVariable("Path", "User")'], { encoding: 'utf8' })
+      : null;
+    if (pathBefore) assert.equal(pathBefore.status, 0, 'Could not read isolated runner User PATH before acceptance');
+
+    const install = spawnSync(process.execPath, [
+      cliPath, 'install', '--preset', 'custom', ...customSelection,
+      '--provider-scope', 'global', '--workspace-root', workspace, '--skills-root', skills,
+      '--skip-provider-configuration', '--skip-graph-path-update', '--offline', '--no-build-fallback', '--non-interactive',
+    ], { encoding: 'utf8', env: fullEnv, timeout: 240_000 });
+    assert.equal(install.status, 0, `Full selected installation failed\nstdout:\n${install.stdout}\nstderr:\n${install.stderr}`);
+    assert.ok(existsSync(join(skills, 'afyx-ui-architect', 'SKILL.md')), 'Explicit UI Architect selection must be installed');
+    assert.ok(existsSync(join(profile, '.codex', 'skills', 'afyx-ui-architect', 'SKILL.md')), 'Codex projection must be installed under the isolated profile');
+
+    const verify = spawnSync(process.execPath, [
+      cliPath, 'verify', '--preset', 'custom', ...customSelection,
+      '--provider-scope', 'global', '--workspace-root', workspace, '--skills-root', skills, '--skip-provider-configuration',
+    ], { encoding: 'utf8', env: fullEnv, timeout: 120_000 });
+    assert.equal(verify.status, 0, `Full selected verification failed\nstdout:\n${verify.stdout}\nstderr:\n${verify.stderr}`);
+    assert.match(verify.stdout + verify.stderr, /Afyx UI Architect.*optional skill valid/i);
+
+    if (pathBefore) {
+      const pathAfter = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', '[Environment]::GetEnvironmentVariable("Path", "User")'], { encoding: 'utf8' });
+      assert.equal(pathAfter.status, 0, 'Could not read isolated runner User PATH after acceptance');
+      assert.equal(pathAfter.stdout, pathBefore.stdout, 'Full installation changed Windows User PATH');
+    }
   });
 
   test('packaged CLI verify fails without detectable host when unmocked on POSIX', (t) => {
@@ -302,6 +399,7 @@ node "%~dp0codex.js" %*
       combined.includes('codex-cli 0.1.0-test-mock'),
       `Expected exact mock Codex host identity in doctor output, got:\n${combined}`
     );
+    assert.ok(combined.includes('Afyx UI Architect'), `Expected doctor to report UI Architect, got:\n${combined}`);
   });
 
   test('packaged CLI idempotent reinstall maintains healthy state', () => {
@@ -311,6 +409,7 @@ node "%~dp0codex.js" %*
       '--preset', 'custom',
       '--custom-component', 'afyx-efficient-coding',
       '--custom-component', 'afyx-odoo-engineering',
+      '--custom-component', 'afyx-ui-architect',
       '--skip-provider-configuration',
       '--skills-root', isoSkills,
       '--non-interactive',
@@ -323,13 +422,14 @@ node "%~dp0codex.js" %*
     );
     assert.ok(existsSync(join(isoSkills, 'afyx-efficient-coding')));
     assert.ok(existsSync(join(isoSkills, 'afyx-odoo-engineering')));
+    assert.ok(existsSync(join(isoSkills, 'afyx-ui-architect')));
   });
 
   test('packaged CLI uninstall removes targeted component and preserves unmanaged files', () => {
     const res = spawnSync(process.execPath, [
       cliPath,
       'uninstall',
-      '--component', 'odoo-engineering',
+      '--component', 'afyx-ui-architect',
       '--skills-root', isoSkills,
       '--non-interactive',
     ], { encoding: 'utf8', env: isolatedEnv });
@@ -340,7 +440,8 @@ node "%~dp0codex.js" %*
       `Exit: ${res.status}\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
     );
     assert.ok(existsSync(join(isoSkills, 'afyx-efficient-coding')), 'afyx-efficient-coding must remain installed');
-    assert.equal(existsSync(join(isoSkills, 'afyx-odoo-engineering')), false, 'afyx-odoo-engineering must be removed');
+    assert.ok(existsSync(join(isoSkills, 'afyx-odoo-engineering')), 'unselected afyx-odoo-engineering must remain installed');
+    assert.equal(existsSync(join(isoSkills, 'afyx-ui-architect')), false, 'selected afyx-ui-architect must be removed');
     assert.ok(existsSync(join(foreignDir, 'SKILL.md')), 'Foreign skill must remain untouched');
   });
 });

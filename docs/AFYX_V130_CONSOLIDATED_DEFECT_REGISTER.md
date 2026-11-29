@@ -1,5 +1,15 @@
 # AFYX V1.3.0 — Consolidated Defect Register (N1–N15 & Related Stabilization)
 
+## Checkpoint korektif V1.3.2 — AFYX-388 (2026-11-29)
+
+**Status:** koreksi diterapkan; penerimaan lintas-platform pada SHA final dan exact-artifact masih menunggu. Jangan menutup AFYX-388 sebelum bukti kandidat persis, CI yang berlaku, dan public acceptance yang diwajibkan tersedia.
+
+**Defect terkonfirmasi:** alur installer statis PowerShell/Bash tidak merutekan `afyx-ui-architect` yang dipilih dari manifest/TUI ke seluruh tindakan lifecycle. Verify/doctor juga belum menunjukkan keadaan opt-in dengan konsisten. Pada tarball npm V1.3.1 (`e64b3891a98e2a3ab8a06bbdc889dbb48191a31f`, SHA-256 `361ed4811a461b11fc4859674a96c03a79b908d7a526e85dd82e06436c66785e`), smoke baseline mereproduksi UI Architect tidak terpasang pada seleksi eksplisit dan baris plan `MISSING` dengan ownership `NONE`.
+
+**Koreksi minimum:** daftarkan ID pada dispatch installer, versi/manifest validasi, definisi skill dan provider projection PowerShell/Bash; samakan status verify/doctor; biarkan komponen tidak terpilih tetap opsional. Repair/update dan uninstall menggunakan lifecycle/ownership yang ada. Tidak ada perubahan preset atau konten engineering skill.
+
+**Evidence saat checkpoint:** lifecycle Windows working-source mencakup selected install, verify, expected missing failure, repair/update, repeated install, enam root, targeted/full uninstall dan preservasi file asing. TUI custom working-source lulus setelah harness menutup layar akhir dengan Esc sesuai aksi yang dinyatakan TUI; receipt merekam seleksi hanya UI Architect, `Plan/afyx-ui-architect: OK`, exit 0, serta tidak ada penulisan konfigurasi harian. Pengujian tujuh komponen Windows pada checkout kotor gagal sebelum mencapai UI Architect karena cache Graph lama (`66911bb`) tidak cocok dengan sumber working tree; hasil itu tidak dihitung sebagai acceptance produk. Gate acceptance paket kini menjalankan selection penuh yang sesuai platform dan UI Architect eksplisit dari tarball staging persis di Windows/Ubuntu, dengan penjagaan User PATH. CI POSIX, exact-artifact, tag, dan public acceptance belum dinyatakan lulus di checkpoint ini.
+
 ## Checkpoint korektif V1.3.1 — 2026-11-29
 
 - **Defect publikasi dikonfirmasi:** job publish mengubah direktori ke hasil unduhan artifact tetapi memakai package spec tanpa awalan ./ . Koreksi kandidat memakai path lokal eksplisit, menolak file bukan regular atau di luar staging, dan mempertahankan verifikasi digest serta .afyx-source-revision.

@@ -39,6 +39,8 @@ jobs:
         run: node --test scripts/tests/test_prepare_interactive_dogfood_session.mjs
       - name: Check Bash syntax
         run: bash -n install.sh update.sh uninstall.sh verify.sh scripts/install-afyx-graph.sh scripts/install-afyx-forge.sh scripts/afyx-doctor.sh scripts/afyx-project.sh scripts/lib/afyx-components.sh scripts/lib/afyx-skill-lifecycle.sh
+      - name: UI Architect installer lifecycle and automated TUI regression
+        run: node --test scripts/tests/test_ui_architect_lifecycle.mjs
       - name: Validate Afyx Graph identity and metadata
         run: python scripts/validate-afyx-graph.py
       - name: Validate the component contract
@@ -106,6 +108,8 @@ jobs:
       - name: Installer ValidateOnly
         shell: pwsh
         run: ./install.ps1 -ValidateOnly
+      - name: UI Architect installer lifecycle and automated TUI regression
+        run: node --test scripts/tests/test_ui_architect_lifecycle.mjs
       - name: Validate identity, metadata and component contract
         run: |
           $commands = @(

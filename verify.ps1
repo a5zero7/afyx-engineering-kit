@@ -98,7 +98,7 @@ foreach ($id in $CustomComponent) {
 }
 $controlPlan = if ($Preset) { Get-AfyxControlPlan -Preset $Preset -CustomComponent $CustomComponent -Provider $Provider -Context $componentContext -StateById $componentStates } else { $null }
 
-Show-AfyxBanner -Terminal $terminal -Subtitle 'Readiness Verification v1.3.1 | Midnight Circuit'
+Show-AfyxBanner -Terminal $terminal -Subtitle 'Readiness Verification v1.3.2 | Midnight Circuit'
 $gitSource = Get-Command git -ErrorAction SilentlyContinue
 if ($gitSource -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) {
     $sourceCommit = (& git -C $PSScriptRoot rev-parse HEAD 2>$null) -join ''
@@ -274,6 +274,12 @@ switch ($expert.State) {
     'HEALTHY' { Write-Result 'OK' $expert.Name "$($expert.Version); optional skill valid" }
     'NOT INSTALLED' { Write-Result 'INFO' $expert.Name 'not installed (optional)' }
     default { Write-Result 'WARN' $expert.Name "$($expert.State): $($expert.Detail) (optional)" }
+}
+$uiArchitect = $componentStates['afyx-ui-architect']
+switch ($uiArchitect.State) {
+    'HEALTHY' { Write-Result 'OK' $uiArchitect.Name "$($uiArchitect.Version); optional skill valid" }
+    'NOT INSTALLED' { Write-Result 'INFO' $uiArchitect.Name 'not installed (optional)' }
+    default { Write-Result 'WARN' $uiArchitect.Name "$($uiArchitect.State): $($uiArchitect.Detail) (optional)" }
 }
 
 $graph = $componentStates['afyx-graph']

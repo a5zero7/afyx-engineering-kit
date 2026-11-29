@@ -83,6 +83,12 @@ switch ($expert.State) {
     'NOT INSTALLED' { Write-Line 'INFO' $expert.Name 'not installed (optional)' }
     default { Write-Line 'WARN' $expert.Name "$($expert.State): $($expert.Detail)" }
 }
+$uiArchitect = $states['afyx-ui-architect']
+switch ($uiArchitect.State) {
+    'HEALTHY' { Write-Line 'OK' $uiArchitect.Name $uiArchitect.Version }
+    'NOT INSTALLED' { Write-Line 'INFO' $uiArchitect.Name 'not installed (optional)' }
+    default { Write-Line 'WARN' $uiArchitect.Name "$($uiArchitect.State): $($uiArchitect.Detail)" }
+}
 $graph = $states['afyx-graph']
 switch ($graph.State) {
     'HEALTHY' { Write-Line 'OK' $graph.Name $graph.Version; Write-Host "     State: $($graph.State)" }
