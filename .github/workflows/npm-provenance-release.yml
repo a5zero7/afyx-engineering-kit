@@ -162,12 +162,22 @@ jobs:
           $version = node -p "require('./package.json').version"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $candidate = Join-Path $env:RUNNER_TEMP "afyx-publish-candidate/afyx-npm-release/afyx-engineering-kit-$version.tgz"
-          if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "Exact staged candidate is missing: $candidate" }
+          $receipt = Join-Path $env:RUNNER_TEMP 'afyx-publish-candidate/afyx-npm-release.json'
+          node scripts/tests/verify_npm_acceptance_artifact.mjs $candidate $receipt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "AFYX_NPM_RELEASE_TARBALL=$candidate" | Out-File -LiteralPath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Smoke-test exact Windows package and full component selection
         shell: pwsh
         run: |
-          node --test scripts/tests/test_npm_package_smoke.mjs
+          node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise custom UI Architect selection in Windows TUI against the exact staged package
+        shell: pwsh
+        run: |
+          $npxCli = node -p 'require("node:path").join(require("node:path").dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js")'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath $npxCli -PathType Leaf)) { throw "npx CLI is missing: $npxCli" }
+          python scripts/tests/run_installer_acceptance.py --output "$env:RUNNER_TEMP/afyx-ui-tui-acceptance" --shell pwsh --tarball "$env:AFYX_NPM_RELEASE_TARBALL" --npx-cli "$npxCli" --cases custom-ui
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   publish:

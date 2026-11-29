@@ -1,5 +1,13 @@
 # AFYX V1.3.0 — Consolidated Defect Register (N1–N15 & Related Stabilization)
 
+## Checkpoint korektif V1.3.3 — AFYX-388 (2026-11-30)
+
+| Temuan | Disposisi | Bukti |
+|---|---|---|
+| Kontrak smoke test V1.3.2 | `CORRECTED` | Tes standalone yang melewati konfigurasi provider sebelumnya juga mewajibkan proyeksi Codex. [TAG_CI 46300453851](https://github.com/a5zero7/afyx-engineering-kit/actions/runs/46300453851) gagal pada Linux dan Windows. Hasil historis itu tetap `FAIL`. |
+| Retest kandidat beku V1.3.2 | `PASS` | Artefak identik `c3f60b9d…` lulus pada Windows dan Ubuntu WSL2. Tes memisahkan negasi lima root provider dari integrasi tiga provider dan menguji kepemilikan, Claude extension-only sintetis, repair, idempotensi, serta penghapusan selektif. |
+| Urutan acceptance paket | `IMPLEMENTED`, hasil CI `PENDING` | Smoke artefak persis Linux/Windows dan TUI UI Architect wajib lulus sebelum tagging. TAG_CI tetap memeriksa artefak yang akan diterbitkan. |
+
 ## Checkpoint korektif V1.3.2 — AFYX-388 (2026-11-29)
 
 **Status:** koreksi diterapkan; penerimaan lintas-platform pada SHA final dan exact-artifact masih menunggu. Jangan menutup AFYX-388 sebelum bukti kandidat persis, CI yang berlaku, dan public acceptance yang diwajibkan tersedia.

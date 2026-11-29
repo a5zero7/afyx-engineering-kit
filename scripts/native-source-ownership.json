@@ -2769,7 +2769,7 @@
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b7a0b2303addbd7aefb4a52905d4af84530d0daafe7e9ebb33be8d753fb62a2b",
+      "reviewedSha256": "da573309c8f65f25bd01d7830be1fce2f3ade98c9269bafe3994936e1ab19e91",
       "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362)."
     },
     {
@@ -3171,25 +3171,25 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4b544728d7c4b6f23886778a0a3f200049197dc46b6234d38264c5db9ba1e388",
+      "reviewedSha256": "2cb53414a542f5fedc0ec7d3194aa1440fbd34e2dc7610d6a05dcdd75670ae4d",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1432501cc8fca2dc798570d83f3858eb58e1b442709b502a472381efa1382343",
+      "reviewedSha256": "a09e0975a092beeff06b46e09e7120a620983f0d164645f0c4578dedb5376444",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f57b43098f60a93fc1f7b6f8489addf4e0e93c19dab67babbbb4e25b44050a51",
+      "reviewedSha256": "9af8592f52c11b4ec0377c34ab14900ff67a19862ff63edbff6e91fcf6efd0a9",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "919774ef8e6c1802663f4fd75839f732fdd7789a9797517b81373168da977d99",
+      "reviewedSha256": "5ec88be66ef512312d871c200c616b9bbfdf083a78aa863cf587cebc43c57606",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

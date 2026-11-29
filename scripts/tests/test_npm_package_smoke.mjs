@@ -1,18 +1,182 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = join(__dirname, '..', '..');
-const hadBackupRoot = Object.hasOwn(process.env, 'AFYX_BACKUP_ROOT');
-const originalBackupRoot = process.env.AFYX_BACKUP_ROOT;
+const windows = process.platform === 'win32';
+const providerSelection = ['--provider', 'codex,antigravity,claude', '--provider-scope', 'global'];
+const standaloneSelection = ['--skip-provider-configuration'];
+const installSafety = ['--skip-graph-path-update', '--offline', '--no-build-fallback', '--non-interactive'];
+
+function findWindowsTool(name) {
+  return execFileSync(join(process.env.SystemRoot, 'System32', 'where.exe'), [name], {
+    encoding: 'utf8',
+    timeout: 10_000,
+  }).trim().split(/\r?\n/)[0];
+}
+
+function systemTools() {
+  const roots = windows
+    ? [
+        dirname(process.execPath),
+        join(process.env.SystemRoot, 'System32'),
+        join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0'),
+        dirname(findWindowsTool('git.exe')),
+        dirname(findWindowsTool('pwsh.exe')),
+      ]
+    : [dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+  const providerNames = ['codex', 'agy', 'antigravity', 'claude'];
+  const extensions = windows ? ['', '.exe', '.cmd', '.bat', '.ps1', '.com'] : [''];
+  for (const root of roots) {
+    for (const name of providerNames) {
+      for (const extension of extensions) {
+        assert.ok(!existsSync(join(root, name + extension)), 'Provider executable in tool-only PATH: ' + join(root, name + extension));
+      }
+    }
+  }
+  return [...new Set(roots)];
+}
+
+function providerSkillRoots(profile) {
+  return ['.codex/skills', '.gemini/config/skills', '.gemini/antigravity-cli/skills',
+    '.gemini/antigravity/skills', '.claude/skills'].map(path => join(profile, path));
+}
+
+function fixture(root, tools, mockBin, integrated = false) {
+  const profile = join(root, 'profile');
+  const installRoot = join(profile, '.afyx');
+  const skills = join(installRoot, 'skills');
+  const workspace = join(root, 'workspace');
+  const temp = join(root, 'temp');
+  const extensions = join(profile, '.vscode', 'extensions');
+  for (const path of [skills, workspace, temp, extensions]) mkdirSync(path, { recursive: true });
+  const inherited = Object.fromEntries(['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'PROCESSOR_ARCHITECTURE'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
+  const env = {
+    ...inherited,
+    PATH: [mockBin, ...tools].filter(Boolean).join(delimiter),
+    HOME: profile,
+    USERPROFILE: profile,
+    APPDATA: join(profile, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(profile, 'AppData', 'Local'),
+    CODEX_HOME: join(profile, '.codex'),
+    AFYX_GEMINI_HOME: join(profile, '.gemini'),
+    CLAUDE_CONFIG_DIR: join(profile, '.claude'),
+    AFYX_VSCODE_EXTENSIONS_DIR: extensions,
+    AFYX_INSTALL_ROOT: installRoot,
+    AFYX_GRAPH_RUNTIME_ROOT: join(installRoot, 'graph'),
+    AFYX_CONTEXT_RUNTIME_ROOT: join(installRoot, 'context'),
+    AFYX_FORGE_RUNTIME_ROOT: join(installRoot, 'forge'),
+    AFYX_HOST_BRIDGE_RUNTIME_ROOT: join(installRoot, 'host-bridge'),
+    AFYX_BACKUP_ROOT: join(root, 'backups'),
+    AFYX_GRAPH_BIN_DIR: join(root, 'bin'),
+    AFYX_CONTEXT_OPT_IN: '1',
+    XDG_CONFIG_HOME: join(profile, '.config'),
+    XDG_DATA_HOME: join(profile, '.local', 'share'),
+    XDG_STATE_HOME: join(profile, '.local', 'state'),
+    NPM_CONFIG_CACHE: join(root, 'npm-cache'),
+    NPM_CONFIG_USERCONFIG: join(root, 'empty-user.npmrc'),
+    NPM_CONFIG_GLOBALCONFIG: join(root, 'empty-global.npmrc'),
+    TEMP: temp,
+    TMP: temp,
+    TMPDIR: temp,
+    CI: '1',
+  };
+  for (const name of ['NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_GLOBALCONFIG']) writeFileSync(env[name], '');
+  if (integrated) {
+    const claudeExtension = join(extensions, 'anthropic.claude-code-2.0.1');
+    mkdirSync(claudeExtension);
+    writeFileSync(join(claudeExtension, 'package.json'), JSON.stringify({
+      publisher: 'anthropic', name: 'claude-code', version: '2.0.1',
+    }));
+  }
+  return { env, profile, skills, workspace, temp, cwd: workspace };
+}
+
+function writeExecutable(bin, name, script) {
+  writeFileSync(join(bin, name + '.cjs'), script);
+  if (windows) {
+    writeFileSync(join(bin, name + '.cmd'), '@echo off\r\nnode "%~dp0' + name + '.cjs" %*\r\n');
+  } else {
+    writeFileSync(join(bin, name), '#!/bin/sh\nexec node "$(dirname "$0")/' + name + '.cjs" "$@"\n', { mode: 0o755 });
+  }
+}
+
+function windowsUserPath(f) {
+  if (!windows) return null;
+  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command',
+    '[Environment]::GetEnvironmentVariable("Path", "User")'], { ...f, encoding: 'utf8', timeout: 30_000 });
+  assert.equal(result.status, 0, 'Could not read Windows User PATH: ' + result.stderr);
+  return result.stdout;
+}
+
+function digest(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function provisionForeignFiles(f) {
+  const files = new Map();
+  const names = [
+    [join(f.skills, 'custom-foreign-skill', 'SKILL.md'), '# Preserved Foreign Skill\n'],
+    [join(f.env.CODEX_HOME, 'AGENTS.md'), '# Foreign Codex instructions\n'],
+    [join(f.env.AFYX_GEMINI_HOME, 'config', 'GEMINI.md'), '# Foreign Antigravity instructions\n'],
+    [join(f.env.CLAUDE_CONFIG_DIR, 'CLAUDE.md'), '# Foreign Claude instructions\n'],
+  ];
+  const toml = '[mcp_servers.foreign]\ncommand = "foreign"\nargs = ["fixture"]\n';
+  const foreign = { command: 'foreign', args: ['fixture'] };
+  const paths = {
+    codex: join(f.env.CODEX_HOME, 'config.toml'),
+    antigravity: join(f.env.AFYX_GEMINI_HOME, 'config', 'mcp_config.json'),
+    claude: join(f.env.CLAUDE_CONFIG_DIR, '.claude.json'),
+  };
+  for (const [path, content] of [...names, [paths.codex, toml],
+    [paths.antigravity, JSON.stringify({ mcpServers: { foreign } }) + '\n'],
+    [paths.claude, JSON.stringify({ mcpServers: { foreign } }) + '\n']]) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    files.set(path, digest(content));
+  }
+  return (integrated) => {
+    // Integration adds managed entries to shared files. Check the foreign
+    // entries there and compare all unowned files byte for byte.
+    for (const [path, expected] of files) {
+      if (integrated && Object.values(paths).includes(path)) continue;
+      assert.equal(digest(readFileSync(path)), expected, 'Foreign file changed: ' + path);
+    }
+    if (integrated) {
+      assert.ok(readFileSync(paths.codex, 'utf8').includes(toml), 'Foreign Codex TOML block changed');
+      for (const path of [paths.antigravity, paths.claude]) {
+        assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).mcpServers.foreign, foreign, 'Foreign MCP entry changed: ' + path);
+      }
+    }
+  };
+}
+
+const codexFixture = String.raw`const fs = require('node:fs');
+const path = require('node:path');
+const [scope, action, name] = process.argv.slice(2);
+if (scope === '--version' || scope === '-v') {
+  console.log('codex-cli 0.1.0-test-mock');
+  process.exit(0);
+}
+if (scope !== 'mcp' || action !== 'get' || !['afyx_graph', 'afyx_workflow'].includes(name)) process.exit(64);
+const config = path.join(process.env.CODEX_HOME, 'config.toml');
+const content = fs.existsSync(config) ? fs.readFileSync(config, 'utf8') : '';
+const section = content.split('[mcp_servers.' + name + ']')[1]?.split(/\r?\n\s*\[/)[0];
+const command = section?.match(/^command = (.+)$/m);
+const args = section?.match(/^args = (.+)$/m);
+if (!command || !args) {
+  console.error('no mcp server named ' + name);
+  process.exit(1);
+}
+console.log(JSON.stringify({ transport: { type: 'stdio', command: JSON.parse(command[1]), args: JSON.parse(args[1]) } }));
+`;
 
 describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
   let tempRoot;
@@ -25,105 +189,73 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
   let isolatedEnv;
   let mockHostEnv;
 
-  before(() => {
-    tempRoot = join(tmpdir(), 'afyx-npm-smoke-test-' + randomBytes(4).toString('hex'));
-    mkdirSync(tempRoot, { recursive: true });
+  let baseFixture;
+  let beforeUserPath;
+  let tools;
 
-    // 1. Pack the exact committed source in an isolated release stage.
-    const suppliedTarball = process.env.AFYX_NPM_RELEASE_TARBALL; const packOut = suppliedTarball ? null : execFileSync(process.execPath, ['scripts/stage-npm-release.mjs', '--output-dir', tempRoot], {
+  before(() => {
+    tempRoot = mkdtempSync(join(tmpdir(), 'afyx-npm-smoke-test-'));
+
+    const supplied = process.env.AFYX_NPM_RELEASE_TARBALL;
+    if (Object.hasOwn(process.env, 'AFYX_NPM_RELEASE_TARBALL')) {
+      assert.ok(supplied && isAbsolute(supplied), 'The supplied tarball path must be absolute');
+    }
+    const packOut = supplied ? null : execFileSync(process.execPath, ['scripts/stage-npm-release.mjs', '--output-dir', tempRoot], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       env: { ...process.env, AFYX_BUILD_FROM_SOURCE: '1' },
+      timeout: 600_000,
     });
-    const tarballPath = suppliedTarball ?? JSON.parse(packOut).candidate;
-    assert.ok(existsSync(tarballPath), `Tarball must exist at ${tarballPath}`);
+    const tarballPath = supplied ?? JSON.parse(packOut).candidate;
+    assert.ok(existsSync(tarballPath), 'Tarball must exist at ' + tarballPath);
     assert.ok(statSync(tarballPath).size > 100000, 'Tarball size must be substantial (>100KB)');
+    const bytes = readFileSync(tarballPath);
+    const sha256 = digest(bytes);
+    const sha512 = createHash('sha512').update(bytes).digest('hex');
 
-    // 2. Extract tarball
     const extractDir = join(tempRoot, 'extracted');
     mkdirSync(extractDir, { recursive: true });
-    execFileSync('tar', ['-xzf', tarballPath, '-C', extractDir]);
+    execFileSync('tar', ['-xzf', tarballPath, '-C', extractDir], { timeout: 30_000 });
     pkgDir = join(extractDir, 'package');
-    assert.ok(existsSync(pkgDir), `Extracted package dir must exist at ${pkgDir}`);
+    assert.ok(existsSync(pkgDir), 'Missing extracted package: ' + pkgDir);
+    const source = readFileSync(join(pkgDir, '.afyx-source-revision'), 'utf8').trim();
+    assert.match(source, /^[a-f0-9]{40}$/);
+    console.log('Acceptance source: ' + source + '; supplied tarball: ' + Boolean(supplied) +
+      '; SHA-256: ' + sha256 + '; SHA-512: ' + sha512);
 
     cliPath = join(pkgDir, 'bin', 'afyx-engineering-kit.mjs');
-    assert.ok(existsSync(cliPath), `CLI entrypoint must exist at ${cliPath}`);
+    assert.ok(existsSync(cliPath), 'Missing CLI entrypoint: ' + cliPath);
     for (const excluded of ['scripts/tests', 'afyx-context/test', 'afyx-context/test-fixtures', 'afyx-context/benchmark', 'afyx-forge/test', 'tools/codex-usage/tests']) {
-      assert.ok(!existsSync(join(pkgDir, excluded)), `Development fixture must not ship: ${excluded}`);
+      assert.ok(!existsSync(join(pkgDir, excluded)), 'Development fixture must not ship: ' + excluded);
     }
 
-    // Setup isolated skills root with a foreign directory
-    isoSkills = join(tempRoot, 'iso-skills');
-    mkdirSync(isoSkills, { recursive: true });
-    optionalSkills = join(tempRoot, 'optional-skills');
-    mkdirSync(optionalSkills, { recursive: true });
-    foreignDir = join(isoSkills, 'custom-foreign-skill');
-    mkdirSync(foreignDir, { recursive: true });
-    writeFileSync(join(foreignDir, 'SKILL.md'), '# Preserved Foreign Skill\n');
-
-    // 3. Isolated Mock Codex host executable for readiness verification
+    tools = systemTools();
     mockBinDir = join(tempRoot, 'mock-bin');
-    mkdirSync(mockBinDir, { recursive: true });
+    mkdirSync(mockBinDir);
+    // Mirror the existing Codex fixture's readback of actual TOML writes.
+    // The real installer still probes its packaged MCP endpoints.
+    writeExecutable(mockBinDir, 'codex', codexFixture);
+    writeExecutable(mockBinDir, 'agy', 'if (process.argv[2] !== "--version") process.exit(64); console.log("Antigravity 1.0.0-test-mock");');
 
-    // Universal mock script logic
-    const mockJsPath = join(mockBinDir, 'codex.js');
-    const mockJsContent = `const args = process.argv.slice(2);
-if (args[0] === '--version' || args[0] === '-v') {
-  console.log('codex-cli 0.1.0-test-mock');
-  process.exit(0);
-}
-if (args[0] === 'mcp' && args[1] === 'get') {
-  console.error('no mcp server named ' + (args[2] || 'unknown'));
-  process.exit(1);
-}
-console.error('not found: ' + args.join(' '));
-process.exit(1);
-`;
-    writeFileSync(mockJsPath, mockJsContent, { encoding: 'utf8' });
-
-    // Linux / macOS executable shell script
-    const mockShPath = join(mockBinDir, 'codex');
-    const mockShContent = `#!/bin/sh
-exec node "$(dirname "$0")/codex.js" "$@"
-`;
-    writeFileSync(mockShPath, mockShContent, { encoding: 'utf8' });
-    try {
-      chmodSync(mockShPath, 0o755);
-    } catch {
-      // Windows filesystem may ignore posix mode
-    }
-
-    // Windows CMD batch executable
-    const mockCmdPath = join(mockBinDir, 'codex.cmd');
-    const mockCmdContent = `@echo off
-node "%~dp0codex.js" %*
-`;
-    writeFileSync(mockCmdPath, mockCmdContent, { encoding: 'utf8' });
-
-    // Isolate backup directory so tests do not collide with retention limits
-    const isoBackups = join(tempRoot, 'backups');
-    mkdirSync(isoBackups, { recursive: true });
-    const pathSep = process.platform === 'win32' ? ';' : ':';
-    isolatedEnv = { ...process.env, AFYX_BACKUP_ROOT: isoBackups };
-    // Windows host resolution checks codex.exe before codex.cmd, even when
-    // the mock cmd directory is first on PATH.
-    const mockPath = (process.env.PATH || '').split(pathSep)
-      .filter((entry) => process.platform !== 'win32' || !existsSync(join(entry, 'codex.exe')))
-      .join(pathSep);
-    mockHostEnv = {
-      ...isolatedEnv,
-      PATH: `${mockBinDir}${pathSep}${mockPath}`,
-    };
+    baseFixture = fixture(join(tempRoot, 'baseline'), tools, mockBinDir);
+    isoSkills = baseFixture.skills;
+    optionalSkills = join(baseFixture.env.AFYX_INSTALL_ROOT, 'optional-skills');
+    foreignDir = join(isoSkills, 'custom-foreign-skill');
+    mkdirSync(optionalSkills);
+    mkdirSync(foreignDir);
+    writeFileSync(join(foreignDir, 'SKILL.md'), '# Preserved Foreign Skill\n');
+    isolatedEnv = { ...baseFixture.env, PATH: tools.join(delimiter) };
+    mockHostEnv = baseFixture.env;
+    beforeUserPath = windowsUserPath(baseFixture);
   });
 
   after(() => {
     try {
-      if (tempRoot && existsSync(tempRoot)) {
-        rmSync(tempRoot, { recursive: true, force: true });
+      if (beforeUserPath !== undefined) {
+        assert.equal(windowsUserPath(baseFixture), beforeUserPath, 'Acceptance changed Windows User PATH');
       }
     } finally {
-      if (hadBackupRoot) process.env.AFYX_BACKUP_ROOT = originalBackupRoot;
-      else delete process.env.AFYX_BACKUP_ROOT;
+      if (tempRoot) rmSync(tempRoot, { recursive: true, force: true });
     }
   });
 
@@ -132,7 +264,7 @@ node "%~dp0codex.js" %*
   });
 
   test('packaged CLI responds to --version with expected semver', () => {
-    const res = spawnSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8', env: isolatedEnv });
+    const res = spawnSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
     assert.equal(
       res.status,
       0,
@@ -142,7 +274,7 @@ node "%~dp0codex.js" %*
   });
 
   test('packaged CLI responds to --help with canonical usage', () => {
-    const res = spawnSync(process.execPath, [cliPath, '--help'], { encoding: 'utf8', env: isolatedEnv });
+    const res = spawnSync(process.execPath, [cliPath, '--help'], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
     assert.equal(
       res.status,
       0,
@@ -153,7 +285,7 @@ node "%~dp0codex.js" %*
   });
 
   test('packaged CLI rejects unsupported command option before launching subprocess', () => {
-    const res = spawnSync(process.execPath, [cliPath, 'doctor', '--preset', 'minimal'], { encoding: 'utf8', env: isolatedEnv });
+    const res = spawnSync(process.execPath, [cliPath, 'doctor', '--preset', 'minimal'], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
     assert.equal(res.status, 1);
     assert.match(res.stderr, /Option "--preset" is not supported for command "doctor"/);
   });
@@ -166,7 +298,7 @@ node "%~dp0codex.js" %*
       '--preset', 'minimal',
       '--skills-root', isoSkills,
       '--skip-provider-configuration',
-    ], { encoding: 'utf8', env: isolatedEnv });
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
 
     assert.equal(
       res.status,
@@ -187,7 +319,7 @@ node "%~dp0codex.js" %*
       '--preset', 'minimal',
       '--skills-root', isoSkills,
       '--skip-provider-configuration',
-    ], { encoding: 'utf8', env: isolatedEnv });
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
 
     assert.equal(
       res.status,
@@ -209,7 +341,7 @@ node "%~dp0codex.js" %*
       '--skip-provider-configuration',
       '--skills-root', isoSkills,
       '--non-interactive',
-    ], { encoding: 'utf8', env: isolatedEnv });
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
 
     assert.equal(
       res.status,
@@ -234,7 +366,7 @@ node "%~dp0codex.js" %*
       '--skip-provider-configuration',
     ], {
       encoding: 'utf8',
-      env: mockHostEnv,
+      env: mockHostEnv, cwd: baseFixture.cwd, timeout: 120_000,
     });
 
     assert.equal(
@@ -259,13 +391,13 @@ node "%~dp0codex.js" %*
   test('packaged CLI preserves UI Architect opt-in behavior when unselected', () => {
     const install = spawnSync(process.execPath, [
       cliPath, 'install', '--preset', 'minimal', '--skip-provider-configuration', '--skills-root', optionalSkills, '--non-interactive',
-    ], { encoding: 'utf8', env: isolatedEnv });
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
     assert.equal(install.status, 0, `Exit: ${install.status}\nSTDOUT:\n${install.stdout}\nSTDERR:\n${install.stderr}`);
     assert.equal(existsSync(join(optionalSkills, 'afyx-ui-architect')), false, 'Minimal preset must preserve UI Architect opt-in');
 
     const verify = spawnSync(process.execPath, [
       cliPath, 'verify', '--preset', 'minimal', '--skip-provider-configuration', '--skills-root', optionalSkills,
-    ], { encoding: 'utf8', env: mockHostEnv });
+    ], { encoding: 'utf8', env: mockHostEnv, cwd: baseFixture.cwd, timeout: 120_000 });
     assert.equal(verify.status, 0, `Exit: ${verify.status}\nSTDOUT:\n${verify.stdout}\nSTDERR:\n${verify.stderr}`);
     assert.match(verify.stdout + verify.stderr, /Afyx UI Architect.*not installed \(optional\)/i);
 
@@ -276,104 +408,107 @@ node "%~dp0codex.js" %*
     assert.match(doctor.stdout + doctor.stderr, /Afyx UI Architect.*not installed \(optional\)/i);
   });
 
-  test('packaged CLI installs the complete platform full selection plus explicit UI Architect safely', () => {
-    const platform = process.platform === 'win32' ? 'windows' : process.platform;
+  function fullSelection() {
+    const platform = windows ? 'windows' : process.platform;
     const manifest = JSON.parse(readFileSync(join(pkgDir, 'scripts', 'components.json'), 'utf8'));
-    const componentIds = manifest.components
-      .filter((component) => component.presets.split(';').includes('full'))
-      .filter((component) => component.platforms === 'all' || component.platforms.split(';').includes(platform))
-      .map((component) => component.id);
-    componentIds.push('afyx-ui-architect');
-    assert.ok(componentIds.includes('afyx-ui-architect'));
+    const components = manifest.components
+      .filter(component => component.presets.split(';').includes('full'))
+      .filter(component => component.platforms === 'all' || component.platforms.split(';').includes(platform))
+      .map(component => component.id);
+    assert.ok(components.includes('afyx-graph'), 'Complete selection must exercise Graph');
+    return [...new Set([...components, 'afyx-ui-architect'])].flatMap(id => ['--custom-component', id]);
+  }
 
-    const fullRoot = join(tempRoot, 'full-install');
-    const profile = join(fullRoot, 'profile');
-    const temp = join(fullRoot, 'temp');
-    const skills = join(fullRoot, 'skills');
-    const workspace = join(fullRoot, 'workspace');
-    const graphRoot = join(profile, '.afyx', 'graph');
-    const contextRoot = join(profile, '.afyx', 'context');
-    const forgeRoot = join(profile, '.afyx', 'forge');
-    const backupRoot = join(fullRoot, 'backups');
-    for (const path of [profile, temp, skills, workspace, backupRoot]) mkdirSync(path, { recursive: true });
+  function runLifecycle(f, command, args, expectedExit = 0) {
+    const result = spawnSync(process.execPath, [cliPath, command, ...args], {
+      env: f.env, cwd: f.cwd, encoding: 'utf8', timeout: 240_000, maxBuffer: 2 * 1024 * 1024,
+    });
+    const output = (result.stdout ?? '') + (result.stderr ?? '');
+    assert.ifError(result.error);
+    assert.equal(result.status, expectedExit, command + ' failed:\n' + output);
+    return output;
+  }
 
-    const fullEnv = {
-      ...mockHostEnv,
-      HOME: profile,
-      USERPROFILE: profile,
-      APPDATA: join(profile, 'AppData', 'Roaming'),
-      LOCALAPPDATA: join(profile, 'AppData', 'Local'),
-      CODEX_HOME: join(profile, '.codex'),
-      AFYX_GEMINI_HOME: join(profile, '.gemini'),
-      CLAUDE_CONFIG_DIR: join(profile, '.claude'),
-      AFYX_INSTALL_ROOT: join(profile, '.afyx'),
-      AFYX_GRAPH_RUNTIME_ROOT: graphRoot,
-      AFYX_CONTEXT_RUNTIME_ROOT: contextRoot,
-      AFYX_FORGE_RUNTIME_ROOT: forgeRoot,
-      AFYX_HOST_BRIDGE_RUNTIME_ROOT: join(profile, '.afyx', 'host-bridge'),
-      AFYX_BACKUP_ROOT: backupRoot,
-      AFYX_CONTEXT_OPT_IN: '1',
-      TEMP: temp,
-      TMP: temp,
-      TMPDIR: temp,
-    };
-    const customSelection = componentIds.flatMap((id) => ['--custom-component', id]);
-    const pathBefore = process.platform === 'win32'
-      ? spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', '[Environment]::GetEnvironmentVariable("Path", "User")'], { encoding: 'utf8' })
-      : null;
-    if (pathBefore) assert.equal(pathBefore.status, 0, 'Could not read isolated runner User PATH before acceptance');
+  function assertOwnedUiArchitect(roots) {
+    const source = readFileSync(join(pkgDir, 'skills', 'afyx-ui-architect', 'SKILL.md'));
+    const version = source.toString('utf8').match(/^\s+version:\s*["']?([0-9.]+)["']?\s*$/m)?.[1];
+    assert.ok(version, 'Packaged UI Architect version is missing');
+    return roots.map(root => {
+      const target = join(root, 'afyx-ui-architect');
+      assert.deepEqual(readFileSync(join(target, 'SKILL.md')), source, 'Content mismatch at ' + target);
+      const marker = JSON.parse(readFileSync(join(target, '.afyx-install.json'), 'utf8'));
+      assert.equal(marker.schema, 1);
+      assert.equal(marker.product, 'Afyx Codex Engineering Kit');
+      assert.equal(marker.owner, 'afyx');
+      assert.equal(marker.component, 'afyx-ui-architect');
+      assert.equal(marker.version, version);
+      assert.match(marker.content_sha256, /^[a-f0-9]{64}$/);
+      return marker.content_sha256;
+    });
+  }
 
-    const install = spawnSync(process.execPath, [
-      cliPath, 'install', '--preset', 'custom', ...customSelection,
-      '--provider-scope', 'global', '--workspace-root', workspace, '--skills-root', skills,
-      '--skip-provider-configuration', '--skip-graph-path-update', '--offline', '--no-build-fallback', '--non-interactive',
-    ], { encoding: 'utf8', env: fullEnv, timeout: 240_000 });
-    assert.equal(install.status, 0, `Full selected installation failed\nstdout:\n${install.stdout}\nstderr:\n${install.stderr}`);
-    assert.ok(existsSync(join(skills, 'afyx-ui-architect', 'SKILL.md')), 'Explicit UI Architect selection must be installed');
-    assert.ok(existsSync(join(profile, '.codex', 'skills', 'afyx-ui-architect', 'SKILL.md')), 'Codex projection must be installed under the isolated profile');
+  function fullArgs(f) {
+    return ['--preset', 'custom', ...fullSelection(), '--skills-root', f.skills, '--workspace-root', f.workspace];
+  }
 
-    const verify = spawnSync(process.execPath, [
-      cliPath, 'verify', '--preset', 'custom', ...customSelection,
-      '--provider-scope', 'global', '--workspace-root', workspace, '--skills-root', skills, '--skip-provider-configuration',
-    ], { encoding: 'utf8', env: fullEnv, timeout: 120_000 });
-    assert.equal(verify.status, 0, `Full selected verification failed\nstdout:\n${verify.stdout}\nstderr:\n${verify.stderr}`);
-    assert.match(verify.stdout + verify.stderr, /Afyx UI Architect.*optional skill valid/i);
-
-    if (pathBefore) {
-      const pathAfter = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', '[Environment]::GetEnvironmentVariable("Path", "User")'], { encoding: 'utf8' });
-      assert.equal(pathAfter.status, 0, 'Could not read isolated runner User PATH after acceptance');
-      assert.equal(pathAfter.stdout, pathBefore.stdout, 'Full installation changed Windows User PATH');
+  test('complete platform full selection plus explicit UI Architect installs standalone without provider projections', () => {
+    const f = fixture(join(tempRoot, 'full-standalone'), tools, mockBinDir);
+    const assertForeign = provisionForeignFiles(f);
+    const args = [...fullArgs(f), ...standaloneSelection];
+    runLifecycle(f, 'install', [...args, ...installSafety]);
+    assertOwnedUiArchitect([f.skills]);
+    assert.match(runLifecycle(f, 'verify', args), /Afyx UI Architect.*optional skill valid/i);
+    for (const root of providerSkillRoots(f.profile)) {
+      assert.ok(!existsSync(join(root, 'afyx-ui-architect')), 'Unexpected standalone projection under ' + root);
     }
+    assertForeign(false);
   });
 
-  test('packaged CLI verify fails without detectable host when unmocked on POSIX', (t) => {
-    if (process.platform === 'win32') {
-      const check = spawnSync('where', ['codex'], { encoding: 'utf8' });
-      if (check.status === 0) {
-        t.skip('Skipped on Windows where system codex is installed');
-        return;
-      }
-    } else {
-      const check = spawnSync('which', ['codex'], { encoding: 'utf8' });
-      if (check.status === 0) {
-        t.skip('Skipped when unmocked system codex exists on PATH');
-        return;
-      }
+  test('complete platform full selection plus explicit UI Architect integrates three fixture providers through repair and uninstall', () => {
+    const f = fixture(join(tempRoot, 'full-integrated'), tools, mockBinDir, true);
+    const assertForeign = provisionForeignFiles(f);
+    const args = [...fullArgs(f), ...providerSelection];
+    const roots = [f.skills, ...providerSkillRoots(f.profile)];
+    runLifecycle(f, 'install', [...args, ...installSafety]);
+    const original = assertOwnedUiArchitect(roots);
+    assert.match(runLifecycle(f, 'verify', args), /Afyx UI Architect/i);
+    const doctor = runLifecycle(f, 'doctor', ['--skills-root', f.skills]);
+    assert.match(doctor, /^READY\b/m);
+    assert.match(doctor, /VS Code extension detected \(CLI absent; configuration supported, runtime\/auth unverified\)/i);
+    assertForeign(true);
+
+    for (const [index, root] of roots.entries()) {
+      renameSync(join(root, 'afyx-ui-architect'), join(f.temp, 'missing-ui-' + index));
+    }
+    const missing = runLifecycle(f, 'verify', args, 1);
+    assert.match(missing, /(?:afyx-ui-architect|Afyx UI Architect).*MISSING|Afyx UI Architect.*not installed/i);
+    for (let round = 0; round < 2; round += 1) {
+      runLifecycle(f, 'update', [...args, ...installSafety]);
+      runLifecycle(f, 'verify', args);
+      assert.deepEqual(assertOwnedUiArchitect(roots), original, 'Repair failed to restore identical owned skill contents');
+      assertForeign(true);
     }
 
-    const res = spawnSync(process.execPath, [
-      cliPath,
-      'verify',
-      '--preset', 'minimal',
-      '--skills-root', isoSkills,
-    ], {
-      encoding: 'utf8',
-      env: process.env, // Unmocked environment
-    });
+    const retainedSkills = new Map(roots.map(root => {
+      const skill = join(root, 'afyx-efficient-coding', 'SKILL.md');
+      return [skill, digest(readFileSync(skill))];
+    }));
+    runLifecycle(f, 'uninstall', ['--skills-root', f.skills, '--workspace-root', f.workspace, ...providerSelection,
+      '--component', 'afyx-ui-architect', '--non-interactive']);
+    for (const root of roots) {
+      assert.ok(!existsSync(join(root, 'afyx-ui-architect')), 'Uninstall left UI Architect under ' + root);
+    }
+    for (const [skill, expected] of retainedSkills) {
+      assert.equal(digest(readFileSync(skill)), expected, 'Uninstall changed a different skill: ' + skill);
+    }
+    assertForeign(true);
+  });
 
-    assert.equal(res.status, 1, `Expected exit 1 without host, got ${res.status}`);
-    const combined = res.stdout + res.stderr;
-    assert.ok(combined.includes('FAIL') || combined.includes('not found') || combined.includes('BLOCKED'));
+  test('packaged CLI verify fails without a detectable fixture host', () => {
+    const f = fixture(join(tempRoot, 'no-host'), tools);
+    runLifecycle(f, 'install', ['--preset', 'minimal', '--skills-root', f.skills, ...standaloneSelection, ...installSafety]);
+    const output = runLifecycle(f, 'verify', ['--preset', 'minimal', '--skills-root', f.skills], 1);
+    assert.match(output, /FAIL|not found|BLOCKED/i);
   });
 
   test('packaged CLI doctor runs diagnostic checks with isolated mock host', () => {
@@ -383,7 +518,7 @@ node "%~dp0codex.js" %*
       '--skills-root', isoSkills,
     ], {
       encoding: 'utf8',
-      env: mockHostEnv,
+      env: mockHostEnv, cwd: baseFixture.cwd, timeout: 120_000,
     });
 
     assert.equal(
@@ -413,7 +548,7 @@ node "%~dp0codex.js" %*
       '--skip-provider-configuration',
       '--skills-root', isoSkills,
       '--non-interactive',
-    ], { encoding: 'utf8', env: isolatedEnv });
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
 
     assert.equal(
       res.status,
@@ -432,7 +567,7 @@ node "%~dp0codex.js" %*
       '--component', 'afyx-ui-architect',
       '--skills-root', isoSkills,
       '--non-interactive',
-    ], { encoding: 'utf8', env: isolatedEnv });
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
 
     assert.equal(
       res.status,

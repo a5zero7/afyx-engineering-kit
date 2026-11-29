@@ -1,5 +1,17 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.3.3 — Checkpoint korektif pra-publikasi (2026-11-30)
+
+| Gerbang | Status checkpoint | Bukti |
+|---|---|---|
+| TAG_CI historis V1.3.2 | `FAIL` | [Run 46300453851](https://github.com/a5zero7/afyx-engineering-kit/actions/runs/46300453851) gagal pada kedua job acceptance. Job publish dilewati. Tag tetap immutable. |
+| Retest artefak beku V1.3.2 | `PASS` | `dc94d8529414ac2c7d74963027a2342438984a6e`, SHA-256 `c3f60b9d4526e3fd68b99ced1c5c5c93788851381d2f1eff55a96627bc5301d4`. Windows dan Ubuntu WSL2 masing-masing 14 skenario lulus pada run penuh, lalu skenario terintegrasi lulus pada retest terarah. SHA-256 dan SHA-512 tetap sama. |
+| Kontrak installer AFYX-388 | `PASS` pada kandidat beku | Standalone memverifikasi absennya proyeksi pada lima root. Integrasi memverifikasi proyeksi dan kepemilikan di semua root, Claude extension-only sintetis, verifikasi gagal saat skill terpilih hilang, dua update untuk repair dan idempotensi, serta uninstall selektif dan preservasi data asing. |
+| Gerbang pra-tag V1.3.3 | `PENDING_CI` | Installer UX mengunduh artefak dari job kandidat, memverifikasi SHA dan digests, serta mewajibkan smoke Linux/Windows dan TUI UI Architect. |
+| TAG_CI, distribusi dan lifecycle publik V1.3.3 | `PENDING` | Bukti penerimaan kandidat 1.3.3, provenance, paritas tiga arah, dan lifecycle publik dicatat pada receipt eksekusi setelah ada hasil. |
+
+Batas rilis yang disetujui Owner tetap berlaku, termasuk N4, N15, Engineering Expert Preview, penundaan acceptance eksternal dan independen, B7 tertutup dengan utility `INCONCLUSIVE` serta cadangan 1, dan penundaan Windows EXE standalone.
+
 ## V1.3.2 — Checkpoint korektif pra-publikasi (2026-11-29)
 
 **Status:** koreksi AFYX-388 diterapkan. Validasi working-source dan lima gerbang repository lokal telah lulus pada checkpoint sebelumnya; DEV_CI/MAIN_CI pada SHA final, kandidat persis, tag, publikasi, dan public acceptance tetap menunggu. Bagian ini tidak menyatakan V1.3.2 tersedia untuk publik. Identitas rilis final dan hasil pasca-tag harus dicatat pada receipt rilis dan Jira.

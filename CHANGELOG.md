@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.3] - 2026-11-30
+
+- Mempertahankan perbaikan AFYX-388 untuk pemasangan, verifikasi, pemulihan, dan penghapusan selektif UI Architect. UI Architect tetap opt-in.
+- Memisahkan smoke test standalone dan integrasi provider. Keduanya diuji pada Windows dan Ubuntu WSL2 dengan tarball beku 1.3.2. Kegagalan historis TAG_CI 1.3.2 tetap tercatat dan versi itu tidak didistribusikan.
+- Menambahkan smoke test atas artefak persis Windows dan Linux serta skenario TUI UI Architect ke gerbang Installer UX pra-tag. Publikasi 1.3.3 tetap mensyaratkan acceptance TAG_CI terhadap artefak yang diterbitkan.
+- Menetapkan versi Kit 1.3.3 dan mempertahankan Graph standalone 1.2.1. Ketersediaan publik ditentukan melalui receipt rilis.
+
 ## [1.3.2] - 2026-11-29
 
 - Memperbaiki regresi AFYX-388: seleksi eksplisit `afyx-ui-architect` kini diteruskan melalui installer PowerShell dan Bash, dipasang pada root skill kanonis serta proyeksi provider, dan diverifikasi dengan ownership yang benar.

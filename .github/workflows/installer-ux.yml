@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [dev]
-    paths: ['bin/**', 'install.*', 'uninstall.*', 'verify.*', 'scripts/**', '.github/workflows/installer-ux.yml']
+    paths: ['bin/**', 'package*.json', 'install.*', 'uninstall.*', 'verify.*', 'scripts/**', '.github/workflows/installer-ux.yml']
   pull_request:
     branches: [dev]
-    paths: ['bin/**', 'install.*', 'uninstall.*', 'verify.*', 'scripts/**', '.github/workflows/installer-ux.yml']
+    paths: ['bin/**', 'package*.json', 'install.*', 'uninstall.*', 'verify.*', 'scripts/**', '.github/workflows/installer-ux.yml']
 
 permissions:
   contents: read
@@ -28,13 +28,19 @@ jobs:
         with:
           node-version: '24'
       - name: Build exact-commit local npm candidate
+        shell: bash
         env:
           AFYX_BUILD_FROM_SOURCE: '1'
-        run: node scripts/stage-npm-release.mjs --output-dir "$RUNNER_TEMP/installer-package"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/installer-package"
+          node scripts/stage-npm-release.mjs --output-dir "$RUNNER_TEMP/installer-package" > "$RUNNER_TEMP/installer-package/stage-receipt.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: installer-npm-candidate
-          path: ${{ runner.temp }}/installer-package/*.tgz
+          path: |
+            ${{ runner.temp }}/installer-package/*.tgz
+            ${{ runner.temp }}/installer-package/stage-receipt.json
           if-no-files-found: error
 
   native:
@@ -59,6 +65,15 @@ jobs:
         with:
           name: installer-npm-candidate
           path: ${{ runner.temp }}/installer-package
+      - name: Verify and smoke-test the exact pre-tag candidate
+        if: matrix.os == 'ubuntu-latest' || matrix.backend == 'pwsh'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          candidate="$RUNNER_TEMP/installer-package/afyx-engineering-kit-$version.tgz"
+          node scripts/tests/verify_npm_acceptance_artifact.mjs "$candidate" "$RUNNER_TEMP/installer-package/stage-receipt.json"
+          AFYX_NPM_RELEASE_TARBALL="$candidate" node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs
       - name: Focused state, binding, failure and rendering regressions
         # Native Windows tests launch CIM observers and PowerShell compilers.
         # Keep their existing deadlines while avoiding competing cold starts.
@@ -73,7 +88,7 @@ jobs:
           candidate=$(python -c 'import os,pathlib; paths=list((pathlib.Path(os.environ["RUNNER_TEMP"])/"installer-package").glob("*.tgz")); assert len(paths)==1; print(paths[0])')
           npx_cli=$(node -p 'require("node:path").resolve(require("node:path").dirname(process.execPath), process.platform === "win32" ? "node_modules/npm/bin/npx-cli.js" : "../lib/node_modules/npm/bin/npx-cli.js")')
           test -f "$npx_cli"
-          python scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/installer-acceptance" --shell "$ACCEPTANCE_SHELL" --node "$(node -p 'process.execPath')" --tarball "$candidate" --npx-cli "$npx_cli" --resize
+          python scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/installer-acceptance" --shell "$ACCEPTANCE_SHELL" --node "$(node -p 'process.execPath')" --tarball "$candidate" --npx-cli "$npx_cli" --cases minimal,recommended,custom,full,reinstall,custom-ui --resize
           python scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/installer-plain-acceptance" --shell "$ACCEPTANCE_SHELL" --node "$(node -p 'process.execPath')" --tarball "$candidate" --npx-cli "$npx_cli" --cases minimal,custom --plain
       - name: Preserve terminal captures and private-fixture diagnostics
         if: always()

@@ -25,15 +25,33 @@ test('publish is gated by exact staged artifact acceptance without publish crede
   assert.ok(accept.includes('name: afyx-npm-release-candidate'));
   assert.ok(accept.includes('AFYX_NPM_RELEASE_TARBALL="$candidate" node --test scripts/tests/test_npm_package_smoke.mjs'));
   assert.ok(accept.includes('python3 scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/afyx-ui-tui-acceptance" --tarball "$candidate" --npx-cli "$(command -v npx)" --cases custom-ui'));
-  assert.ok(packageSmoke.includes('complete platform full selection plus explicit UI Architect'));
+  assert.ok(packageSmoke.includes('without provider projections'));
+  assert.ok(packageSmoke.includes('integrates three fixture providers through repair and uninstall'));
   assert.ok(acceptWindows.startsWith('    needs: stage\n'));
   assert.ok(acceptWindows.includes('runs-on: windows-latest'));
   assert.ok(acceptWindows.includes('AFYX_NPM_RELEASE_TARBALL=$candidate'));
-  assert.ok(acceptWindows.includes('node --test scripts/tests/test_npm_package_smoke.mjs'));
+  assert.ok(acceptWindows.includes('verify_npm_acceptance_artifact.mjs $candidate $receipt'));
+  assert.ok(acceptWindows.includes('node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs'));
+  assert.ok(acceptWindows.includes('--tarball "$env:AFYX_NPM_RELEASE_TARBALL" --npx-cli "$npxCli" --cases custom-ui'));
   assert.ok(accept.includes('npm install --offline --ignore-scripts'));
   assert.ok(!accept.includes('NPM_TOKEN'));
   assert.ok(!accept.includes('id-token: write'));
   assert.ok(publish.startsWith('    needs: [accept, accept-windows]\n'));
+});
+
+test('pre-tag workflow gates Linux and Windows on the downloaded candidate without publish permissions', () => {
+  const installer = readFileSync(join(repositoryRoot, '.github/workflows/installer-ux.yml'), 'utf8');
+  const [candidate, native] = installer.split('  native:\n');
+  assert.match(candidate, /stage-npm-release\.mjs.*stage-receipt\.json/);
+  assert.match(candidate, /installer-npm-candidate[\s\S]*installer-package\/\*\.tgz[\s\S]*installer-package\/stage-receipt\.json/);
+  assert.ok(native.startsWith('    needs: candidate\n'));
+  assert.match(native, /actions\/download-artifact@[\s\S]*name: installer-npm-candidate/);
+  assert.match(native, /if: matrix\.os == 'ubuntu-latest' \|\| matrix\.backend == 'pwsh'/);
+  assert.match(native, /verify_npm_acceptance_artifact\.mjs "\$candidate" .*stage-receipt\.json/);
+  assert.match(native, /AFYX_NPM_RELEASE_TARBALL="\$candidate" node --test --test-concurrency=1 scripts\/tests\/test_npm_package_smoke\.mjs/);
+  assert.match(native, /run_installer_acceptance\.py .*--tarball "\$candidate".*--cases .*custom-ui/);
+  assert.match(installer, /^permissions:\n  contents: read$/m);
+  assert.doesNotMatch(installer, /id-token: write|NPM_TOKEN|npm publish/);
 });
 
 test('publish consumes a verified regular local tarball and keeps provenance', () => {
