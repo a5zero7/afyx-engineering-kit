@@ -143,7 +143,7 @@ The canonical preset membership comes from
 | Preset | Desired components |
 |---|---|
 | `minimal` | `efficient-coding`, `odoo-engineering` |
-| `recommended` | Minimal + `afyx-engineering-expert` |
+| `recommended` | `afyx-efficient-coding` and `afyx-odoo-engineering` |
 | `full` | Recommended + `afyx-graph`, `afyx-context`, `afyx-forge`, and Windows-only `codex-usage-tracking` |
 | `custom` | Exactly the repeated explicit component IDs |
 

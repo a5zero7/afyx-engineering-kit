@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.3.0]
+
+- Adds a bounded release scope for Graph, optional Context, advisory-only Forge, Efficient Coding, Odoo Engineering, authorized runtime interoperability, and platform-specific optional Usage Tracking.
+- Offers Engineering Expert as an explicitly selected preview with independent and comparative acceptance deferred.
+- Tightens evaluation isolation, provider configuration boundaries, content handling, and lifecycle recovery. Model-generated validation requires verified Linux isolation and fails closed elsewhere.
+- Context remains optional and off by default. Physical garbage collection requires an explicit API call and is bounded to 4,096 session entries. Legacy metadata is retained.
+- Distribution covers npm and GitHub Release. The standalone Windows executable is deferred. No universal efficiency or performance claim is made.
+
 ## [1.2.1] - 2026-11-26
 
 ### Perbaikan

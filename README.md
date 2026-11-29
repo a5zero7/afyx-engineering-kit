@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.2.1.** Stable v1 is the release line. Check the Git tag and
+**Kit version 1.3.0.** Bounded release scope. Check the Git tag and
 npm registry for publication status. The Kit tarball includes Windows
 PowerShell scripts and a Graph command launcher. Verify its source
 revision and SHA-256 before running it.
@@ -72,7 +72,7 @@ capability is selected only when relevant, healthy, and authorized.
 | [**Afyx Efficient Coding**](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) | Evidence-led coding, debugging, refactoring, focused validation, and engineering reporting. | **Standalone agent skill v1.2.2 · Implemented**; guidance, not an execution engine. |
 | [**Afyx Odoo Engineering**](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) | Odoo-specific ORM, views, security, module development, migration, and troubleshooting. | **Standalone agent skill v1.2.0 · Implemented**; reference coverage Odoo 10–20, with target-version verification required. |
 | [**Afyx Context Engine (ACE)**](afyx-context/README.md) | Conservative context reduction, local storage, integrity checks, and exact-original recovery. | **Standalone Node.js runtime v0.1.0 · Technical Alpha**; explicit Kit selection, no universal savings guarantee. |
-| [**Afyx Engineering Expert**](skills/afyx-engineering-expert/README.md) | Adaptive engineering guidance across 13 disciplines and six optional workflows. | **Standalone agent skill v0.1.1 · Implemented**; full end-to-end validation is pending. |
+| [**Afyx Engineering Expert**](skills/afyx-engineering-expert/README.md) | Adaptive engineering guidance across 13 disciplines and six optional workflows. | **Opt-in standalone preview v0.1.1.** Independent and comparative acceptance is pending. |
 
 ### Platform services and supporting utilities
 
@@ -87,7 +87,7 @@ installable IDs, presets, supported platforms, and ownership. Consult the
 
 ## Kit and component versions
 
-The Kit version is `1.2.1`. Independent component versions
+The Kit version is `1.3.0`. Independent component versions
 track their individual CLI and contract compatibility. The Kit version tracks
 distribution and installer releases, so a component can retain its version
 while the Kit evolves. Check the release notes for distribution status.
@@ -288,7 +288,7 @@ continuing.
 | Preset | Desired components |
 |---|---|
 | `minimal` | Efficient Coding |
-| `recommended` | Minimal + Afyx Engineering Expert |
+| `recommended` | Afyx Efficient Coding + Afyx Odoo Engineering |
 | `full` | Recommended + Afyx Graph, Context, Forge, and Windows-only Usage Tracking |
 | `custom` | Only components repeated with `CustomComponent` / `--custom-component` |
 

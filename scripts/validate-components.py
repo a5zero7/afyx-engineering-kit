@@ -117,8 +117,8 @@ for component in components:
 by_id = {component["id"]: component for component in components}
 expected_presets = {
     "minimal": {"afyx-efficient-coding"},
-    "recommended": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert"},
-    "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+    "recommended": {"afyx-efficient-coding", "afyx-odoo-engineering"},
+    "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
 }
 for preset, expected in expected_presets.items():
     actual = {component["id"] for component in components if preset in component["presets"].split(";")}

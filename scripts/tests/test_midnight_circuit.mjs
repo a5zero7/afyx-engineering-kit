@@ -191,7 +191,7 @@ test('UI option is limited to install and validates its values', () => {
 });
 
 test('presets derive membership from components.json and unsupported Full is explicit', () => {
-  assert.deepEqual(presetComponents('recommended'), ['afyx-efficient-coding', 'afyx-odoo-engineering', 'afyx-engineering-expert']);
+  assert.deepEqual(presetComponents('recommended'), ['afyx-efficient-coding', 'afyx-odoo-engineering']);
   assert.ok(presetComponents('full').includes('afyx-graph'));
   assert.deepEqual(presetComponents('custom', ['afyx-context']), ['afyx-context']);
   assert.equal(runtimeSupport('full', 'darwin', 'arm64').supported, true);

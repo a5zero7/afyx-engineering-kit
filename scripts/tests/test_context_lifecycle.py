@@ -49,8 +49,8 @@ class ContextLifecycleContractTests(unittest.TestCase):
         self.assertEqual(context["presets"], "full")
         expected = {
             "minimal": {"afyx-efficient-coding"},
-            "recommended": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert"},
-            "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+            "recommended": {"afyx-efficient-coding", "afyx-odoo-engineering"},
+            "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
         }
         for preset, members in expected.items():
             actual = {item["id"] for item in contract["components"] if preset in item["presets"].split(";")}

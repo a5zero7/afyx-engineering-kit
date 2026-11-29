@@ -178,11 +178,11 @@ class ControlPlaneContractTests(unittest.TestCase):
         )
         self.assertEqual(
             {item["id"] for item in contract["components"] if "recommended" in item["presets"].split(";")},
-            {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert"},
+            {"afyx-efficient-coding", "afyx-odoo-engineering"},
         )
         self.assertEqual(
             {item["id"] for item in contract["components"] if "full" in item["presets"].split(";")},
-            {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+            {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
         )
         self.assertEqual(by_id["afyx-usage-intelligence"]["providers"], "codex;antigravity;claude")
     def test_legacy_verify_preserves_retired_external_skill(self) -> None:
@@ -258,14 +258,14 @@ class ControlPlaneContractTests(unittest.TestCase):
             )
             git.chmod(git.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             installed = self.lifecycle("install", "--preset", "recommended", "--offline", "--skip-graph-mcp")
-        self.assertIn("v1|recommended|codex|afyx-efficient-coding,afyx-odoo-engineering,afyx-engineering-expert", installed.stdout)
+        self.assertIn("v1|recommended|codex|afyx-efficient-coding,afyx-odoo-engineering", installed.stdout)
         self.assertNotIn("prompt-master", installed.stdout.split("Desired State Plan:", 1)[-1].splitlines()[0])
         self.assertEqual(tree_digest(prompt), prompt_before)
         git_calls = git_log.read_text(encoding="utf-8") if git_log.exists() else ""
         self.assertNotIn("fetch", git_calls)
         self.assertNotIn("clone", git_calls)
         self.assertTrue((self.skills / "afyx-efficient-coding").is_dir())
-        self.assertTrue((self.skills / "afyx-engineering-expert").is_dir())
+        self.assertFalse((self.skills / "afyx-engineering-expert").exists())
         self.assertEqual((self.codex / "config.toml").read_bytes(), self.config_before)
 
     def test_retired_component_requests_fail_without_mutating_external_state(self) -> None:
@@ -466,7 +466,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         )
         self.assertEqual(
             result.stdout.strip(),
-            "v1|full|antigravity|afyx-efficient-coding,afyx-odoo-engineering,afyx-engineering-expert,afyx-graph,afyx-context,afyx-forge",
+            "v1|full|antigravity|afyx-efficient-coding,afyx-odoo-engineering,afyx-graph,afyx-context,afyx-forge",
         )
 
 

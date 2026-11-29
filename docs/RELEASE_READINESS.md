@@ -333,3 +333,22 @@ Tinjauan 2026-11-29 menindaklanjuti checkpoint #11523 dan sumber awal `4244a7834
 | B7 historis, subjek 07c3422 | PASS fungsional / INCONCLUSIVE untuk utilitas | campA-5a3df32768c2 mencatat 10/10 fungsional, 2/2 kontrol dan nol aktivasi MCP. Otorisasi awal 16, konsumsi historis 3, kampanye 12, cadangan tak teralokasi 1. | Kampanye ditutup. Cadangan tetap di luar kampanye dan tidak digunakan pada tinjauan ini. |
 
 **Putusan NO_GO.** Putusan pemilik yang tersisa mencakup kesesuaian batas retensi N4, penunjukan evaluator D.6 dan operator host yang berwenang, pemenuhan T07 serta T12, dan otorisasi FINAL-02 setelah gerbang tersebut selesai. Bukti terpasang lama tetap berlaku pada lingkup dan artefak asalnya. Perubahan versi, promosi, tag, dan publikasi berada di tahap FINAL-02.
+
+## V1.3.0 · Amendemen Bounded Release Scope AFYX-375
+
+Pemilik menyetujui cakupan prospektif pada 2026-11-29 setelah checkpoint #11524. Matriks ini berlaku untuk V1.3.0. Bukti historis tetap mengikuti subjek dan kontrak asal.
+
+| Kontrak | Disposisi V1.3.0 | Bukti dan syarat |
+|---|---|---|
+| N4 | Batas diterima pemilik · PARTIAL | Penghapusan fisik melalui collectExpired(), maksimal 4.096 entri sesi, metadata lama dipertahankan. Tidak ada jaminan penghapusan otomatis. |
+| N15 | PASS pada Linux dengan isolasi terverifikasi dan pada penolakan fail-closed | Validator dengan masukan model hanya berjalan saat isolasi memadai. Host lain menolak eksekusi. |
+| Engineering Expert | Preview opt-in | Pilihan komponen eksplisit. Petunjuk bersifat advisory. Penerimaan teknis packaging dan lifecycle tetap berlaku. |
+| Claude Code aktual eksternal | DEFERRED_BY_OWNER_SCOPE · BLOCKED | Bukti hermetik historis tidak mengubah status penerimaan aktual. Lifecycle deterministik tetap berlaku untuk jalur yang didukung. |
+| Pilot macOS eksternal | DEFERRED_BY_OWNER_SCOPE · BLOCKED | CI dan packaging macOS tetap berlaku. Bukti eksternal belum tersedia. |
+| D.6 independen dan T07 komparatif | DEFERRED_BY_OWNER_SCOPE · BLOCKED | D.5 menjadi bukti masukan. Klaim independen dan komparatif berada di luar cakupan preview. |
+| B7 historis | Tertutup · PASS fungsional, INCONCLUSIVE utilitas | 10/10 fungsional, 2/2 kontrol. Satu cadangan tetap tidak dialokasikan. |
+| Produk terpasang dan T12 scoped | NOT_TESTED pada saat pembekuan sumber | Graph, ACE default OFF, Forge advisory A8, Efficient Coding, Odoo, runtime terotorisasi, Expert Preview dan Usage Tracking opsional. T12 mengikat versi, sumber, artefak, perilaku standalone dan gabungan, keamanan, recovery, ownership dan platform yang berlaku. |
+| Forge A12, TB7 dan Phase 10–11 | Gerbang yang masih berlaku · BLOCKED | Amendemen ini hanya menunda empat penerimaan yang disebutkan di atas. Klaim Forge stabil tetap di luar batas A8. Gerbang A12, TB7 dan Private Beta memerlukan bukti atau disposisi kontrak eksplisit sebelum GO. |
+| Distribusi dan provenance | NPM_DISTRIBUTION · DEFER_STANDALONE_WINDOWS_EXE | Cakupan npm dan GitHub Release. Aturan provenance rilis final tetap berlaku. EXE standalone ditunda. |
+
+Putusan pada saat pembekuan sumber **NO_GO**. Hasil T12 dan receipt kandidat pada SHA final dicatat di luar checkout untuk mengikat bukti ke byte artefak. FINAL-02 memerlukan otorisasi pemilik terpisah setelah GO.

@@ -346,3 +346,8 @@ claim.
 ### AFYX-12
 
 > T01.1 preserves Forge Track A in the current Alpha development cycle without making it a frozen-v1 blocker. AFYX-12 is externally reported To Do. T08 owns A0–A3, T09 owns A4–A8, T10 owns A9–A10 only after an A8 GO, and T11 owns A11–A12. T12 is combined integration acceptance. The B0–B5 contract remains provisional; no Forge benchmark, implementation, promotion, or status change occurred.
+
+
+## Amendemen V1.3.0 AFYX-375
+
+Persetujuan pemilik setelah #11524 menetapkan cakupan prospektif V1.3.0. [Matriks Bounded Release Scope](RELEASE_READINESS.md#v130--amendemen-bounded-release-scope-afyx-375) memuat disposisi empat penundaan dan gerbang yang masih berlaku. Kontrak dan bukti historis di atas tetap berlaku pada subjek asal.

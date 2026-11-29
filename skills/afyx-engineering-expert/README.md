@@ -1,5 +1,7 @@
 # Afyx Engineering Expert — v0.1.1
 
+**V1.3.0 preview.** Explicit component selection only. Independent D.6 and comparative T07 acceptance are deferred. Guidance remains advisory and subject to human verification.
+
 A single portable Agent Skill with 13 core disciplines, 16 supplemental specialist references, and 6 optional workflows. Its goal is adaptive, evidence-based product and software engineering across technologies, including ERP when relevant. No external scripts, runtime dependencies, MCP requirement, code borrowed from other projects, or implicit network access.
 
 ## Content

@@ -3625,3 +3625,8 @@ T12 by itself.
 [RELEASE_READINESS.md](RELEASE_READINESS.md#matriks-penerimaan-terkini-afyx-375) merupakan ringkasan otoritatif untuk status penerimaan, dampak perubahan dan keputusan pemilik. [Register N1–N15](AFYX_V130_CONSOLIDATED_DEFECT_REGISTER.md#disposisi-tinjauan-akhir-afyx-375) mencatat perubahan status N4, pengetatan N15 dan penegakan batas konfirmasi.
 
 Hasil B7 historis tetap 10/10 fungsional dan 2/2 kontrol dengan utilitas kapabilitas INCONCLUSIVE. Bukti itu berlaku untuk subjek dan kampanye aslinya. Status rilis tetap NO_GO sampai gerbang yang tercantum di matriks terpenuhi dan pemilik mengotorisasi FINAL-02 secara terpisah.
+
+
+## Amendemen V1.3.0 AFYX-375
+
+Persetujuan pemilik setelah #11524 menetapkan cakupan prospektif V1.3.0. [Matriks Bounded Release Scope](RELEASE_READINESS.md#v130--amendemen-bounded-release-scope-afyx-375) memuat disposisi empat penundaan dan gerbang yang masih berlaku. Kontrak dan bukti historis di atas tetap berlaku pada subjek asal.
