@@ -29,12 +29,12 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     mkdirSync(tempRoot, { recursive: true });
 
     // 1. Pack the exact committed source in an isolated release stage.
-    const packOut = execFileSync(process.execPath, ['scripts/stage-npm-release.mjs', '--output-dir', tempRoot], {
+    const suppliedTarball = process.env.AFYX_NPM_RELEASE_TARBALL; const packOut = suppliedTarball ? null : execFileSync(process.execPath, ['scripts/stage-npm-release.mjs', '--output-dir', tempRoot], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       env: { ...process.env, AFYX_BUILD_FROM_SOURCE: '1' },
     });
-    const tarballPath = JSON.parse(packOut).candidate;
+    const tarballPath = suppliedTarball ?? JSON.parse(packOut).candidate;
     assert.ok(existsSync(tarballPath), `Tarball must exist at ${tarballPath}`);
     assert.ok(statSync(tarballPath).size > 100000, 'Tarball size must be substantial (>100KB)');
 

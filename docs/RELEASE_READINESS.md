@@ -1,5 +1,23 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.3.1 — Checkpoint Korektif (2026-11-29)
+
+**Keputusan saat ini: NO_GO untuk publikasi; Phase 10 BLOCKED.** Persiapan versi dan koreksi workflow publikasi dilakukan untuk mengganti kegagalan publikasi V1.3.0. Riwayat kegagalan tetap tercatat; V1.3.0 tidak dinyatakan pernah terbit di npm.
+
+| Kewajiban | Status | Bukti dan batas |
+|---|---|---|
+| Root cause npm publish | CONFIRMED | Setelah artifact diunduh dan job pindah ke direktori staging, argumen tanpa awalan ./ diperlakukan sebagai package spec; run historis #46235482416 berakhir dengan npm error code 128. |
+| Koreksi path dan regresi | PASS lokal | Path kandidat eksplisit, regular-file dan containment diperiksa; regresi workflow membuktikan gate exact-artifact, checksum SHA-256/SHA-512, source identity, provenance, serta instalasi tarball lokal sintetis secara offline. |
+| Persiapan versi Kit | PASS lokal | Kit 1.3.1; Graph standalone tetap 1.2.1; ownership hash LF diperbarui hanya untuk shell lifecycle yang berubah. |
+| Phase 10 Private Beta | BLOCKED | Roadmap kanonis mencatat W8 BLOCKED (status NOT_STARTED pada row perencanaan telah direkonsiliasi); AFYX-10 mencantumkan source state PLANNED; AFYX-250 adalah readiness gate, bukan sesi beta. Penelusuran terarah repo/Jira tidak menemukan catatan pengguna terkendali, umpan balik runtime/diagnostik, stabilisasi upgrade/konfigurasi, triase defect, atau kompatibilitas beta yang dapat diterima. |
+| Penerimaan artifact dari TAG_CI | NOT_TESTED | Job penerimaan exact tarball kini menjadi prasyarat publish, tetapi belum dijalankan karena tag V1.3.1 belum boleh dibuat sebelum Phase 10 terpenuhi. |
+| Promosi main, tag, npm, GitHub Release, parity publik, dan public smoke | BLOCKED / NOT_TESTED | Tidak dijalankan. npm latest yang diamati sebelum koreksi adalah 1.2.1; tidak ada tag atau release V1.3.1 pada pemeriksaan preflight. |
+
+Cakupan yang telah disetujui tetap berlaku tanpa perluasan: N4 adalah batas PARTIAL/ACCEPTED_LIMITATION (collectExpired eksplisit, batas 4.096 sesi, metadata lama dipertahankan, tanpa jaminan penghapusan fisik otomatis); N15 PASS dengan isolasi Linux terverifikasi dan fail-closed pada host yang tidak memadai; Engineering Expert tetap preview opt-in tanpa klaim independen/komparatif. Claude Code aktual, pilot macOS eksternal, D.6 independen, dan T07 tetap DEFERRED_BY_OWNER_SCOPE dengan status bukti BLOCKED atau NOT_TESTED. B7 tetap tertutup: otorisasi awal 16, konsumsi historis 3, konsumsi B7 12, satu cadangan tidak teralokasi, fungsional 10/10 PASS, kontrol wajib 2/2 PASS, utilitas teratribusi INCONCLUSIVE; tidak ada invokasi tambahan. Kebijakan distribusi tetap NPM_DISTRIBUTION dan DEFER_STANDALONE_WINDOWS_EXE.
+
+Jangan salin digest tarball ke sumber paket. ID run CI, SHA final, dan bukti artifact dicatat pada checkpoint AFYX-375 agar tidak menimbulkan siklus identitas.
+
+
 ## Kandidat v1.2.1
 
 Kit dan Graph memakai versi `1.2.1`. Penerimaan distribusi memerlukan

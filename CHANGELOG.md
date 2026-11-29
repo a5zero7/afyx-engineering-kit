@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-29
+
+**Status: UNRELEASED; keputusan publikasi saat ini NO_GO karena Phase 10 masih BLOCKED.**
+
+- Memperbaiki argumen tarball lokal pada workflow npm provenance agar diperlakukan sebagai path file, memverifikasi regular file dan containment staging, serta mempertahankan verifikasi SHA-256/SHA-512, identitas sumber, provenance, dan akses publik.
+- Menambahkan gate acceptance yang memeriksa tarball hasil staging yang sama sebelum job publish dapat berjalan; acceptance TAG_CI belum terjadi.
+- Menyiapkan versi Kit 1.3.1 sebagai koreksi siklus pengembangan V1.3.0; identitas Graph mandiri tetap 1.2.1. Tag v1.3.0 tetap immutable dan kegagalan publikasinya tidak dinyatakan sukses.
+- Mewarisi bukti komponen V1.3.0 yang tidak terdampak sesuai matriks readiness; tidak ada klaim baru tentang penerimaan independen/komparatif atau efisiensi universal. Batas N4/N15, status Expert preview, deferred acceptance, B7, dan kebijakan distribusi dirinci di docs/RELEASE_READINESS.md.
+- Tidak ada promosi main, tag v1.3.1, publikasi npm/GitHub Release, atau penutupan AFYX-375 sebelum Phase 10 memenuhi kontrak.
+
 ## [1.3.0]
 
 - Adds a bounded release scope for Graph, optional Context, advisory-only Forge, Efficient Coding, Odoo Engineering, authorized runtime interoperability, and platform-specific optional Usage Tracking.

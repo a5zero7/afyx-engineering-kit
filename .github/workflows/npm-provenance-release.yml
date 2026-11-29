@@ -58,6 +58,8 @@ jobs:
           npm run test:smoke
           npm pack --dry-run --json > "$RUNNER_TEMP/graph-pack.json"
           node -e 'const files = require(process.argv[1])[0].files; if (!files.some(file => file.path === "LICENSE")) process.exit(1); if (files.some(file => /(?:^|\/)(?:THIRD_PARTY_NOTICES|NOTICE)(?:\.[^/]+)?$/i.test(file.path))) process.exit(1)' "$RUNNER_TEMP/graph-pack.json"
+      - name: Verify npm release workflow contract
+        run: node --test .github/tests/test_npm_provenance_release_workflow.mjs
       - name: Stage and verify the exact npm tarball
         env:
           AFYX_BUILD_FROM_SOURCE: '1'
@@ -73,8 +75,64 @@ jobs:
           path: |
             ${{ runner.temp }}/afyx-npm-release/*.tgz
             ${{ runner.temp }}/afyx-npm-release.json
-  publish:
+  accept:
     needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: afyx-npm-release-candidate
+          path: ${{ runner.temp }}/afyx-publish-candidate
+      - name: Verify and smoke-test the exact staged candidate
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          receipt="${{ runner.temp }}/afyx-publish-candidate/afyx-npm-release.json"
+          candidate="${{ runner.temp }}/afyx-publish-candidate/afyx-npm-release/afyx-engineering-kit-$version.tgz"
+          read -r receipt_version digest digest512 < <(node -e '
+          const fs = require("node:fs");
+          const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          if (r.dryRun !== false || r.revision !== process.env.GITHUB_SHA || r.version !== process.argv[2] || !/^[a-f0-9]{64}$/.test(r.sha256) || !/^[a-f0-9]{128}$/.test(r.sha512)) process.exit(1);
+          console.log(r.version + " " + r.sha256 + " " + r.sha512);
+          ' "$receipt" "$version")
+          test "$receipt_version" = "$version"
+          test -f "$candidate"
+          test ! -L "$candidate"
+          resolved_candidate=$(realpath -e -- "$candidate")
+          resolved_root=$(realpath -e -- "${{ runner.temp }}/afyx-publish-candidate/afyx-npm-release")
+          test "$resolved_candidate" = "$resolved_root/afyx-engineering-kit-$version.tgz"
+          printf '%s %s\n' "$digest" "$candidate" | sha256sum --check --strict
+          printf '%s %s\n' "$digest512" "$candidate" | sha512sum --check --strict
+          test "$(tar -xOzf "$candidate" package/.afyx-source-revision)" = "$GITHUB_SHA"
+          tar -xOzf "$candidate" package/package.json | node -e '
+          const fs = require("node:fs");
+          const p = JSON.parse(fs.readFileSync(0, "utf8"));
+          if (p.name !== "afyx-engineering-kit" || p.version !== process.argv[1]) process.exit(1);
+          ' "$version"
+          file_count=$(tar -tzf "$candidate" | awk '$0 !~ /\/$/ { count += 1 } END { print count + 0 }')
+          test "$file_count" = "260"
+          mkdir -p "${{ runner.temp }}/afyx-npm-accept-home" "${{ runner.temp }}/afyx-npm-accept-cache"
+          : > "${{ runner.temp }}/afyx-acceptance.npmrc"
+          export HOME="${{ runner.temp }}/afyx-npm-accept-home"
+          export NPM_CONFIG_USERCONFIG="${{ runner.temp }}/afyx-acceptance.npmrc"
+          export NPM_CONFIG_CACHE="${{ runner.temp }}/afyx-npm-accept-cache"
+          npm install --offline --ignore-scripts --no-audit --no-fund --package-lock=false --prefix "${{ runner.temp }}/afyx-npm-installed" "$candidate"
+          installed_version=$(node -e 'console.log(require(process.argv[1]).version)' "${{ runner.temp }}/afyx-npm-installed/node_modules/afyx-engineering-kit/package.json")
+          test "$installed_version" = "$version"
+          AFYX_NPM_RELEASE_TARBALL="$candidate" node --test scripts/tests/test_npm_package_smoke.mjs
+  publish:
+    needs: accept
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -108,7 +166,12 @@ jobs:
             console.log(r.version + " " + r.sha256 + " " + r.sha512);
           ')
           test "$GITHUB_REF" = "refs/tags/v$version"
-          package="afyx-npm-release/afyx-engineering-kit-$version.tgz"
+          package="./afyx-npm-release/afyx-engineering-kit-$version.tgz"
+          test -f "$package"
+          test ! -L "$package"
+          resolved_package=$(realpath -e -- "$package")
+          resolved_stage=$(realpath -e -- "$RUNNER_TEMP/afyx-publish-candidate/afyx-npm-release")
+          test "$resolved_package" = "$resolved_stage/afyx-engineering-kit-$version.tgz"
           printf '%s  %s\n' "$digest" "$package" | sha256sum --check --strict
           printf '%s  %s\n' "$digest512" "$package" | sha512sum --check --strict
           test "$(tar -xOzf "$package" package/.afyx-source-revision)" = "$GITHUB_SHA"

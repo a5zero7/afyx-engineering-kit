@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Validate npm provenance workflow and local tarball resolution
+        run: node --test .github/tests/test_npm_provenance_release_workflow.mjs
       - name: Validate disposable interactive dogfood preparation
         run: node --test scripts/tests/test_prepare_interactive_dogfood_session.mjs
       - name: Check Bash syntax

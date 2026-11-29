@@ -1,5 +1,10 @@
 # Afyx v1 Master Roadmap
 
+## Keputusan gerbang rilis terkini — 2026-11-29
+
+**V1.3.1: NO_GO; Phase 10 Private Beta: BLOCKED; Phase 11 Stable: NOT_STARTED.** Koreksi pipeline dan persiapan versi tidak membuktikan pelaksanaan beta. Exit Phase 10 mensyaratkan Phase 8, Phase 9, dan T12 lulus serta bukti pengguna/lingkungan terkendali, stabilitas upgrade/konfigurasi, dan penutupan defect pemblokir. Penelusuran terarah repo dan Jira tidak menemukan evidence beta yang memenuhi kontrak tersebut. AFYX-10 berstatus Jira Done tetapi source state-nya PLANNED; AFYX-250 adalah milestone kesiapan, bukan catatan pelaksanaan beta. Status issue tidak menggantikan bukti. Tidak ada promosi main, tag, publikasi, atau closure sampai gate ini lulus. Lihat docs/RELEASE_READINESS.md untuk matriks evidence V1.3.1.
+
+
 ## Siklus pengembangan v1.2.0
 
 Batch 1 memperluas resolver Graph dan koleksi usage lokal. Batch 2
@@ -312,7 +317,7 @@ evidence; unavailable surfaces remain `BLOCKED` or `NOT_RUN`.
 | W5 Platform Track B | AFYX-101–108; AFYX-53/56 and AFYX-294 as supporting evidence | PARTIAL: TB1–TB6 source candidate implemented; live provider/IDE acceptance and TB7 remain | TB0–TB7, AFYX-294 surface closure, and three-provider capability matrix | TB7 stable-platform acceptance follows reviewed TB6; may run beside Forge evaluation |
 | W6 Phase 9 hardening | AFYX-58/59/62/63 and accepted CI/security/recovery evidence | SUBSTANTIAL REUSABLE EVIDENCE; final matrix pending | Only changed/untested release risks: installed exact artifact, corruption/interruption/rollback, resource bounds, 3OS packaging | After material component changes settle; focused reruns only |
 | W7 T12 combined acceptance | AFYX-248/249/269/283/12 | BLOCKED by component gates | Contract below passes on exact installed candidate | W1, W2, W4, W5, W6 complete |
-| W8 Phase 10 Private Beta | Existing Phase 10 program | NOT_STARTED | Controlled users/environments, upgrade/config stability, all release-blocking defects closed | Phase 8 + Phase 9 + T12 PASS |
+| W8 Phase 10 Private Beta | Existing Phase 10 program | BLOCKED — evidence exit criteria tidak ditemukan | Controlled users/environments, upgrade/config stability, all release-blocking defects closed | Phase 8 + Phase 9 + T12 PASS |
 | W9 Phase 11 Stable | Stable release gate | NOT_STARTED | Exact artifact/provenance, known limitations, no critical correctness/security blocker, owner release decision | Phase 10 exit PASS |
 
 Safe parallelism: W1 dogfood scenario preparation, W2 evaluator handoff, W3

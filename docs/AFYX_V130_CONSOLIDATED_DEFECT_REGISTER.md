@@ -1,5 +1,16 @@
 # AFYX V1.3.0 — Consolidated Defect Register (N1–N15 & Related Stabilization)
 
+## Checkpoint korektif V1.3.1 — 2026-11-29
+
+- **Defect publikasi dikonfirmasi:** job publish mengubah direktori ke hasil unduhan artifact tetapi memakai package spec tanpa awalan ./ . Koreksi kandidat memakai path lokal eksplisit, menolak file bukan regular atau di luar staging, dan mempertahankan verifikasi digest serta .afyx-source-revision.
+- **Gate artifact:** job accept mengunduh artifact yang sama dari stage, memverifikasi versi, identitas sumber, checksum, inventory, dan smoke package terinstal sebelum job publish dapat berjalan. Job accept tidak mendapat NPM_TOKEN atau izin OIDC.
+- **Regresi lokal:** 4/4 PASS, termasuk resolusi tarball lokal sintetis dengan npm offline. Penerimaan artifact TAG_CI belum dijalankan karena Phase 10 masih wajib dan BLOCKED.
+- **Phase 10:** tetap BLOCKED. Roadmap kini mencatat W8 BLOCKED; AFYX-10 menyebut source state PLANNED dan AFYX-250 hanya readiness. Status Jira Done tidak dipakai sebagai bukti beta.
+- Putusan rilis V1.3.1: NO_GO sampai bukti Phase 10 yang memenuhi kontrak tersedia. Tidak ada tag, promosi main, publikasi, atau penutupan AFYX-375.
+
+Lihat tabel V1.3.1 pada docs/RELEASE_READINESS.md sebagai ringkasan status saat ini; bagian historis register ini dipertahankan.
+
+
 **Governance:** Epic `AFYX-375` | **Baseline Sebelum Stabilisasi:** `07c3422a095396ddd3249cef0032baa77b6f0321` | **Package Version:** `1.2.1` (belum dinaikkan ke `1.3.0`)
 
 Dokumen ini merupakan register kanonik tunggal untuk seluruh cacat keamanan, kontainment, reliabilitas state, integritas siklus hidup installer/provider, dan integritas evaluasi yang ditutup pada fase stabilisasi terkonsolidasi pra-V1.3.0, beserta optimasi P2 yang ditunda secara sadar.
