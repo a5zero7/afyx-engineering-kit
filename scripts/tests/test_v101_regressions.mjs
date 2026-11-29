@@ -34,15 +34,21 @@ function toPosixPath(p) {
 }
 
 const version = JSON.parse(fs.readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
+const graphVersion = JSON.parse(fs.readFileSync(join(PACKAGE_ROOT, 'afyx-graph', 'engine', 'package.json'), 'utf8')).version;
 
-test('version parity across package metadata, CLI, scripts, and SECURITY.md', () => {
+test('version parity across package metadata, CLI, scripts, and SECURITY.md (independent Kit/Graph versioning)', () => {
   assert.equal(getPackageVersion(), version);
-  for (const name of ['package-lock.json', 'afyx-graph/engine/package.json',
+  const kitLock = JSON.parse(fs.readFileSync(join(PACKAGE_ROOT, 'package-lock.json'), 'utf8'));
+  assert.equal(kitLock.version, version, 'package-lock.json');
+  if (kitLock.packages) assert.equal(kitLock.packages[''].version, version, 'package-lock.json');
+
+  // Graph is independently versioned; all Graph-owned manifests must agree with graphVersion.
+  for (const name of ['afyx-graph/engine/package.json',
     'afyx-graph/engine/package-lock.json', 'afyx-graph/engine/ui/package.json']) {
     const metadata = JSON.parse(fs.readFileSync(join(PACKAGE_ROOT, name), 'utf8'));
-    assert.equal(metadata.version, version, name);
-    if (metadata.packages) assert.equal(metadata.packages[''].version, version, name);
-    if (metadata.packages?.ui) assert.equal(metadata.packages.ui.version, version, name);
+    assert.equal(metadata.version, graphVersion, name);
+    if (metadata.packages) assert.equal(metadata.packages[''].version, graphVersion, name);
+    if (metadata.packages?.ui) assert.equal(metadata.packages.ui.version, graphVersion, name);
   }
   const cli = spawnSync(process.execPath, [join(PACKAGE_ROOT, 'bin', 'afyx-engineering-kit.mjs'), '--version'], {
     encoding: 'utf8',
@@ -62,7 +68,7 @@ test('version parity across package metadata, CLI, scripts, and SECURITY.md', ()
   assert.ok(security.includes('https://github.com/a5zero7/afyx-engineering-kit/security/advisories/new'));
 });
 
-test('VS Code extension-only providers are not selectable and display accurate note', () => {
+test('VS Code extension-only providers distinguish Codex CLI requirement from Claude extension support', () => {
   const extOnlyCodex = {
     id: 'codex',
     name: 'OpenAI Codex CLI',
@@ -71,7 +77,7 @@ test('VS Code extension-only providers are not selectable and display accurate n
   };
   const extOnlyClaude = {
     id: 'claude',
-    name: 'Claude Code CLI',
+    name: 'Claude Code',
     supported: true,
     products: [{ type: 'VS Code Extension', version: '2.1.0' }],
   };
@@ -88,7 +94,7 @@ test('VS Code extension-only providers are not selectable and display accurate n
   assert.equal(providerExtensionOnly(extOnlyCodex), true);
   assert.equal(providerSelectable(extOnlyCodex), false);
   assert.equal(providerExtensionOnly(extOnlyClaude), true);
-  assert.equal(providerSelectable(extOnlyClaude), false);
+  assert.equal(providerSelectable(extOnlyClaude), true);
   assert.equal(providerExtensionOnly(cliCodex), false);
   assert.equal(providerSelectable(cliCodex), true);
 
@@ -114,7 +120,7 @@ test('README documents the current Kit and Graph versions and portable npm insta
   const readme = fs.readFileSync(join(PACKAGE_ROOT, 'README.md'), 'utf8');
   assert.ok(readme.includes('**Kit version ' + version + '.**'));
   assert.ok(readme.includes('The Kit version is `' + version + '`.'));
-  assert.ok(readme.split('\n').find(line => line.startsWith('| [Graph]')).includes('`' + version + '`'));
+  assert.ok(readme.split('\n').find(line => line.startsWith('| [Graph]')).includes('`' + graphVersion + '`'));
   assert.doesNotMatch(readme, /afyx-engineering-kit@(?:1\.0\.[01]|0\.1\.0-alpha)[^\s]*/);
   const kitReferences = [...readme.matchAll(/\bKit (?:version (?:is )?)?`?(\d+\.\d+\.\d+)\b/g)];
   assert.ok(kitReferences.every(([, value]) => value === version));

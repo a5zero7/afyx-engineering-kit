@@ -129,9 +129,24 @@ $antigravityVersion = Get-ToolVersion 'agy' @('--version')
 if (-not $antigravityVersion) { $antigravityVersion = Get-ToolVersion 'antigravity' @('--version') }
 $antigravityExtension = [bool](Get-ChildItem -Path (Join-Path $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }) '.vscode\extensions\google.google-antigravity-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
 $claudeVersion = Get-ToolVersion 'claude' @('--version')
-$claudeExtension = [bool](Get-ChildItem -Path (Join-Path $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }) '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+$claudeHostInfo = $null
+$nodeForClaude = Get-Command node -ErrorAction SilentlyContinue
+if ($nodeForClaude -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'afyx-provider-inventory.mjs') -PathType Leaf)) {
+    try {
+        $claudeRaw = (& $nodeForClaude.Source (Join-Path $PSScriptRoot 'afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0 -and $claudeRaw) { $claudeHostInfo = $claudeRaw | ConvertFrom-Json -ErrorAction Stop }
+    } catch { $claudeHostInfo = $null }
+}
+$claudeExtension = if ($claudeHostInfo) { [bool]$claudeHostInfo.extensionPresent } else { [bool](Get-ChildItem -Path (Join-Path $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }) '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1) }
+$claudeState = if ($claudeHostInfo) { [string]$claudeHostInfo.state } elseif ($claudeVersion -and $claudeExtension) { 'CLAUDE_CLI_AND_EXTENSION_PRESENT' } elseif ($claudeVersion) { 'CLAUDE_CLI_PRESENT' } elseif ($claudeExtension) { 'CLAUDE_VSCODE_EXTENSION_PRESENT' } else { 'CLAUDE_HOST_NOT_FOUND' }
 if ($antigravityVersion -or $antigravityExtension) { Write-Line 'OK' 'Antigravity host' $(if ($antigravityVersion) { $antigravityVersion } else { 'VS Code extension detected' }) } else { Write-Line 'INFO' 'Antigravity host' 'not found (optional)' }
-if ($claudeVersion -or $claudeExtension) { Write-Line 'OK' 'Claude Code host' $(if ($claudeVersion) { $claudeVersion } else { 'VS Code extension detected' }) } else { Write-Line 'INFO' 'Claude Code host' 'not found (optional)' }
+switch ($claudeState) {
+    'CLAUDE_CLI_AND_EXTENSION_PRESENT' { Write-Line 'OK' 'Claude Code host' "$claudeVersion + VS Code extension detected (runtime/auth unverified)" }
+    'CLAUDE_CLI_PRESENT' { Write-Line 'OK' 'Claude Code host' "$claudeVersion (runtime/auth unverified)" }
+    'CLAUDE_VSCODE_EXTENSION_PRESENT' { Write-Line 'INFO' 'Claude Code host' 'VS Code extension detected (CLI absent; configuration supported, runtime/auth unverified)' }
+    'CLAUDE_HOST_DETECTION_UNVERIFIED' { Write-Line 'WARN' 'Claude Code host' 'unverified or obsolete extension directory detected; not treated as installed' }
+    default { Write-Line 'INFO' 'Claude Code host' 'not found (optional)' }
+}
 if (-not $codexVersion -and -not $extension -and -not $antigravityVersion -and -not $antigravityExtension -and -not $claudeVersion -and -not $claudeExtension) {
     Write-Line 'INFO' 'Provider host' 'none detected; component-only installation remains supported'
 }

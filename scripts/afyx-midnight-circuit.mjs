@@ -40,7 +40,8 @@ export function providerExtensionOnly(entry) {
 export function providerSelectable(entry, platform = process.platform) {
   const types = new Set((entry.products || []).map((product) => product.type));
   if (entry.id === 'antigravity') return types.has('CLI') || (platform === 'win32' && types.has('IDE/Desktop'));
-  if (entry.id === 'codex' || entry.id === 'claude') return types.has('CLI');
+  if (entry.id === 'claude') return types.has('CLI') || types.has('VS Code Extension');
+  if (entry.id === 'codex') return types.has('CLI');
   return false;
 }
 

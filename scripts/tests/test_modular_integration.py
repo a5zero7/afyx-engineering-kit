@@ -104,7 +104,7 @@ console.log(JSON.stringify({{ levels: PRODUCT_MATURITY_LEVELS, inventory: PRODUC
         expected_display_names = {
             "afyx-efficient-coding": "Afyx Efficient Coding",
             "afyx-odoo-engineering": "Afyx Odoo Engineering",
-            "afyx-engineering-expert": "Afyx Engineering Expert",
+            "afyx-engineering-expert": "Afyx Engineering Expert (Preview)",
             "afyx-graph": "Afyx Graph",
             "afyx-context": "Afyx Context Engine",
             "afyx-usage-intelligence": "Afyx Usage Intelligence",

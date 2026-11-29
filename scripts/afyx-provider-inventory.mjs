@@ -31,28 +31,128 @@ function commandPath(name, env, platform) {
   return null;
 }
 
-function extensionProducts(home, platform) {
+function resolveExtensionDirectories(home, platform, env = process.env, extraDirs = []) {
+  const dirs = [];
+  const addDir = (value) => {
+    if (!value || typeof value !== 'string') return;
+    const resolved = resolve(value);
+    if (!dirs.some((existing) => existing.toLowerCase() === resolved.toLowerCase())) dirs.push(resolved);
+  };
+  for (const configured of [env?.AFYX_VSCODE_EXTENSIONS_DIR, env?.VSCODE_EXTENSIONS]) {
+    if (!configured) continue;
+    for (const part of String(configured).split(delimiter).map((v) => v.trim()).filter(Boolean)) addDir(part);
+  }
+  for (const extra of extraDirs || []) addDir(extra);
   const roots = ['.vscode', '.vscode-insiders'];
   if (platform !== 'win32') roots.push('.vscode-server');
+  for (const root of roots) addDir(join(home, root, 'extensions'));
+  return dirs;
+}
+
+function readObsoleteExtensions(directory) {
+  try {
+    const raw = readFileSync(join(directory, '.obsolete'), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return new Set(Object.entries(parsed).filter(([, v]) => Boolean(v)).map(([k]) => k.toLowerCase()));
+    }
+  } catch { /* no .obsolete file */ }
+  return new Set();
+}
+
+function scanExtensions(home, platform, env = process.env, extraDirs = []) {
   const found = [];
-  for (const root of roots) {
-    const directory = join(home, root, 'extensions');
+  const unverified = [];
+  const obsolete = [];
+  const directories = resolveExtensionDirectories(home, platform, env, extraDirs);
+  for (const directory of directories) {
     let names;
     try { names = readdirSync(directory); } catch { continue; }
+    const obsoleteSet = readObsoleteExtensions(directory);
     for (const name of names.sort().slice(0, 512)) {
-      if (!/^(openai\.chatgpt|anthropic\.claude-code|google\.google-antigravity)-/i.test(name)) continue;
+      const prefixMatch = /^(openai\.chatgpt|anthropic\.claude-code|google\.google-antigravity)-/i.exec(name);
+      if (!prefixMatch) continue;
+      const expectedId = prefixMatch[1].toLowerCase();
       const location = join(directory, name);
       try {
+        if (!statSync(location).isDirectory()) continue;
+      } catch { continue; }
+      if (obsoleteSet.has(name.toLowerCase())) {
+        obsolete.push({ id: expectedId, path: location, reason: 'EXTENSION_OBSOLETE' });
+        continue;
+      }
+      try {
         const manifestPath = join(location, 'package.json');
-        if (statSync(manifestPath).size > 65536) continue;
+        const st = statSync(manifestPath);
+        if (!st.isFile() || st.size > 65536) {
+          unverified.push({ id: expectedId, path: location, reason: 'MANIFEST_INVALID_OR_OVERSIZED' });
+          continue;
+        }
         const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
         const id = `${manifest.publisher}.${manifest.name}`.toLowerCase();
-        if (!['openai.chatgpt', 'anthropic.claude-code', 'google.google-antigravity'].includes(id)) continue;
-        found.push({ id, path: location, version: String(manifest.version || '') });
-      } catch { /* incomplete or unrecognized extension */ }
+        const version = typeof manifest.version === 'string' ? manifest.version.trim() : '';
+        if (id !== expectedId || !version) {
+          unverified.push({ id: expectedId, path: location, reason: 'MANIFEST_IDENTITY_MISMATCH' });
+          continue;
+        }
+        found.push({ id, path: location, version });
+      } catch {
+        unverified.push({ id: expectedId, path: location, reason: 'MANIFEST_UNREADABLE' });
+      }
     }
   }
-  return found;
+  return { found, unverified, obsolete };
+}
+
+function extensionProducts(home, platform, env = process.env, extraDirs = []) {
+  return scanExtensions(home, platform, env, extraDirs).found;
+}
+
+export function detectClaudeHost({
+  platform = process.platform,
+  env = process.env,
+  home = env.HOME || env.USERPROFILE || homedir(),
+  extensionsDirs = [],
+  probe = null,
+} = {}) {
+  const cliPath = probe?.claude !== undefined
+    ? (probe.claude || null)
+    : commandPath('claude', env, platform);
+  const scan = probe?.extensions !== undefined
+    ? {
+      found: (probe.extensions || []).filter((e) => e.id?.toLowerCase() === 'anthropic.claude-code'),
+      unverified: (probe.unverified || []).filter((e) => e.id?.toLowerCase() === 'anthropic.claude-code'),
+      obsolete: (probe.obsolete || []).filter((e) => e.id?.toLowerCase() === 'anthropic.claude-code'),
+    }
+    : scanExtensions(home, platform, env, extensionsDirs);
+  const claudeExtensions = scan.found.filter((e) => e.id === 'anthropic.claude-code');
+  const claudeUnverified = scan.unverified.filter((e) => e.id === 'anthropic.claude-code');
+  const claudeObsolete = scan.obsolete.filter((e) => e.id === 'anthropic.claude-code');
+  const configDir = resolve(env.CLAUDE_CONFIG_DIR || join(home, '.claude'));
+  let configDirPresent = false;
+  try { configDirPresent = statSync(configDir).isDirectory(); } catch { configDirPresent = false; }
+
+  let state = 'CLAUDE_HOST_NOT_FOUND';
+  if (cliPath && claudeExtensions.length > 0) state = 'CLAUDE_CLI_AND_EXTENSION_PRESENT';
+  else if (cliPath) state = 'CLAUDE_CLI_PRESENT';
+  else if (claudeExtensions.length > 0) state = 'CLAUDE_VSCODE_EXTENSION_PRESENT';
+  else if (claudeUnverified.length > 0 || claudeObsolete.length > 0) state = 'CLAUDE_HOST_DETECTION_UNVERIFIED';
+
+  return {
+    provider: 'claude',
+    extensionId: 'anthropic.claude-code',
+    state,
+    cliPresent: Boolean(cliPath),
+    cliPath,
+    extensionPresent: claudeExtensions.length > 0,
+    extensions: claudeExtensions,
+    unverifiedCandidates: claudeUnverified,
+    obsoleteCandidates: claudeObsolete,
+    configDir,
+    configDirPresent,
+    configurationSupported: Boolean(cliPath) || claudeExtensions.length > 0,
+    runtimeAuthenticated: false,
+  };
 }
 
 function knownDesktopPaths(env, platform) {
@@ -83,9 +183,9 @@ function knownDesktopPaths(env, platform) {
 }
 
 export function discoverProviderInventory({ platform = process.platform, env = process.env,
-  home = env.HOME || env.USERPROFILE || homedir(), probe = null } = {}) {
+  home = env.HOME || env.USERPROFILE || homedir(), extensionsDirs = [], probe = null } = {}) {
   const commands = probe?.commands || null;
-  const extensions = probe?.extensions || extensionProducts(home, platform);
+  const extensions = probe?.extensions || extensionProducts(home, platform, env, extensionsDirs);
   const desktops = probe?.desktops || knownDesktopPaths(env, platform);
   const isFile = probe ? (path) => (probe.files || []).includes(path) : (path) => {
     try { return statSync(path).isFile(); } catch { return false; }
@@ -150,8 +250,12 @@ export function selectableProviderIds(inventory) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const inventory = discoverProviderInventory();
-  if (process.argv.includes('--lines')) process.stdout.write(formatProviderInventory(inventory).join('\n') + '\n');
-  else if (process.argv.includes('--selected')) process.stdout.write(selectableProviderIds(inventory).join(',') + '\n');
-  else process.stdout.write(JSON.stringify(inventory) + '\n');
+  if (process.argv.includes('--claude-host')) {
+    process.stdout.write(JSON.stringify(detectClaudeHost()) + '\n');
+  } else {
+    const inventory = discoverProviderInventory();
+    if (process.argv.includes('--lines')) process.stdout.write(formatProviderInventory(inventory).join('\n') + '\n');
+    else if (process.argv.includes('--selected')) process.stdout.write(selectableProviderIds(inventory).join(',') + '\n');
+    else process.stdout.write(JSON.stringify(inventory) + '\n');
+  }
 }

@@ -20,7 +20,8 @@
     "afyx-engineering-expert": {
       "version": "1.2.1",
       "source": "repository",
-      "content_sha256": "b587aeb62c2cceef7c47442f16a0bd80f84fbb78b7d596eb464d7c5a558a70f4"
+      "content_sha256": "c22817a8b5c078130928e51b75ccbe7af154f4e33a2752f692a1d2e459f7d7e9",
+      "historical_content_sha256": "b587aeb62c2cceef7c47442f16a0bd80f84fbb78b7d596eb464d7c5a558a70f4"
     }
   },
   "components": {

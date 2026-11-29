@@ -112,9 +112,27 @@ antigravity_extension=false
 for extension in "$HOME"/.vscode/extensions/google.google-antigravity-* "$HOME"/.vscode-server/extensions/google.google-antigravity-*; do [[ -d "$extension" ]] && { antigravity_extension=true; break; }; done
 claude_version="$(tool_version claude --version || true)"
 claude_extension=false
-for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-* "$HOME"/.vscode-server/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { claude_extension=true; break; }; done
+claude_state='CLAUDE_HOST_NOT_FOUND'
+if command -v node >/dev/null 2>&1 && [[ -f "$script_dir/afyx-provider-inventory.mjs" ]]; then
+  claude_host_json="$(node "$script_dir/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+  if [[ "$claude_host_json" == *'"extensionPresent":true'* ]]; then claude_extension=true; fi
+  parsed_state="$(printf '%s' "$claude_host_json" | grep -Eo '"state":"[A-Z0-9_]+"' | head -n 1 | sed -E 's/^"state":"//; s/"$//')"
+  [[ -n "$parsed_state" ]] && claude_state="$parsed_state"
+else
+  for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-* "$HOME"/.vscode-insiders/extensions/anthropic.claude-code-* "$HOME"/.vscode-server/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { claude_extension=true; break; }; done
+  if [[ -n "$claude_version" ]] && "$claude_extension"; then claude_state='CLAUDE_CLI_AND_EXTENSION_PRESENT'
+  elif [[ -n "$claude_version" ]]; then claude_state='CLAUDE_CLI_PRESENT'
+  elif "$claude_extension"; then claude_state='CLAUDE_VSCODE_EXTENSION_PRESENT'
+  fi
+fi
 if [[ -n "$antigravity_version" ]]; then line OK 'Antigravity host' "$antigravity_version"; elif "$antigravity_extension"; then line OK 'Antigravity host' 'VS Code extension detected'; else line INFO 'Antigravity host' 'not found (optional)'; fi
-if [[ -n "$claude_version" ]]; then line OK 'Claude Code host' "$claude_version"; elif "$claude_extension"; then line OK 'Claude Code host' 'VS Code extension detected'; else line INFO 'Claude Code host' 'not found (optional)'; fi
+case "$claude_state" in
+  CLAUDE_CLI_AND_EXTENSION_PRESENT) line OK 'Claude Code host' "$claude_version + VS Code extension detected (runtime/auth unverified)" ;;
+  CLAUDE_CLI_PRESENT) line OK 'Claude Code host' "$claude_version (runtime/auth unverified)" ;;
+  CLAUDE_VSCODE_EXTENSION_PRESENT) line INFO 'Claude Code host' 'VS Code extension detected (CLI absent; configuration supported, runtime/auth unverified)' ;;
+  CLAUDE_HOST_DETECTION_UNVERIFIED) line WARN 'Claude Code host' 'unverified or obsolete extension directory detected; not treated as installed' ;;
+  *) line INFO 'Claude Code host' 'not found (optional)' ;;
+esac
 if [[ -z "$codex_version" ]] && ! "$extension_detected" && [[ -z "$antigravity_version" && -z "$claude_version" ]] && ! "$antigravity_extension" && ! "$claude_extension"; then
   line INFO 'Provider host' 'none detected; component-only installation remains supported'
 fi
