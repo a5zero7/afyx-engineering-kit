@@ -1,5 +1,5 @@
 # Builder for Afyx Unified Windows Installer (TASK U-A02)
-# Generates a single lightweight AfyxSetup.exe executable with embedded 7-component offline payload.
+# Generates a single lightweight AfyxSetup.exe executable with embedded 8-component offline payload.
 
 [CmdletBinding()]
 param(
@@ -65,7 +65,7 @@ $payloadZip = Join-Path $OutputDir 'afyx-kit-payload.zip'
 $outputExe = Join-Path $OutputDir 'AfyxSetup.exe'
 
 try {
-    Write-Host "[1/4] Preparing Clean 7-Component Distribution Staging..." -ForegroundColor Yellow
+    Write-Host "[1/4] Preparing Clean 8-Component Distribution Staging..." -ForegroundColor Yellow
     New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
 
     # Root scripts and their distribution license.
@@ -92,10 +92,8 @@ try {
     # Skills directory
     $stagedSkills = Join-Path $stagingDir 'skills'
     New-Item -ItemType Directory -Path $stagedSkills -Force | Out-Null
-    # Include optional provider companions from the candidate source tree.
-    # Context is introduced on a separate PR; staging must pick it up when
-    # that source is integrated, without changing today's standalone default.
-    foreach ($sk in @('afyx-efficient-coding', 'afyx-odoo-engineering', 'efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-forge', 'afyx-context')) {
+    # Include selectable provider skills without making optional skills part of a default preset.
+    foreach ($sk in @('afyx-efficient-coding', 'afyx-odoo-engineering', 'efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-ui-architect', 'afyx-forge', 'afyx-context')) {
         $skSrc = Join-Path $repoRoot "skills\$sk"
         if (Test-Path -LiteralPath $skSrc) {
             Copy-Item -LiteralPath $skSrc -Destination $stagedSkills -Recurse -Force
@@ -149,7 +147,7 @@ try {
         Copy-Item -LiteralPath $_.FullName -Destination $stagedTools -Recurse -Force
     }
 
-    Write-Host "[2/4] Compressing Clean 7-Component Staging into $payloadZip..." -ForegroundColor Yellow
+    Write-Host "[2/4] Compressing Clean 8-Component Staging into $payloadZip..." -ForegroundColor Yellow
     if (Test-Path -LiteralPath $payloadZip) { Remove-Item -LiteralPath $payloadZip -Force }
 
     # Use .NET ZipArchive for deterministic, clean compression
@@ -225,6 +223,7 @@ $zipHash  afyx-kit-payload.zip
             @{ id = "efficient-coding"; name = "Afyx Efficient Coding"; type = "skill"; version = (Get-StagedSkillVersion 'efficient-coding'); tier = "core" },
             @{ id = "odoo-engineering"; name = "Afyx Odoo Engineering"; type = "skill"; version = (Get-StagedSkillVersion 'odoo-engineering'); tier = "core" },
             @{ id = "afyx-engineering-expert"; name = "Afyx Engineering Expert"; type = "skill"; version = (Get-StagedSkillVersion 'afyx-engineering-expert'); tier = "optional" },
+            @{ id = "afyx-ui-architect"; name = "Afyx UI Architect"; type = "skill"; version = (Get-StagedSkillVersion 'afyx-ui-architect'); tier = "optional" },
             @{ id = "afyx-graph"; name = "Afyx Graph"; type = "runtime"; version = (Get-StagedRuntimeVersion 'afyx-graph/engine/package.json'); tier = "optional"; activation = "on-demand" },
             @{ id = "afyx-context"; name = "Afyx Context Engine"; type = "runtime"; version = (Get-StagedRuntimeVersion 'afyx-context/package.json'); tier = "optional"; integration_default = "OFF" },
             @{ id = "afyx-forge"; name = "Afyx Forge Core"; type = "runtime"; version = (Get-StagedRuntimeVersion 'afyx-forge/package.json'); tier = "optional"; mode = "assistive-guidance-only"; a8_gate = "EVALUATION_GATED"; assistive_planner_decision = "GO_BOUNDED_LOCAL_ASSISTIVE_PLANNER" },

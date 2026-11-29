@@ -1,5 +1,5 @@
 # Focused Clean-Windows Installation Smoke Test for TASK U-A03
-# Tests discovery, 7-component installation, verification, idempotence, safe uninstall, and foreign config preservation via AfyxSetup.exe
+# Tests discovery, 8-component installation, verification, idempotence, safe uninstall, and foreign config preservation via AfyxSetup.exe
 
 [CmdletBinding()]
 param()
@@ -95,7 +95,7 @@ my_custom_env = "production"
         (Get-FileHash -LiteralPath $sourceLicense -Algorithm SHA256).Hash) {
         throw "Embedded kit LICENSE is missing or differs from the repository LICENSE."
     }
-    foreach ($skill in @('efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-forge', 'afyx-context')) {
+    foreach ($skill in @('efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-ui-architect', 'afyx-forge', 'afyx-context')) {
         $sourceSkill = Join-Path $repoRoot "skills\\$skill\\SKILL.md"
         if (-not (Test-Path -LiteralPath $sourceSkill -PathType Leaf)) { continue }
         $shippedSkill = Join-Path $extractedPayload "skills\\$skill\\SKILL.md"
@@ -120,16 +120,22 @@ my_custom_env = "production"
         }
     }
 
+    $buildManifestPath = Join-Path (Split-Path -Parent $exePath) 'build-manifest.json'
+    $buildManifest = Get-Content -Raw -LiteralPath $buildManifestPath | ConvertFrom-Json
+    if (-not ($buildManifest.components | Where-Object { $_.id -eq 'afyx-ui-architect' })) {
+        throw 'Build manifest omitted the selectable Afyx UI Architect skill.'
+    }
+
     # Phase 1: Component Discovery / Pre-flight
     Write-Host "`n[1/5] Testing Component Discovery via AfyxSetup.exe -ValidateOnly..." -ForegroundColor Yellow
     & $exePath -ValidateOnly -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Provider codex
     if ($LASTEXITCODE -ne 0) { throw "Discovery failed with exit code $LASTEXITCODE" }
     Write-Host "-> Component discovery PASSED." -ForegroundColor Green
 
-    # Phase 2: Complete Seven-Component Installation
-    Write-Host "`n[2/5] Testing 7-Component Clean Installation..." -ForegroundColor Yellow
-    $allSeven = "efficient-coding,odoo-engineering,afyx-engineering-expert,afyx-graph,afyx-context,afyx-forge,codex-usage-tracking"
-    & $exePath -Preset custom -CustomComponent $allSeven -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Offline -Provider codex -SkipGraphPathUpdate
+    # Phase 2: Complete Eight-Component Installation
+    Write-Host "`n[2/5] Testing 8-Component Clean Installation..." -ForegroundColor Yellow
+    $allEight = "efficient-coding,odoo-engineering,afyx-engineering-expert,afyx-ui-architect,afyx-graph,afyx-context,afyx-forge,codex-usage-tracking"
+    & $exePath -Preset custom -CustomComponent $allEight -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Offline -Provider codex -SkipGraphPathUpdate
     if ($LASTEXITCODE -ne 0) { throw "Installation failed with exit code $LASTEXITCODE" }
 
     # Verify physical file existence
@@ -140,11 +146,12 @@ my_custom_env = "production"
     $skill1 = Join-Path $skills 'afyx-efficient-coding\SKILL.md'
     $skill2 = Join-Path $skills 'afyx-odoo-engineering\SKILL.md'
     $skill3 = Join-Path $skills 'afyx-engineering-expert\SKILL.md'
+    $skill4 = Join-Path $skills 'afyx-ui-architect\SKILL.md'
 
-    foreach ($f in @($forgeCmd, $contextCmd, $graphCmd, $usageMod, $skill1, $skill2, $skill3)) {
+    foreach ($f in @($forgeCmd, $contextCmd, $graphCmd, $usageMod, $skill1, $skill2, $skill3, $skill4)) {
         if (-not (Test-Path -LiteralPath $f)) { throw "Expected installed artifact missing: $f" }
     }
-    Write-Host "-> All 7 components verified physically present on disk." -ForegroundColor Green
+    Write-Host "-> All 8 components verified physically present on disk." -ForegroundColor Green
 
     # Verify standalone CLI behaviors & boundaries
     $forgeVer = (& $forgeCmd --version 2>&1) -join ' '
@@ -156,13 +163,13 @@ my_custom_env = "production"
 
     # Phase 3: Post-Installation Verification
     Write-Host "`n[3/5] Testing Verification via AfyxSetup.exe --verify..." -ForegroundColor Yellow
-    & $exePath --verify -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Provider codex
+    & $exePath --verify -Preset custom -CustomComponent $allEight -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Provider codex
     if ($LASTEXITCODE -ne 0) { throw "Verification failed with exit code $LASTEXITCODE" }
     Write-Host "-> Verification PASSED: Core readiness ready." -ForegroundColor Green
 
     # Phase 4: Idempotence Re-run
     Write-Host "`n[4/5] Testing Idempotence Re-run..." -ForegroundColor Yellow
-    & $exePath -Preset custom -CustomComponent $allSeven -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Offline -Provider codex -SkipGraphPathUpdate
+    & $exePath -Preset custom -CustomComponent $allEight -SkillsRoot $skills -ContextRuntimeRoot $context -ForgeRuntimeRoot $forge -GeminiHome $gemini -ClaudeHome $claude -Offline -Provider codex -SkipGraphPathUpdate
     if ($LASTEXITCODE -ne 0) { throw "Idempotence re-run failed with exit code $LASTEXITCODE" }
     Write-Host "-> Idempotence PASSED: Healthy components preserved." -ForegroundColor Green
 
@@ -176,6 +183,7 @@ my_custom_env = "production"
     if (Test-Path -LiteralPath $contextCmd) { throw "Context was not uninstalled!" }
     if (Test-Path -LiteralPath $graphCmd) { throw "Graph was not uninstalled!" }
     if (Test-Path -LiteralPath $usageMod) { throw "Usage tracker was not uninstalled!" }
+    if (Test-Path -LiteralPath (Split-Path -Parent $skill4)) { throw "UI Architect was not uninstalled!" }
 
     # Confirm foreign configuration intact
     $codexConfig = Get-Content -Raw -LiteralPath (Join-Path $codex 'config.toml')

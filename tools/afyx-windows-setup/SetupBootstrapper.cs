@@ -11,7 +11,7 @@ namespace Afyx.WindowsSetup
         static int Main(string[] args)
         {
             Console.WriteLine("====================================================================");
-            Console.WriteLine("  Afyx Code Engineering Kit — Unified Windows Setup (7 Components)");
+            Console.WriteLine("  Afyx Code Engineering Kit — Unified Windows Setup (8 Components)");
             Console.WriteLine("  Midnight Circuit Architecture | Technical Alpha Candidate");
             Console.WriteLine("====================================================================");
 

@@ -1,6 +1,6 @@
 name: Windows Unified Installer CI
 
-# Builds and validates the unified 7-component AfyxSetup.exe installer
+# Builds and validates the unified 8-component AfyxSetup.exe installer
 # on Windows runner and uploads verified Alpha candidate artifacts.
 
 on:
@@ -145,7 +145,7 @@ jobs:
           Write-Host "Checksums:" -ForegroundColor Green
           Get-Content -Path dist/SHA256SUMS
 
-      - name: Run U-A03 EXE Smoke Tests (Discovery, 7-Component Clean Install, Verify, Idempotence, Safe Uninstall)
+      - name: Run U-A03 EXE Smoke Tests (Discovery, 8-Component Clean Install, Verify, Idempotence, Safe Uninstall)
         shell: pwsh
         run: |
           pwsh -NoProfile -File scripts/tests/test_exe_installation.ps1
