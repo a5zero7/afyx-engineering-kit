@@ -2,7 +2,7 @@
 
 ## Keputusan gerbang rilis terkini — 2026-11-29
 
-**V1.3.1: NO_GO; Phase 10 Private Beta: BLOCKED; Phase 11 Stable: NOT_STARTED.** Koreksi pipeline dan persiapan versi tidak membuktikan pelaksanaan beta. Exit Phase 10 mensyaratkan Phase 8, Phase 9, dan T12 lulus serta bukti pengguna/lingkungan terkendali, stabilitas upgrade/konfigurasi, dan penutupan defect pemblokir. Penelusuran terarah repo dan Jira tidak menemukan evidence beta yang memenuhi kontrak tersebut. AFYX-10 berstatus Jira Done tetapi source state-nya PLANNED; AFYX-250 adalah milestone kesiapan, bukan catatan pelaksanaan beta. Status issue tidak menggantikan bukti. Tidak ada promosi main, tag, publikasi, atau closure sampai gate ini lulus. Lihat docs/RELEASE_READINESS.md untuk matriks evidence V1.3.1.
+**V1.3.1 bounded release: acceptance sedang berjalan; GO final belum ditetapkan. Phase 10 human/external acceptance: DEFERRED_BY_OWNER_SCOPE (evidence historis tetap BLOCKED; full Private Beta acceptance NOT_AUTHORIZED). Phase 11 Stable: NOT_STARTED dan tidak diklaim.** Amendemen Owner AFYX-375 #11530 mengecualikan hanya kewajiban human/external Phase 10 yang disebutkan dari blocker rilis terbatas ini. Amendemen tersebut tidak menyatakan Phase 10 exit lulus dan tidak menghapus Phase 8, Phase 9, scoped T12, security, correctness, ownership, lifecycle, provenance, CI, atau gerbang teknis Phase 11. Keputusan final dicatat pada receipt rilis eksternal setelah source SHA dan artefak final diverifikasi. Lihat [RELEASE_READINESS.md](RELEASE_READINESS.md) untuk matriks evidence V1.3.1.
 
 
 ## Siklus pengembangan v1.2.0
@@ -2035,6 +2035,8 @@ closure. Legal notices may be removed only after the underlying code, assets,
 runtime, and obligations are legitimately gone.
 
 # V1 release contract
+
+**Overlay rilis terbatas V1.3.1, disetujui Owner pada AFYX-375 #11530:** kewajiban umpan balik/penerimaan human dan eksternal Phase 10 yang belum terpenuhi berstatus `DEFERRED_BY_OWNER_SCOPE`; bukti historisnya tetap `BLOCKED`, dan full Private Beta acceptance `NOT_AUTHORIZED`. Untuk rilis terbatas V1.3.1, kewajiban itu tidak menjadi blocker, tetapi Phase 10 tidak dinyatakan selesai dan Phase 11 Stable tidak diklaim. Seluruh gerbang teknis yang berlaku, termasuk Phase 8, Phase 9, scoped T12, security, correctness, lifecycle, ownership, provenance, serta CI, tetap wajib. Kontrak Phase 11 Stable v1.0 di bawah tetap berlaku untuk klaim Stable.
 
 Phase 11 is reached only after:
 

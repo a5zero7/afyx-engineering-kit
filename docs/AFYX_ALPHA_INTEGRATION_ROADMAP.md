@@ -5,6 +5,10 @@ Observed: **2026-10-15**
 Canonical milestone source: [AFYX_V1_MASTER_ROADMAP.md](AFYX_V1_MASTER_ROADMAP.md)
 Identity ledger: [AFYX_ALPHA_BASELINES.json](AFYX_ALPHA_BASELINES.json)
 
+## Overlay rilis terbatas V1.3.1 — AFYX-375 #11530
+
+Owner mengotorisasi `DEFERRED_BY_OWNER_SCOPE` untuk kewajiban human/external Phase 10 yang belum terpenuhi. Evidence historis tetap `BLOCKED`; full Private Beta acceptance `NOT_AUTHORIZED`. Ini hanya mengubah blocker untuk rilis terbatas V1.3.1 dan tidak menandai Phase 10 selesai atau mengubah kontrak umum T01–T12. Scoped T12 tetap merupakan gerbang teknis rilis dan harus dicatat terpisah dari penundaan Claude eksternal, pilot macOS, Expert D.6, dan T07. Rincian bukti, change impact, dan keputusan rilis ada di [RELEASE_READINESS.md](RELEASE_READINESS.md#v131--status-penerimaan-final-2026-11-29).
+
 ## Scope and governance
 
 This plan makes Graph, Afyx Engineering Expert, and Forge work executable against one vocabulary. It does not promote an artifact, activate Technical Alpha, run a benchmark, or change Jira status.

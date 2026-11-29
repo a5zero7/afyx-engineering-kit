@@ -173,7 +173,7 @@ node "%~dp0codex.js" %*
     const combined = res.stdout + res.stderr;
     assert.match(combined, /whatif|planned|dry[- ]?run/i);
     // Ensure no skills were installed during dry-run
-    assert.equal(existsSync(join(isoSkills, 'efficient-coding')), false);
+    assert.equal(existsSync(join(isoSkills, 'afyx-efficient-coding')), false);
   });
 
   test('packaged CLI update --dry-run performs non-mutating preview', () => {
@@ -199,7 +199,9 @@ node "%~dp0codex.js" %*
     const res = spawnSync(process.execPath, [
       cliPath,
       'install',
-      '--preset', 'minimal',
+      '--preset', 'custom',
+      '--custom-component', 'afyx-efficient-coding',
+      '--custom-component', 'afyx-odoo-engineering',
       '--skip-provider-configuration',
       '--skills-root', isoSkills,
       '--non-interactive',
@@ -210,8 +212,8 @@ node "%~dp0codex.js" %*
       0,
       `Exit: ${res.status}\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
     );
-    assert.ok(existsSync(join(isoSkills, 'efficient-coding')), 'efficient-coding must be installed');
-    assert.ok(existsSync(join(isoSkills, 'odoo-engineering')), 'odoo-engineering must be installed');
+    assert.ok(existsSync(join(isoSkills, 'afyx-efficient-coding')), 'afyx-efficient-coding must be installed');
+    assert.ok(existsSync(join(isoSkills, 'afyx-odoo-engineering')), 'afyx-odoo-engineering must be installed');
     assert.ok(existsSync(join(foreignDir, 'SKILL.md')), 'Foreign skill must be preserved untouched');
   });
 
@@ -219,8 +221,11 @@ node "%~dp0codex.js" %*
     const res = spawnSync(process.execPath, [
       cliPath,
       'verify',
-      '--preset', 'minimal',
+      '--preset', 'custom',
+      '--custom-component', 'afyx-efficient-coding',
+      '--custom-component', 'afyx-odoo-engineering',
       '--skills-root', isoSkills,
+      '--skip-provider-configuration',
     ], {
       encoding: 'utf8',
       env: mockHostEnv,
@@ -303,7 +308,9 @@ node "%~dp0codex.js" %*
     const res = spawnSync(process.execPath, [
       cliPath,
       'install',
-      '--preset', 'minimal',
+      '--preset', 'custom',
+      '--custom-component', 'afyx-efficient-coding',
+      '--custom-component', 'afyx-odoo-engineering',
       '--skip-provider-configuration',
       '--skills-root', isoSkills,
       '--non-interactive',
@@ -314,8 +321,8 @@ node "%~dp0codex.js" %*
       0,
       `Exit: ${res.status}\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
     );
-    assert.ok(existsSync(join(isoSkills, 'efficient-coding')));
-    assert.ok(existsSync(join(isoSkills, 'odoo-engineering')));
+    assert.ok(existsSync(join(isoSkills, 'afyx-efficient-coding')));
+    assert.ok(existsSync(join(isoSkills, 'afyx-odoo-engineering')));
   });
 
   test('packaged CLI uninstall removes targeted component and preserves unmanaged files', () => {
@@ -332,8 +339,8 @@ node "%~dp0codex.js" %*
       0,
       `Exit: ${res.status}\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
     );
-    assert.ok(existsSync(join(isoSkills, 'efficient-coding')), 'efficient-coding must remain installed');
-    assert.equal(existsSync(join(isoSkills, 'odoo-engineering')), false, 'odoo-engineering must be removed');
+    assert.ok(existsSync(join(isoSkills, 'afyx-efficient-coding')), 'afyx-efficient-coding must remain installed');
+    assert.equal(existsSync(join(isoSkills, 'afyx-odoo-engineering')), false, 'afyx-odoo-engineering must be removed');
     assert.ok(existsSync(join(foreignDir, 'SKILL.md')), 'Foreign skill must remain untouched');
   });
 });

@@ -1,6 +1,38 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
-## V1.3.1 — Checkpoint Korektif (2026-11-29)
+## V1.3.1 — Status Penerimaan Final (2026-11-29)
+
+### Ringkasan otoritatif saat finalisasi
+
+Rilis V1.3.1 memakai distribusi `NPM_DISTRIBUTION` dan GitHub Release; standalone Windows EXE tetap `DEFER_STANDALONE_WINDOWS_EXE`. Kandidat CI yang saat ini telah diverifikasi berasal dari `66911bb17b278b034537ed4f7c423882c4e0eb19`, bukan source final setelah pembaruan dokumen dan fixture acceptance ini. Tidak ada klaim bahwa V1.3.1 sudah tersedia untuk publik. GO final hanya dapat dicatat di receipt eksternal setelah final SHA, DEV_CI, candidate acceptance, promosi, TAG_CI, provenance, dan distribusi diverifikasi.
+
+Owner menyetujui amendemen Phase 10 di AFYX-375 #11530: kewajiban human/external yang belum dipenuhi adalah `DEFERRED_BY_OWNER_SCOPE`, evidence historisnya tetap `BLOCKED`, dan full Private Beta acceptance `NOT_AUTHORIZED`. Disposisi ini menghapus hanya kewajiban human/external yang disebutkan dari blocker rilis terbatas V1.3.1. Phase 10 tidak dinyatakan lulus. Phase 8, Phase 9, scoped T12, security, correctness, ownership, lifecycle, provenance, CI, dan gerbang teknis Phase 11 yang berlaku tetap wajib.
+
+| ID / kontrak | Status saat ini | Bukti dan batas |
+|---|---|---|
+| RC-03 — Amendemen Phase 10 | `DEFERRED_BY_OWNER_SCOPE` | Disahkan Owner pada #11530. Evidence historis `BLOCKED`; full Private Beta acceptance `NOT_AUTHORIZED`. |
+| RC-04 — Smoke paket npm | `PASS` pada kandidat CI `66911bb` | Artifact run `46255762283`, ID `15307683576`; smoke tarball SHA-256 `df0ed1a67da8bd2d8aea04afc60e8ad3d55258f7e56793b2d4b50ec8cce52ac0`: 11 lulus, 0 gagal, 1 skip yang disengaja pada Windows karena Codex host tersedia, durasi 60,26 dtk. Perbaikan fixture hanya menyelaraskan nama direktori komponen kanonis, pilihan komponen eksplisit, dan `verify` dengan instalasi `--skip-provider-configuration`; tidak mengubah produk atau mengurangi assertion. Rerun memakai tarball CI yang sama, tanpa staging/rebuild. Output mentah ada di receipt eksekusi eksternal. |
+| RC-05 — Akses registry npm terisolasi | `PASS` | `npm view` ke `https://registry.npmjs.org/` berhasil dengan config/cache dan home yang berada di direktori tugas. Pada pemeriksaan 2026-11-29, `latest=1.2.1` dan versi `1.3.1` belum terbit. Profil harian dan kredensial tidak dibaca/diubah. |
+| RC-06 — Kandidat CI dan integritas paket | `PASS` untuk source `66911bb` | Outer archive SHA-256 `d5cf63168ceca2bbc2fc8d7a5684342f27ed6ac0e2969fa31c0faebabe1db52d`; tarball 10.380.821 byte, SHA-256 `df0ed1a67da8bd2d8aea04afc60e8ad3d55258f7e56793b2d4b50ec8cce52ac0`, SHA-512 `426a4fd9544ae3b48aeb3237e93856238fb5b9c83ac26710da9dc30c75d45249dfcfd36fe3c40605adddc3849eb6dba856de1c8d15087de57b50f2bfa8dc1305`. Source revision dan versi cocok; 260 entri aman; Graph 1.2.1; seluruh empat checksum bundel cocok dengan manifest; nol payload berekstensi `.exe`, `.dll`, `.node`, `.so`, `.dylib`; `dependencies` produksi kosong. Bukan identitas source final setelah dokumen berubah. |
+| Scoped T12 — kontrak acceptance teknis | `INHERITED; final-SHA candidate check pending` | Checkpoint #11528 mencatat RT-01–RT-05, IA-02, 5/5 gerbang repository, DEV_CI 21/21, MAIN_CI 15/15, dan scoped T12 pada `bd8964a`. Perbandingan `bd8964a → 66911bb` menunjukkan 21 file berubah; kode lifecycle yang berubah selain workflow rilis adalah label versi Kit 1.3.1 dan metadata paket. Smoke RC-04 memeriksa CLI, dry-run install/update, instalasi, verify, doctor, reinstall, uninstall, dan preservasi file asing pada tarball `66911bb`. Bukti tersebut tidak menutup acceptance eksternal atau T12 umum dan harus diwarisi hanya dalam batas dampak yang tercatat. |
+| RC-07 — FINAL-02 | `NOT_TESTED` | Tidak ada promosi main, tag V1.3.1, TAG_CI, npm/GitHub publication, public parity, atau public lifecycle sebelum final SHA memperoleh GO. |
+
+### Batas V1.3.1 dan gerbang yang tetap berlaku
+
+| Area | Disposisi saat ini |
+|---|---|
+| Phase 8 / Phase 9 | Evidence acceptance sebelumnya pada `bd8964a` diwarisi melalui analisis dampak perubahan; gerbang wajib dan validasi CI pada final SHA tetap diperlukan. Tidak ada klaim statistik baru. |
+| Graph, Context, Forge, Odoo, Efficient Coding, Expert Preview | Perilaku yang tidak berubah diwarisi dalam scope acceptance sebelumnya. RC-04 memberi smoke package/lifecycle terarah pada kandidat `66911bb`; acceptance final artifact tetap mengikuti CI final. Graph bundle 1.2.1 tidak berubah; ACE tetap opt-in/berbatas; Forge advisory-only; Expert opt-in preview. |
+| Codex, Antigravity, Claude | Acceptance teknis terdahulu diwarisi hanya dalam scope dan identitas asalnya. Claude eksternal tetap `DEFERRED_BY_OWNER_SCOPE` / evidence `BLOCKED`; tidak dijalankan model/provider acceptance baru. |
+| macOS eksternal; Expert D.6; Expert T07 | `DEFERRED_BY_OWNER_SCOPE`, dengan evidence aktual `BLOCKED` atau `NOT_TESTED` sesuai kontrak. Tidak dianggap PASS. |
+| N4 | `ACCEPTED_LIMITATION`: `collectExpired()` dipanggil eksplisit, batas koleksi 4.096 sesi, metadata lama dipertahankan, tanpa jaminan penghapusan fisik otomatis. |
+| N15 | Model-generated validation hanya boleh jalan saat isolasi memadai terverifikasi; Linux WSL2 memakai isolasi terverifikasi. Platform lain fail closed. Job Object dan allowlist environment saja tidak diklaim sebagai isolasi filesystem/network. |
+| B7 | Kampanye historis ditutup: 10/10 fungsional, 2/2 kontrol; utilitas teratribusi `INCONCLUSIVE`; satu cadangan tetap tidak dialokasikan. Tidak ada invokasi baru atau klaim efisiensi/performa universal. |
+| Distribusi / provenance / signing | `NPM_DISTRIBUTION` dan GitHub Release tetap berlaku; provenance npm dan integritas exact artifact wajib lulus. Signing standalone Windows EXE ditunda bersama EXE. Tag `v1.3.0` immutable. |
+
+Bagian di bawah menyimpan catatan historis untuk keputusan dan subjek sebelumnya. Matriks V1.3.0 yang menyebut Phase 10/11 `PASS` atau menyatakan penerimaan lain tidak mengubah status saat ini di atas dan tidak dapat dipindahkan ke source/artifact V1.3.1 tanpa analisis dampak.
+
+## Checkpoint korektif pra-amendemen (historis, sebelum #11530)
 
 **Keputusan saat ini: NO_GO untuk publikasi; Phase 10 BLOCKED.** Persiapan versi dan koreksi workflow publikasi dilakukan untuk mengganti kegagalan publikasi V1.3.0. Riwayat kegagalan tetap tercatat; V1.3.0 tidak dinyatakan pernah terbit di npm.
 
