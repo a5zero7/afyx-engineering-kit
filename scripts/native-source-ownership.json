@@ -2937,7 +2937,7 @@
     {
       "path": "scripts/afyx-midnight-circuit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "76c29f228329a5688cfc1a360c6814b52328cfacda5c3c8ab96f88919692996d",
+      "reviewedSha256": "1aab20b8c2ff6e6f0a4f2a0284f2d291ff4ab98195a7a0fa72c97b323acb62b0",
       "evidence": "MB12 native-source review retained. MB14 AFYX-328 technical delta review: six existing pre-planning callbacks now forward keyboard focus and provider scroll offsets to the existing renderer; no new UI architecture, dependency, or upstream implementation. Regression confirms focus, visible row movement, safe cancellation and zero planning; 33 focused UI/inventory tests pass. Evidence AFYX-MB14-20261116; legal clearance remains separate."
     },
     {
@@ -3003,7 +3003,7 @@
     {
       "path": "scripts/afyx-provider-inventory.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0991b191c3ea22b602568ca5fed28125071b89b4196dc1ef638fb570d3e48f2b",
+      "reviewedSha256": "3e21019f0309fed567f946add667253c338513e0e162556fef09424f6b1f0281",
       "evidence": "MB12 native-source review retained. MB14 AFYX-328 technical delta review: existing filesystem inventory adds the official Antigravity extension identity and executable-presence fallback under the provider home, without launching it or claiming MCP readiness. Positive and preservation regressions pass; evidence AFYX-MB14-20261116. No upstream implementation or dependency imported; legal clearance remains separate."
     },
     {
@@ -3033,7 +3033,7 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4c16708612a962280ed7dac1d2267d617772c4cfb81ba6553fdf2cfc1a11ce5a",
+      "reviewedSha256": "3880db5c8bd3be8f50c856b90e5195cd770b2638abb9e897e5ad8d582d50a426",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1. | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {

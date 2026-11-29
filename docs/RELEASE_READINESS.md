@@ -352,3 +352,29 @@ Pemilik menyetujui cakupan prospektif pada 2026-11-29 setelah checkpoint #11524.
 | Distribusi dan provenance | NPM_DISTRIBUTION · DEFER_STANDALONE_WINDOWS_EXE | Cakupan npm dan GitHub Release. Aturan provenance rilis final tetap berlaku. EXE standalone ditunda. |
 
 Putusan pada saat pembekuan sumber **NO_GO**. Hasil T12 dan receipt kandidat pada SHA final dicatat di luar checkout untuk mengikat bukti ke byte artefak. FINAL-02 memerlukan otorisasi pemilik terpisah setelah GO.
+
+## Penutupan Penerimaan Final V1.3.0 (AFYX-375 · Bounded Release Scope)
+
+Bagian ini merupakan matriks penerimaan otoritatif terkini untuk kandidat rilis **V1.3.0** berdasarkan arahan Project Control [AFYX-375 #11525](https://afifbendol.atlassian.net/browse/AFYX-375?focusedCommentId=11525) dan [AFYX-375 #11526](https://afifbendol.atlassian.net/browse/AFYX-375?focusedCommentId=11526). Seluruh bagian historis di atas tetap dipertahankan utuh pada subjek asalnya. Receipt freeze final beserta digest SHA-256/SHA-512 artefak kandidat dan bukti penerimaan terpasang disimpan di luar checkout terpaket agar tidak menimbulkan siklus rebuild sirkular.
+
+| Gerbang / Item | Status Kontrak | Ringkasan Bukti & Batas |
+|---|---|---|
+| `RT-01` — Versi independen Kit (`1.3.0`) vs Graph (`1.2.1`) | **PASS** | `scripts/tests/test_v101_regressions.mjs` memverifikasi paritas internal Kit (`1.3.0`) dan Graph (`1.2.1`) secara independen tanpa melemahkan validasi mismatch intra-komponen. |
+| `RT-02` — Fingerprint aktif B4 & Expert | **PASS** | `evals/environment-v1.3.0-b4.json` (mencatat `historical_content_sha256` untuk keterlacakan) dan `scripts/tests/test_engineering_expert.py` selaras dengan README Expert Preview; seluruh artefak B7 historis (`07c3422`) tidak berubah byte-per-byte. |
+| `RT-03` — Katalog Engineering Expert Preview | **PASS** | `scripts/tests/test_modular_integration.py` memverifikasi `Afyx Engineering Expert (Preview)` sebagai komponen `optional` eksplisit tanpa aktivasi diam-diam. |
+| `RT-04` — Metadata keamanan aktif | **PASS** | `SECURITY.md` diperbarui ke jalur pengembangan aktif `1.3.0` tanpa mengubah catatan rilis historis. |
+| `RT-05` — Deteksi Claude Code VS Code Extension (`anthropic.claude-code`) | **PASS** | `scripts/afyx-provider-inventory.mjs`, `scripts/afyx-midnight-circuit.mjs`, `scripts/afyx-doctor.ps1`, dan `scripts/afyx-doctor.sh` membedakan 5 status host (`CLAUDE_CLI_AND_EXTENSION_PRESENT`, `CLAUDE_CLI_PRESENT`, `CLAUDE_VSCODE_EXTENSION_PRESENT`, `CLAUDE_HOST_DETECTION_UNVERIFIED`, `CLAUDE_HOST_NOT_FOUND`), mendukung `AFYX_VSCODE_EXTENSIONS_DIR`, memvalidasi `package.json` & `.obsolete`, tidak menganggap `~/.claude` saja sebagai terpasang, dan tidak melebih-lebihkan kesiapan autentikasi/runtime. |
+| `IA-02` — Kesiapan indeks internal Graph | **PASS** | `scripts/afyx-universal-runtime.mjs` dan `scripts/tests/test_ia02_graph_index_readiness.mjs` membuktikan indeks resmi (`extractionVersion: 32`, `index_state: complete`) berstatus `indexReady: true, indexFresh: true`, sedangkan metadata hilang/usang, pending changes, dan sibling tak berizin gagal aman (*fail-closed*). |
+| `FG-01` — Forge A12 (dalam batas A8) | **PASS** | Perencanaan advisory terbatas A8, kontrak versi stabil, `PROPOSED_NOT_EXECUTED`, penolakan eksekusi otonom, dan degradasi aman terverifikasi; kampanye 36-sel historis yang di-waive tidak dibuka ulang. |
+| `FG-02` — Platform TB7 (Bounded Scope) | **PASS** | Deteksi teknis, konfigurasi terisolasi, dan lifecycle terpasang diverifikasi untuk Codex, Antigravity (MCP global + resolusi workspace dinamis), dan Claude Code VS Code Extension tanpa CLI. Penerimaan eksternal aktual Claude & pilot macOS eksternal tetap `DEFERRED_BY_OWNER_SCOPE`. |
+| `FG-03` — Phase 8 Representative Evidence | **PASS** | Bukti dogfood representatif & B7 historis (`07c3422`, `10/10` fungsional, `2/2` kontrol, `0` aktivasi MCP, utilitas `INCONCLUSIVE`, `1` cadangan tersisa) dipelihara utuh tanpa klaim efisiensi universal. |
+| `FG-04` — Phase 9 Hardening | **PASS** | Regresi keamanan/kontainment `N1–N15`, 5/5 gerbang wajib repositori, kepemilikan sumber native (`531` berkas), dan integritas paket tanpa biner native terverifikasi. |
+| `FG-05` — Scoped T12 Installed Acceptance | **VERIFIED_IN_FREEZE_RECEIPT** | Dijalankan pada byte tarball kandidat otoritatif tepat setelah `dev` CI 6/6 hijau; receipt disimpan di luar checkout. |
+| `FG-06` — Phase 10 Private Beta Exit | **PASS** | Jalur rilis stabil terdahulu (`v1.0.x`–`v1.2.1`), stabilisasi kontrak upgrade & konfigurasi lintas host, diagnostik, dan triase cacat pemblokir rilis (`N1–N15`, `RT-01–RT-05`, `IA-02`) memverifikasi pembekuan kontrak perilaku dan upgrade V1.3.0 dalam Bounded Release Scope. |
+| `FG-07` — Phase 11 Stable Release Gate | **VERIFIED_IN_FREEZE_RECEIPT** | Seluruh syarat independensi native, kontrak stabil, lifecycle, keterbatasan terdokumentasi (`N4`, `N15`, Expert Preview), penundaan terotorisasi (`DEFERRED_BY_OWNER_SCOPE`), 5/5 gerbang wajib, dan CI 6/6 diverifikasi pada SHA final sebelum `FINAL-02`. |
+
+### Batas Diterima & Penundaan Terotorisasi (`DEFERRED_BY_OWNER_SCOPE`)
+- **N4 (Retensi ACE):** Batas diterima pemilik (`PARTIAL` / `ACCEPTED_LIMITATION`; `collectExpired()` eksplisit, maks 4.096 sesi, metadata lama dipertahankan).
+- **N15 (Isolasi Validator):** Terverifikasi pada Linux `bwrap` dan penolakan *fail-closed* di host lain.
+- **Engineering Expert:** Status **Preview**, *explicit opt-in* saja.
+- **Ditunda oleh Owner (`DEFERRED_BY_OWNER_SCOPE`):** Penerimaan eksternal aktual Claude Code, pilot macOS eksternal, Expert D.6 independen, Expert T07 komparatif, serta Standalone Windows EXE (`NPM_DISTRIBUTION` + `DEFER_STANDALONE_WINDOWS_EXE`).

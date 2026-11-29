@@ -153,10 +153,17 @@ function inspectGraphIndex(projectRoot, entrypoint, nodePath, environment, timeo
       && realpathSync(statePath) === statePath
       && database && existsSync(database) && lstatSync(database).isFile());
   } catch { return { indexReady: false, indexFresh: false, initialized: status?.initialized === true }; }
+  const health = status.health ?? {};
+  const hasExtractionMeta = status.index?.builtWithExtractionVersion !== undefined;
+  const extractionCompatible = !hasExtractionMeta || (
+    Number.isInteger(status.index?.builtWithExtractionVersion)
+    && (status.index?.currentExtractionVersion === undefined
+      || status.index.builtWithExtractionVersion === status.index.currentExtractionVersion)
+  );
   const indexReady = status.initialized === true && trustedRoot && safeState
     && !status.worktreeMismatch && status.index?.state === 'complete'
-    && status.index?.pendingRefs === 0;
-  const health = status.health ?? {};
+    && status.index?.pendingRefs === 0
+    && extractionCompatible;
   const indexFresh = Boolean(indexReady && status.index?.reindexRecommended === false
     && health.pendingChanges?.state === 'CURRENT'
     && health.compatibility?.reindexRecommended === false
