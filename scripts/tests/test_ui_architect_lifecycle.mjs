@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const windows = process.platform === 'win32';
 const evidenceRoot = process.env.AFYX_UI_ARCHITECT_EVIDENCE_ROOT;
-const fixtureRoot = evidenceRoot
-  ? resolve(evidenceRoot, `lifecycle-${process.pid}`)
-  : join(tmpdir(), `afyx-ui-architect-lifecycle-${process.pid}`);
+const fixtureBase = evidenceRoot ? resolve(evidenceRoot) : tmpdir();
+if (!existsSync(fixtureBase)) mkdirSync(fixtureBase, { recursive: true });
+const fixtureRoot = join(realpathSync(fixtureBase), `lifecycle-${process.pid}`);
 const commands = [];
 
 function sha256(path) {

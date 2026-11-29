@@ -162,9 +162,9 @@ def main():
                 assert selected_ui_verified, "TUI verification did not record Plan/afyx-ui-architect: OK"
                 result["selectedComponents"] = ["afyx-ui-architect"]
                 result["installedSkillSha256"] = digest(ui_skill)
-            # The finish screen's explicit action is Esc: finish. Enter can
-            # leave the selected receipt panel open on Windows ConPTY.
-            terminal.send(ESC)
+            # The plain numbered wizard accepts Enter's default Finish action; the
+            # interactive TUI requires Esc because Enter can leave its receipt panel open.
+            terminal.send(ENTER if args.plain else ESC)
             deadline = time.monotonic() + 20
             while terminal.poll() is None and time.monotonic() < deadline: terminal.pump()
             assert terminal.poll() == 0, terminal.screen()
