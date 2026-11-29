@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
-import { basename, isAbsolute } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 
 const [candidate, receiptPath] = process.argv.slice(2);
 assert.ok(candidate && isAbsolute(candidate) && receiptPath && isAbsolute(receiptPath),
@@ -24,7 +24,8 @@ for (const algorithm of ['sha256', 'sha512']) {
   assert.equal(createHash(algorithm).update(bytes).digest('hex'), receipt[algorithm],
     'Candidate ' + algorithm + ' mismatch');
 }
-const readMember = path => execFileSync('tar', ['-xOzf', candidate, path], {
+const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+const readMember = path => execFileSync(tar, ['-xOzf', candidate, path], {
   encoding: 'utf8',
   timeout: 30_000,
 });

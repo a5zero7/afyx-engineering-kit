@@ -215,7 +215,9 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
 
     const extractDir = join(tempRoot, 'extracted');
     mkdirSync(extractDir, { recursive: true });
-    execFileSync('tar', ['-xzf', tarballPath, '-C', extractDir], { timeout: 30_000 });
+    // Git Bash may put GNU tar first, where a Windows drive prefix denotes a remote host.
+    const tar = windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    execFileSync(tar, ['-xzf', tarballPath, '-C', extractDir], { timeout: 30_000 });
     pkgDir = join(extractDir, 'package');
     assert.ok(existsSync(pkgDir), 'Missing extracted package: ' + pkgDir);
     const source = readFileSync(join(pkgDir, '.afyx-source-revision'), 'utf8').trim();
