@@ -8,18 +8,20 @@
  * compiling Graph from TypeScript source on the consumer's machine.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { verifyArtifactAttestation } from './afyx-graph-artifact.mjs';
@@ -179,7 +181,7 @@ export function validateRemoteReleaseCache(releaseDir, expectedRevision) {
   } catch {
     return { valid: false, reason: 'CACHE_MARKER_MALFORMED' };
   }
-  if (marker?.sourceRevision !== expectedRevision || marker?.status === 'STAGING') {
+  if (marker?.sourceRevision !== expectedRevision || marker?.status !== 'COMMITTED') {
     return { valid: false, reason: 'STALE_OR_INCOMPLETE_REMOTE_CACHE', cachedRevision: marker?.sourceRevision ?? null };
   }
   const manifestPath = join(releaseDir, 'RELEASE-MANIFEST.json');
@@ -193,15 +195,43 @@ export function validateRemoteReleaseCache(releaseDir, expectedRevision) {
   if (manifest?.source_revision !== expectedRevision) {
     return { valid: false, reason: 'MANIFEST_REVISION_MISMATCH', manifestRevision: manifest?.source_revision ?? null };
   }
+  const sumsPath = join(releaseDir, 'SHA256SUMS');
+  let sumsMap = null;
+  if (existsSync(sumsPath)) {
+    try {
+      sumsMap = validateReleaseChecksums(manifest, readFileSync(sumsPath, 'utf8'), expectedRevision);
+    } catch {
+      return { valid: false, reason: 'SHA256SUMS_MALFORMED' };
+    }
+  }
   const artifacts = marker?.artifacts;
   if (!artifacts || typeof artifacts !== 'object' || Object.keys(artifacts).length === 0) {
     return { valid: false, reason: 'CACHE_ARTIFACTS_EMPTY' };
   }
+  const manifestByFile = new Map(
+    (Array.isArray(manifest?.artifacts) ? manifest.artifacts : [])
+      .filter((entry) => entry && typeof entry.file === 'string' && typeof entry.sha256 === 'string')
+      .map((entry) => [entry.file, entry.sha256.toLowerCase()])
+  );
+  const resolvedDir = resolve(releaseDir);
   for (const [name, expectedSha] of Object.entries(artifacts)) {
-    const filePath = join(releaseDir, name);
+    const filePath = resolve(releaseDir, name);
+    const rel = relative(resolvedDir, filePath);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel) || rel.includes('/') || rel.includes('\\')) {
+      return { valid: false, reason: `UNSAFE_ARTIFACT_PATH:${name}` };
+    }
     if (!existsSync(filePath)) return { valid: false, reason: `MISSING_ARTIFACT:${name}` };
+    if (lstatSync(filePath).isSymbolicLink()) return { valid: false, reason: `SYMLINK_ARTIFACT:${name}` };
+    const expectedLower = String(expectedSha).toLowerCase();
+    const manifestSha = manifestByFile.get(name);
+    if (manifestSha && manifestSha !== expectedLower) {
+      return { valid: false, reason: `MANIFEST_DIGEST_MISMATCH:${name}` };
+    }
+    if (sumsMap && sumsMap.has(name) && sumsMap.get(name) !== expectedLower) {
+      return { valid: false, reason: `SHA256SUMS_MISMATCH:${name}` };
+    }
     const actualSha = createHash('sha256').update(readFileSync(filePath)).digest('hex').toLowerCase();
-    if (actualSha !== String(expectedSha).toLowerCase()) {
+    if (actualSha !== expectedLower) {
       return { valid: false, reason: `CHECKSUM_MISMATCH:${name}` };
     }
   }
@@ -223,9 +253,12 @@ export async function resolveAndStageGitReleaseArtifacts(root, revision, options
   };
 
   const releaseDir = join(root, 'afyx-graph', 'engine', 'release');
-  mkdirSync(releaseDir, { recursive: true });
+  const engineDir = dirname(releaseDir);
+  mkdirSync(engineDir, { recursive: true });
 
-  const tempStage = mkdtempSync(join(tmpdir(), 'afyx-download-artifacts-'));
+  // Stage into a sibling directory on the same filesystem so validation completes before touching releaseDir.
+  const tempStage = mkdtempSync(join(engineDir, `.release-staging-${process.pid}-`));
+  const backupDir = join(engineDir, `.release-backup-${process.pid}-${randomUUID().slice(0, 8)}`);
 
   try {
     let resolvedTag = null;
@@ -332,26 +365,46 @@ export async function resolveAndStageGitReleaseArtifacts(root, revision, options
       attested[archiveName] = computedSha;
     }
 
-    // Mark staging state before replacing files so an interrupted copy is never mistaken for a committed cache.
+    // Complete and verify the entire cache inside the sibling staging directory before replacing releaseDir.
     const originFile = '.afyx-remote-release-cache.json';
-    const originDest = join(releaseDir, originFile);
-    writeFileSync(originDest, JSON.stringify({ status: 'STAGING', sourceRevision: revision, artifacts: attested }));
-    // Stage files only after every archive passed required attestation.
     const stagedFiles = ['RELEASE-MANIFEST.json', 'SHA256SUMS', ...graphManifestTargets(manifestObj).map(graphArchiveName)];
-    for (const file of stagedFiles) {
-      copyFileSync(join(tempStage, file), join(releaseDir, file));
+    const stagedOrigin = join(tempStage, originFile);
+    writeFileSync(stagedOrigin, JSON.stringify({ status: 'COMMITTED', sourceRevision: revision, tag: resolvedTag, artifacts: attested }));
+    const stageCheck = validateRemoteReleaseCache(tempStage, revision);
+    if (!stageCheck.valid) {
+      throw new Error(`Remote release cache verification failed in staging: ${stageCheck.reason}`);
     }
-    writeFileSync(originDest, JSON.stringify({ status: 'COMMITTED', sourceRevision: revision, tag: resolvedTag, artifacts: attested }));
-    const cacheCheck = validateRemoteReleaseCache(releaseDir, revision);
-    if (!cacheCheck.valid) {
-      throw new Error(`Remote release cache verification failed after staging: ${cacheCheck.reason}`);
+
+    let movedPrevious = false;
+    try {
+      if (existsSync(releaseDir)) {
+        renameSync(releaseDir, backupDir);
+        movedPrevious = true;
+      }
+      renameSync(tempStage, releaseDir);
+      const cacheCheck = validateRemoteReleaseCache(releaseDir, revision);
+      if (!cacheCheck.valid) {
+        throw new Error(`Remote release cache verification failed after commit: ${cacheCheck.reason}`);
+      }
+      if (movedPrevious && existsSync(backupDir)) {
+        rmSync(backupDir, { recursive: true, force: true });
+      }
+    } catch (swapError) {
+      if (!existsSync(releaseDir) && movedPrevious && existsSync(backupDir)) {
+        try {
+          renameSync(backupDir, releaseDir);
+        } catch {
+          // Leave backupDir intact for recovery rather than destroying it.
+        }
+      }
+      throw swapError;
     }
 
     return {
       success: true,
       tag: resolvedTag,
       revision,
-      artifacts: ['RELEASE-MANIFEST.json', 'SHA256SUMS', ...graphManifestTargets(manifestObj).map(graphArchiveName)],
+      artifacts: stagedFiles,
     };
   } finally {
     if (existsSync(tempStage)) {

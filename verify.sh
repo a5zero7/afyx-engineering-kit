@@ -104,7 +104,7 @@ done
 IFS=$old_ifs
 
 verify_component_evaluate() {
-  local id="$1" owner target
+  local id="$1" owner target expected_rev installed_rev meta_file kit_rev manifest rev
   afyx_component_evaluate "$id"
   if [[ -n "$preset" && "$(afyx_component_field "$id" type)" == skill && "$AFYX_STATE" != 'NOT INSTALLED' ]]; then
     owner="$(afyx_component_field "$id" ownership)"; target="$(afyx_component_root "$id")"
@@ -114,10 +114,34 @@ verify_component_evaluate() {
       AFYX_OWNED_MODIFIED) AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed content was modified' ;;
       *) AFYX_STATE=UNKNOWN; AFYX_DETAIL="installed ownership is $AFYX_OWNERSHIP_STATE" ;;
     esac
+  elif [[ -n "$preset" && "$(afyx_component_field "$id" type)" == runtime && "$AFYX_STATE" == HEALTHY ]]; then
+    target="$(afyx_component_root "$id")"
+    meta_file="$target/metadata.json"
+    kit_rev=
+    if command -v git >/dev/null 2>&1 && [[ -e "$PACKAGE_ROOT/.git" ]]; then
+      kit_rev="$(git -C "$PACKAGE_ROOT" rev-parse HEAD 2>/dev/null || true)"
+    elif [[ -f "$PACKAGE_ROOT/.afyx-source-revision" ]]; then
+      kit_rev="$(tr -d '[:space:]' < "$PACKAGE_ROOT/.afyx-source-revision")"
+    fi
+    expected_rev="$kit_rev"
+    if [[ "$id" == afyx-graph && -f "$PACKAGE_ROOT/afyx-graph/engine/release/RELEASE-MANIFEST.json" ]]; then
+      rev="$(sed -n 's/.*"source_revision"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{40\}\)".*/\1/p' "$PACKAGE_ROOT/afyx-graph/engine/release/RELEASE-MANIFEST.json" | head -n 1)"
+      if [[ -n "$rev" ]] && { [[ ! -e "$PACKAGE_ROOT/.git" ]] || [[ "${AFYX_GRAPH_ACCEPT_LOCAL_CACHE:-}" == 1 ]] || [[ "$rev" == "$kit_rev" ]]; }; then
+        expected_rev="$rev"
+      fi
+    fi
+    if [[ -f "$meta_file" ]]; then
+      installed_rev="$(sed -n 's/.*"source_revision"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta_file" | head -n 1)"
+      if [[ -z "$installed_rev" || "$installed_rev" == UNKNOWN ]]; then
+        AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed source_revision is missing'
+      elif [[ "$expected_rev" =~ ^[0-9a-f]{40}$ && "$installed_rev" != "$expected_rev" ]]; then
+        AFYX_STATE=DRIFTED; AFYX_DETAIL="Afyx ownership verified but source_revision drifted ($installed_rev != $expected_rev)"
+      fi
+    fi
   fi
 }
 
-printf 'Afyx Engineering Kit v1.3.3 — readiness verification (Linux/macOS Bash)\n'
+printf 'Afyx Engineering Kit v1.3.4 — readiness verification (Linux/macOS Bash)\n'
 for provider_id in $(afyx_provider_ids); do
   result INFO "Provider adapter: $(afyx_provider_field "$provider_id" name)" "primary=$(afyx_provider_field "$provider_id" primary); ownership=$(afyx_provider_field "$provider_id" ownership_class); capabilities=$(afyx_provider_field "$provider_id" capabilities); policy=$(afyx_provider_field "$provider_id" configuration_policy)"
 done

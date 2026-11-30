@@ -1,5 +1,15 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.3.4 — Rekonsiliasi V1.3.3 & Perbaikan Residual Installer/Runtime (2026-11-30)
+
+- **Rekonsiliasi V1.3.3:** V1.3.3 dicatat sebagai *bump* pengembangan perantara pada `dev` (`53a3eff`) yang **tidak** memiliki tag `v1.3.3`, GitHub Release `v1.3.3`, maupun paket npm `1.3.3`. Seluruh tag historis (`v1.3.0`, `v1.3.1`, `v1.3.2`) dipertahankan *immutable*.
+- **Cakupan Perbaikan V1.3.4 (`AFYX-388` & `AFYX-375`, Checkpoint #11534–#11535):**
+  - `IN-01`: Deteksi drift runtime berbasis `source_revision` dan digest SHA-256 pada `install.ps1`/`install.sh`/`verify.ps1`/`verify.sh` serta penolakan cache lokal usang `afyx-graph/engine/release/`.
+  - `IN-02`: Penghapusan `--project-root` permanen pada pendaftaran MCP `afyx_workflow` berscope `global`/`user` di `afyx-claude-integration.mjs` (selaras dengan Codex & Antigravity) dan perbaikan otomatis `--project-root` basi saat `update`/`repair`.
+  - `B10`, `N8`, `N10`, `N11`, `N12`: Penyelarasan `--claude-host`, pelaporan `PARTIAL` untuk `uninstall --all`, staging atomik sibling pada `resolve-git-release-artifacts.mjs`, rotasi rollback skill 3-langkah, dan syarat kepemilikan terverifikasi pada uninstall Antigravity.
+  - `B14`, `N4`, `N7`, Host Bridge P1: Sliding freshness `contentTtlMs`, `collectExpired({ maxDeletes: 16 })` pasca-persistensi, batas memori UTF-8 pada `failureLines`, serta framing stdin inkremental dan antrean request terbatas di `afyx-host-bridge.mjs`.
+  - Penambahan `test_installer_residual_audit3.mjs` dan `test_host_bridge_resource_limits.mjs` ke workflow `ci.yml` lintas OS.
+
 ## V1.3.3 — Checkpoint korektif pra-publikasi (2026-11-30)
 
 | Gerbang | Status checkpoint | Bukti |

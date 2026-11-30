@@ -281,18 +281,37 @@ export class ContextStore {
     });
   }
 
+  #collecting = false;
+  lastCollection = null;
+
   snapshotAndPersist(segments) {
-    return this.withExclusiveAccess(() => {
+    const knownBefore = this.withExclusiveAccess(() => {
       const session = this.#readSession();
       const now = Date.now();
-      const knownBefore = new Set(session.content.filter((digest) => (session.expiresAt?.[digest] ?? Infinity) > now));
+      const known = new Set(session.content.filter((digest) => (session.expiresAt?.[digest] ?? Infinity) > now));
       this.#persist(segments);
-      return knownBefore;
+      return known;
     });
+    this.#runBoundedCollection();
+    return knownBefore;
   }
 
   persist(segments) {
-    return this.withExclusiveAccess(() => this.#persist(segments));
+    const result = this.withExclusiveAccess(() => this.#persist(segments));
+    this.#runBoundedCollection();
+    return result;
+  }
+
+  #runBoundedCollection() {
+    if (this.#collecting) return;
+    this.#collecting = true;
+    try {
+      this.lastCollection = this.collectExpired({ maxDeletes: 16 });
+    } catch (error) {
+      this.lastCollection = { error: error instanceof Error ? error.message : String(error), removed: 0 };
+    } finally {
+      this.#collecting = false;
+    }
   }
 
   #persist(segments) {
@@ -308,10 +327,8 @@ export class ContextStore {
       const { content } = segment;
       const digest = sha256(content);
       known.add(digest);
-      // Bounded retention: do not indefinitely extend an already-live digest's expiration.
-      if (expiresAt[digest] === undefined || expiresAt[digest] <= now) {
-        expiresAt[digest] = expires;
-      }
+      // Sliding freshness for actively reused segments, bounded by contentTtlMs.
+      expiresAt[digest] = Math.max(expiresAt[digest] ?? 0, expires);
       const observation = {
         id: segment.id,
         classification: segment.classification,

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.4] - 2026-11-30
+
+Tanggal ini adalah target identitas rilis; ketersediaan publik hanya diklaim setelah diverifikasi pada receipt rilis.
+
+- Memperbaiki deteksi drift runtime berbasis `source_revision` dan digest SHA-256 (`IN-01`) sehingga pembaruan semver yang sama (`Graph 1.2.1`, `Context 0.1.0`, `Forge 0.1.0`, `Host Bridge`) tidak lagi dilewati sebagai `IN_SYNC`, serta menolak cache rilis lokal usang (`afyx-graph/engine/release/`) pada jalur source checkout.
+- Menghapus argumen `--project-root` permanen pada pendaftaran MCP `afyx_workflow` berscope `global`/`user` di semua provider termasuk Claude (`IN-02`), serta membersihkan `--project-root` basi secara otomatis saat `update`/`repair`.
+- Menyelaraskan penemuan host Claude (`B10` via `--claude-host`) di `install`/`verify`/`doctor`/`uninstall`, pelaporan `PARTIAL` untuk `uninstall --all` saat Codex CLI tidak tersedia (`N8`), rotasi rollback skill 3-langkah di Node (`N11`), dan syarat kepemilikan terverifikasi pada uninstall Antigravity (`N12`).
+- Menambahkan perpanjangan kesegaran sliding berbasis `contentTtlMs` (`B14`), pengumpulan sampah terikat `collectExpired({ maxDeletes: 16 })` pasca-persistensi (`N4`), batas memori UTF-8 pada `failureLines` compactor (`N7`), staging atomik sibling pada resolver artefak (`N10`/`B12`), serta framing stdin inkremental dan antrean request terbatas pada Host Bridge.
+- Menetapkan versi Kit `1.3.4` dan mempertahankan standalone Graph `1.2.1`. Status historis V1.3.3 dicatat sebagai bump pengembangan perantara yang tidak diterbitkan (tidak ada tag/rilis/paket npm `v1.3.3`).
+- Mempertahankan batas penerimaan Phase 10 yang ditunda, isolasi N15, status Engineering Expert Preview, serta hasil B7 historis.
+
 ## [1.3.3] - 2026-11-30
 
 - Mempertahankan perbaikan AFYX-388 untuk pemasangan, verifikasi, pemulihan, dan penghapusan selektif UI Architect. UI Architect tetap opt-in.

@@ -439,12 +439,29 @@ export function rollbackSkillInstall({ provider, skillsRoot, name }, { authorize
   const oldMarker = JSON.parse(readFileSync(oldMarkerPath, 'utf8'));
   if (marker.contract !== SKILL_ENGINEERING_CONTRACT || marker.provider !== provider || marker.digest !== current.digest
       || oldMarker.contract !== SKILL_ENGINEERING_CONTRACT || oldMarker.provider !== provider || oldMarker.digest !== previous.digest) fail('OWNERSHIP_DRIFT');
-  const displaced = join(root, `.${name}.afyx-displaced`);
-  if (itemAt(displaced)) fail('TRANSACTION_RECONCILIATION_REQUIRED');
-  renameSync(target, displaced);
-  try { renameSync(backup, target); }
-  catch (error) { renameSync(displaced, target); throw error; }
-  return { status: 'ROLLED_BACK', target, digest: previous.digest, displaced };
+  const retired = join(root, `.${name}.afyx-retired-rollback`);
+  if (itemAt(retired)) fail('TRANSACTION_RECONCILIATION_REQUIRED');
+  renameSync(target, retired);
+  try {
+    renameSync(backup, target);
+  } catch (error) {
+    renameSync(retired, target);
+    throw error;
+  }
+  try {
+    renameSync(retired, backup);
+  } catch (error) {
+    if (!itemAt(backup) && itemAt(target)) {
+      try {
+        renameSync(target, backup);
+        renameSync(retired, target);
+      } catch {
+        // Leave retired intact for explicit transaction reconciliation rather than losing it.
+      }
+    }
+    throw error;
+  }
+  return { status: 'ROLLED_BACK', target, digest: previous.digest, backup };
 }
 
 export { createSkillContextSession, discoverSkillDescriptors, loadSkillContext, loadSkillReference, refineSkillSpecification, composeSkillSpecifications } from './afyx-skill-catalog.mjs';

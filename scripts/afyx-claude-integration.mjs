@@ -29,13 +29,18 @@ function serverName(options) {
 function launchArgs(options) {
   if (Array.isArray(options.args)) return options.args.map(String);
   if (options.mode === 'workflow') {
-    return [
+    const args = [
       canonicalPath(options.entry), 'serve', '--mcp',
       '--install-root', canonicalPath(options.installRoot),
-      '--project-root', canonicalPath(options.workspaceRoot),
+    ];
+    if (options.scope === 'workspace' && options.workspaceRoot) {
+      args.push('--project-root', canonicalPath(options.workspaceRoot));
+    }
+    args.push(
       '--provider', 'claude',
       '--authorize', options.authorize || 'afyx-graph,afyx-context',
-    ];
+    );
+    return args;
   }
   return [canonicalPath(options.entry), 'serve', '--mcp'];
 }

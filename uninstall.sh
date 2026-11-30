@@ -25,7 +25,7 @@ gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
 claude_home="${CLAUDE_CONFIG_DIR:-${CLAUDE_HOME:-$HOME/.claude}}"
 claude_config_dir="${CLAUDE_CONFIG_DIR:-}"
 
-printf 'Afyx Engineering Kit v1.3.3 — Linux/macOS uninstaller (Bash)\n'
+printf 'Afyx Engineering Kit v1.3.4 — Linux/macOS uninstaller (Bash)\n'
 
 usage() {
   printf '%s\n' 'Usage: ./uninstall.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--component AFYX-SKILL-ID] [--remove-provider-configuration] [--provider codex|antigravity|claude[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--remove-afyx-graph] [--remove-afyx-context] [--remove-afyx-forge] [--all] [--purge-backups | --prune-backups] [--non-interactive] [--dry-run]'
@@ -168,6 +168,7 @@ for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}
     else (skills_root="$additional_root"; afyx_remove_skill "$component_id" "$target" afyx); fi
   done
 done
+codex_removal_blocked=false
 if "$remove_provider_configuration"; then
   effective_providers=()
   codex_removal_blocked=false
@@ -190,7 +191,14 @@ if "$remove_provider_configuration"; then
     effective_provider_list="$(IFS=','; printf '%s' "${effective_providers[*]}")"
     provider_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$effective_provider_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --uninstall)
     command -v codex >/dev/null 2>&1 && provider_args+=(--codex "$(command -v codex)")
-    if command -v claude >/dev/null 2>&1; then provider_args+=(--claude "$(command -v claude)"); else
+    if command -v node >/dev/null 2>&1; then
+      claude_host_json="$(node "$root/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+      if [[ "$claude_host_json" == *'"cliPresent":true'* ]] && command -v claude >/dev/null 2>&1; then
+        provider_args+=(--claude "$(command -v claude)")
+      elif [[ "$claude_host_json" == *'"extensionPresent":true'* ]]; then
+        provider_args+=(--claude-extension)
+      fi
+    elif command -v claude >/dev/null 2>&1; then provider_args+=(--claude "$(command -v claude)"); else
       for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { provider_args+=(--claude-extension); break; }; done
     fi
     [[ -n "$claude_config_dir" ]] && provider_args+=(--claude-config-dir "$claude_config_dir")
@@ -272,3 +280,7 @@ if ((${#preserved_dirs[@]} > 0)); then
 fi
 
 printf 'ACE user state, project indexes, external software, and Codex configuration were not changed.\n'
+if "$codex_removal_blocked"; then
+  printf 'PARTIAL: Codex MCP removal requires the native Codex CLI because AFYX entries remain in %s; independent cleanup completed.\n' "$codex_config_file" >&2
+  exit 1
+fi

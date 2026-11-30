@@ -26,6 +26,16 @@ if ($CustomComponent.Count) {
 $coreFailure = $false
 $configuredProviders = @()
 $claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
+$claudeProbeNode = Get-Command node -ErrorAction SilentlyContinue
+if ($claudeProbeNode) {
+    try {
+        $claudeHostJson = (& $claudeProbeNode.Source (Join-Path $PSScriptRoot 'scripts\afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
+            $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
+            if ($claudeHostObj.cliPath) { $claudeCommand = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
+        }
+    } catch { }
+}
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 $configPath = Join-Path $codexHome 'config.toml'
 $graphRoot = if ($GraphRuntimeRoot) { $GraphRuntimeRoot } elseif ($env:AFYX_GRAPH_RUNTIME_ROOT) { $env:AFYX_GRAPH_RUNTIME_ROOT } else { Join-Path $env:USERPROFILE '.afyx\graph' }
@@ -83,11 +93,43 @@ if ($Preset) {
         if ($state.State -eq 'NOT INSTALLED') { continue }
         $installedOwnership = Get-AfyxSkillOwnership -Target $state.Path -Component ([string]$component.id) -ExpectedOwner ([string]$component.ownership)
         if ($installedOwnership -eq 'AFYX_OWNED_MODIFIED') {
-            $state.State = 'DRIFTED'; $state.Detail = 'Afyx ownership verified but installed content was modified'
+        $state.State = 'DRIFTED'; $state.Detail = 'Afyx ownership verified but installed content was modified'
         } elseif ($installedOwnership -notin @('AFYX_OWNED_UNMODIFIED', 'EXTERNAL_UPSTREAM')) {
             $state.State = 'UNKNOWN'; $state.Detail = "installed ownership is $installedOwnership"
         }
     }
+}
+$expectedVerifyRevision = if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) {
+    ((& git -C $PSScriptRoot rev-parse HEAD 2>$null) -join '').Trim()
+} elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.afyx-source-revision') -PathType Leaf) {
+    (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '.afyx-source-revision')).Trim()
+} else { '' }
+foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq 'runtime' })) {
+    $cid = [string]$component.id
+    $state = $componentStates[$cid]
+    if (-not $state -or $state.State -ne 'HEALTHY') { continue }
+    $expectedRev = $expectedVerifyRevision
+    if ($cid -eq 'afyx-graph') {
+        $manifestPath = Join-Path $PSScriptRoot 'afyx-graph\engine\release\RELEASE-MANIFEST.json'
+        if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+            try {
+                $manifest = Get-Content -Raw -LiteralPath $manifestPath -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
+                $rev = [string]$manifest.source_revision
+                if ($rev -match '^[0-9a-f]{40}$' -and (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git')) -or $env:AFYX_GRAPH_ACCEPT_LOCAL_CACHE -eq '1' -or $rev -eq $expectedVerifyRevision)) {
+                    $expectedRev = $rev
+                }
+            } catch { }
+        }
+    }
+    try {
+        $meta = Get-Content -Raw -LiteralPath (Join-Path $state.Path 'metadata.json') -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
+        $installedRev = if ($meta.PSObject.Properties['source_revision']) { [string]$meta.source_revision } else { '' }
+        if (-not $installedRev -or $installedRev -eq 'UNKNOWN') {
+            $state.State = 'DRIFTED'; $state.Detail = 'Afyx ownership verified but installed source_revision is missing'
+        } elseif ($expectedRev -match '^[0-9a-f]{40}$' -and $installedRev -ne $expectedRev) {
+            $state.State = 'DRIFTED'; $state.Detail = "Afyx ownership verified but source_revision drifted ($installedRev != $expectedRev)"
+        }
+    } catch { }
 }
 if ($Preset -and $Preset -notin @('minimal', 'recommended', 'full', 'custom')) { throw "Unknown preset: $Preset" }
 if (-not $Preset -and $CustomComponent.Count) { throw '-CustomComponent requires -Preset custom.' }
@@ -98,7 +140,7 @@ foreach ($id in $CustomComponent) {
 }
 $controlPlan = if ($Preset) { Get-AfyxControlPlan -Preset $Preset -CustomComponent $CustomComponent -Provider $Provider -Context $componentContext -StateById $componentStates } else { $null }
 
-Show-AfyxBanner -Terminal $terminal -Subtitle 'Readiness Verification v1.3.3 | Midnight Circuit'
+Show-AfyxBanner -Terminal $terminal -Subtitle 'Readiness Verification v1.3.4 | Midnight Circuit'
 $gitSource = Get-Command git -ErrorAction SilentlyContinue
 if ($gitSource -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) {
     $sourceCommit = (& git -C $PSScriptRoot rev-parse HEAD 2>$null) -join ''

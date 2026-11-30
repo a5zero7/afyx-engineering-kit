@@ -31,7 +31,7 @@
     {
       "path": "afyx-context/src/cli-compactor.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "58d75c27602e04cd6729bbedc11656bf1b418ff4f525a9e888c59c19574fdef1",
+      "reviewedSha256": "02cd7bda7d705afe620a7a1aaa598808f35e99674c1543ef378167a184ec0775",
       "evidence": "Pure Node.js terminal output compactor with fail-closed secure private spill directories, true chunk streaming to disk, honest truncation flags, and spill recovery (AFYX-329)."
     },
     {
@@ -157,7 +157,7 @@
     {
       "path": "afyx-context/src/storage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4219631883c294d72c5952b99791f745fa6ff999a13e0b57337f28e42426c856",
+      "reviewedSha256": "51b5bb924e6ea4ad4dfd772094e1df2f4ed4157e26d18eea60eb4ddf2f67fac3",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -2769,7 +2769,7 @@
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "da573309c8f65f25bd01d7830be1fce2f3ade98c9269bafe3994936e1ab19e91",
+      "reviewedSha256": "2f03b05658a8a1aeb1bd0cb08e4e31b140c7d28aff30e465558052b39ff41c13",
       "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362)."
     },
     {
@@ -2787,7 +2787,7 @@
     {
       "path": "scripts/afyx-claude-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "06f66463d8de425d676312c346f6fba5d089db0a00799983f224a63ea846dc7c",
+      "reviewedSha256": "686fee614de4904d8aba88726c9f6d5215e4a0e5a8a36894f7a8a35521cc2a1d",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
     },
     {
@@ -2883,7 +2883,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "02350032b2d70916f7f1e5de5cff211d121cbf756469f41ff8e3c995f114e723",
+      "reviewedSha256": "0d39b4ce1ebdb6518bd3ffeb4310d4fa285d57f3d34d6d45beee7779ebc7f96e",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed single-tool capability discovery metadata, informative JSON-RPC -32601 tool-name hints without path disclosure, and bounded --browser-session-timeout-ms CLI validation."
     },
     {
@@ -2997,7 +2997,7 @@
     {
       "path": "scripts/afyx-provider-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "65f5a37599a9e3a95aa95d37baeaf2dcc2686e4971826dd89197e8ee6a76a309",
+      "reviewedSha256": "a0d95d1009f9748caee0e27117ac928e46634e7cd59af607ca5796b2d0de4aaa",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts. POSTV1-CI-AND-TRACKD-CERTIFICATION: koreksi AFYX berdasarkan log CI dan kontrak lifecycle native."
     },
     {
@@ -3021,7 +3021,7 @@
     {
       "path": "scripts/afyx-skill-engineering.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ce02e9a2f60a4138c3e7cc63e1ed59e3798246988648b29d3d38434d450d0084",
+      "reviewedSha256": "76966711048c43c1d5fab4f141a9ee0692a17fed73782f1c4f0204125c28159f",
       "evidence": "MB15 AFYX-313: independently reviewed authored UTF-8 resource validation, portable package paths and aggregate decoded-size bounds; no external implementation imported."
     },
     {
@@ -3123,7 +3123,7 @@
     {
       "path": "scripts/resolve-git-release-artifacts.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a8d4bc05d14a3779931046050b00a2b36eda9f0ba6cbbfcf8d6f645771031452",
+      "reviewedSha256": "4590a78514a654490c384afe7b915f2c81d577453321986bc844ae69378ccbc3",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -3171,25 +3171,25 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2cb53414a542f5fedc0ec7d3194aa1440fbd34e2dc7610d6a05dcdd75670ae4d",
+      "reviewedSha256": "00ead6ce538c35510e88164c2c392d3eaba1dc66d55b4f1e0a938bda2cd16bc2",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a09e0975a092beeff06b46e09e7120a620983f0d164645f0c4578dedb5376444",
+      "reviewedSha256": "df8f4e26b017ea90c15e0e8e3700e7fbbe5588e94b2943b10ff1652615eb55c4",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9af8592f52c11b4ec0377c34ab14900ff67a19862ff63edbff6e91fcf6efd0a9",
+      "reviewedSha256": "76c2f4427bd46a68d1be6530d3c919704b43c8c268427652342e0a335f125ce0",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5ec88be66ef512312d871c200c616b9bbfdf083a78aa863cf587cebc43c57606",
+      "reviewedSha256": "ca4e0d59476ea9a8b329680e73eea57f2805f2d992d7e2e1e847a3d8fdcaa529",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

@@ -178,11 +178,18 @@ export function resolveMcpProjectRoot({
  */
 const MAX_MCP_LINE_BYTES = 2 * 1024 * 1024;
 const MAX_CONCURRENT_REQUESTS = 4;
+const MAX_QUEUED_REQUESTS = 16;
+const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
 export function serveHostMcpBridge(serverOptions = {}) {
+  const inputStream = serverOptions.input ?? process.stdin;
+  const outputStream = serverOptions.output ?? process.stdout;
+  const exitOnShutdown = serverOptions.exitOnShutdown ?? true;
   let clientWorkspaceRoot = null;
   let activeRequests = 0;
+  let queuedBytes = 0;
+  const pendingQueue = [];
   const resolveSessionProjectRoot = () => resolveMcpProjectRoot({
     pinnedProjectRoot: serverOptions.projectRoot,
     clientRoot: clientWorkspaceRoot,
@@ -196,20 +203,18 @@ export function serveHostMcpBridge(serverOptions = {}) {
     browser: serverOptions.trustedCapabilities?.browser,
     document: serverOptions.trustedCapabilities?.document,
   });
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    terminal: false,
-  });
 
   const sendResponse = (response) => {
-    process.stdout.write(`${JSON.stringify(response)}\n`);
+    outputStream.write(`${JSON.stringify(response)}\n`);
   };
 
   let shuttingDown = false;
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    pendingQueue.length = 0;
+    queuedBytes = 0;
+    inputStream.pause?.();
     const boundedClose = Promise.race([
       optional.close().then(() => 'CLOSED'),
       new Promise((resolveTimeout) => {
@@ -218,59 +223,27 @@ export function serveHostMcpBridge(serverOptions = {}) {
       }),
     ]);
     boundedClose.then((outcome) => {
+      if (!exitOnShutdown) return;
       if (outcome === 'TIMEOUT') {
         process.stderr.write('AFYX_OPTIONAL_CLEANUP_TIMEOUT\n');
         process.exit(1);
       }
       process.exit(0);
     }, () => {
+      if (!exitOnShutdown) return;
       process.stderr.write('AFYX_OPTIONAL_CLEANUP_FAILED\n');
       process.exit(1);
     });
   };
-  rl.on('close', shutdown);
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  inputStream.on('end', shutdown);
+  inputStream.on('close', shutdown);
+  if (exitOnShutdown) {
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
+  }
 
-  rl.on('line', async (line) => {
-    if (Buffer.byteLength(line, 'utf8') > MAX_MCP_LINE_BYTES) {
-      sendResponse({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32600, message: `REQUEST_TOO_LARGE: JSON-RPC payload exceeds ${MAX_MCP_LINE_BYTES} bytes` },
-      });
-      return;
-    }
-    const trimmed = line.trim();
-    if (!trimmed) return;
-
-    let request;
-    try {
-      request = JSON.parse(trimmed);
-    } catch {
-      sendResponse({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32700, message: 'Parse error: invalid JSON' },
-      });
-      return;
-    }
-
+  const dispatchRequest = async (request, frameBytes) => {
     const { id, method, params } = request;
-
-    // Handle JSON-RPC notifications (no id)
-    if (id === undefined || id === null) {
-      return;
-    }
-
-    if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
-      sendResponse({
-        jsonrpc: '2.0',
-        id,
-        error: { code: -32001, message: 'SERVER_BUSY: concurrent MCP request limit exceeded' },
-      });
-      return;
-    }
     activeRequests += 1;
     try {
 
@@ -428,10 +401,100 @@ export function serveHostMcpBridge(serverOptions = {}) {
     }
     } finally {
       activeRequests = Math.max(0, activeRequests - 1);
+      if (!shuttingDown && pendingQueue.length > 0 && activeRequests < MAX_CONCURRENT_REQUESTS) {
+        const next = pendingQueue.shift();
+        queuedBytes = Math.max(0, queuedBytes - next.frameBytes);
+        void dispatchRequest(next.request, next.frameBytes);
+      }
+    }
+  };
+
+  const handleFrame = (frameBuf) => {
+    const trimmed = frameBuf.toString('utf8').trim();
+    if (!trimmed) return;
+    let request;
+    try {
+      request = JSON.parse(trimmed);
+    } catch {
+      sendResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error: invalid JSON' },
+      });
+      return;
+    }
+    const { id } = request;
+    if (id === undefined || id === null) {
+      return;
+    }
+    const frameBytes = frameBuf.length;
+    if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
+      if (pendingQueue.length >= MAX_QUEUED_REQUESTS || queuedBytes + frameBytes > MAX_QUEUED_BYTES) {
+        sendResponse({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32001, message: 'SERVER_BUSY: MCP request queue limit exceeded' },
+        });
+        return;
+      }
+      pendingQueue.push({ request, frameBytes });
+      queuedBytes += frameBytes;
+      return;
+    }
+    void dispatchRequest(request, frameBytes);
+  };
+
+  let frameChunks = [];
+  let frameBytes = 0;
+  let discardingOversized = false;
+
+  inputStream.on('data', (rawChunk) => {
+    if (shuttingDown) return;
+    let buf = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+    while (buf.length > 0) {
+      const nlIndex = buf.indexOf(0x0a);
+      if (nlIndex === -1) {
+        if (discardingOversized) return;
+        if (frameBytes + buf.length > MAX_MCP_LINE_BYTES) {
+          frameChunks = [];
+          frameBytes = 0;
+          discardingOversized = true;
+          sendResponse({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32600, message: `REQUEST_TOO_LARGE: JSON-RPC payload exceeds ${MAX_MCP_LINE_BYTES} bytes` },
+          });
+          return;
+        }
+        frameChunks.push(buf);
+        frameBytes += buf.length;
+        return;
+      }
+      const segment = buf.subarray(0, nlIndex);
+      buf = buf.subarray(nlIndex + 1);
+      if (discardingOversized) {
+        discardingOversized = false;
+        continue;
+      }
+      if (frameBytes + segment.length > MAX_MCP_LINE_BYTES) {
+        frameChunks = [];
+        frameBytes = 0;
+        sendResponse({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32600, message: `REQUEST_TOO_LARGE: JSON-RPC payload exceeds ${MAX_MCP_LINE_BYTES} bytes` },
+        });
+        continue;
+      }
+      const complete = frameChunks.length === 0 ? segment : Buffer.concat([...frameChunks, segment]);
+      frameChunks = [];
+      frameBytes = 0;
+      handleFrame(complete);
     }
   });
+  inputStream.resume?.();
 
-  return rl;
+  return { close: shutdown };
 }
 
 function trustedLaunchCapabilities() {

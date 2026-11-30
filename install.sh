@@ -156,7 +156,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v1.3.3 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v1.3.4 — Linux/macOS installer (Bash)\n'
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -182,8 +182,29 @@ for specification in ${component_actions[@]+"${component_actions[@]}"}; do
   case "$specification" in *=*) component_id="${specification%%=*}" ;; *) continue ;; esac
   case "$component_id" in prompt-master|headroom) retired_component_error "$component_id" ;; esac
 done
+expected_kit_revision() {
+  if command -v git >/dev/null 2>&1 && [[ -d "$PACKAGE_ROOT/.git" || -f "$PACKAGE_ROOT/.git" ]]; then
+    git -C "$PACKAGE_ROOT" rev-parse HEAD 2>/dev/null || true
+  elif [[ -f "$PACKAGE_ROOT/.afyx-source-revision" ]]; then
+    tr -d '[:space:]' < "$PACKAGE_ROOT/.afyx-source-revision"
+  fi
+}
+expected_runtime_revision() {
+  local id="$1" kit_rev manifest rev
+  kit_rev="$(expected_kit_revision)"
+  if [[ "$id" == afyx-graph ]]; then
+    manifest="$PACKAGE_ROOT/afyx-graph/engine/release/RELEASE-MANIFEST.json"
+    if [[ -f "$manifest" ]]; then
+      rev="$(sed -n 's/.*"source_revision"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{40\}\)".*/\1/p' "$manifest" | head -n 1)"
+      if [[ -n "$rev" ]] && { [[ ! -e "$PACKAGE_ROOT/.git" ]] || [[ "${AFYX_GRAPH_ACCEPT_LOCAL_CACHE:-}" == 1 ]] || [[ "$rev" == "$kit_rev" ]]; }; then
+        printf '%s' "$rev"; return 0
+      fi
+    fi
+  fi
+  printf '%s' "$kit_rev"
+}
 component_state() {
-  local id="$1" owner target
+  local id="$1" owner target expected_rev installed_rev meta_file
   afyx_component_evaluate "$id"
   if [[ "$(afyx_component_field "$id" type)" == skill && "$AFYX_STATE" != 'NOT INSTALLED' ]]; then
     owner="$(afyx_component_field "$id" ownership)"; target="$(afyx_component_root "$id")"
@@ -193,6 +214,18 @@ component_state() {
       AFYX_OWNED_MODIFIED) AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed content was modified' ;;
       *) AFYX_STATE=UNKNOWN; AFYX_DETAIL="installed ownership is $AFYX_OWNERSHIP_STATE" ;;
     esac
+  elif [[ "$(afyx_component_field "$id" type)" == runtime && "$AFYX_STATE" == HEALTHY ]]; then
+    target="$(afyx_component_root "$id")"
+    meta_file="$target/metadata.json"
+    expected_rev="$(expected_runtime_revision "$id")"
+    if [[ -f "$meta_file" ]]; then
+      installed_rev="$(sed -n 's/.*"source_revision"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta_file" | head -n 1)"
+      if [[ -z "$installed_rev" || "$installed_rev" == UNKNOWN ]]; then
+        AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed source_revision is missing'
+      elif [[ "$expected_rev" =~ ^[0-9a-f]{40}$ && "$installed_rev" != "$expected_rev" ]]; then
+        AFYX_STATE=DRIFTED; AFYX_DETAIL="Afyx ownership verified but source_revision drifted ($installed_rev != $expected_rev)"
+      fi
+    fi
   fi
   printf '%s' "$AFYX_STATE"
 }
@@ -420,7 +453,13 @@ codex_cli_detected=false; command -v codex >/dev/null 2>&1 && codex_cli_detected
 antigravity_detected=false; { command -v agy >/dev/null 2>&1 || command -v antigravity >/dev/null 2>&1; } && antigravity_detected=true
 claude_cli_detected=false; command -v claude >/dev/null 2>&1 && claude_cli_detected=true
 claude_vscode_detected=false
-for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { claude_vscode_detected=true; break; }; done
+if command -v node >/dev/null 2>&1; then
+  claude_host_json="$(node "$PACKAGE_ROOT/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+  [[ "$claude_host_json" == *'"cliPresent":true'* ]] && claude_cli_detected=true
+  [[ "$claude_host_json" == *'"extensionPresent":true'* ]] && claude_vscode_detected=true
+else
+  for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { claude_vscode_detected=true; break; }; done
+fi
 vscode_extension_detected=false
 for extension in "$HOME"/.vscode/extensions/openai.chatgpt-*; do [[ -d "$extension" ]] && { vscode_extension_detected=true; break; }; done
 
@@ -776,7 +815,7 @@ if "$forge_companion_desired" && { [[ "$forge_action" != skip ]] || [[ "$afyx_fo
   done
 fi
 
-printf '\nInstallation Summary (v1.3.3)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
+printf '\nInstallation Summary (v1.3.4)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
 if [[ "$context_result" != skipped && "$context_result" != NOT_INSTALLED ]]; then
   printf '[NOT PROBED] Capability: afyx-work-ledger (local task ledger and integrity receipts)\n'

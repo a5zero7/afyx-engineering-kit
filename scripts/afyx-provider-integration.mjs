@@ -341,7 +341,7 @@ export function inspectAntigravity(options) {
     } else if (entryEquivalent(actual, expected)) {
       state = claimed ? 'MCP_CONFIGURED' : 'MCP_CONFIGURED_UNOWNED';
       owned = claimed;
-    } else if (claimed || (!claim && isAfyx)) {
+    } else if (claimed || (!options.uninstall && !claim && isAfyx)) {
       state = 'MCP_STALE_OWNED';
       owned = true;
     } else {
@@ -436,19 +436,22 @@ export async function integrateAntigravity(options) {
       if ((options.scope || 'global') === 'global') {
         const legacy = resolve(options.geminiHome || resolve(homedir(), '.gemini'), 'antigravity', 'mcp_config.json');
         if (existsSync(legacy)) {
-          const legacyDoc = parseObject(legacy);
-          const legacyOwnership = `${legacy}.afyx-ownership.json`;
-          const legacyMarker = parseObject(legacyOwnership);
-          const isLegacyOwned = legacyMarker.entries?.[inspection.server]?.provider === 'antigravity';
-          const isLegacyAfyx = isLegacyOwned || isAfyxServerEntry(inspection.server, legacyDoc.mcpServers?.[inspection.server]);
-          if (isLegacyAfyx && legacyDoc.mcpServers?.[inspection.server]) {
-            delete legacyDoc.mcpServers[inspection.server];
-            if (Object.keys(legacyDoc.mcpServers).length === 0) delete legacyDoc.mcpServers;
-            atomicJson(legacy, legacyDoc);
-            if (legacyMarker.entries?.[inspection.server]) {
-              delete legacyMarker.entries[inspection.server];
-              atomicJson(legacyOwnership, legacyMarker);
+          try {
+            const legacyDoc = parseObject(legacy);
+            const legacyOwnership = `${legacy}.afyx-ownership.json`;
+            const legacyMarker = parseObject(legacyOwnership);
+            const isLegacyOwned = legacyMarker.entries?.[inspection.server]?.provider === 'antigravity';
+            if (isLegacyOwned && legacyDoc.mcpServers?.[inspection.server]) {
+              delete legacyDoc.mcpServers[inspection.server];
+              if (Object.keys(legacyDoc.mcpServers).length === 0) delete legacyDoc.mcpServers;
+              atomicJson(legacy, legacyDoc);
+              if (legacyMarker.entries?.[inspection.server]) {
+                delete legacyMarker.entries[inspection.server];
+                atomicJson(legacyOwnership, legacyMarker);
+              }
             }
+          } catch {
+            // Preserve malformed historical user-owned configuration without destructive rewrite.
           }
         }
         if (hasHistoricalOwned) {
@@ -507,19 +510,22 @@ export async function integrateAntigravity(options) {
       if ((options.scope || 'global') === 'global') {
         const legacy = resolve(options.geminiHome || resolve(homedir(), '.gemini'), 'antigravity', 'mcp_config.json');
         if (existsSync(legacy)) {
-          const legacyDoc = parseObject(legacy);
-          const legacyOwnership = `${legacy}.afyx-ownership.json`;
-          const legacyMarker = parseObject(legacyOwnership);
-          const isLegacyOwned = legacyMarker.entries?.[inspection.server]?.provider === 'antigravity';
-          const isLegacyAfyx = isLegacyOwned || isAfyxServerEntry(inspection.server, legacyDoc.mcpServers?.[inspection.server]);
-          if (isLegacyAfyx && legacyDoc.mcpServers?.[inspection.server]) {
-            delete legacyDoc.mcpServers[inspection.server];
-            if (Object.keys(legacyDoc.mcpServers).length === 0) delete legacyDoc.mcpServers;
-            atomicJson(legacy, legacyDoc);
-            if (legacyMarker.entries?.[inspection.server]) {
-              delete legacyMarker.entries[inspection.server];
-              atomicJson(legacyOwnership, legacyMarker);
+          try {
+            const legacyDoc = parseObject(legacy);
+            const legacyOwnership = `${legacy}.afyx-ownership.json`;
+            const legacyMarker = parseObject(legacyOwnership);
+            const isLegacyOwned = legacyMarker.entries?.[inspection.server]?.provider === 'antigravity';
+            if (isLegacyOwned && legacyDoc.mcpServers?.[inspection.server]) {
+              delete legacyDoc.mcpServers[inspection.server];
+              if (Object.keys(legacyDoc.mcpServers).length === 0) delete legacyDoc.mcpServers;
+              atomicJson(legacy, legacyDoc);
+              if (legacyMarker.entries?.[inspection.server]) {
+                delete legacyMarker.entries[inspection.server];
+                atomicJson(legacyOwnership, legacyMarker);
+              }
             }
+          } catch {
+            // Preserve malformed historical user-owned configuration without destructive rewrite.
           }
         }
       }

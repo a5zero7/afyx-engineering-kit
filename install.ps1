@@ -1,4 +1,4 @@
-[CmdletBinding(SupportsShouldProcess)]
+﻿[CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$SkillsRoot = (Join-Path $env:USERPROFILE '.agents\skills'),
     [switch]$Force,
@@ -94,17 +94,37 @@ $agyCommandDetected = Get-Command agy -ErrorAction SilentlyContinue
 $antigravityCommandDetected = if ($agyCommandDetected) { $agyCommandDetected } else { Get-Command antigravity -ErrorAction SilentlyContinue }
 $claudeCommandDetected = Get-Command claude -ErrorAction SilentlyContinue
 $vscodeExtensionDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\openai.chatgpt-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
-# Read-only IDE discovery: distinguish an installed IDE from a usable provider CLI.
-# IDE-only installs are displayed but never silently offered unsupported MCP mutation.
-$claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
-$claudeAvailabilityState = if ($claudeCommandDetected -and $claudeVsCodeDetected) {
-    'CLI_AND_EXTENSION'
-} elseif ($claudeCommandDetected) {
-    'CLI_AVAILABLE'
-} elseif ($claudeVsCodeDetected) {
-    'EXTENSION_ONLY'
-} else {
-    'UNAVAILABLE'
+# Read-only IDE discovery: use canonical detectClaudeHost (--claude-host) when node is available.
+$claudeVsCodeDetected = $false
+$claudeAvailabilityState = 'UNAVAILABLE'
+$claudeProbeNode = Get-Command node -ErrorAction SilentlyContinue
+if ($claudeProbeNode) {
+    try {
+        $claudeHostJson = (& $claudeProbeNode.Source (Join-Path $packageRoot 'scripts\afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
+            $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
+            if ($claudeHostObj.cliPath) { $claudeCommandDetected = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
+            $claudeVsCodeDetected = [bool]$claudeHostObj.extensionPresent
+            $claudeAvailabilityState = switch ([string]$claudeHostObj.state) {
+                'CLAUDE_CLI_AND_EXTENSION_PRESENT' { 'CLI_AND_EXTENSION' }
+                'CLAUDE_CLI_PRESENT' { 'CLI_AVAILABLE' }
+                'CLAUDE_VSCODE_EXTENSION_PRESENT' { 'EXTENSION_ONLY' }
+                default { 'UNAVAILABLE' }
+            }
+        }
+    } catch { }
+}
+if ($claudeAvailabilityState -eq 'UNAVAILABLE' -and -not $claudeProbeNode) {
+    $claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $claudeAvailabilityState = if ($claudeCommandDetected -and $claudeVsCodeDetected) {
+        'CLI_AND_EXTENSION'
+    } elseif ($claudeCommandDetected) {
+        'CLI_AVAILABLE'
+    } elseif ($claudeVsCodeDetected) {
+        'EXTENSION_ONLY'
+    } else {
+        'UNAVAILABLE'
+    }
 }
 $antigravityIdeCandidates = @(
     $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\Antigravity.exe' }),
@@ -157,7 +177,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.3.3 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.3.4 | Midnight Circuit'
 }
 
 try {
@@ -294,6 +314,45 @@ foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq '
         $state.State = 'UNKNOWN'
         $state.Detail = "installed ownership is $installedOwnership"
     }
+}
+$expectedKitRevision = if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $packageRoot '.git'))) {
+    ((& git -C $packageRoot rev-parse HEAD 2>$null) -join '').Trim()
+} elseif (Test-Path -LiteralPath (Join-Path $packageRoot '.afyx-source-revision') -PathType Leaf) {
+    (Get-Content -Raw -LiteralPath (Join-Path $packageRoot '.afyx-source-revision')).Trim()
+} else { '' }
+function Get-ExpectedRuntimeRevision([string]$ComponentId) {
+    if ($ComponentId -eq 'afyx-graph') {
+        $manifestPath = Join-Path $packageRoot 'afyx-graph\engine\release\RELEASE-MANIFEST.json'
+        $sumsPath = Join-Path $packageRoot 'afyx-graph\engine\release\SHA256SUMS'
+        if ((Test-Path -LiteralPath $manifestPath -PathType Leaf) -and (Test-Path -LiteralPath $sumsPath -PathType Leaf)) {
+            try {
+                $manifest = Get-Content -Raw -LiteralPath $manifestPath -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
+                $rev = [string]$manifest.source_revision
+                if ($rev -match '^[0-9a-f]{40}$' -and (-not (Test-Path -LiteralPath (Join-Path $packageRoot '.git')) -or $env:AFYX_GRAPH_ACCEPT_LOCAL_CACHE -eq '1' -or $rev -eq $expectedKitRevision)) {
+                    return $rev
+                }
+            } catch { }
+        }
+    }
+    return $expectedKitRevision
+}
+foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq 'runtime' })) {
+    $cid = [string]$component.id
+    $state = $componentStates[$cid]
+    if (-not $state -or $state.State -ne 'HEALTHY') { continue }
+    $expectedRev = Get-ExpectedRuntimeRevision $cid
+    $metaPath = Join-Path $state.Path 'metadata.json'
+    try {
+        $meta = Get-Content -Raw -LiteralPath $metaPath -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
+        $installedRev = if ($meta.PSObject.Properties['source_revision']) { [string]$meta.source_revision } else { '' }
+        if (-not $installedRev -or $installedRev -eq 'UNKNOWN') {
+            $state.State = 'DRIFTED'
+            $state.Detail = 'Afyx ownership verified but installed source_revision is missing'
+        } elseif ($expectedRev -match '^[0-9a-f]{40}$' -and $installedRev -ne $expectedRev) {
+            $state.State = 'DRIFTED'
+            $state.Detail = "Afyx ownership verified but source_revision drifted ($installedRev != $expectedRev)"
+        }
+    } catch { }
 }
 $componentActions = @{}
 $retiredComponentIds = @('prompt-master', 'headroom')

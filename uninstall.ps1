@@ -32,7 +32,7 @@ $SelectedComponent = @($SelectedComponent | ForEach-Object { $_ -split ',' } | F
 $Provider = @($Provider | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 
-Write-Host 'Afyx Engineering Kit v1.3.3 — Windows uninstaller (PowerShell)'
+Write-Host 'Afyx Engineering Kit v1.3.4 — Windows uninstaller (PowerShell)'
 if ($All) {
     $RemoveProviderConfiguration = $true
     $RemoveUsageTracker = $true
@@ -127,12 +127,26 @@ if ($RemoveUsageTracker) {
 }
 
 $graphRoot = $componentContext.GraphRoot
+$codexRemovalBlocked = $false
 if ($RemoveProviderConfiguration) {
     $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
     $codexHost = Get-AfyxCodexHost
     $codexCommand = if ($codexHost.State -eq 'CLI_READY') { [pscustomobject]@{ Source = $codexHost.Path } } else { $null }
     $claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
-    $claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $claudeVsCodeDetected = $false
+    if ($nodeCommand) {
+        try {
+            $claudeHostJson = (& $nodeCommand.Source (Join-Path $PSScriptRoot 'scripts\afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
+            if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
+                $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
+                if ($claudeHostObj.cliPath) { $claudeCommand = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
+                $claudeVsCodeDetected = [bool]$claudeHostObj.extensionPresent
+            }
+        } catch { }
+    }
+    if (-not $claudeVsCodeDetected -and -not $nodeCommand) {
+        $claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+    }
     $installedEntry = Join-Path $graphRoot 'current\lib\dist\bin\afyx-graph.js'
     if (-not $nodeCommand) { throw 'Node.js is required to remove owned provider entries.' }
     $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
@@ -256,3 +270,6 @@ if ($preservedDirs.Count -gt 0) {
     Write-Host 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups'
 }
 Write-Host 'ACE user state, project indexes, external software, and unrelated Codex configuration were not changed.'
+if ($codexRemovalBlocked) {
+    throw "PARTIAL: Codex MCP removal requires a native Codex CLI because AFYX entries remain in $codexConfigFile; independent cleanup completed."
+}

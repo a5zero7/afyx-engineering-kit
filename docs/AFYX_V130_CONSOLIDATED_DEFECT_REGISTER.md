@@ -78,3 +78,11 @@ Bagian ini memperbarui status tiga residu setelah checkpoint #11523. Tabel Batch
 ## Amendemen V1.3.0 AFYX-375
 
 Persetujuan pemilik setelah #11524 menetapkan cakupan prospektif V1.3.0. [Matriks Bounded Release Scope](RELEASE_READINESS.md#v130--amendemen-bounded-release-scope-afyx-375) memuat disposisi empat penundaan dan gerbang yang masih berlaku. Kontrak dan bukti historis di atas tetap berlaku pada subjek asal.
+
+
+## Amendemen Prospektif V1.3.4 (`AFYX-388` #11535)
+
+Sesuai otorisasi eksplisit Owner pada checkpoint `#11535` (2026-11-30), amendemen prospektif berikut ditambahkan tanpa mengubah catatan historis `CLOSED` sebelumnya:
+
+- **`N4` & `B14` (ACE Retention & Bounded Auto-Collection):** `ContextStore.#persist()` kini menerapkan perpanjangan kesegaran sliding berbasis `contentTtlMs` (`Math.max(expiresAt[digest] ?? 0, now + contentTtlMs)`), dan `persist()` / `snapshotAndPersist()` menjalankan `collectExpired({ maxDeletes: 16 })` pasca-transaksi secara non-blocking dengan guard reentrancy.
+- **`IN-01`, `IN-02`, `B10`, `N8`, `N10`–`N12`, `N7`, `B12`, & Host Bridge Framing/Queue:** Ditutup pada subjek rilis `1.3.4` (`standalone_graph_version = 1.2.1`) dengan verifikasi regresi lokal dan CI lintas OS.

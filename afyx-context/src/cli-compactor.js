@@ -69,6 +69,59 @@ function discardSpill(path) {
   }
 }
 
+function truncateUtf8Bytes(text, maxBytes) {
+  if (maxBytes <= 0) return '';
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  let end = Math.min(text.length, maxBytes);
+  while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > maxBytes) {
+    end -= Math.max(1, Math.floor((Buffer.byteLength(text.slice(0, end), 'utf8') - maxBytes) / 3));
+  }
+  // Avoid splitting a UTF-16 surrogate pair
+  if (end > 0 && end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
+
+function createFailureCollector(maxBytes) {
+  const lines = [];
+  let usedBytes = 0;
+  let omittedLines = 0;
+  return {
+    get count() { return lines.length; },
+    get totalSeen() { return lines.length + omittedLines; },
+    get truncated() { return omittedLines > 0; },
+    push(line) {
+      const text = String(line ?? '');
+      if (usedBytes >= maxBytes) {
+        omittedLines += 1;
+        return;
+      }
+      const sep = lines.length > 0 ? 1 : 0;
+      const needed = sep + Buffer.byteLength(text, 'utf8');
+      if (usedBytes + needed <= maxBytes) {
+        lines.push(text);
+        usedBytes += needed;
+      } else {
+        const remaining = maxBytes - usedBytes - sep;
+        const clipped = truncateUtf8Bytes(text, remaining);
+        if (clipped) {
+          lines.push(clipped);
+          usedBytes += sep + Buffer.byteLength(clipped, 'utf8');
+        }
+        omittedLines += 1;
+      }
+    },
+    join() {
+      if (lines.length === 0) return '';
+      const body = lines.join('\n');
+      return omittedLines > 0
+        ? `${body}\n... [${omittedLines} failure line(s) truncated/omitted within ${maxBytes}-byte diagnostic budget]`
+        : body;
+    },
+  };
+}
+
 export class CliCompactor {
   /**
    * @param {object} [options]
@@ -331,7 +384,9 @@ export class CliCompactor {
     const decoder = new StringDecoder('utf8');
     let leftoverLine = '';
 
-    const failureLines = [];
+    const failureLines = createFailureCollector(this.maxCompactedBytes);
+    const maxStreamLineBytes = Math.max(64 * 1024, this.maxCompactedBytes);
+    let discardingOversizedLine = false;
     let passedCount = 0;
     let failedCount = 0;
     const summaryLines = [];
@@ -418,11 +473,22 @@ export class CliCompactor {
           }
         }
 
-        const textChunk = leftoverLine + decoder.write(buf);
+        const decoded = decoder.write(buf);
+        const textChunk = discardingOversizedLine ? decoded : leftoverLine + decoded;
         const lines = textChunk.split(/\r?\n/);
+        if (discardingOversizedLine) {
+          if (lines.length === 1) return;
+          lines.shift();
+          discardingOversizedLine = false;
+        }
         leftoverLine = lines.pop() ?? '';
         for (const l of lines) {
           processLine(l);
+        }
+        if (Buffer.byteLength(leftoverLine, 'utf8') > maxStreamLineBytes) {
+          processLine(truncateUtf8Bytes(leftoverLine, maxStreamLineBytes) + '... [truncated oversized stream line]');
+          leftoverLine = '';
+          discardingOversizedLine = true;
         }
       });
 
@@ -461,19 +527,19 @@ export class CliCompactor {
         if (command.includes('vitest')) {
           const parts = [];
           if (passedCount > 0) parts.push(`\u2713 [Compacted ${passedCount} passing test suite lines]`);
-          if (failureLines.length > 0) parts.push('\u23af\u23af\u23af\u23af\u23af\u23af\u23af PRESERVED FAILURE DIAGNOSTICS \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n' + failureLines.join('\n'));
+          if (failureLines.count > 0) parts.push('\u23af\u23af\u23af\u23af\u23af\u23af\u23af PRESERVED FAILURE DIAGNOSTICS \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n' + failureLines.join());
           if (summaryLines.length > 0) parts.push(summaryLines.join('\n'));
           compactedBody = parts.join('\n\n') || `[Compacted ${totalLinesCount} lines]`;
         } else if (command.includes('node --test')) {
           const parts = [];
           if (passedCount > 0) parts.push(`\u2714 [Compacted ${passedCount} passing tests]`);
-          if (failureLines.length > 0) parts.push('\u2716 PRESERVED TEST FAILURES:\n' + failureLines.join('\n'));
+          if (failureLines.count > 0) parts.push('\u2716 PRESERVED TEST FAILURES:\n' + failureLines.join());
           if (summaryLines.length > 0) parts.push(summaryLines.join('\n'));
           compactedBody = parts.join('\n\n') || `[Compacted ${totalLinesCount} lines]`;
         } else if (command.includes('pytest')) {
           const parts = [];
           if (summaryLines.length > 0) parts.push('. [Passing tests collapsed]');
-          if (failureLines.length > 0) parts.push(failureLines.join('\n'));
+          if (failureLines.count > 0) parts.push(failureLines.join());
           if (summaryLines.length > 0) parts.push(summaryLines.join('\n'));
           compactedBody = parts.join('\n\n') || `[Compacted ${totalLinesCount} lines]`;
         } else if (command.includes('git diff') || command.includes('git log') || command.includes('git status')) {
@@ -484,8 +550,8 @@ export class CliCompactor {
             compactedBody = shortLines.join('\n');
           } else {
             let body = `${firstLines.join('\n')}\n\n... [${Math.max(0, totalLinesCount - 30)} lines compacted] ...\n\n${recentLines.join('\n')}`;
-            if (failureLines.length > 0) {
-              body += `\n\n[Preserved Error Lines (${failureLines.length})]:\n${failureLines.join('\n')}`;
+            if (failureLines.count > 0) {
+              body += `\n\n[Preserved Error Lines (${failureLines.totalSeen})]:\n${failureLines.join()}`;
             }
             compactedBody = body;
           }
@@ -532,7 +598,7 @@ export class CliCompactor {
 
   _compactVitest(output) {
     const lines = output.split(/\r?\n/);
-    const failureLines = [];
+    const failureLines = createFailureCollector(this.maxCompactedBytes);
     let inFailureSection = false;
     let passedCount = 0;
     let failedCount = 0;
@@ -567,8 +633,8 @@ export class CliCompactor {
       parts.push(`\u2713 [Compacted ${passedCount} passing test suite lines]`);
     }
 
-    if (failureLines.length > 0) {
-      parts.push('\u23af\u23af\u23af\u23af\u23af\u23af\u23af PRESERVED FAILURE DIAGNOSTICS \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n' + failureLines.join('\n'));
+    if (failureLines.count > 0) {
+      parts.push('\u23af\u23af\u23af\u23af\u23af\u23af\u23af PRESERVED FAILURE DIAGNOSTICS \u23af\u23af\u23af\u23af\u23af\u23af\u23af\n' + failureLines.join());
     }
 
     if (summaryLine) {
@@ -582,7 +648,9 @@ export class CliCompactor {
 
   _compactNodeTest(output) {
     const lines = output.split(/\r?\n/);
-    const failureLines = [];
+    const failureLines = createFailureCollector(this.maxCompactedBytes);
+    const maxStreamLineBytes = Math.max(64 * 1024, this.maxCompactedBytes);
+    let discardingOversizedLine = false;
     let passedCount = 0;
     let failedCount = 0;
     const summaryLines = [];
@@ -604,8 +672,8 @@ export class CliCompactor {
     if (passedCount > 0) {
       parts.push(`\u2714 [Compacted ${passedCount} passing tests]`);
     }
-    if (failureLines.length > 0) {
-      parts.push('\u2716 PRESERVED TEST FAILURES:\n' + failureLines.join('\n'));
+    if (failureLines.count > 0) {
+      parts.push('\u2716 PRESERVED TEST FAILURES:\n' + failureLines.join());
     }
     if (summaryLines.length > 0) {
       parts.push(summaryLines.join('\n'));
@@ -616,7 +684,7 @@ export class CliCompactor {
 
   _compactPytest(output) {
     const lines = output.split(/\r?\n/);
-    const failureLines = [];
+    const failureLines = createFailureCollector(this.maxCompactedBytes);
     let inFailures = false;
     let failedCount = 0;
     let summaryLine = '';
@@ -639,8 +707,8 @@ export class CliCompactor {
     if (output.includes(' passed')) {
       parts.push('. [Passing tests collapsed]');
     }
-    if (failureLines.length > 0) {
-      parts.push(failureLines.join('\n'));
+    if (failureLines.count > 0) {
+      parts.push(failureLines.join());
     }
     if (summaryLine) {
       parts.push(summaryLine);
