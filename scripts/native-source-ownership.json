@@ -3171,7 +3171,7 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "234e9f2e6fdd067fd40f85e1f71e58ebdd077941e622dc7b4940a3879dc05757",
+      "reviewedSha256": "00ead6ce538c35510e88164c2c392d3eaba1dc66d55b4f1e0a938bda2cd16bc2",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
