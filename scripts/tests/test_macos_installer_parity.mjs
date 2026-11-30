@@ -98,6 +98,7 @@ test('POSIX Bash installer: extension-only detection under set -u without claude
     const dummyHome = join(tempDir, 'home');
     const extDir = join(dummyHome, '.vscode', 'extensions', 'anthropic.claude-code-1.0.0');
     fs.mkdirSync(extDir, { recursive: true });
+    fs.writeFileSync(join(extDir, 'package.json'), JSON.stringify({ name: 'claude-code', publisher: 'anthropic', version: '1.0.0' }));
 
     const graphDir = join(tempDir, 'graph');
     setupMockGraphRuntime(graphDir);
@@ -244,6 +245,7 @@ test('POSIX Bash installer: all providers selected under extension-only environm
     const dummyHome = join(tempDir, 'home');
     const extDir = join(dummyHome, '.vscode', 'extensions', 'anthropic.claude-code-1.0.0');
     fs.mkdirSync(extDir, { recursive: true });
+    fs.writeFileSync(join(extDir, 'package.json'), JSON.stringify({ name: 'claude-code', publisher: 'anthropic', version: '1.0.0' }));
 
     const cleanPath = createCleanPathWithoutBinary('claude');
 
@@ -286,6 +288,7 @@ test('POSIX Bash installer: Codex-only selection bypasses Claude preflight clean
     const dummyHome = join(tempDir, 'home');
     const extDir = join(dummyHome, '.vscode', 'extensions', 'anthropic.claude-code-1.0.0');
     fs.mkdirSync(extDir, { recursive: true });
+    fs.writeFileSync(join(extDir, 'package.json'), JSON.stringify({ name: 'claude-code', publisher: 'anthropic', version: '1.0.0' }));
 
     const graphDir = join(tempDir, 'graph');
     setupMockGraphRuntime(graphDir);

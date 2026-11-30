@@ -33,13 +33,14 @@ test('N4: ACE retention works beyond 128 sessions, never extends live TTL indefi
   liveStore.persist([{ id: 's1', classification: 'normal', content: sharedContent, provenance: { source: 'test' } }]);
   const sessionPath = liveStore.sessionPath;
   const firstExpiry = JSON.parse(readFileSync(sessionPath, 'utf8')).expiresAt[sha256(sharedContent)];
-  // Re-persisting the same live content must NOT extend its expiration
+  // B14/N4 amendment (#11535): re-persisting a live segment applies bounded sliding freshness (contentTtlMs).
   liveStore.persist([{ id: 's1', classification: 'normal', content: sharedContent, provenance: { source: 'test' } }]);
   const secondExpiry = JSON.parse(readFileSync(sessionPath, 'utf8')).expiresAt[sha256(sharedContent)];
-  assert.equal(secondExpiry, firstExpiry, 'live digest TTL must not be indefinitely extended on re-persist');
+  assert.ok(secondExpiry >= firstExpiry, 'sliding freshness must never shorten existing live TTL');
+  assert.ok(secondExpiry <= Date.now() + 60_000, 'sliding freshness must stay bounded by contentTtlMs');
 
   // Create 135 sessions (> 128 old limit) and one expired content entry
-  const expiredStore = new ContextStore({ stateDir, ownerId, sessionId: 'session-expired', contentTtlMs: 1 });
+  const expiredStore = new ContextStore({ stateDir, ownerId, sessionId: 'session-expired', contentTtlMs: 60_000 });
   expiredStore.persist([{ id: 'e1', classification: 'normal', content: expiredContent, provenance: { source: 'test' } }]);
   const expDoc = JSON.parse(readFileSync(expiredStore.sessionPath, 'utf8'));
   expDoc.expiresAt[sha256(expiredContent)] = 1; // already expired
