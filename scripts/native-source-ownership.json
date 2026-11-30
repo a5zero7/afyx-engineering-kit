@@ -7,13 +7,13 @@
     {
       "path": "afyx-context/src/privacy.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8ccfaa9300a58eb93d9727a816a113f257a8987a2534903d3ae7b5de97f4534c",
+      "reviewedSha256": "f74fc8efd8e5a7ccfb383a9bb3fb12ee50edc225e08a181316da2c19a7f74a04",
       "evidence": "AFYX-383: Native Context admission policy rejects credential-bearing segments from persistent storage."
     },
     {
       "path": "scripts/afyx-context-source.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "99ad06589689393ad4756ffacc5a5e446e620c4549566bd485c40dbb5093e359",
+      "reviewedSha256": "84f7c010bb3f75c64b13e6d2230b0eae475575ea000bc1fcd119fd9fb6b8bb6b",
       "evidence": "AFYX-376/379: Resolves the shared AFYX Context sources in the Git checkout or the owned atomic host bridge bundle."
     },
     {
@@ -175,7 +175,7 @@
     {
       "path": "afyx-context/src/work-ledger.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c58f0478328cda7db32169b7ac573243ebd27f98a4b968bdd60ca787999d99f0",
+      "reviewedSha256": "53218ae0fc574bb76b83bec64af46dabea2fec8ee8b4c2081fb57140d8d4e7d1",
       "evidence": "Universal AFYX task, decision, and evidence work ledger with deterministic receipt generation."
     },
     {
@@ -1262,7 +1262,7 @@
     {
       "path": "afyx-graph/engine/src/installer/instructions-template.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4fe5d60b4042b192c79839adb71daaf143c2ce190adf83633ca5d9a901f0b2b1",
+      "reviewedSha256": "d9655992f276a4f721bad610d198a94867f4779b3bc8cac264dcc80aaf5d0198",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1556,7 +1556,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2692ebc59b3f5ab709be396733170ec91fd1e58d46d4cf11ed8cca64778408d6",
+      "reviewedSha256": "f48e75561a55f7dba15bf58f9a0b1425d0c5e9880d84d85186f2552aca2d2adf",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -2544,7 +2544,7 @@
     {
       "path": "afyx-graph/engine/src/utils.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "630983869f63e285a7b7acb526b3e002b2af1a0c10707e8024c30495e827560f",
+      "reviewedSha256": "8594d3c7ce887ec378276f6ebaa1f9ae717eb423f82a53af166f4811edacc194",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -2817,7 +2817,7 @@
     {
       "path": "scripts/afyx-document-intelligence.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "314ca05209ab99638bf42f5327c665eb4644c3a91e366c32839cba5babd2067e",
+      "reviewedSha256": "d3ab39d6925185c01ae183359b0c6d43227691874010b8af2f7d1cef2b8a55e5",
       "evidence": "MB18 AFYX-347: original file/bytes/stream admission and worker API with workspace, provenance and bounded conversion; read-only MarkItDown MIT reference ed178952 informed functional contracts, not imported source."
     },
     {
@@ -2877,7 +2877,7 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7430627ebd2a0e456af01d2a916abd6bbd20f54c21e9e2f2846f62a3e339a637",
+      "reviewedSha256": "9e2accddc2f595b93e17f7f19fcc70342da31001d2ad736b76a4cff7d5767bc1",
       "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
     },
     {

@@ -2,7 +2,7 @@
 /** Standalone, optional document conversion. Input text remains untrusted data. */
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
-import { createArtifactLineage, sha256Bytes as hex } from './afyx-context-source.mjs';
+import { createArtifactLineage, isSensitiveFilePath, redactSensitiveText, sha256Bytes as hex } from './afyx-context-source.mjs';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { formatNames } from './afyx-document-formats.mjs';
@@ -44,22 +44,11 @@ function boundedLimits(policy) {
   }
   return limits;
 }
-const SENSITIVE_DOC_NAMES = new Set([
-  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass',
-  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
-]);
-function isSensitiveDocumentName(fileName) {
-  const lower = String(fileName || '').toLowerCase();
-  if (SENSITIVE_DOC_NAMES.has(lower)) return true;
-  if (lower.startsWith('.env.') && lower !== '.env.example' && lower !== '.env.sample' && lower !== '.env.template') return true;
-  return /\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(lower);
-}
-
 function safeFile(path, policy, limits) {
   if (!isAbsolute(policy.workspaceRoot ?? '')) throw new Error('DOCUMENT_WORKSPACE_REQUIRED');
   const root = resolve(policy.workspaceRoot); const target = resolve(root, path);
-  if (isSensitiveDocumentName(basename(target))) throw new Error('DOCUMENT_SENSITIVE_FILE_DENIED');
   const rel = relative(root, target);
+  if (isSensitiveFilePath(rel)) throw new Error('DOCUMENT_SENSITIVE_FILE_DENIED');
   if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('DOCUMENT_PATH_OUTSIDE_WORKSPACE');
   if (/[\x00-\x1f:]/.test(rel)) throw new Error('DOCUMENT_PATH_INVALID');
   let cursor = target;
@@ -73,9 +62,11 @@ function safeFile(path, policy, limits) {
     }
     cursor = dirname(cursor);
   }
-  const realRoot = realpathSync(root); const realTarget = realpathSync(target);
+  const realRoot = realpathSync.native(root); const realTarget = realpathSync.native(target);
   const realRel = relative(realRoot, realTarget);
   if (realRel.startsWith('..') || isAbsolute(realRel)) throw new Error('DOCUMENT_PATH_OUTSIDE_WORKSPACE');
+  // Re-check the canonical name so 8.3 aliases and case variants cannot evade the policy.
+  if (isSensitiveFilePath(realRel)) throw new Error('DOCUMENT_SENSITIVE_FILE_DENIED');
   const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const before = fstatSync(fd);
@@ -163,11 +154,13 @@ export async function convertDocument(input, policy = {}) {
       const error = new Error(result.error); error.unsupported = result.unsupported;
       return errorResult(error, source);
     }
+    // Converted documents are untrusted input; credentials inside them never reach the agent verbatim.
+    const markdown = redactSensitiveText(result.markdown);
     return { contract: DOCUMENT_CONTRACT, status: 'SUCCEEDED', format: result.format, source,
-      markdown: result.markdown,
-      provenance: createArtifactLineage(admission.bytes, result.markdown, 'document-' + result.format),
+      markdown,
+      provenance: createArtifactLineage(admission.bytes, markdown, 'document-' + result.format),
       metadata: { converter: 'AFYX-native', network: false, macrosExecuted: false,
-        ...result.metadata }, references: result.references.map((ref) => ({ ...ref, sourceSha256: source.sha256 })),
+        ...result.metadata, secretsRedacted: markdown !== result.markdown }, references: result.references.map((ref) => ({ ...ref, sourceSha256: source.sha256 })),
       untrusted: true, diagnostics: [] };
   } catch (error) { return errorResult(error, source); }
 }

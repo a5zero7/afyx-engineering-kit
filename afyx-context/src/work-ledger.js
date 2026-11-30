@@ -13,30 +13,17 @@ import { basename, join, relative, resolve } from 'node:path';
 import { sha256Bytes as sha256 } from './artifact-lineage.js';
 import { StateCoordinator } from './coordination.js';
 import { checkPathContainment } from './path-containment.js';
+import { redactSensitiveRecord, redactSensitiveText } from './privacy.js';
 import { atomicText } from './storage.js';
 
 export const WORK_LEDGER_CONTRACT = 'AfyxWorkLedger/v1';
 export const WORK_LEDGER_RECEIPT_CONTRACT = 'AfyxWorkLedgerReceipt/v1';
 
-const SECRET_KEY = /^(?:password|passwd|secret|token|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization|cookie|private[_-]?key)$/i;
-const SECRET_HEADER = /\b(?:Bearer|Basic)\s+[^\s,;"']+/gi;
-const SECRET_ASSIGNMENT = /(\b(?:password|passwd|secret|token|credential|access[_-]?token|refresh[_-]?token|api[_-]?key|authorization|cookie|private[_-]?key)\s*["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/gi;
-
 function sanitizeText(value) {
-  return typeof value === 'string'
-    ? value.replace(SECRET_HEADER, '[REDACTED]').replace(SECRET_ASSIGNMENT, '$1[REDACTED]')
-    : '';
+  return typeof value === 'string' ? redactSensitiveText(value) : '';
 }
 
-function sanitizeRecord(value) {
-  if (typeof value === 'string') return sanitizeText(value);
-  if (Array.isArray(value)) return value.map(sanitizeRecord);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) =>
-      [sanitizeText(key), SECRET_KEY.test(key) ? '[REDACTED]' : sanitizeRecord(entry)]));
-  }
-  return value;
-}
+const sanitizeRecord = redactSensitiveRecord;
 
 function hashFileContent(filePath) {
   try {

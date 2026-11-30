@@ -42,6 +42,7 @@ const CONTEXT_FILES = Object.freeze([
   'afyx-context/src/artifact-lineage.js',
   'afyx-context/src/massive-context.js',
   'afyx-context/src/path-containment.js',
+  'afyx-context/src/privacy.js',
 ]);
 
 export const HOST_BRIDGE_FILES = Object.freeze([

@@ -1,57 +1,94 @@
 // Copyright (c) 2026 Afyx
 
-const SECRET_NAME = /^(?:password|passwd|pwd|secret|client[_-]?secret|jwt[_-]?secret|signing[_-]?key|token|auth[_-]?token|session[_-]?token|access[_-]?token|refresh[_-]?token|github[_-]?token|npm[_-]?token|credential|credentials|api[_-]?key|openai[_-]?api[_-]?key|anthropic[_-]?api[_-]?key|aws[_-]?secret[_-]?access[_-]?key|authorization|bearer|cookie|private[_-]?key|db[_-]?password|database[_-]?url)$/i;
+// Shared secret policy for ACE persistence, traces, and ledgers. Every quantifier
+// is bounded so adversarial input stays linear in practice (no ReDoS), and the
+// same cases are pinned by scripts/contracts/afyx-secret-policy-corpus-v1.json.
 
-const TOKEN_PATTERN = /\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/;
-const CREDENTIAL_URL_PATTERN = /\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s"'<>:@/]+:[^\s"'<>@/]+@[^\s"'<>]+/i;
-const PRIVATE_KEY_PATTERN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
-const AUTH_HEADER_PATTERN = /\b(?:Bearer|Basic)\s+[^\s,;"'`]+/i;
-const ASSIGNMENT_PATTERN = /(?:\b(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|AUTH[_-]?TOKEN|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|credential|api[_-]?key|authorization|cookie|private[_-]?key)\s*["']?\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`|[^\s,;'"`]+))/i;
+const KEY_SUFFIX = String.raw`(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIALS?|(?:API|SECRET|SIGNING|ENCRYPTION|ACCESS|PRIVATE|MASTER)[_-]?KEY|AUTH[_-]?TOKEN|CLIENT[_-]?SECRET|DATABASE[_-]?URL|AUTHORIZATION|COOKIE)`;
+const SHORT_SUFFIX = String.raw`(?:PASS|PWD)`;
+const SECRET_IDENTIFIER = String.raw`(?:[A-Za-z0-9_-]{0,64}?${KEY_SUFFIX}|(?:[A-Za-z0-9]{1,32}[_-])?${SHORT_SUFFIX})`;
+const ASSIGNMENT_VALUE = String.raw`(?:"[^"\r\n]{1,4096}"|'[^'\r\n]{1,4096}'|\x60[^\x60\r\n]{1,4096}\x60|(?!\d{1,12}(?![^\s,;'"\x60])|\$\{|\{\{|%\()[^\s,;'"\x60()[\]{}]{4,4096}(?=[\s,;]|$))`;
+const ASSIGNMENT_SOURCE = String.raw`(\b${SECRET_IDENTIFIER}["']?[ \t]{0,16}[:=][ \t]{0,16})${ASSIGNMENT_VALUE}`;
+
+// Prefixed tokens keep a word boundary so `x-sk-...` still matches; the JWT branch uses a
+// stricter lookbehind so `-eyJ-eyJ...` cannot trigger quadratic rescans.
+const TOKEN_SOURCE = String.raw`(?:\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,255}|github_pat_[A-Za-z0-9_]{20,255}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,512}|xox[baprs]-[A-Za-z0-9-]{12,255}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,255}|npm_[A-Za-z0-9]{20,255})(?![A-Za-z0-9_-])|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,4096}\.eyJ[A-Za-z0-9_-]{10,4096}\.[A-Za-z0-9_-]{10,4096}(?![A-Za-z0-9_-]))`;
+const CREDENTIAL_URL_SOURCE = String.raw`\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s"'<>:@/]{1,256}:[^\s"'<>@/]{1,256}@`;
+const AUTH_HEADER_SOURCE = String.raw`\b(?:Bearer|Basic)[ \t]{1,16}(?=[A-Za-z0-9._~+/=-]{0,1024}[0-9=])[A-Za-z0-9._~+/=-]{8,1024}`;
+const PRIVATE_KEY_SOURCE = String.raw`-----BEGIN (?:[A-Z0-9]{1,16} ){0,4}PRIVATE KEY(?: BLOCK)?-----`;
+const PRIVATE_KEY_BLOCK_SOURCE = String.raw`${PRIVATE_KEY_SOURCE}[\s\S]{0,16384}?-----END (?:[A-Z0-9]{1,16} ){0,4}PRIVATE KEY(?: BLOCK)?-----`;
+
+const SECRET_NAME = new RegExp(String.raw`^${SECRET_IDENTIFIER}$`, 'i');
+const DETECTORS = [ASSIGNMENT_SOURCE, TOKEN_SOURCE, CREDENTIAL_URL_SOURCE, AUTH_HEADER_SOURCE, PRIVATE_KEY_SOURCE]
+  .map((source) => new RegExp(source, 'i'));
 
 const SENSITIVE_FILE_BASENAMES = new Set([
-  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass',
-  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
-  'credentials.json', 'secrets.json', 'secrets.yaml', 'secrets.yml',
+  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass', '.git-credentials', '.htpasswd',
+  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'auth.json',
+  'credentials', 'credentials.json', 'secrets.json', 'secrets.yaml', 'secrets.yml', 'secrets.toml',
 ]);
+const SENSITIVE_DIRECTORY_SEGMENTS = new Set(['.ssh', '.aws', '.gnupg', '.codex', '.docker', '.kube', '.azure', '.gcloud']);
+const SAFE_ENV_TEMPLATES = new Set(['.env.example', '.env.sample', '.env.template']);
 
+/** Whether a key name (JSON field, env variable, header) denotes secret material. */
+export function isSecretKeyName(name) {
+  return typeof name === 'string' && name.length <= 128 && SECRET_NAME.test(name);
+}
+
+/** Whether a path names a credential file or lies inside a credential directory. */
 export function isSensitiveFilePath(filePath) {
   if (typeof filePath !== 'string' || !filePath.trim()) return false;
-  const normalized = filePath.replace(/\\/g, '/').trim();
-  const base = normalized.split('/').pop().toLowerCase();
+  const segments = filePath.replace(/\\/g, '/').trim().toLowerCase().split('/')
+    // Windows ignores trailing dots and spaces, so `id_rsa.` names `id_rsa`.
+    .map((segment) => segment.replace(/[. ]+$/, ''))
+    .filter(Boolean);
+  const base = segments.pop();
   if (!base) return false;
+  if (segments.some((segment) => SENSITIVE_DIRECTORY_SEGMENTS.has(segment))) return true;
   if (SENSITIVE_FILE_BASENAMES.has(base)) return true;
-  if (base.startsWith('.env.') && base !== '.env.example' && base !== '.env.sample' && base !== '.env.template') return true;
-  if (/\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(base)) return true;
-  return false;
+  if (/^(?:credentials|secrets)(?:[._-][a-z0-9_-]{1,64})?\.(?:json|ya?ml|toml|ini|conf|cfg|env|properties|xml)$/.test(base)) return true;
+  if (base.startsWith('.env.') && !SAFE_ENV_TEMPLATES.has(base)) return true;
+  return /\.(?:pem|key|p12|pfx|jks|keystore)$/.test(base);
+}
+
+/** Whether text contains secret material by the shared policy. */
+export function containsSecretText(value) {
+  return typeof value === 'string' && DETECTORS.some((pattern) => pattern.test(value));
 }
 
 function containsPrivateValue(value) {
-  if (typeof value === 'string') {
-    return AUTH_HEADER_PATTERN.test(value)
-      || TOKEN_PATTERN.test(value)
-      || CREDENTIAL_URL_PATTERN.test(value)
-      || PRIVATE_KEY_PATTERN.test(value)
-      || ASSIGNMENT_PATTERN.test(value);
-  }
+  if (typeof value === 'string') return containsSecretText(value);
   if (Array.isArray(value)) return value.some(containsPrivateValue);
   if (value && typeof value === 'object') {
     return Object.entries(value).some(([name, entry]) =>
-      SECRET_NAME.test(name)
+      isSecretKeyName(name)
       || ((name === 'path' || name === 'filePath' || name === 'file') && isSensitiveFilePath(entry))
       || containsPrivateValue(entry));
   }
   return false;
 }
 
+/** Replace secret material in text with typed markers; the key name stays visible. */
 export function redactSensitiveText(text) {
   if (typeof text !== 'string') return '';
   return text
-    .replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g, '[REDACTED_PRIVATE_KEY]')
-    .replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g, '[REDACTED_PRIVATE_KEY]')
-    .replace(/\b(?:Bearer|Basic)\s+[^\s,;"'`]+/gi, '[REDACTED_AUTH]')
-    .replace(/\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s"'<>:@/]+:[^\s"'<>@/]+@([^\s"'<>]+)/gi, '[REDACTED_URL]@$1')
-    .replace(/\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g, '[REDACTED_TOKEN]')
-    .replace(/(\b(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|AUTH[_-]?TOKEN|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|credential|api[_-]?key|authorization|cookie|private[_-]?key)\s*["']?\s*[:=]\s*)(?:"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`|[^\s,;'"`]+)/gi, '$1[REDACTED]');
+    .replace(new RegExp(PRIVATE_KEY_BLOCK_SOURCE, 'g'), '[REDACTED_PRIVATE_KEY]')
+    .replace(new RegExp(PRIVATE_KEY_SOURCE, 'g'), '[REDACTED_PRIVATE_KEY]')
+    .replace(new RegExp(AUTH_HEADER_SOURCE, 'gi'), (match) => `${match.split(/[ \t]/)[0]} [REDACTED_AUTH]`)
+    .replace(new RegExp(CREDENTIAL_URL_SOURCE, 'gi'), (match) => `${match.slice(0, match.indexOf('://') + 3)}[REDACTED]@`)
+    .replace(new RegExp(TOKEN_SOURCE, 'g'), '[REDACTED_TOKEN]')
+    .replace(new RegExp(ASSIGNMENT_SOURCE, 'gi'), '$1[REDACTED]');
+}
+
+/** Redact a JSON-like record: secret-named keys lose their value, strings are scanned. */
+export function redactSensitiveRecord(value) {
+  if (typeof value === 'string') return redactSensitiveText(value);
+  if (Array.isArray(value)) return value.map(redactSensitiveRecord);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) =>
+      [redactSensitiveText(key), isSecretKeyName(key) ? '[REDACTED]' : redactSensitiveRecord(entry)]));
+  }
+  return value;
 }
 
 export function canPersistSegment(segment) {

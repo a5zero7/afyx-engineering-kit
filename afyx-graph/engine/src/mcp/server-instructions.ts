@@ -36,9 +36,11 @@ those cannot prove the requested fact.
 
 \`afyx_graph_explore\` is Read-equivalent for relational/source questions. It
 takes either a natural-language question or a bag of symbol/file names and
-returns the **verbatim, line-numbered source** of the relevant symbols
-grouped by file — the same \`<n>\\t<line>\` shape \`Read\` gives you, safe to
-\`Edit\` from — PLUS the call path among them (including dynamic-dispatch hops
+returns the **current line-numbered source** of the relevant symbols
+grouped by file — the same \`<n>\\t<line>\` shape \`Read\` gives you, except
+that credential-like literals are masked with \`*\` runs of equal length.
+\`Edit\` from it only on lines without masked runs; \`Read\` a masked line
+first — PLUS the call path among them (including dynamic-dispatch hops
 like callbacks, React re-render, and JSX children that grep can't follow) and
 a blast-radius summary of what depends on them.
 
@@ -48,11 +50,11 @@ inspection is a valid source-backed fallback.
 
 ## How to query
 
-- **Almost any question — "how does X work", architecture, a bug, "what/where is X", or surveying an area** → \`afyx_graph_explore\` with a natural-language question or the relevant names. ONE capped call returns the verbatim source grouped by file; most often the ONLY call you need.
+- **Almost any question — "how does X work", architecture, a bug, "what/where is X", or surveying an area** → \`afyx_graph_explore\` with a natural-language question or the relevant names. ONE capped call returns the current source (credential-like literals masked) grouped by file; most often the ONLY call you need.
 - **Exact inventory/count of supported class assignments** → \`afyx_graph_inventory\`. Page through all results when needed and preserve its coverage warnings.
 - **Hybrid inventory + relationship request** → enumerate accurately first, then explore only the relevant classes/files.
 - **"How does X reach/become Y? / the flow / the path from X to Y"** → \`afyx_graph_explore\`, naming the symbols that span the flow (e.g. \`mutateElement renderScene\`) — it surfaces the call path among them, riding dynamic-dispatch hops, and returns their source.
-- **Reading or editing a file/symbol you can name** → put its name or file path in the \`afyx_graph_explore\` query — it returns that current line-numbered source (safe to \`Edit\` from) with the call path and blast radius attached, so you don't Read it separately. For an overloaded name it returns every matching definition's body in one call.
+- **Reading or editing a file/symbol you can name** → put its name or file path in the \`afyx_graph_explore\` query — it returns that current line-numbered source (credential-like literals masked; \`Read\` a masked line before editing it) with the call path and blast radius attached, so you don't Read it separately. For an overloaded name it returns every matching definition's body in one call.
 - **Need more?** Call \`afyx_graph_explore\` again with more specific names — treat the source it returns as already Read. Suggested call counts are advisory only, NOT a quota; extra calls are never rejected or rate-limited.
 - Qualified symbol names accept dots, \`::\`, or slashes, including containers whose names contain dots (for example, \`AppWeb.Format.group\`).
 - Named-symbol call paths require exact matches; partial or mistyped names are never silently substituted as flow endpoints. If a graph query reports a missing symbol with did-you-mean suggestions, query the suggested name explicitly.

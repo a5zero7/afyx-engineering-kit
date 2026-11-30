@@ -100,38 +100,70 @@ export function lexicalPathWithinRoot(projectRoot: string, filePath: string): st
   return isInsideRoot(path.resolve(projectRoot), resolved) ? resolved : null;
 }
 
+// Mirrors afyx-context/src/privacy.js; both are pinned by
+// scripts/contracts/afyx-secret-policy-corpus-v1.json so the copies cannot drift.
 const SENSITIVE_FILE_BASENAMES = new Set([
-  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass',
-  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
-  'credentials.json', 'secrets.json', 'secrets.yaml', 'secrets.yml',
+  '.env', '.npmrc', '.netrc', '.pypirc', '.pgpass', '.git-credentials', '.htpasswd',
+  'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'auth.json',
+  'credentials', 'credentials.json', 'secrets.json', 'secrets.yaml', 'secrets.yml', 'secrets.toml',
 ]);
+const SENSITIVE_DIRECTORY_SEGMENTS = new Set(['.ssh', '.aws', '.gnupg', '.codex', '.docker', '.kube', '.azure', '.gcloud']);
+const SAFE_ENV_TEMPLATES = new Set(['.env.example', '.env.sample', '.env.template']);
 
-/** Whether a file path refers to a known sensitive credential or key file. */
+/** Whether a path names a credential file or lies inside a credential directory. */
 export function isSensitiveFilePath(filePath: string): boolean {
   if (typeof filePath !== 'string' || !filePath.trim()) return false;
-  const base = filePath.replace(/\\/g, '/').trim().split('/').pop()?.toLowerCase() ?? '';
+  const segments = filePath.replace(/\\/g, '/').trim().toLowerCase().split('/')
+    // Windows ignores trailing dots and spaces, so `id_rsa.` names `id_rsa`.
+    .map((segment) => segment.replace(/[. ]+$/, ''))
+    .filter(Boolean);
+  const base = segments.pop();
   if (!base) return false;
+  if (segments.some((segment) => SENSITIVE_DIRECTORY_SEGMENTS.has(segment))) return true;
   if (SENSITIVE_FILE_BASENAMES.has(base)) return true;
-  if (base.startsWith('.env.') && base !== '.env.example' && base !== '.env.sample' && base !== '.env.template') return true;
-  return /\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(base);
+  if (/^(?:credentials|secrets)(?:[._-][a-z0-9_-]{1,64})?\.(?:json|ya?ml|toml|ini|conf|cfg|env|properties|xml)$/.test(base)) return true;
+  if (base.startsWith('.env.') && !SAFE_ENV_TEMPLATES.has(base)) return true;
+  return /\.(?:pem|key|p12|pfx|jks|keystore)$/.test(base);
 }
 
-/** Mask common secret literals, env assignments, tokens, credential URLs, and private keys while preserving code syntax and line structure. */
+const SECRET_KEY_SUFFIX = '(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIALS?|(?:API|SECRET|SIGNING|ENCRYPTION|ACCESS|PRIVATE|MASTER)[_-]?KEY|AUTH[_-]?TOKEN|CLIENT[_-]?SECRET|DATABASE[_-]?URL)';
+const SECRET_IDENTIFIER = `(?:[A-Za-z0-9_-]{0,64}?${SECRET_KEY_SUFFIX}|(?:[A-Za-z0-9]{1,32}[_-])?(?:PASS|PWD))`;
+
+/** Whether a quoted literal looks like a real secret rather than prose, a placeholder, or a template. */
+function isSecretLiteral(value: string): boolean {
+  if (value.length < 8 || value.length > 4096) return false;
+  if (/\s/.test(value)) return false;
+  return !/^(?:\$\{|\{\{|%\(|<[^>]*>$|process\.env|os\.environ|changeme$|example|placeholder|your[_-])/i.test(value);
+}
+
+/**
+ * Mask credential-like literals while preserving code syntax and line structure.
+ * Masks are `*` runs of the original length so line/column positions stay valid.
+ * Every quantifier is bounded so adversarial input stays linear in practice.
+ */
 export function redactSourceLiterals(text: string): string {
-  const quotedAssignment = /((?:\b|["\x27])(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|auth[_-]?token|db[_-]?password)["\x27]?\s*[:=]\s*)(["\x27`])((?:\\[^\r\n]|(?!\2)[^\\\r\n])*)\2/gi;
-  const envUnquotedAssignment = /^([ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|CLIENT_SECRET|DATABASE_URL)[ \t]*=[ \t]*)([^\s,;'"`#{}()[\].]+)(?=[ \t]*(?:#.*)?$)/gm;
-  const bearerBasic = /\b(Bearer|Basic)([ \t]+)([A-Za-z0-9._~+/=-]{8,})/g;
-  const credUrl = /(\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/)([^\s"'<>:@/]+:[^\s"'<>@/]+)(@[^\s"'<>]+)/gi;
-  const knownToken = /\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g;
-  const privateKeyLine = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g;
+  const quotedAssignment = new RegExp(
+    String.raw`((?:\b|["'])${SECRET_IDENTIFIER}["']?[ \t]{0,16}[:=][ \t]{0,16})(["'\x60])((?:\\[^\r\n]|(?!\2)[^\\\r\n]){0,4096})\2`,
+    'gi',
+  );
+  const envUnquotedAssignment = new RegExp(
+    String.raw`^([ \t]{0,64}(?:export[ \t]{1,16})?(?=[A-Z])[A-Z0-9_]{0,64}?(?:${SECRET_KEY_SUFFIX}|_PASS|_PWD)[ \t]{0,16}=[ \t]{0,16})([^\s,;'"\x60#{}()[\].]{4,4096})(?=[ \t]*(?:#.*)?$)`,
+    'gm',
+  );
+  // Only token-shaped credentials: long enough and containing a digit or '=' —
+  // never prose such as "Basic implementation" or "Bearer authentication".
+  const bearerBasic = /\b(Bearer|Basic)([ \t]{1,16})(?=[A-Za-z0-9._~+/=-]{0,1024}[0-9=])([A-Za-z0-9._~+/=-]{8,1024})/g;
+  const credUrl = /(\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/)([^\s"'<>:@/]{1,256}:[^\s"'<>@/]{1,256})(@[^\s"'<>]{1,512})/gi;
+  const knownToken = /(?:\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,255}|github_pat_[A-Za-z0-9_]{20,255}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,512}|xox[baprs]-[A-Za-z0-9-]{12,255}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,255}|npm_[A-Za-z0-9]{20,255})(?![A-Za-z0-9_-])|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,4096}\.eyJ[A-Za-z0-9_-]{10,4096}\.[A-Za-z0-9_-]{10,4096}(?![A-Za-z0-9_-]))/g;
+  const privateKeyLine = /-----BEGIN (?:[A-Z0-9]{1,16} ){0,4}PRIVATE KEY(?: BLOCK)?-----/g;
 
   return text
     .replace(privateKeyLine, (match) => '*'.repeat(match.length))
     .replace(credUrl, (_m, scheme: string, creds: string, host: string) => scheme + '*'.repeat(creds.length) + host)
     .replace(bearerBasic, (_m, scheme: string, ws: string, val: string) => scheme + ws + '*'.repeat(val.length))
     .replace(knownToken, (match) => '*'.repeat(match.length))
-    .replace(quotedAssignment, (_match, prefix: string, quote: string, value: string) =>
-      prefix + quote + '*'.repeat(value.length) + quote)
+    .replace(quotedAssignment, (match, prefix: string, quote: string, value: string) =>
+      isSecretLiteral(value) ? prefix + quote + '*'.repeat(value.length) + quote : match)
     .replace(envUnquotedAssignment, (_match, prefix: string, value: string) =>
       prefix + '*'.repeat(value.length));
 }

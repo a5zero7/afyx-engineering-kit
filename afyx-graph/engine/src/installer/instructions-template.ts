@@ -44,7 +44,7 @@ export const AFYX_GRAPH_INSTRUCTIONS_BLOCK = `${AFYX_GRAPH_SECTION_START}
 
 In repositories indexed by Afyx Graph (a local \`.afyx-graph/\` directory exists, or the owner configured a working external-state MCP mapping), reach for it BEFORE grep/find or reading files when you need to understand or locate code:
 
-- **MCP tool** (when available): \`afyx_graph_explore\` answers most code questions in one call — the relevant symbols' verbatim source plus the call paths between them, including dynamic-dispatch hops grep can't follow. Name a file or symbol in the query to read its current line-numbered source. If it's listed but deferred, load it by name via tool search.
+- **MCP tool** (when available): \`afyx_graph_explore\` answers most code questions in one call — the relevant symbols' current source (credential-like literals masked) plus the call paths between them, including dynamic-dispatch hops grep can't follow. Name a file or symbol in the query to read its current line-numbered source. If it's listed but deferred, load it by name via tool search.
 - **Shell** (always works): \`afyx-graph explore "<symbol names or question>"\` prints the same output.
 
 If there is neither a local \`.afyx-graph/\` directory nor a working owner-configured external-state mapping, skip Afyx Graph entirely — indexing is the user's decision.
