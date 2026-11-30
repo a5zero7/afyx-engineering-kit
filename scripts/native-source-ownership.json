@@ -1460,7 +1460,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/explore-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e7ea1124f8c2057d3c16c27036f197e5202cb7ef917781440834e457b3e60157",
+      "reviewedSha256": "6f9fa950235f25bc5be44160c0919fed320b2bbe9d17829ba204c9ddd3c0e362",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1634,7 +1634,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "75c8acf1b6043640f7ff71b005422f105605b83f86b522c3fa5e5e7fafe8a25b",
+      "reviewedSha256": "111a567c75780ea8e762a10faa9e390cca7389e4fe93fa5fa6f632b5751df408",
       "evidence": "MB11.4 independent AFYX rewrite of ToolHandler orchestration (project resolution, reopenIfReplaced, catch-up barrier, allowlist, path validation, worker offload, and facade delegation to modular helpers); difflib vs CodeGraph shows zero inherited algorithmic blocks (ratio 0.0293, max 9 trivial signature/error lines). MB11.4 final residual review: long historical guidance and captions were replaced with AFYX-authored prose derived from runtime requirements; only tested diagnostic labels and technical identifiers are retained. Dispatch, validation, lifecycle policy and structured relationship data are unchanged by this text remediation."
     },
     {

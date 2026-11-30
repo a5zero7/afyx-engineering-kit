@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { existsSync, readFileSync } from 'fs';
 import { relative as relativePath, resolve as resolvePath } from 'path';
 import type AfyxGraph from '../index';
@@ -65,44 +66,123 @@ function isFileWithinScope(filePath: string | undefined | null, scopePrefix: str
   return norm === prefix || norm.startsWith(`${prefix}/`);
 }
 
+const OUT_OF_SCOPE = Symbol('afyx-graph-out-of-scope');
+const MAX_SCRUB_DEPTH = 12;
+
+/** Methods whose first argument is a starting node id: refused when it lies outside the scope. */
+const NODE_START_METHODS = new Set([
+  'getContext', 'traverse', 'getCallGraph', 'getTypeHierarchy', 'findUsages', 'getCallers', 'getCallees',
+  'getImpactRadius', 'getAncestors', 'getChildren', 'getNodeMetrics', 'getCode', 'getOutgoingEdges',
+  'getIncomingEdges', 'getUnresolvedReferencesFrom',
+]);
+/** Methods whose first argument is a starting file path: refused when it lies outside the scope. */
+const FILE_START_METHODS = new Set([
+  'getNodesInFile', 'getFile', 'getFileDependencies', 'getFileDependents', 'getUnresolvedReferencesInFile',
+  'extractFromSource', 'getCrossRepoContractImpact',
+]);
+
+/**
+ * Scope a parent-index graph to a nested client root. Every returned value is
+ * scrubbed recursively by default — nodes, search results, refs, edges (by both
+ * endpoints), subgraph maps, file records, id/path strings — so methods that
+ * are not listed here cannot leak sibling directories. Starting-point methods
+ * are refused up front when their node or file lies outside the scope.
+ */
 function createScopedGraphProxy(cg: AfyxGraph, scopePrefix: string): AfyxGraph {
   const prefix = normalizeScopePrefix(scopePrefix);
   if (!prefix) return cg;
-  const filterNodes = (nodes: Node[]) => nodes.filter((n) => isFileWithinScope(n.filePath, prefix));
+  const nodeVerdicts = new Map<string, boolean>();
+  const nodeInScope = (id: string): boolean | null => {
+    const cached = nodeVerdicts.get(id);
+    if (cached !== undefined) return cached;
+    let node: Node | null | undefined = null;
+    try { node = cg.getNode(id); } catch { node = null; }
+    if (!node) return null;
+    const verdict = isFileWithinScope(node.filePath, prefix);
+    nodeVerdicts.set(id, verdict);
+    return verdict;
+  };
+  const stringInScope = (value: string): boolean => {
+    const asNode = nodeInScope(value);
+    if (asNode !== null) return asNode;
+    // Only path-shaped strings are judged; names and identifiers pass through.
+    return /[\\/]/.test(value) ? isFileWithinScope(value, prefix) : true;
+  };
+  // `inCollection`: strings are judged only as collection members (ids, paths),
+  // never as free text such as source code, signatures, or docstrings.
+  const scrub = (value: unknown, depth: number, inCollection = false): unknown => {
+    if (value === null || value === undefined) return value;
+    if (typeof value === 'string') {
+      if (!inCollection || value.length > 1024 || value.includes('\n')) return value;
+      return stringInScope(value) ? value : OUT_OF_SCOPE;
+    }
+    if (typeof value !== 'object' || depth > MAX_SCRUB_DEPTH) return value;
+    if (Array.isArray(value)) {
+      return value.map((item) => scrub(item, depth + 1, true)).filter((item) => item !== OUT_OF_SCOPE);
+    }
+    if (value instanceof Map) {
+      const out = new Map();
+      for (const [key, entry] of value) {
+        if (typeof key === 'string' && !stringInScope(key)) continue;
+        const scrubbed = scrub(entry, depth + 1, true);
+        if (scrubbed !== OUT_OF_SCOPE) out.set(key, scrubbed);
+      }
+      return out;
+    }
+    if (value instanceof Set) {
+      const out = new Set();
+      for (const entry of value) {
+        const scrubbed = scrub(entry, depth + 1, true);
+        if (scrubbed !== OUT_OF_SCOPE) out.add(scrubbed);
+      }
+      return out;
+    }
+    const record = value as Record<string, unknown>;
+    // Located records (nodes, file records, refs with a file) are kept or dropped whole.
+    if (typeof record.filePath === 'string') {
+      return isFileWithinScope(record.filePath, prefix) ? value : OUT_OF_SCOPE;
+    }
+    if (typeof record.path === 'string' && ('contentHash' in record || 'language' in record)) {
+      return isFileWithinScope(record.path, prefix) ? value : OUT_OF_SCOPE;
+    }
+    if (typeof record.source === 'string' && typeof record.target === 'string' && 'kind' in record) {
+      return nodeInScope(record.source) === false || nodeInScope(record.target) === false ? OUT_OF_SCOPE : value;
+    }
+    if (Object.getPrototypeOf(record) !== Object.prototype) return value;
+    // Containers (subgraphs, contexts, search hits, refs) are rebuilt from scoped parts.
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(record)) {
+      const scrubbed = scrub(entry, depth + 1, false);
+      if (scrubbed === OUT_OF_SCOPE) {
+        // A required anchor (a hit's or ref's node, a context's focal node) removes the record.
+        if (key === 'node' || key === 'focal' || key === 'edge') return OUT_OF_SCOPE;
+        continue;
+      }
+      out[key] = scrubbed;
+    }
+    return out;
+  };
+  const finish = (result: unknown): unknown => {
+    const scrubbed = scrub(result, 0);
+    return scrubbed === OUT_OF_SCOPE ? null : scrubbed;
+  };
   return new Proxy(cg, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (typeof value !== 'function') return value;
-      switch (prop) {
-        case 'getNode':
-          return (...args: unknown[]) => {
-            const node = value.apply(target, args) as Node | null | undefined;
-            return node && isFileWithinScope(node.filePath, prefix) ? node : null;
-          };
-        case 'getNodesByName':
-        case 'searchNodes':
-        case 'getNodesByFile':
-        case 'getFileNodes':
-        case 'findSymbols':
-          return (...args: unknown[]) => filterNodes(value.apply(target, args) as Node[]);
-        case 'getCallers':
-        case 'getCallees':
-          return (...args: unknown[]) => {
-            const items = value.apply(target, args) as Array<{ node?: Node; filePath?: string }>;
-            return items.filter((item) => isFileWithinScope(item.node?.filePath ?? item.filePath, prefix));
-          };
-        case 'getFiles':
-        case 'getAllFiles':
-          return (...args: unknown[]) => {
-            const files = value.apply(target, args) as Array<string | { path?: string; filePath?: string }>;
-            return files.filter((item) => {
-              const p = typeof item === 'string' ? item : (item.filePath ?? item.path);
-              return isFileWithinScope(p, prefix);
-            });
-          };
-        default:
-          return value.bind(target);
-      }
+      if (prop === 'getProjectRoot' || prop === 'close' || prop === 'constructor') return value.bind(target);
+      return (...args: unknown[]) => {
+        const first = args[0];
+        if (typeof prop === 'string' && typeof first === 'string') {
+          if (NODE_START_METHODS.has(prop) && nodeInScope(first) === false) return null;
+          if (FILE_START_METHODS.has(prop) && !isFileWithinScope(first, prefix)) return null;
+        }
+        const result = value.apply(target, args);
+        if (result && typeof (result as Promise<unknown>).then === 'function') {
+          return (result as Promise<unknown>).then(finish);
+        }
+        return finish(result);
+      };
     },
   });
 }
@@ -293,24 +373,21 @@ export class ToolHandler {
           const val = args[key];
           if (typeof val === 'string' && val.trim()) {
             const norm = val.replace(/\\/g, '/').replace(/^\.\//, '');
-            if (norm.startsWith('..') || norm.includes('/../') || (norm.startsWith('/') && !isFileWithinScope(norm, scopePrefix))) {
+            // Scoped calls take workspace-relative paths only: no traversal, no
+            // POSIX or drive-letter absolute paths that could name a sibling.
+            if (norm.split('/').includes('..') || norm.startsWith('/') || /^[A-Za-z]:\//.test(norm)) {
               return this.errorResult('Requested path is outside the authorized workspace scope.');
             }
           }
         }
       }
 
-      const prevScope = this.activeScopePrefix;
-      this.activeScopePrefix = scopePrefix;
-      let raw: ToolResult;
-      try {
-        raw =
-          !scopePrefix && this.queryPool?.healthy && this.queryPool.ready
-            ? await this.queryPool.run(toolName, args)
-            : await this.executeReadTool(toolName, args);
-      } finally {
-        this.activeScopePrefix = prevScope;
-      }
+      // The scope travels with this async call chain, so concurrent calls from
+      // other sessions sharing this handler can never observe or reset it.
+      const raw: ToolResult = await this.scopeStore.run(scopePrefix, () =>
+        !scopePrefix && this.queryPool?.healthy && this.queryPool.ready
+          ? this.queryPool.run(toolName, args)
+          : this.executeReadTool(toolName, args));
 
       const projectPath = args.projectPath as string | undefined;
       return this.withStalenessNotice(
@@ -436,7 +513,11 @@ export class ToolHandler {
     return new NotIndexedError(guidance.filter(Boolean).join('\n'));
   }
 
-  private activeScopePrefix = '';
+  private readonly scopeStore = new AsyncLocalStorage<string>();
+
+  private get activeScopePrefix(): string {
+    return this.scopeStore.getStore() ?? '';
+  }
 
   private getAfyxGraph(projectPath?: string): AfyxGraph {
     const wrap = (graph: AfyxGraph) => this.activeScopePrefix

@@ -4,7 +4,7 @@ import type { Node, Edge, Subgraph } from '../types';
 import { isTestFile, normalizeNameToken } from '../search/query-utils';
 import { extractQueryPaths, queryMightContainPaths } from '../search/query-paths';
 import { existsSync, readFileSync, statSync } from 'fs';
-import { clamp, validatePathWithinRoot, isConfigLeafNode, redactSourceLiterals } from '../utils';
+import { clamp, validatePathWithinRoot, isConfigLeafNode, isSensitiveFilePath, redactSourceLiterals } from '../utils';
 import { guardLabel, guardsForFileSync, siteKey, supportsBranchGuards } from '../graph/branch-guards';
 import { findDynamicBoundaries, type BoundarySite } from '../graph/dynamic-boundary-report';
 import { countImplementers } from '../graph/type-hierarchy';
@@ -2828,7 +2828,8 @@ class ExploreTool {
         headroom - owedPayableBelow(fileIndex, Math.max(0, headroom - reserved)),
       );
       diag?.recordFunded(filePath, fundedHeadroom);
-      const absPath = validatePathWithinRoot(projectRoot, filePath);
+      // Credential files are never served, even when an indexed config leaf points at one.
+      const absPath = isSensitiveFilePath(filePath) ? null : validatePathWithinRoot(projectRoot, filePath);
       if (!absPath || !existsSync(absPath)) {
         diag?.recordSkip(filePath, 'unreadable');
         continue;
