@@ -123,6 +123,10 @@ function isUnscopedHostDirectory(candidate, installRoot = null) {
     if (!dir) continue;
     if (norm === normalizePathForComparison(dir)) return true;
   }
+  // A directory that contains the home directory (drive root, C:\Users, /home)
+  // spans other profiles and credential stores; it is never a project scope.
+  const home = homedir();
+  if (home && normalizePathForComparison(home) !== norm && isWithinPath(resolved, home)) return true;
   if (installRoot && isWithinPath(installRoot, resolved)) return true;
   return false;
 }
@@ -153,7 +157,10 @@ export function resolveMcpProjectRoot({
     let stat;
     try { stat = lstatSync(resolved); } catch { continue; }
     if (!stat.isDirectory()) continue;
-    if (candidate.source === 'cwd' && isUnscopedHostDirectory(resolved, installRoot)) {
+    // Client- and environment-provided roots get the same scope check as cwd:
+    // `rootUri=file:///`, a home directory, or `AFYX_PROJECT_ROOT=/` must never
+    // become the boundary for document, browser, or workflow capabilities.
+    if (isUnscopedHostDirectory(resolved, installRoot)) {
       continue;
     }
     return resolved;
