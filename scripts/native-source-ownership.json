@@ -259,7 +259,7 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "83832b23cb28893d1136791880dde8e76c8c93b3239800d4d3be646321a1eb2a",
+      "reviewedSha256": "d66b444d42199f4fa4e965943d4ff4ff9e8629487fb44e71f7b74f929981e6f8",
       "evidence": "Independently authored AFYX native component implementing command-line interface and query orchestration."
     },
     {
@@ -2544,7 +2544,7 @@
     {
       "path": "afyx-graph/engine/src/utils.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8594d3c7ce887ec378276f6ebaa1f9ae717eb423f82a53af166f4811edacc194",
+      "reviewedSha256": "d3e8912de8c0dcab579b8166060deaef6327019db3a0729948b7027bc5b04a65",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {

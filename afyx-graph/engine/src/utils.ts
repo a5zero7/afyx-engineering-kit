@@ -270,6 +270,11 @@ export function normalizePath(filePath: string): string {
  * Prevents multiple processes (e.g., git hooks, CLI, MCP server) from
  * writing to the same database simultaneously.
  */
+// `wx` creates a lock or claim before its owner text is written, so an empty or
+// malformed record can belong to a live writer for milliseconds; older ones are
+// crash remnants that would otherwise block the database forever.
+const INCOMPLETE_LOCK_STALE_MS = 30_000;
+
 export class FileLock {
   private lockPath: string;
   private owner: string | null = null;
@@ -292,65 +297,98 @@ export class FileLock {
     }
   }
 
-  /** Acquire exclusively. Only confirmed dead owners are eligible for recovery. */
+  /**
+   * Judge a lock or recovery-claim record. A record names a PID; it is stale
+   * only when that PID is confirmed dead (ESRCH). An empty or malformed record
+   * is a crash remnant only once it is older than the write window — `wx`
+   * creates the file before its owner text is written.
+   */
+  private judgeRecord(file: string): { verdict: 'stale' | 'live' | 'unknown'; raw: string } {
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1 || stat.size > 128) return { verdict: 'unknown', raw: '' };
+    const raw = fs.readFileSync(file, 'utf8');
+    const match = /^([1-9][0-9]{0,9})(?: [a-f0-9]{32})?$/.exec(raw.trim());
+    if (!match) {
+      return { verdict: Date.now() - stat.mtimeMs >= INCOMPLETE_LOCK_STALE_MS ? 'stale' : 'unknown', raw };
+    }
+    const pid = Number(match[1]);
+    if (pid > 0x7fffffff) return { verdict: 'unknown', raw };
+    try {
+      process.kill(pid, 0);
+      return { verdict: 'live', raw };
+    } catch (error) {
+      return { verdict: (error as NodeJS.ErrnoException).code === 'ESRCH' ? 'stale' : 'unknown', raw };
+    }
+  }
+
+  /** Compare-and-swap removal: move aside, verify the judged bytes, restore anything newer. */
+  private removeJudged(file: string, judgedRaw: string): boolean {
+    const moved = `${file}.abandoned.${randomBytes(8).toString('hex')}`;
+    try {
+      fs.renameSync(file, moved);
+    } catch {
+      return false;
+    }
+    let movedRaw: string | null = null;
+    try { movedRaw = fs.readFileSync(moved, 'utf8'); } catch { movedRaw = null; }
+    if (movedRaw !== judgedRaw) {
+      try { fs.linkSync(moved, file); } catch { /* a newer record already took the name */ }
+      try { fs.unlinkSync(moved); } catch { /* best effort */ }
+      return false;
+    }
+    try { fs.unlinkSync(moved); } catch { /* best effort */ }
+    return true;
+  }
+
+  /** Acquire exclusively. Only confirmed dead owners or old crash remnants are recovered. */
   acquire(): void {
     const owner = String(process.pid) + ' ' + randomBytes(16).toString('hex');
     const blocked = () => new Error('Afyx Graph database is locked by another process or has an unverified owner. Run afyx-graph unlock to inspect stale locks.');
-    const create = () => {
-      fs.writeFileSync(this.lockPath, owner, { flag: 'wx', mode: 0o600 });
-      this.owner = owner;
+    const tryCreate = (): boolean => {
+      try {
+        fs.writeFileSync(this.lockPath, owner, { flag: 'wx', mode: 0o600 });
+        this.owner = owner;
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        return false;
+      }
     };
-    try {
-      create();
-      return;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    }
+    if (tryCreate()) return;
 
     const claim = this.lockPath + '.recovery';
     const claimOwner = String(process.pid) + ' ' + randomBytes(16).toString('hex');
-    let claimFd: number | undefined;
+    let claimHeld = false;
     try {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < 2 && !claimHeld; attempt++) {
         try {
-          claimFd = fs.openSync(claim, 'wx', 0o600);
-          fs.writeFileSync(claimFd, claimOwner, { encoding: 'utf8' });
-          break;
+          fs.writeFileSync(claim, claimOwner, { flag: 'wx', mode: 0o600, encoding: 'utf8' });
+          claimHeld = true;
         } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || attempt === 1) throw blocked();
-          // Reclaim stale .recovery file only if its recorded PID is confirmed dead (ESRCH)
-          const rawClaim = fs.readFileSync(claim, 'utf8').trim();
-          const claimMatch = /^([1-9][0-9]{0,9})(?: [a-f0-9]{32})?$/.exec(rawClaim);
-          const claimPid = Number(claimMatch?.[1]);
-          if (!claimMatch || claimPid > 0x7fffffff) throw blocked();
-          try {
-            process.kill(claimPid, 0);
-            throw blocked();
-          } catch (killErr) {
-            if ((killErr as NodeJS.ErrnoException).code !== 'ESRCH') throw blocked();
-          }
-          fs.unlinkSync(claim);
+          if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw blocked();
+          const judged = this.judgeRecord(claim);
+          if (judged.verdict !== 'stale' || !this.removeJudged(claim, judged.raw)) throw blocked();
         }
       }
-      const before = this.readOwner();
-      const match = /^([1-9][0-9]{0,9})(?: [a-f0-9]{32})?$/.exec(before);
-      const pid = Number(match?.[1]);
-      if (!match || pid > 0x7fffffff) throw blocked();
+      if (!claimHeld) throw blocked();
+      let judged: { verdict: 'stale' | 'live' | 'unknown'; raw: string };
       try {
-        process.kill(pid, 0);
-        throw blocked();
+        judged = this.judgeRecord(this.lockPath);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw blocked();
+        // The owner released between our EEXIST and this read: just take it.
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT' && tryCreate()) return;
+        throw blocked();
       }
-      if (this.readOwner() !== before) throw blocked();
-      fs.unlinkSync(this.lockPath);
-      create();
+      if (judged.verdict !== 'stale' || !this.removeJudged(this.lockPath, judged.raw)) throw blocked();
+      if (!tryCreate()) throw blocked();
     } catch {
       throw blocked();
     } finally {
-      if (claimFd !== undefined) {
-        fs.closeSync(claimFd);
-        try { fs.unlinkSync(claim); } catch { /* already removed */ }
+      if (claimHeld) {
+        // Remove only our own claim; never a claim another recoverer created.
+        try {
+          if (fs.readFileSync(claim, 'utf8') === claimOwner) fs.unlinkSync(claim);
+        } catch { /* already removed */ }
       }
     }
   }

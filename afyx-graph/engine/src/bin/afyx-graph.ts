@@ -2086,9 +2086,12 @@ program
 
       const lockPath = path.join(getAfyxGraphDir(projectPath), 'afyx-graph.lock');
       let removed = false;
-      if (fs.existsSync(lockPath)) {
-        fs.unlinkSync(lockPath);
-        removed = true;
+      // The recovery claim is part of the lock: a crash can leave it behind alone.
+      for (const artifact of [lockPath, `${lockPath}.recovery`]) {
+        if (fs.existsSync(artifact)) {
+          fs.unlinkSync(artifact);
+          removed = true;
+        }
       }
       const { clearStaleDaemonArtifacts } = await import('../mcp/daemon-registry');
       removed = await clearStaleDaemonArtifacts(projectPath) || removed;
