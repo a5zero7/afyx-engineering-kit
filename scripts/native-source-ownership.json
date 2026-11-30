@@ -55,7 +55,7 @@
     {
       "path": "afyx-context/src/coordination.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "22307d0260085082635e19e826b7ca1a04371f8bfc4d875cf1fb5fa9f3316a28",
+      "reviewedSha256": "eb7c8121bd2cb05d123b5822e1cf17b215fb605ca49ef392b5ed116784f16d67",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -2931,7 +2931,7 @@
     {
       "path": "scripts/afyx-mcp-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "71297b98d9f5897c8b41ead72d99b805cc2d8714f455359c35118cb69d2bc475",
+      "reviewedSha256": "ec9b0f1c3492cd1cf10c3f0820056442c72cff6cfa141436c02c1005dfa89771",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
     },
     {
@@ -3069,7 +3069,7 @@
     {
       "path": "scripts/install-afyx-graph.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e802e2074cd978d259fbf6e00f4881f56d716bd03bad40b3671e28f9344c53f4",
+      "reviewedSha256": "bce157c2667d3a61a0afb22c728868c7906da4a49b4079a68251fd95f30b04fc",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3195,7 +3195,7 @@
     {
       "path": "afyx-context/src/invocation-trace.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3e08e6f866027ddbd022e5f2f7aae204292774d3b958663dee7058d1a47e9d9b",
+      "reviewedSha256": "35223b1c3c04961271c400174db5e4eda838d7345afa46f570b8caf90ee7ef68",
       "evidence": "AFYX-375 (V1.3.0-B4): Lightweight opt-in local invocation trace with bounded retention and privacy redaction."
     }
   ]

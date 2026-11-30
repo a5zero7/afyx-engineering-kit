@@ -286,8 +286,13 @@ configure_installed_mcp() {
     set -e
     mcp_state="$(printf '%s' "$mcp_json" | sed -n 's/.*"mcp":"\([^"]*\)".*/\1/p')"
     mcp_detail="$(printf '%s' "$mcp_json" | sed -n 's/.*"detail":"\([^"]*\)".*/\1/p')"
+    mcp_reason="$(printf '%s' "$mcp_json" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"
     [[ -n "$mcp_state" ]] || mcp_state=MCP_BLOCKED
-    printf 'Afyx Graph MCP: %s — %s\n' "$mcp_state" "$mcp_detail"
+    if [[ -n "$mcp_reason" ]]; then
+      printf 'Afyx Graph MCP: %s (%s) — %s\n' "$mcp_state" "$mcp_reason" "$mcp_detail"
+    else
+      printf 'Afyx Graph MCP: %s — %s\n' "$mcp_state" "$mcp_detail"
+    fi
     if [[ "$configure_mcp" == true && "$mcp_exit" == 0 && "$mcp_state" == MCP_REACHABLE ]] && printf '%s' "$mcp_json" | grep -Eq '"changed":[[:space:]]*true'; then
       printf 'Start a new Codex session to load the updated MCP configuration.\n'
     fi

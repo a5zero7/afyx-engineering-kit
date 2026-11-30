@@ -14,6 +14,9 @@ const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_RETRY_MS = 25;
 const MAX_TIMEOUT_MS = 60_000;
 const MAX_RETRY_MS = 1_000;
+// A live acquirer moves from `mkdir` to the owner rename within milliseconds, so an
+// owner-less lock directory older than this is a crash remnant, never a live lock.
+const INCOMPLETE_LOCK_STALE_MS = 30_000;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const ABANDONED = new RegExp(`^\\.ace-lock\\.abandoned\\.(${UUID})$`, 'i');
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
@@ -254,46 +257,107 @@ export class StateCoordinator {
     }
   }
 
+  /**
+   * Recover a lock directory left by a crash between `mkdir` and the owner
+   * rename: either empty, or holding one `.owner.<uuid>.tmp` that is complete,
+   * truncated, or empty. A complete temp is judged by owner liveness; an empty
+   * directory or unparseable temp is judged by age, because a live acquirer
+   * finishes that window in milliseconds.
+   */
   #recoverIncompleteOwner() {
     let entries;
+    let directoryStat;
     try {
-      const stat = fs.lstatSync(this.lockPath);
-      if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
+      directoryStat = fs.lstatSync(this.lockPath);
+      if (directoryStat.isSymbolicLink() || !directoryStat.isDirectory()) return false;
       entries = fs.readdirSync(this.lockPath).sort();
     } catch {
       return false;
     }
-    if (entries.length !== 1 || !OWNER_TEMP.test(entries[0])) return false;
-    const tempFile = path.join(this.lockPath, entries[0]);
-    let incompleteOwner;
-    try {
-      incompleteOwner = this.#validateIdentity(
-        readRegularJson(tempFile, 'incomplete lock owner metadata'),
-        LOCK_FORMAT,
-        'incomplete lock owner metadata',
-      );
-    } catch {
-      return false;
+    if (entries.length > 1 || (entries.length === 1 && !OWNER_TEMP.test(entries[0]))) return false;
+    const tempName = entries[0] ?? null;
+    const tempFile = tempName ? path.join(this.lockPath, tempName) : null;
+    let incompleteOwner = null;
+    if (tempFile) {
+      try {
+        incompleteOwner = this.#validateIdentity(
+          readRegularJson(tempFile, 'incomplete lock owner metadata'),
+          LOCK_FORMAT,
+          'incomplete lock owner metadata',
+        );
+      } catch {
+        incompleteOwner = null;
+      }
     }
-    const state = this.#liveness(incompleteOwner);
-    if (state === 'alive') return false;
-    if (state === 'unknown') {
-      throw coordinationError('incomplete lock owner liveness cannot be verified; manual inspection is required');
+    if (incompleteOwner) {
+      const state = this.#liveness(incompleteOwner);
+      if (state === 'alive') return false;
+      if (state === 'unknown') {
+        throw coordinationError('incomplete lock owner liveness cannot be verified; manual inspection is required');
+      }
+    } else {
+      let newest = directoryStat.mtimeMs;
+      if (tempFile) {
+        try {
+          const tempStat = fs.lstatSync(tempFile);
+          if (tempStat.isSymbolicLink() || !tempStat.isFile()) return false;
+          newest = Math.max(newest, tempStat.mtimeMs);
+        } catch {
+          return false;
+        }
+      }
+      if (Date.now() - newest < INCOMPLETE_LOCK_STALE_MS) return false;
     }
     const claim = this.#identity(CLAIM_FORMAT);
+    const claimFile = path.join(this.lockPath, CLAIM_FILE);
     try {
-      writeExclusiveJson(path.join(this.lockPath, CLAIM_FILE), claim);
+      writeExclusiveJson(claimFile, claim);
     } catch (error) {
       if (error?.code === 'EEXIST') return false;
       if (error?.code === 'ENOENT') return true;
       throw error;
     }
+    // Compare-and-swap: the directory must still be the incomplete one we judged.
+    // If another acquirer replaced it meanwhile, our claim landed in a live lock.
+    const expected = [CLAIM_FILE, ...(tempName ? [tempName] : [])].sort();
+    let current;
+    try {
+      current = fs.readdirSync(this.lockPath).sort();
+    } catch {
+      return false;
+    }
+    if (current.length !== expected.length || current.some((entry, index) => entry !== expected[index])) {
+      this.#withdrawClaim(claimFile, claim.token);
+      return false;
+    }
     const abandoned = path.join(this.stateDir, `.ace-lock.abandoned.${claim.token}`);
     fs.renameSync(this.lockPath, abandoned);
-    try { fs.unlinkSync(path.join(abandoned, CLAIM_FILE)); } catch {}
-    try { fs.unlinkSync(path.join(abandoned, entries[0])); } catch {}
-    try { fs.rmdirSync(abandoned); } catch {}
+    this.#removeIncompleteAbandoned(abandoned, claim.token);
     return true;
+  }
+
+  #withdrawClaim(claimFile, token) {
+    try {
+      const recorded = readRegularJson(claimFile, 'lock recovery claim');
+      if (recorded?.token === token) fs.unlinkSync(claimFile);
+    } catch {
+      // The claim is already gone or belongs to someone else; never delete a foreign claim.
+    }
+  }
+
+  /** Remove an abandoned incomplete lock: only our claim plus at most one owner temp. */
+  #removeIncompleteAbandoned(directory, token) {
+    const entries = fs.readdirSync(directory).sort();
+    const unexpected = entries.filter((entry) => entry !== CLAIM_FILE && !OWNER_TEMP.test(entry));
+    if (unexpected.length || entries.filter((entry) => OWNER_TEMP.test(entry)).length > 1) {
+      throw coordinationError(`abandoned incomplete lock contains unknown artifacts: ${directory}`);
+    }
+    if (entries.includes(CLAIM_FILE)) {
+      const recorded = readRegularJson(path.join(directory, CLAIM_FILE), 'lock recovery claim');
+      if (recorded?.token !== token) throw coordinationError('abandoned incomplete lock claim token mismatch');
+    }
+    for (const entry of entries) fs.unlinkSync(path.join(directory, entry));
+    fs.rmdirSync(directory);
   }
 
   #recoverAbandonedLock() {
@@ -351,10 +415,26 @@ export class StateCoordinator {
         continue;
       }
       const target = path.join(this.stateDir, entry);
-      const metadata = this.#readDirectory(target, {
-        claim: 'required',
-        allowMissing: true,
-      });
+      let metadata;
+      try {
+        metadata = this.#readDirectory(target, {
+          claim: 'required',
+          allowMissing: true,
+        });
+      } catch (error) {
+        if (!(error instanceof AceError) || error.code !== 'LOCK_RECOVERY_UNSAFE') throw error;
+        // Remnant of an incomplete-owner recovery: claim plus at most one owner temp.
+        const claim = readRegularJson(path.join(target, CLAIM_FILE), 'lock recovery claim');
+        const recovery = this.#validateIdentity(claim, CLAIM_FORMAT, 'lock recovery claim');
+        if (recovery.token.toLowerCase() !== abandonedMatch[1].toLowerCase()) {
+          throw coordinationError('abandoned lock name does not match its recovery token');
+        }
+        const state = this.#liveness(recovery);
+        if (state === 'alive') continue;
+        if (state === 'unknown') throw coordinationError(`coordination artifact owner cannot be verified: ${entry}`);
+        this.#removeIncompleteAbandoned(target, recovery.token);
+        continue;
+      }
       if (!metadata) continue;
       if (metadata.recovery.token.toLowerCase() !== abandonedMatch[1].toLowerCase()) {
         throw coordinationError('abandoned lock name does not match its recovery token');

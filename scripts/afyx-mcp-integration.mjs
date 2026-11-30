@@ -2,7 +2,7 @@
 /** Consent-safe Codex MCP configuration and native read-back. */
 import { sha256Bytes } from '../afyx-context/src/artifact-lineage.js';
 import { StateCoordinator } from '../afyx-context/src/coordination.js';
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, linkSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { hostname, tmpdir } from 'node:os';
@@ -400,57 +400,127 @@ function replaceCodexConfig(home, backup, bytes) {
   }
 }
 
-function tryMigrateLegacyCodexLock(lock) {
-  const stat = lstatSync(lock);
-  if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1 || stat.size > 4096) {
-    throw new McpIntegrationError('MCP_LOCK_OWNERSHIP_UNKNOWN', 'Existing MCP lock has no verified ownership record.');
-  }
-  const migrateClaim = `${lock}.migrate`;
-  let claimFd;
+// Versions before the directory lock created `.afyx-codex-mcp.lock` with `wx`
+// and never wrote to it, so a crash left an EMPTY file. A legacy transaction
+// lasts seconds (including the `codex mcp get` probe), so an empty file older
+// than this window is a crash remnant; younger ones are treated as held.
+const LEGACY_EMPTY_LOCK_STALE_MS = 5 * 60_000;
+const MIGRATE_CLAIM_STALE_MS = 60_000;
+
+function legacyLockOwner(raw) {
+  if (/^[1-9][0-9]{0,9}$/.test(raw)) return { pid: Number(raw), host: null };
   try {
-    claimFd = openSync(migrateClaim, 'wx', 0o600);
-    writeFileSync(claimFd, String(process.pid), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
+      return { pid: parsed.pid, host: typeof parsed.host === 'string' ? parsed.host : null, token: parsed.token };
+    }
   } catch {
-    throw new McpIntegrationError('MCP_LOCK_HELD', 'Legacy Codex MCP lock migration is already in progress.');
+    // not JSON
   }
+  return null;
+}
+
+function legacyPidState(pid) {
+  if (pid > 0x7fffffff) return 'unknown';
   try {
-    const raw = readFileSync(lock, 'utf8').trim();
-    let pid = null;
-    let lockHost = null;
-    if (/^[1-9][0-9]{0,9}$/.test(raw)) {
-      pid = Number(raw);
-    } else {
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
-          pid = parsed.pid;
-          if (typeof parsed.host === 'string') lockHost = parsed.host;
-        }
-      } catch {
-        // unparseable foreign lock
-      }
-    }
-    if (!pid || pid > 0x7fffffff || (lockHost && lockHost !== hostname())) {
-      throw new McpIntegrationError('MCP_LOCK_OWNERSHIP_UNKNOWN', 'Existing legacy MCP lock is foreign or unverified.');
-    }
+    process.kill(pid, 0);
+    return 'alive';
+  } catch (error) {
+    return error?.code === 'ESRCH' ? 'dead' : 'unknown';
+  }
+}
+
+/** Judge a legacy lock or migration claim: 'stale', 'held', or 'unknown'. */
+function judgeLegacyFile(file, { emptyStaleMs }) {
+  const stat = lstatSync(file);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1 || stat.size > 4096) return { verdict: 'unknown' };
+  const raw = readFileSync(file, 'utf8');
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { verdict: Date.now() - stat.mtimeMs >= emptyStaleMs ? 'stale' : 'held', raw };
+  }
+  const owner = legacyLockOwner(trimmed);
+  if (!owner || (owner.host && owner.host !== hostname())) return { verdict: 'unknown', raw };
+  const state = legacyPidState(owner.pid);
+  if (state === 'dead') return { verdict: 'stale', raw };
+  return { verdict: state === 'alive' ? 'held' : 'unknown', raw, pid: owner.pid };
+}
+
+/** Compare-and-swap removal: only the bytes that were judged stale are deleted. */
+function removeJudgedLegacyFile(file, judgedRaw) {
+  const moved = `${file}.migrated.${randomUUID()}`;
+  try {
+    renameSync(file, moved);
+  } catch {
+    return false;
+  }
+  let movedRaw = null;
+  try { movedRaw = readFileSync(moved, 'utf8'); } catch { movedRaw = null; }
+  if (movedRaw !== judgedRaw) {
+    try { linkSync(moved, file); } catch { /* a newer file already took the name */ }
+    rmSync(moved, { force: true });
+    return false;
+  }
+  rmSync(moved, { force: true });
+  return true;
+}
+
+function acquireMigrationClaim(claimPath, token) {
+  const payload = JSON.stringify({ pid: process.pid, host: hostname(), token });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let fd;
     try {
-      process.kill(pid, 0);
-      throw new McpIntegrationError('MCP_LOCK_HELD', `Legacy Codex MCP lock is held by live process ${pid}.`);
-    } catch (killErr) {
-      if (killErr instanceof McpIntegrationError) throw killErr;
-      if (killErr?.code !== 'ESRCH') {
-        throw new McpIntegrationError('MCP_LOCK_OWNERSHIP_UNKNOWN', `Legacy Codex MCP lock owner ${pid} liveness could not be verified.`);
+      fd = openSync(claimPath, 'wx', 0o600);
+      writeFileSync(fd, payload, 'utf8');
+      closeSync(fd);
+      return;
+    } catch (error) {
+      if (fd !== undefined) { try { closeSync(fd); } catch {} }
+      if (error?.code !== 'EEXIST') {
+        throw new McpIntegrationError(error?.code || 'MCP_LOCK_MIGRATION_FAILED', `Legacy Codex MCP lock migration claim failed: ${error?.message || error}`);
+      }
+      const judged = judgeLegacyFile(claimPath, { emptyStaleMs: MIGRATE_CLAIM_STALE_MS });
+      if (judged.verdict !== 'stale' || !removeJudgedLegacyFile(claimPath, judged.raw)) {
+        throw new McpIntegrationError('MCP_LOCK_HELD', 'Legacy Codex MCP lock migration is already in progress.');
       }
     }
-    const migrated = `${lock}.migrated.${randomUUID()}`;
-    renameSync(lock, migrated);
-    rmSync(migrated, { force: true });
+  }
+  throw new McpIntegrationError('MCP_LOCK_HELD', 'Legacy Codex MCP lock migration is already in progress.');
+}
+
+function releaseMigrationClaim(claimPath, token) {
+  try {
+    const recorded = JSON.parse(readFileSync(claimPath, 'utf8'));
+    if (recorded?.token === token) rmSync(claimPath, { force: true });
+  } catch {
+    // Already removed, or replaced by another claimant: never delete a foreign claim.
+  }
+}
+
+function tryMigrateLegacyCodexLock(lock) {
+  const initial = judgeLegacyFile(lock, { emptyStaleMs: LEGACY_EMPTY_LOCK_STALE_MS });
+  if (initial.verdict === 'unknown') {
+    throw new McpIntegrationError('MCP_LOCK_OWNERSHIP_UNKNOWN', initial.pid
+      ? `Legacy Codex MCP lock owner ${initial.pid} liveness could not be verified.`
+      : 'Existing legacy MCP lock is foreign or unverified.');
+  }
+  if (initial.verdict === 'held') {
+    throw new McpIntegrationError('MCP_LOCK_HELD', initial.pid
+      ? `Legacy Codex MCP lock is held by live process ${initial.pid}.`
+      : 'A recent legacy Codex MCP lock may still be held; retry in a few minutes.');
+  }
+  const claimPath = `${lock}.migrate`;
+  const token = randomUUID();
+  acquireMigrationClaim(claimPath, token);
+  try {
+    // Re-judge under the claim, then remove exactly the judged bytes.
+    const judged = judgeLegacyFile(lock, { emptyStaleMs: LEGACY_EMPTY_LOCK_STALE_MS });
+    if (judged.verdict !== 'stale' || !removeJudgedLegacyFile(lock, judged.raw)) {
+      throw new McpIntegrationError('MCP_LOCK_HELD', 'Legacy Codex MCP lock changed during migration; retry.');
+    }
     mkdirSync(lock, { mode: 0o700 });
   } finally {
-    if (claimFd !== undefined) {
-      try { closeSync(claimFd); } catch {}
-      rmSync(migrateClaim, { force: true });
-    }
+    releaseMigrationClaim(claimPath, token);
   }
 }
 

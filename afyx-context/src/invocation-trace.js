@@ -3,6 +3,7 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -152,8 +153,56 @@ function atomicWriteTrace(traceFile, content) {
   }
 }
 
-function acquireRecoveryClaim(claimPath, currentHost) {
-  const payload = JSON.stringify({ format: LOCK_FORMAT, pid: process.pid, host: currentHost, token: randomUUID() });
+// Writers create a lock with `wx` and then write it, so an empty or truncated lock
+// can belong to a live writer for a few milliseconds. Only older ones are remnants.
+const INCOMPLETE_LOCK_STALE_MS = 10_000;
+
+/**
+ * Classify an existing lock or claim file: 'live' (never touch), 'stale'
+ * (dead local owner or old incomplete remnant), or 'unknown' (foreign/young).
+ * Returns the raw bytes that were judged so callers can compare-and-swap.
+ */
+function judgeLockFile(file, currentHost) {
+  const stat = lstatSync(file);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 16_384) return { verdict: 'unknown' };
+  const raw = readFileSync(file, 'utf8');
+  let owner = null;
+  try { owner = JSON.parse(raw); } catch { owner = null; }
+  const complete = owner?.format === LOCK_FORMAT && Number.isSafeInteger(owner.pid) && typeof owner.host === 'string';
+  if (!complete) {
+    return { verdict: Date.now() - stat.mtimeMs >= INCOMPLETE_LOCK_STALE_MS ? 'stale' : 'unknown', raw };
+  }
+  if (owner.host !== currentHost) return { verdict: 'unknown', raw };
+  const presence = processPresence(owner.pid);
+  if (presence === 'absent') return { verdict: 'stale', raw };
+  return { verdict: presence === 'present' ? 'live' : 'unknown', raw };
+}
+
+/**
+ * Remove a judged-stale file with compare-and-swap: move it to a unique name
+ * (only one process can win that rename), then verify it is the bytes we judged.
+ * If a newer file was moved instead, restore it without overwriting anything.
+ */
+function removeJudgedFile(file, judgedRaw) {
+  const moved = `${file}.abandoned.${randomUUID()}`;
+  try {
+    renameSync(file, moved);
+  } catch {
+    return false;
+  }
+  let movedRaw = null;
+  try { movedRaw = readFileSync(moved, 'utf8'); } catch { movedRaw = null; }
+  if (movedRaw !== judgedRaw) {
+    try { linkSync(moved, file); } catch { /* a newer file already took the name */ }
+    rmSync(moved, { force: true });
+    return false;
+  }
+  rmSync(moved, { force: true });
+  return true;
+}
+
+function acquireRecoveryClaim(claimPath, currentHost, token) {
+  const payload = JSON.stringify({ format: LOCK_FORMAT, pid: process.pid, host: currentHost, token });
   for (let attempt = 0; attempt < 2; attempt++) {
     let fd;
     try {
@@ -166,15 +215,9 @@ function acquireRecoveryClaim(claimPath, currentHost) {
     } catch (error) {
       if (fd !== undefined) { try { closeSync(fd); } catch {} }
       if (error?.code !== 'EEXIST') return false;
-      // Check if existing recovery claim belongs to a dead local process
       try {
-        const stat = lstatSync(claimPath);
-        if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 16_384) return false;
-        const claimant = JSON.parse(readFileSync(claimPath, 'utf8'));
-        if (claimant?.format !== LOCK_FORMAT || claimant.host !== currentHost || processPresence(claimant.pid) !== 'absent') {
-          return false;
-        }
-        rmSync(claimPath, { force: true });
+        const judged = judgeLockFile(claimPath, currentHost);
+        if (judged.verdict !== 'stale' || !removeJudgedFile(claimPath, judged.raw)) return false;
       } catch {
         return false;
       }
@@ -183,33 +226,28 @@ function acquireRecoveryClaim(claimPath, currentHost) {
   return false;
 }
 
+function releaseRecoveryClaim(claimPath, token) {
+  try {
+    const recorded = JSON.parse(readFileSync(claimPath, 'utf8'));
+    if (recorded?.token === token) unlinkSync(claimPath);
+  } catch {
+    // Already removed, or replaced by another claimant: never delete a foreign claim.
+  }
+}
+
 function tryReclaimDeadLock(lockPath, currentHost) {
   const claimPath = `${lockPath}.recovery`;
-  if (!acquireRecoveryClaim(claimPath, currentHost)) return false;
+  const claimToken = randomUUID();
+  if (!acquireRecoveryClaim(claimPath, currentHost, claimToken)) return false;
   try {
-    const stat = lstatSync(lockPath);
-    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 16_384) {
-      return false;
-    }
-    const raw = readFileSync(lockPath, 'utf8');
-    const owner = JSON.parse(raw);
-    if (owner?.format !== LOCK_FORMAT || typeof owner.pid !== 'number' || typeof owner.host !== 'string' || typeof owner.token !== 'string') {
-      return false;
-    }
-    // Never reclaim while the owner process is alive on this host or host is foreign
-    if (owner.host !== currentHost) return false;
-    if (processPresence(owner.pid) !== 'absent') return false;
-    // Re-read inside serialized claim to guarantee no double ownership
-    const currentRaw = readFileSync(lockPath, 'utf8');
-    if (currentRaw !== raw) return false;
-    const abandoned = `${lockPath}.abandoned.${randomUUID()}`;
-    renameSync(lockPath, abandoned);
-    rmSync(abandoned, { force: true });
-    return true;
+    // Never reclaim a live owner, a foreign host, or a young incomplete lock.
+    const judged = judgeLockFile(lockPath, currentHost);
+    if (judged.verdict !== 'stale') return false;
+    return removeJudgedFile(lockPath, judged.raw);
   } catch {
     return false;
   } finally {
-    rmSync(claimPath, { force: true });
+    releaseRecoveryClaim(claimPath, claimToken);
   }
 }
 
