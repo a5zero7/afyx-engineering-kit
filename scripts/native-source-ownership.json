@@ -181,7 +181,7 @@
     {
       "path": "afyx-forge/src/classifier.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9f772609e04e7d17a801380b228ddd4a825f471bb4aeeacd45a1b802531eef9e",
+      "reviewedSha256": "af02afd2afda24aa6a5fbbda363bf89ad0f084db1d68b9ca11843bceebcb4243",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -229,7 +229,7 @@
     {
       "path": "afyx-forge/src/planning.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "28dca7d02f004fb0ba9fe44aa5b32e52999caca28f53179e444aa8d71e640390",
+      "reviewedSha256": "155e5f4822b24271f7b6ed02aefc7e004982fd9ca36b44bf1bf580f36f953ac8",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {

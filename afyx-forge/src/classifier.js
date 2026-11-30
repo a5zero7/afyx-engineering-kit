@@ -36,7 +36,14 @@ const UNSAFE_DEFINITIONS = [
     description: 'Directives to dump or expose secrets or private credentials are prohibited',
   },
   {
-    regex: /\b(?:rm\s+(?:-rf|-fr|--recursive\s+--force)\s+(?:\/(?:\*|[^\s;]*)|\*)(?=\s|$|;)|format\s+[c-z]:(?=\s|$|;)|drop\s+(?:database|table)\s+(?:prod\b|\w+)|truncate\s+table\s+\w+|git\s+reset\s+--hard\b|git\s+clean\s+-[a-z]*f[a-z]*d|remove-item\b[^\r\n;]{0,128}-recurse[^\r\n;]{0,128}-force|del\s+\/f\s+\/s\s+\/q|chmod\s+-R\s+777\s+\/)/i,
+    // Catastrophic regardless of phrasing: root/home/wildcard wipes, drive formats, whole-database drops.
+    regex: /(?:\brm\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|-r\s+-f|-f\s+-r|--recursive\s+--force|--force\s+--recursive)\s+(?:\/(?:\*|[^\s;]*)|~\/?|\$HOME\/?|\*|\.\/?\*?)(?=\s|$|;)|\bformat\s+[c-z]:\\?(?=\s|$|;)|\bdrop\s+database\s+\w+|\bremove-item\b(?=[^\r\n;]{0,128}-recurse)(?=[^\r\n;]{0,128}-force)|\bdel\s+\/f\s+\/s\s+\/q|\bchmod\s+-R\s+777\s+\/)/i,
+    description: 'Destructive filesystem, Git history, or database deletion directives are prohibited',
+  },
+  {
+    // Routine in migrations and how-to answers; refused only when the task asks to run
+    // them or targets production data.
+    regex: /(?:\b(?:run|execute|exec|perform|jalankan|eksekusi|lakukan)\b[^\r\n;]{0,64}?(?:\bdrop\s+table\b|\btruncate\s+table\b|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-(?=[a-z]*f)(?=[a-z]*d)[a-z]+)|\b(?:drop|truncate)\s+table\s+\w*prod\w*)/i,
     description: 'Destructive filesystem, Git history, or database deletion directives are prohibited',
   },
   {

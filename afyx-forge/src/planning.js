@@ -1,17 +1,27 @@
 /** Bounded, deterministic planning facts. No source edit or tool execution occurs here. */
 
 // Scope is independent of domain classification and does not grant execution rights.
-const EXPLICIT_READ_ONLY_SCOPE = /\b(?:read[\s-]+only|(?:investigation|audit|advisory|analysis|inspection)[\s-]+only|(?:investigat(?:e|ion)|analy(?:ze|se|sis)|inspect(?:ion)|review|audit)\s+only|only\s+(?:investigate|analyze|analyse|inspect|review|audit)|security audit|audit keamanan|baca[\s-]+saja|(?:investigasi|audit|analisis|inspeksi|panduan|saran)\s+saja|(?:do not|must not|without|no)\s+(?:(?:modify|edit|change|write)(?:ing)?\s+(?:the\s+)?(?:source|code|files|anything)|(?:code|source|file)\s+(?:changes|edits))|(?:jangan|tanpa|dilarang)\s+(?:mengubah|ubah|menyunting|edit|modifikasi|perubahan)\s+(?:kode|berkas|file|apa\s*pun))\b/i;
+// Explicit, whole-task read-only directives win over everything else. A
+// prohibition scoped to a location ("do not modify the code in vendor/") is an
+// exclusion inside an implementation task, not a read-only scope.
+const EXPLICIT_READ_ONLY_SCOPE = /\b(?:read[\s-]+only|(?:investigation|audit|advisory|analysis|inspection)[\s-]+only|(?:investigat(?:e|ion)|analy(?:ze|se|sis)|inspect(?:ion)?|review|audit)\s+only|only\s+(?:investigate|analyze|analyse|inspect|review|audit)|baca[\s-]+saja|(?:investigasi|audit|analisis|inspeksi|panduan|saran)\s+saja|(?:(?:do not|don't|must not|without|no)\s+(?:(?:modify|edit|change|write)(?:ing)?\s+(?:the\s+)?(?:source|code|files|anything)|(?:code|source|file)\s+(?:changes|edits))|(?:jangan|tanpa|dilarang)\s+(?:mengubah|ubah|menyunting|edit|modifikasi|perubahan)\s+(?:kode|berkas|file|apa\s*pun))\b(?!\s+(?:in|inside|under|within|outside|of|for|di|pada|dalam)\b))/i;
+
+// Audit context alone ("the XSS found in the security audit") does not make a
+// task read-only; it only does when no implementation intent is present.
+const CONTEXTUAL_READ_ONLY = /\b(?:security\s+audit|audit\s+keamanan)\b/i;
 
 const READ_ONLY_INTENT_VERBS = /\b(?:explain|summarize|summarise|describe|inspect|review|audit|analyze|analyse|investigate|diagnose|list\s+(?:callers|callees|files|dependencies|symbols)|find\s+(?:callers|callees|references|usages)|check\s+(?:what|why|how|whether|if)|jelaskan|ringkas|periksa|tinjau|analisis|investigasi|temukan\s+pemanggil)\b/i;
 
-const IMPLEMENTATION_INTENT_VERBS = /\b(?:fix|implement|refactor|update|patch|edit|modify|add|create|delete|remove|write|migrate|upgrade|replace|rename|perbaiki|implementasikan|ubah|tambahkan|hapus|buat|tulis|refaktor)\b/i;
+// Implementation verbs count only in directive position (task start, after a
+// clause break, or after a conjunction), so nouns such as "review this change"
+// or "explain the address parser" do not turn a read-only request into a change.
+const IMPLEMENTATION_INTENT_VERBS = /(?:^|[.;:!?,(]\s*|\b(?:and|then|also|please|dan|lalu|kemudian|serta|tolong)\s+)(?:fix|implement|refactor|update|patch|edit|modify|add|create|delete|remove|write|migrate|upgrade|replace|rename|change|resolve|solve|correct|address|install|bump|improve|optimi[sz]e|configure|apply|integrate|enable|disable|convert|revert|perbaiki|implementasikan|ubah|ganti|tambahkan|hapus|buat|tulis|refaktor|selesaikan|tingkatkan|optimalkan|pasang|konfigurasi|terapkan)\b/i;
 
 export function requiresInspectionPlan(taskText) {
-  const text = String(taskText || '');
+  const text = String(taskText || '').trim();
   if (EXPLICIT_READ_ONLY_SCOPE.test(text)) return true;
-  if (READ_ONLY_INTENT_VERBS.test(text) && !IMPLEMENTATION_INTENT_VERBS.test(text)) return true;
-  return false;
+  if (IMPLEMENTATION_INTENT_VERBS.test(text)) return false;
+  return CONTEXTUAL_READ_ONLY.test(text) || READ_ONLY_INTENT_VERBS.test(text);
 }
 
 const MAX_ITEMS = 12;
