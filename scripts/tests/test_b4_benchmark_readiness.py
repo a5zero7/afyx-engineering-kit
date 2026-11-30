@@ -181,10 +181,20 @@ class BenchmarkReadinessTests(unittest.TestCase):
                     "forge": env.get("AFYX_FORGE_OPT_IN") if env else None,
                     "has_manifest_in_work": (cwd / "manifest.json").exists(),
                 })
-                out = "\n".join([
+                # A treatment cell must actually invoke its treatment to count as a pass;
+                # the mocked agent does so whenever the config enables an MCP capability.
+                treatment_enabled = bool(env) and "1" in {
+                    env.get("AFYX_GRAPH_OPT_IN"), env.get("AFYX_CONTEXT_OPT_IN"), env.get("AFYX_FORGE_OPT_IN"),
+                }
+                events = [
                     json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "contract rollback verified"}}),
                     json.dumps({"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 30, "total_tokens": 130}}),
-                ])
+                ]
+                if treatment_enabled:
+                    events.insert(0, json.dumps({"type": "item.completed", "item": {
+                        "type": "mcp_tool_call", "server": "afyx_graph", "tool": "afyx_graph_explore", "status": "completed",
+                    }}))
+                out = "\n".join(events)
                 return {"started": True, "pid": 1, "returncode": 0, "stdout": out, "stderr": "", "timed_out": False, "cleanup_required": False, "cleanup_succeeded": True, "cleanup_method": "none", "elapsed_seconds": 0.02, "executable": "codex", "launcher_kind": "mock"}
 
             def fake_health(timeout, provenance):
@@ -197,6 +207,8 @@ class BenchmarkReadinessTests(unittest.TestCase):
                  mock.patch.object(run, "verify_runtime_fingerprint", return_value={"codex_cli": "0.167.0"}), \
                  mock.patch.object(run, "run_child_health_probe", side_effect=fake_health), \
                  mock.patch.object(run, "run_isolation_canary", side_effect=fake_canary), \
+                 mock.patch.object(run, "build_graph_index", return_value={"status": "BUILT", "returncode": 0}), \
+                 mock.patch.object(run, "verify_graph_index_readiness", return_value={"ready": True, "status": "READY", "node_count": 1}), \
                  mock.patch.object(run, "bounded_process", side_effect=fake_bounded), \
                  mock.patch.object(sys, "argv", [
                      "run.py", "--mode", "campaign-a",
@@ -266,6 +278,8 @@ class BenchmarkReadinessTests(unittest.TestCase):
                  mock.patch.object(run, "verify_runtime_fingerprint", return_value={"codex_cli": "0.167.0"}), \
                  mock.patch.object(run, "run_child_health_probe", side_effect=fake_health), \
                  mock.patch.object(run, "run_isolation_canary", side_effect=fake_canary), \
+                 mock.patch.object(run, "build_graph_index", return_value={"status": "BUILT", "returncode": 0}), \
+                 mock.patch.object(run, "verify_graph_index_readiness", return_value={"ready": True, "status": "READY", "node_count": 1}), \
                  mock.patch.object(run, "bounded_process", side_effect=fake_bounded), \
                  mock.patch.object(sys, "argv", [
                      "run.py", "--mode", "campaign-a",
@@ -360,6 +374,8 @@ class BenchmarkReadinessTests(unittest.TestCase):
                  mock.patch.object(run, "verify_runtime_fingerprint", return_value={"codex_cli": "0.167.0"}), \
                  mock.patch.object(run, "run_child_health_probe", side_effect=fake_health), \
                  mock.patch.object(run, "run_isolation_canary", side_effect=fake_canary), \
+                 mock.patch.object(run, "build_graph_index", return_value={"status": "BUILT", "returncode": 0}), \
+                 mock.patch.object(run, "verify_graph_index_readiness", return_value={"ready": True, "status": "READY", "node_count": 1}), \
                  mock.patch.object(run, "bounded_process", side_effect=fake_bounded), \
                  mock.patch.object(sys, "argv", [
                      "run.py", "--mode", "campaign-a",

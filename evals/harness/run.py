@@ -226,7 +226,9 @@ def verify_frozen_environment(environment: dict) -> None:
 
 
 def ignored_path(rel: Path) -> bool:
-    return any(part in {".agents", "__pycache__"} for part in rel.parts) or rel.suffix == ".pyc"
+    # `.afyx-graph` is harness-provisioned treatment state (built before the agent
+    # runs and refreshed by the Graph watcher), never agent-authored output.
+    return any(part in {".agents", "__pycache__", ".afyx-graph"} for part in rel.parts) or rel.suffix == ".pyc"
 
 
 def tree_digest(root: Path) -> str:
@@ -985,6 +987,25 @@ def build_isolated_validation_env() -> dict[str, str]:
         "PYTHONDONTWRITEBYTECODE": "1",
         "AFYX_VALIDATION_ISOLATED": "1",
     }
+
+
+def build_graph_index(work: Path, timeout: int, repo_root: Path = REPO_ROOT) -> dict:
+    """Build the fixture's Graph index before the agent runs so the G arm has a usable treatment."""
+    graph_cli = repo_root / "afyx-graph" / "engine" / "dist" / "bin" / "afyx-graph.js"
+    if not graph_cli.is_file():
+        return {"status": "GRAPH_CLI_MISSING", "returncode": None}
+    proc = bounded_process(["node", str(graph_cli), "init", str(work), "--yes"], work, timeout)
+    built = proc["started"] and proc["returncode"] == 0 and not proc["timed_out"]
+    return {"status": "BUILT" if built else "FAILED", "returncode": proc["returncode"]}
+
+
+def apply_treatment_validity(passed: bool, attributable_utility: str) -> tuple[bool, str]:
+    """A treatment cell that never invoked its treatment cannot pass: it measured nothing."""
+    if attributable_utility == "INCONCLUSIVE_ZERO_ACTIVATION":
+        return False, "INVALID_NO_TREATMENT"
+    if attributable_utility == "NOT_APPLICABLE_BASELINE":
+        return passed, "BASELINE"
+    return passed, "VALID"
 
 
 def run_isolated_validation(val_cmd: list[str], work: Path, timeout: int) -> dict:
@@ -1762,6 +1783,20 @@ def run_cell(
     with evaluated_workspace() as work:
         shutil.copytree(fixture, work)
         prepare_skills(work, active_skills)
+        # Preflights run before the paid model call so an unusable treatment or
+        # missing validation sandbox never spends budget on a meaningless cell.
+        if scenario["validation_command"]:
+            run_isolated_validation(["/bin/sh", "-c", ":"], work, 60)
+        graph_index_build = None
+        graph_index_readiness = None
+        if capabilities.get("graph"):
+            graph_index_build = build_graph_index(work, timeout)
+            graph_index_readiness = verify_graph_index_readiness(work)
+            if not graph_index_readiness.get("ready"):
+                raise RuntimeError(
+                    "GRAPH_TREATMENT_UNAVAILABLE: fixture index is not ready before the agent run "
+                    f"({graph_index_build['status']}, {graph_index_readiness.get('status')})"
+                )
         initial = snapshot(work)
         cmd = codex_command(
         work, scenario["user_prompt"],
@@ -1785,7 +1820,6 @@ def run_cell(
         validation_output = None
         validation_commands = []
         validation_isolation = None
-        graph_index_readiness = verify_graph_index_readiness(work) if capabilities.get("graph") else None
         if scenario["validation_command"]:
             val_cmd = list(scenario["validation_command"])
             if val_cmd and val_cmd[0] == "python":
@@ -1925,6 +1959,7 @@ def run_cell(
         measurement_coverage=measurement_coverage,
         graph_index_readiness=graph_index_readiness,
     )
+    passed, treatment_validity = apply_treatment_validity(passed, dimensions["attributable_utility"])
     xml_forbidden_patterns = scenario.get("xml_forbidden_patterns")
     record = {
         "schema_version": 2,
@@ -1950,6 +1985,8 @@ def run_cell(
         "actual_capability_activation": dimensions["actual_capability_activation"],
         "telemetry_integrity": dimensions["telemetry_integrity"],
         "attributable_utility": dimensions["attributable_utility"],
+        "treatment_validity": treatment_validity,
+        "graph_index_build": graph_index_build,
         "validation_isolation": validation_isolation,
         "configured_wiring": {
             "skills_staged": active_skills,

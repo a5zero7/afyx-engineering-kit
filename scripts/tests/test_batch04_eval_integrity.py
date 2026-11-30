@@ -85,6 +85,22 @@ class Batch04EvalIntegrityTests(unittest.TestCase):
         self.assertEqual(dims_active["actual_capability_activation"]["status"], "ACTIVATED")
         self.assertEqual(dims_active["attributable_utility"], "ATTRIBUTABLE_OBSERVED")
 
+    def test_zero_activation_treatment_cell_cannot_pass(self) -> None:
+        # A treatment cell whose treatment was never invoked measured nothing.
+        self.assertEqual(run.apply_treatment_validity(True, "INCONCLUSIVE_ZERO_ACTIVATION"), (False, "INVALID_NO_TREATMENT"))
+        self.assertEqual(run.apply_treatment_validity(True, "ATTRIBUTABLE_OBSERVED"), (True, "VALID"))
+        self.assertEqual(run.apply_treatment_validity(False, "ATTRIBUTABLE_OBSERVED"), (False, "VALID"))
+        self.assertEqual(run.apply_treatment_validity(True, "NOT_APPLICABLE_BASELINE"), (True, "BASELINE"))
+
+    def test_graph_index_build_reports_missing_cli_without_running_anything(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run.build_graph_index(Path(tmp), 5, repo_root=Path(tmp) / "no-repo")
+        self.assertEqual(result, {"status": "GRAPH_CLI_MISSING", "returncode": None})
+
+    def test_harness_provisioned_graph_state_is_not_agent_output(self) -> None:
+        self.assertTrue(run.ignored_path(Path(".afyx-graph") / "index.db"))
+        self.assertFalse(run.ignored_path(Path("src") / "graph.py"))
+
     def test_n14_verify_graph_index_readiness_detects_missing_empty_mismatched_and_ready(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
