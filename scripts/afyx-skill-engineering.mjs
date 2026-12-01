@@ -461,7 +461,7 @@ export function rollbackSkillInstall({ provider, skillsRoot, name }, { authorize
     }
     throw error;
   }
-  return { status: 'ROLLED_BACK', target, digest: previous.digest, backup };
+  return { status: 'ROLLED_BACK', target, digest: previous.digest, backup, displaced: backup };
 }
 
 export { createSkillContextSession, discoverSkillDescriptors, loadSkillContext, loadSkillReference, refineSkillSpecification, composeSkillSpecifications } from './afyx-skill-catalog.mjs';

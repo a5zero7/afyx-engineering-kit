@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { inspectClaude, integrateClaude } from '../afyx-claude-integration.mjs';
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 function makeTempDir(prefix) {
-  return mkdtempSync(join(tmpdir(), prefix));
+  return realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
 }
 
 test('IN-02: Claude global/user afyx_workflow omits --project-root, workspace retains it, and stale global entry is repaired', async () => {
@@ -237,6 +237,69 @@ test('IN-01: install.ps1 detects same-semver runtime source_revision drift as DR
     assert.ok(graphRow, 'afyx-graph row must exist in PlanJson');
     assert.equal(graphRow.currentState, 'DRIFTED', 'same-semver stale source_revision must classify as DRIFTED');
     assert.equal(graphRow.backendAction, 'repair', 'drifted runtime must plan repair instead of skip');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('IN-01 behavioral: same-semver Context runtime with stale source_revision is replaced on disk', () => {
+  if (process.platform !== 'win32') return;
+  const root = makeTempDir('afyx-in01-behav-');
+  try {
+    const contextRoot = join(root, 'context');
+    const staleSource = join(root, 'stale-src');
+    const staleRev = '56f046638570a86b5228efd01bfdba20d392c845';
+    // Create a genuine integrity-valid stale Context source & install it
+    const copyRes = spawnSync('pwsh', [
+      '-NoProfile', '-Command',
+      `Copy-Item -LiteralPath '${join(REPO_ROOT, 'afyx-context')}' -Destination '${staleSource}' -Recurse -Force`,
+    ], { encoding: 'utf8' });
+    assert.equal(copyRes.status, 0);
+    writeFileSync(join(staleSource, 'src', 'stale-marker.js'), '// stale revision marker\n');
+    mkdirSync(contextRoot, { recursive: true });
+    const prep = spawnSync(process.execPath, [
+      join(REPO_ROOT, 'scripts', 'afyx-context-artifact.mjs'), 'prepare',
+      '--source', staleSource,
+      '--target', join(contextRoot, 'current'),
+      '--metadata', join(contextRoot, 'metadata.json'),
+      '--manifest', join(contextRoot, 'integrity.sha256'),
+      '--revision', staleRev,
+      '--provenance', 'LOCAL_SOURCE_CHECKOUT',
+    ], { cwd: REPO_ROOT, encoding: 'utf8' });
+    assert.equal(prep.status, 0, `prepare stale context failed: ${prep.stderr}\n${prep.stdout}`);
+    const meta1 = JSON.parse(readFileSync(join(contextRoot, 'metadata.json'), 'utf8'));
+    assert.equal(meta1.source_revision, staleRev);
+
+    const r2 = spawnSync('pwsh', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(REPO_ROOT, 'scripts', 'install-afyx-context.ps1'),
+      '-RuntimeRoot', contextRoot, '-Update',
+    ], { cwd: REPO_ROOT, encoding: 'utf8' });
+    assert.equal(r2.status, 0, `context update failed: ${r2.stderr}\n${r2.stdout}`);
+    const meta2 = JSON.parse(readFileSync(join(contextRoot, 'metadata.json'), 'utf8'));
+    assert.notEqual(meta2.source_revision, staleRev, 'installed Context metadata.json must replace stale source_revision');
+    assert.match(meta2.source_revision, /^[0-9a-f]{40}$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('R01: install-codex-usage-tracker.ps1 handles non-canonical/relative CodexHome paths cleanly', () => {
+  if (process.platform !== 'win32') return;
+  const root = makeTempDir('afyx-r01-usage-');
+  try {
+    const codexHome = join(root, 'sub', '..', '.codex');
+    mkdirSync(join(root, '.codex'), { recursive: true });
+    const hooksPath = join(root, '.codex', 'hooks.json');
+    const tasksPath = join(root, 'tasks.json');
+    const res = spawnSync('pwsh', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(REPO_ROOT, 'scripts', 'install-codex-usage-tracker.ps1'),
+      '-CodexHome', codexHome, '-HooksPath', hooksPath, '-VSCodeUserTasksPath', tasksPath, '-SkipVSCodeTask',
+    ], { cwd: REPO_ROOT, encoding: 'utf8' });
+    assert.equal(res.status, 0, `usage tracker install failed: ${res.stderr}\n${res.stdout}`);
+    const hooks = JSON.parse(readFileSync(hooksPath, 'utf8'));
+    const stopCmd = hooks.hooks.Stop[0].hooks[0].commandWindows;
+    assert.match(stopCmd, /codex-usage-stop\.ps1/);
+    assert.equal(stopCmd.includes('..'), false, 'installed hook command must use canonical path');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

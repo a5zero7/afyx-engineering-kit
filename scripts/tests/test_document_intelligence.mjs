@@ -100,7 +100,7 @@ test('trusted workspace tolerates an ancestor alias while root and descendant al
   const result = await convertDocument({ path: 'doc.txt' }, { workspaceRoot: trustedRoot });
   assert.equal(result.status, 'SUCCEEDED', JSON.stringify(result));
   assert.equal(result.markdown, 'Authorized source');
-  assert.equal(result.source.path, realpathSync(join(realRoot, 'doc.txt')));
+  assert.equal(result.source.path, realpathSync.native(join(realRoot, 'doc.txt')));
   rejected(await convertDocument({ path: 'workspace/doc.txt' }, { workspaceRoot: ancestorAlias }), /SYMLINK_FORBIDDEN/);
   const subdir = join(realRoot, 'data'); mkdirSync(subdir); writeFileSync(join(subdir, 'doc.txt'), 'Nested source');
   const descendantAlias = join(realRoot, 'alias');

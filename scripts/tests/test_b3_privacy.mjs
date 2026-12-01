@@ -47,17 +47,17 @@ test('Context indexes keyboard and keymap files and excludes credentials and sta
 });
 
 test('ACE garbage collection preserves an original still referenced by another session', async (t) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'afyx-b3-retention-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'afyx-b3-retention-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const options = { stateDir: join(root, 'state'), ownerId: 'fixture' };
-  const short = new AfyxContextEngine({ ...options, sessionId: 'short', contentTtlMs: 10 });
+  const short = new AfyxContextEngine({ ...options, sessionId: 'short', contentTtlMs: 100 });
   const long = new AfyxContextEngine({ ...options, sessionId: 'long', contentTtlMs: 60000 });
   const content = 'shared fixture\r\n';
   const request = { segments: [{ id: 'shared', content }] };
   const a = short.reduce(request).items[0].reference;
   const b = long.reduce(request).items[0].reference;
   const lone = short.reduce({ segments: [{ id: 'lone', content: 'unshared fixture' }] }).items[0].reference;
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  await new Promise((resolve) => setTimeout(resolve, 140));
   assert.throws(() => short.retrieve(a), (error) => error.code === 'REFERENCE_EXPIRED');
   assert.equal(short.collectExpired().removed, 1);
   assert.throws(() => short.retrieve(lone), (error) => error.code === 'REFERENCE_EXPIRED');

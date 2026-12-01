@@ -3021,7 +3021,7 @@
     {
       "path": "scripts/afyx-skill-engineering.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "76966711048c43c1d5fab4f141a9ee0692a17fed73782f1c4f0204125c28159f",
+      "reviewedSha256": "9cb002d90b9782ef8aa35c37dda6fa9e55c8828559eb526c660a5c433734b32b",
       "evidence": "MB15 AFYX-313: independently reviewed authored UTF-8 resource validation, portable package paths and aggregate decoded-size bounds; no external implementation imported."
     },
     {

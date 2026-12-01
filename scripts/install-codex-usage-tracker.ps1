@@ -17,8 +17,60 @@ $sourceRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\afyx-usage-int
 if (-not (Test-Path -LiteralPath $sourceRoot)) {
     $sourceRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\codex-usage'
 }
+function Resolve-AfyxCanonicalPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    $full = [IO.Path]::GetFullPath($Path)
+    if ([IO.Path]::DirectorySeparatorChar -ne '\') { return $full }
+    if (-not ('AfyxNativePathHelper' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class AfyxNativePathHelper {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathNameW(string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
+    public static string ToLongPath(string path) {
+        if (string.IsNullOrEmpty(path)) return path;
+        var sb = new StringBuilder(32768);
+        uint len = GetLongPathNameW(path, sb, (uint)sb.Capacity);
+        if (len > 0 && len < sb.Capacity) return sb.ToString();
+        return path;
+    }
+}
+'@ -ErrorAction SilentlyContinue | Out-Null
+    }
+    $probe = $full
+    $suffix = [System.Collections.Generic.List[string]]::new()
+    while ($probe -and -not (Test-Path -LiteralPath $probe)) {
+        $parent = Split-Path -Parent $probe
+        if (-not $parent -or $parent -eq $probe) { break }
+        $suffix.Insert(0, (Split-Path -Leaf $probe))
+        $probe = $parent
+    }
+    $resolvedBase = if ($probe -and (Test-Path -LiteralPath $probe) -and ('AfyxNativePathHelper' -as [type])) {
+        [AfyxNativePathHelper]::ToLongPath($probe)
+    } else {
+        $probe
+    }
+    foreach ($part in $suffix) { $resolvedBase = Join-Path $resolvedBase $part }
+    return [IO.Path]::GetFullPath($resolvedBase)
+}
+function Test-StopHookCommandMatchesPath {
+    param([string]$Command, [string]$ExpectedPath)
+    if ([string]::IsNullOrWhiteSpace($Command) -or [string]::IsNullOrWhiteSpace($ExpectedPath)) { return $false }
+    $expectedCanonical = Resolve-AfyxCanonicalPath -Path $ExpectedPath
+    if ($Command -match '(?i)-File\s+"([^"]+)"' -or $Command -match '(?i)-File\s+([^\s"]+)') {
+        $actualPath = $Matches[1].Replace('\"', '"')
+        $actualCanonical = Resolve-AfyxCanonicalPath -Path $actualPath
+        if ([string]::Equals($actualCanonical, $expectedCanonical, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $Command -match [regex]::Escape($expectedCanonical)
+}
+$CodexHome = Resolve-AfyxCanonicalPath -Path $CodexHome
 $toolsRoot = Join-Path $CodexHome 'tools'
 if (-not $HooksPath) { $HooksPath = Join-Path $CodexHome 'hooks.json' }
+else { $HooksPath = Resolve-AfyxCanonicalPath -Path $HooksPath }
 $usageContract = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'components.json') | ConvertFrom-Json).components | Where-Object { $_.id -eq 'afyx-usage-intelligence' }
 $runtimeFiles = @($usageContract.required_files -split ';')
 if (-not ($runtimeFiles -contains 'metadata.json') -and (Test-Path -LiteralPath (Join-Path $sourceRoot 'metadata.json') -PathType Leaf)) {
@@ -152,10 +204,10 @@ if ($Uninstall) {
 $existingHooks = Read-JsonDocument -Path $HooksPath -Kind 'Codex hooks file'
 $runtimeOwned = $false
 if ($existingHooks -and $existingHooks.PSObject.Properties['hooks'] -and $existingHooks.hooks -and $existingHooks.hooks.PSObject.Properties['Stop']) {
-    $stopPath = [regex]::Escape((Join-Path $toolsRoot 'codex-usage-stop.ps1'))
+    $expectedStopScript = Resolve-AfyxCanonicalPath -Path (Join-Path $toolsRoot 'codex-usage-stop.ps1')
     $runtimeOwned = @($existingHooks.hooks.Stop | ForEach-Object { $_.hooks } | Where-Object {
         (Test-AfyxHookHandler $_) -and @($_.PSObject.Properties | Where-Object {
-            $_.Name -in @('command', 'commandWindows') -and [string]$_.Value -match $stopPath
+            $_.Name -in @('command', 'commandWindows') -and (Test-StopHookCommandMatchesPath -Command ([string]$_.Value) -ExpectedPath $expectedStopScript)
         }).Count
     }).Count -gt 0
 }
@@ -211,9 +263,9 @@ if (-not $WhatIfPreference) {
     $verifiedHooks = Read-JsonDocument -Path $HooksPath -Kind 'Codex hooks file'
     $verifiedHandlers = @($verifiedHooks.hooks.Stop | ForEach-Object { $_.hooks } | Where-Object { Test-AfyxHookHandler $_ })
     if ($verifiedHandlers.Count -ne 1) { throw "Expected exactly one Afyx Stop hook after installation; found $($verifiedHandlers.Count)." }
-    $expectedStopPath = [IO.Path]::GetFullPath((Join-Path $toolsRoot 'codex-usage-stop.ps1'))
+    $expectedStopPath = Resolve-AfyxCanonicalPath -Path (Join-Path $toolsRoot 'codex-usage-stop.ps1')
     $verifiedCommand = if ($verifiedHandlers[0].PSObject.Properties['commandWindows']) { [string]$verifiedHandlers[0].commandWindows } else { [string]$verifiedHandlers[0].command }
-    if ($verifiedCommand -notmatch [regex]::Escape($expectedStopPath)) { throw 'Installed Stop hook command does not point to the expected runtime script.' }
+    if (-not (Test-StopHookCommandMatchesPath -Command $verifiedCommand -ExpectedPath $expectedStopPath)) { throw 'Installed Stop hook command does not point to the expected runtime script.' }
 }
 
 Write-Host 'Codex Usage Tracking: installed'
