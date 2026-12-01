@@ -26,7 +26,9 @@ test('publish is gated by exact staged artifact acceptance without publish crede
   assert.ok(accept.includes('AFYX_NPM_RELEASE_TARBALL="$candidate" node --test scripts/tests/test_npm_package_smoke.mjs'));
   assert.ok(accept.includes('python3 scripts/tests/run_installer_acceptance.py --output "$RUNNER_TEMP/afyx-ui-tui-acceptance" --tarball "$candidate" --npx-cli "$(command -v npx)" --cases custom-ui'));
   assert.ok(packageSmoke.includes('without provider projections'));
-  assert.ok(packageSmoke.includes('integrates three fixture providers through repair and uninstall'));
+  assert.ok(packageSmoke.includes('integrates fixture providers through repair and uninstall'));
+  assert.ok(packageSmoke.includes('codex,antigravity,claude,claude-desktop'));
+  assert.ok(accept.includes('verify_npm_acceptance_artifact.mjs "$candidate" "$receipt"'));
   assert.ok(acceptWindows.startsWith('    needs: stage\n'));
   assert.ok(acceptWindows.includes('runs-on: windows-latest'));
   assert.ok(acceptWindows.includes('AFYX_NPM_RELEASE_TARBALL=$candidate'));

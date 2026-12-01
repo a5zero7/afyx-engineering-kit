@@ -535,6 +535,27 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.match(output, /FAIL|not found|BLOCKED/i);
   });
 
+  test('packaged Claude workspace installation keeps MCP runtime configuration portable', () => {
+    const f = fixture(join(tempRoot, 'claude-workspace'), tools, mockBinDir, true);
+    const config = join(f.workspace, '.mcp.json');
+    const foreign = { type: 'stdio', command: 'foreign', args: ['workspace-fixture'] };
+    const scope = ['--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', f.workspace, '--skills-root', f.skills];
+    const selection = ['--preset', 'custom', '--custom-component', 'afyx-efficient-coding', '--custom-component', 'afyx-graph'];
+    writeFileSync(config, JSON.stringify({ mcpServers: { foreign } }));
+    runLifecycle(f, 'install', [...scope, ...selection, ...installSafety]);
+    const installed = JSON.parse(readFileSync(config, 'utf8')).mcpServers;
+    assert.deepEqual(installed.foreign, foreign);
+    assert.equal(installed.afyx_graph.command, 'node');
+    assert.ok(installed.afyx_graph.args[0].startsWith('${AFYX_GRAPH_RUNTIME_ROOT}/'));
+    assert.ok(existsSync(join(f.workspace, '.claude', 'skills', 'afyx-efficient-coding', 'SKILL.md')));
+    const claimFile = join(f.workspace, '.claude', '.afyx-provider-ownership.json');
+    assert.equal(JSON.parse(readFileSync(claimFile, 'utf8')).entries.afyx_graph.configPath, '.mcp.json');
+    runLifecycle(f, 'verify', [...scope, ...selection]);
+    runLifecycle(f, 'uninstall', [...scope, '--remove-provider-configuration', '--component', 'afyx-efficient-coding', '--non-interactive']);
+    assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { mcpServers: { foreign } });
+    assert.equal(existsSync(join(f.workspace, '.claude', 'skills', 'afyx-efficient-coding', 'SKILL.md')), false);
+  });
+
   test('packaged CLI doctor runs diagnostic checks with isolated mock host', () => {
     const res = spawnSync(process.execPath, [
       cliPath,
