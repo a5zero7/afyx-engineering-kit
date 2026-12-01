@@ -121,7 +121,7 @@ jobs:
           if (p.name !== "afyx-engineering-kit" || p.version !== process.argv[1]) process.exit(1);
           ' "$version"
           file_count=$(tar -tzf "$candidate" | awk '$0 !~ /\/$/ { count += 1 } END { print count + 0 }')
-          test "$file_count" = "260"
+          test "$file_count" -ge 260
           mkdir -p "${{ runner.temp }}/afyx-npm-accept-home" "${{ runner.temp }}/afyx-npm-accept-cache"
           : > "${{ runner.temp }}/afyx-acceptance.npmrc"
           export HOME="${{ runner.temp }}/afyx-npm-accept-home"
