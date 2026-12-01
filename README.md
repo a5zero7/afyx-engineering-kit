@@ -252,7 +252,7 @@ linked a local development build globally, remove the link with
 
 ## Quick start
 
-Claude Code supports user and team-workspace configuration. Claude Desktop Chat is an optional global provider with skill ZIP upload through **Settings → Skills**. See the [installation guide](docs/INSTALLATION.md#claude-desktop-and-team-workspaces) for host configuration, workspace approval, and runtime paths.
+Claude Code supports user and team-workspace configuration. Claude Desktop Chat is an optional global provider with skill ZIP upload through **Settings → Skills**. See the [installation guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLATION.md#claude-desktop-and-team-workspaces) for host configuration, workspace approval, and runtime paths.
 
 ### Prerequisites
 

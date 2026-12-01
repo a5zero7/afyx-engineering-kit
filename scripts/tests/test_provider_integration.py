@@ -84,10 +84,10 @@ console.log(JSON.stringify({{
             payload["contract"]["operations"],
             ["inspect", "plan", "apply", "verify", "uninstall"],
         )
-        self.assertEqual(payload["providers"], ["codex", "antigravity", "claude"])
+        self.assertEqual(payload["providers"], ["codex", "antigravity", "claude", "claude-desktop"])
         self.assertEqual(
             payload["methods"],
-            {"codex": True, "antigravity": True, "claude": True},
+            {"codex": True, "antigravity": True, "claude": True, "claude-desktop": True},
         )
         self.assertEqual(
             payload["scopes"],
@@ -95,6 +95,7 @@ console.log(JSON.stringify({{
                 "codex": ["global"],
                 "antigravity": ["global"],
                 "claude": ["global", "workspace"],
+                "claude-desktop": ["global"],
             },
         )
 

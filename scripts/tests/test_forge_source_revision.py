@@ -28,7 +28,7 @@ class ForgeSourceRevisionTests(unittest.TestCase):
     def package(self, root, marker):
         package = root / "package"
         (package / "scripts").mkdir(parents=True)
-        for name in ["install-afyx-forge.sh", "install-afyx-forge.ps1", "afyx-forge-artifact.mjs"]:
+        for name in ["install-afyx-forge.sh", "install-afyx-forge.ps1", "afyx-forge-artifact.mjs", "afyx-runtime-drift.mjs"]:
             shutil.copyfile(ROOT / "scripts" / name, package / "scripts" / name)
         shutil.copytree(ROOT / "afyx-forge", package / "afyx-forge", ignore=shutil.ignore_patterns("test"))
         (package / ".afyx-source-revision").write_text(marker, encoding="utf-8")

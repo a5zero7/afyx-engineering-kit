@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const windows = process.platform === 'win32';
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'afyx-v135-native-'));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'afyx-v135-native-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const profile = join(root, 'profile');
   const skills = join(profile, 'skills');

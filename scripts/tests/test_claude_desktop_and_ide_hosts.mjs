@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import { detectClaudeHost, discoverProviderInventory, selectableProviderIds } fr
 import { runProviderLifecycle } from '../afyx-provider-integration.mjs';
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'afyx-v135-desktop-'));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'afyx-v135-desktop-'));
   const backupRoot = join(root, 'backups');
   const profile = {
     HOME: root, USERPROFILE: root, APPDATA: join(root, 'roaming'),

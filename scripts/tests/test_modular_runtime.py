@@ -518,7 +518,7 @@ import {{ ACCEPTED_PROVIDERS }} from {json.dumps(RUNTIME_MODULE.as_uri())};
 console.log(JSON.stringify(ACCEPTED_PROVIDERS));
 """
         providers = run_node(source)
-        self.assertEqual(providers, ["codex", "antigravity", "claude"])
+        self.assertEqual(providers, ["codex", "antigravity", "claude", "claude-desktop"])
 
     # -------------------------------------------------------------------------
     # CLI Runner Tests

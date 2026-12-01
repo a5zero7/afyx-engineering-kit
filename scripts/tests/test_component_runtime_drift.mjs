@@ -40,6 +40,10 @@ test('Graph drift skips docs commits, detects dirty changes, and verifies the in
   }
   const first = installReceipt();
   const observe = () => observeRuntimeDrift('afyx-graph', runtime, '', repo);
+  const receiptFile = join(runtime, 'metadata.json');
+  writeFileSync(receiptFile, JSON.stringify({ ...first, source_revision: 'f'.repeat(40) }));
+  assert.deepEqual(observe(), { State: 'DRIFTED', Detail: 'Installed source revision is unavailable in this checkout' });
+  writeFileSync(receiptFile, JSON.stringify(first));
   writeFileSync(join(repo, 'README.md'), '# Documentation only\n');
   assert.notEqual(commit('Docs only', 'README.md'), original);
   assert.equal(componentSource('afyx-graph', repo).revision, original);

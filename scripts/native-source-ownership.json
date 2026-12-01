@@ -3243,7 +3243,7 @@
     {
       "path": "scripts/afyx-runtime-drift.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e01456b2d7411f8faf5250e274ded8a38f35a9d684f718253f7f8ec591f7c904",
+      "reviewedSha256": "489668db5bccdf33491dac4cf4bd188740c6c7a6d4b3a1fc6024618e6e425559",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {

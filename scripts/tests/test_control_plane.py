@@ -164,7 +164,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         )
         self.assertEqual(
             [item["provider"] for item in contract["providers"]],
-            ["codex", "antigravity", "claude"],
+            ["codex", "antigravity", "claude", "claude-desktop"],
         )
         self.assertEqual(contract["providers"][0]["configuration_policy"], "merge-afyx-owned-entries-only")
         self.assertEqual(contract["providers"][1]["mcp_scopes"], "global")

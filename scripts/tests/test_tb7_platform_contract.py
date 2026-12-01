@@ -50,9 +50,10 @@ console.log(JSON.stringify({{providers: Object.keys(providerAdapters), adapters}
             "codex": ["global"],
             "antigravity": ["global"],
             "claude": ["global", "workspace"],
+            "claude-desktop": ["global"],
         }
 
-        self.assertEqual(payload["providers"], ["codex", "antigravity", "claude"])
+        self.assertEqual(payload["providers"], ["codex", "antigravity", "claude", "claude-desktop"])
         for provider, scopes in expected_scopes.items():
             adapter = payload["adapters"][provider]
             self.assertEqual(

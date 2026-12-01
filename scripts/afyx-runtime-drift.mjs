@@ -107,7 +107,12 @@ export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = ro
       return state('DRIFTED', 'Component source has uncommitted edits (' + desired.revision + ')');
     }
     if (receipt.component_dirty_digest) return state('DRIFTED', 'Installed artifact came from dirty component source');
-    const recorded = componentSource(id, repo, receipt.source_revision).revision;
+    let recorded;
+    try {
+      recorded = componentSource(id, repo, receipt.source_revision).revision;
+    } catch {
+      return state('DRIFTED', 'Installed source revision is unavailable in this checkout');
+    }
     return recorded === desired.revision
       ? state('HEALTHY', 'Component-scoped source revision matches (' + recorded + ')')
       : state('DRIFTED', 'Component-scoped source revision differs (' + recorded + ' != ' + desired.revision + ')');
