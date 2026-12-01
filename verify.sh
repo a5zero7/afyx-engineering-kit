@@ -267,7 +267,8 @@ case "$AFYX_STATE" in
   INVALID) result WARN 'Afyx Graph' 'invalid metadata (optional)' ;;
   *) result WARN 'Afyx Graph' "state $AFYX_STATE: $AFYX_DETAIL (optional)" ;;
 esac
-if [[ "$AFYX_STATE" == HEALTHY ]] && command -v node >/dev/null 2>&1 && "$codex_detected" && ! "$skip_provider_configuration"; then
+if [[ "$AFYX_STATE" == HEALTHY && ",$provider_list," == *,codex,* && "$provider_scope" == global ]] &&
+  command -v node >/dev/null 2>&1 && "$codex_detected" && ! "$skip_provider_configuration"; then
   set +e
   integration_json="$(node "$PACKAGE_ROOT/scripts/afyx-mcp-integration.mjs" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js" --codex "$(command -v codex)" --codex-home "$codex_home" 2>/dev/null)"
   set -e
@@ -283,7 +284,11 @@ if [[ "$AFYX_STATE" == HEALTHY ]] && command -v node >/dev/null 2>&1 && "$codex_
   esac
   result "$level" 'Afyx Graph MCP' "${integration_state:-MCP_BLOCKED}: ${integration_detail:-integration status unavailable}"
 elif [[ "$AFYX_STATE" == HEALTHY ]] && command -v node >/dev/null 2>&1; then
-  result SKIP 'Codex Graph MCP registration' 'PROVIDER_NOT_INSTALLED'
+  if [[ ",$provider_list," != *,codex,* || "$provider_scope" != global ]] || "$skip_provider_configuration"; then
+    result SKIP 'Codex Graph MCP registration' 'PROVIDER_NOT_SELECTED'
+  else
+    result SKIP 'Codex Graph MCP registration' 'PROVIDER_NOT_INSTALLED'
+  fi
   if graph_probe="$(AFYX_PROBE_MODULE="$PACKAGE_ROOT/scripts/afyx-mcp-integration.mjs" AFYX_PROBE_ENTRY="$AFYX_PATH/current/lib/dist/bin/afyx-graph.js" node --input-type=module -e '
     import { pathToFileURL } from "node:url";
     const { probeMcp } = await import(pathToFileURL(process.env.AFYX_PROBE_MODULE).href);

@@ -43,6 +43,8 @@ function matches(pattern, file) {
 }
 const includes = project.files.filter(pattern => !pattern.startsWith('!'));
 const excludes = project.files.filter(pattern => pattern.startsWith('!')).map(pattern => pattern.slice(1));
+// npm also retains the nested Graph package's legal and readme files.
+const npmRequired = new Set(['package.json', 'afyx-graph/engine/LICENSE', 'afyx-graph/engine/README.md']);
 assert.equal(inventory.length, receipt.fileCount, 'Staged inventory size mismatch');
 assert.equal(new Set(inventory).size, inventory.length, 'Duplicate paths in staged inventory');
 const files = inventory.map(path => {
@@ -50,8 +52,8 @@ const files = inventory.map(path => {
   const file = path.slice('package/'.length);
   assert.ok(file && !file.includes('\\') && file.split('/').every(part => part && part !== '.' && part !== '..'),
     'Unsafe npm package member: ' + path);
-  assert.ok(file === 'package.json' || (includes.some(pattern => matches(pattern, file))
-    && !excludes.some(pattern => matches(pattern, file))), 'Unexpected npm package member: ' + path);
+  assert.ok((npmRequired.has(file) || includes.some(pattern => matches(pattern, file)))
+    && !excludes.some(pattern => matches(pattern, file)), 'Unexpected npm package member: ' + path);
   return file;
 });
 for (const pattern of includes) {

@@ -3189,7 +3189,7 @@
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7de9e866985ceb877a8eeac6a0e3f285a651615795df97125b7e981284c31140",
+      "reviewedSha256": "88af3bf6dace7f080c87770d23d333f629db2ec4170765cf3cb4e6dd559e9caa",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
