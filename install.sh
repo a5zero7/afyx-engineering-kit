@@ -46,7 +46,7 @@ contract_plan_ready=false
 contract_plan_actions=()
 
 usage() {
-  printf '%s\n' 'Usage: ./install.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--graph-runtime-root PATH] [--provider codex|antigravity|claude[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--codex-home PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--skip-provider-configuration] [--preset minimal|recommended|full|custom] [--custom-component ID] [--component ID=skip|install|update|repair|adopt] [--update-installed] [--force] [--validate-only] [--dry-run]'
+  printf '%s\n' 'Usage: ./install.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--graph-runtime-root PATH] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--codex-home PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--skip-provider-configuration] [--preset minimal|recommended|full|custom] [--custom-component ID] [--component ID=skip|install|update|repair|adopt] [--update-installed] [--force] [--validate-only] [--dry-run]'
 }
 
 source "$PACKAGE_ROOT/scripts/lib/afyx-cli-options.sh"
@@ -123,7 +123,8 @@ fi
 
 case "$provider_scope" in global|workspace) ;; *) printf 'Unknown provider scope: %s\n' "$provider_scope" >&2; exit 2 ;; esac
 old_ifs=$IFS; IFS=','
-for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
+if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi
+for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude|claude-desktop) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
 IFS=$old_ifs
 # A skipped implicit provider contributes no skill roots. Explicit provider
 # selection still requests skill mirroring even when MCP setup is skipped.
@@ -156,7 +157,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v1.3.4 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v1.3.5 — Linux/macOS installer (Bash)\n'
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -204,7 +205,7 @@ expected_runtime_revision() {
   printf '%s' "$kit_rev"
 }
 component_state() {
-  local id="$1" owner target expected_rev installed_rev meta_file
+  local id="$1" owner target expected_rev
   afyx_component_evaluate "$id"
   if [[ "$(afyx_component_field "$id" type)" == skill && "$AFYX_STATE" != 'NOT INSTALLED' ]]; then
     owner="$(afyx_component_field "$id" ownership)"; target="$(afyx_component_root "$id")"
@@ -216,16 +217,8 @@ component_state() {
     esac
   elif [[ "$(afyx_component_field "$id" type)" == runtime && "$AFYX_STATE" == HEALTHY ]]; then
     target="$(afyx_component_root "$id")"
-    meta_file="$target/metadata.json"
     expected_rev="$(expected_runtime_revision "$id")"
-    if [[ -f "$meta_file" ]]; then
-      installed_rev="$(sed -n 's/.*"source_revision"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta_file" | head -n 1)"
-      if [[ -z "$installed_rev" || "$installed_rev" == UNKNOWN ]]; then
-        AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed source_revision is missing'
-      elif [[ "$expected_rev" =~ ^[0-9a-f]{40}$ && "$installed_rev" != "$expected_rev" ]]; then
-        AFYX_STATE=DRIFTED; AFYX_DETAIL="Afyx ownership verified but source_revision drifted ($installed_rev != $expected_rev)"
-      fi
-    fi
+    afyx_runtime_drift "$id" "$target" "$expected_rev"
   fi
   printf '%s' "$AFYX_STATE"
 }
@@ -449,6 +442,13 @@ if [[ -n "$preset" ]]; then
     printf '%s: desired=%s; actual=%s; drift=%s; ownership=%s; repair=%s\n' "$plan_id" "$AFYX_DESIRED" "$plan_state" "$AFYX_DRIFT" "$AFYX_ACTUAL_OWNERSHIP" "$AFYX_REPAIR"
   done
 fi
+if ! "$skip_provider_configuration" && ! "$skip_graph_mcp" && [[ ",$provider_list," == *,claude-desktop,* ]]; then
+  desktop_args=(--providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)")
+  desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+  desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
+  node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" || exit $?
+  node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow || exit $?
+fi
 codex_cli_detected=false; command -v codex >/dev/null 2>&1 && codex_cli_detected=true
 antigravity_detected=false; { command -v agy >/dev/null 2>&1 || command -v antigravity >/dev/null 2>&1; } && antigravity_detected=true
 claude_cli_detected=false; command -v claude >/dev/null 2>&1 && claude_cli_detected=true
@@ -456,7 +456,7 @@ claude_vscode_detected=false
 if command -v node >/dev/null 2>&1; then
   claude_host_json="$(node "$PACKAGE_ROOT/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
   [[ "$claude_host_json" == *'"cliPresent":true'* ]] && claude_cli_detected=true
-  [[ "$claude_host_json" == *'"extensionPresent":true'* ]] && claude_vscode_detected=true
+  [[ "$claude_host_json" == *'"configurationSupported":true'* ]] && claude_vscode_detected=true
 else
   for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { claude_vscode_detected=true; break; }; done
 fi
@@ -511,7 +511,7 @@ fi
 if ! "$skip_graph_mcp" && ! "$skip_provider_configuration" && [[ ",$provider_list," == *,claude,* ]] && command -v node >/dev/null 2>&1; then
   set +e
   claude_cmd="$(command -v claude || true)"
-  claude_pre_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
+  claude_pre_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --portable-workspace --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
   if [[ -n "$claude_cmd" ]]; then claude_pre_args+=(--claude "$claude_cmd"); elif "$claude_vscode_detected"; then claude_pre_args+=(--claude-extension); fi
   [[ -n "$claude_config_dir" ]] && claude_pre_args+=(--claude-config-dir "$claude_config_dir")
   preflight_json="$(node ${claude_pre_args[@]+"${claude_pre_args[@]}"} 2>/dev/null)"; preflight_exit=$?
@@ -734,7 +734,7 @@ if ! "$skip_graph_mcp" && ! "$skip_provider_configuration" && [[ ",$provider_lis
   elif [[ -z "$node_cmd" ]]; then printf 'Node.js is required for Claude Code provider configuration.\n' >&2; exit 1
   elif [[ -f "$graph_root/current/lib/dist/bin/afyx-graph.js" ]]; then
     claude_cmd="$(command -v claude || true)"
-    claude_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$node_cmd" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
+    claude_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --portable-workspace --scope "$provider_scope" --workspace-root "$workspace_root" --node "$node_cmd" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
     if [[ -n "$claude_cmd" ]]; then claude_args+=(--claude "$claude_cmd"); elif "$claude_vscode_detected"; then claude_args+=(--claude-extension); fi
     [[ -n "$claude_config_dir" ]] && claude_args+=(--claude-config-dir "$claude_config_dir")
     provider_json="$("$node_cmd" ${claude_args[@]+"${claude_args[@]}"} --apply)" || { printf 'Claude Code provider configuration failed: %s\n' "$provider_json" >&2; exit 1; }
@@ -743,6 +743,13 @@ if ! "$skip_graph_mcp" && ! "$skip_provider_configuration" && [[ ",$provider_lis
   fi
 fi
 
+if ! "$skip_provider_configuration" && ! "$skip_graph_mcp" && [[ ",$provider_list," == *,claude-desktop,* && -f "$graph_root/current/lib/dist/bin/afyx-graph.js" ]]; then
+  if ! "$dry_run"; then
+    node "$PACKAGE_ROOT/scripts/afyx-host-bridge-lifecycle.mjs" --install --source-root "$PACKAGE_ROOT/scripts" --runtime-root "$desktop_bridge_root" || exit $?
+    node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --apply || exit $?
+    node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --apply || exit $?
+  fi
+fi
 context_result=skipped
 context_action="$(component_action afyx-context 'Afyx Context Engine' "$afyx_context_state" "$(component_version afyx-context)")"
 if [[ "$context_action" != skip ]]; then
@@ -815,7 +822,28 @@ if "$forge_companion_desired" && { [[ "$forge_action" != skip ]] || [[ "$afyx_fo
   done
 fi
 
-printf '\nInstallation Summary (v1.3.4)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
+if ! "$skip_provider_configuration" && ! "$dry_run"; then
+  if [[ ",$provider_list," == *,claude,* && "$provider_scope" == global ]]; then
+    node "$PACKAGE_ROOT/scripts/afyx-global-routing.mjs" --providers claude --claude-home "$claude_home" --apply || exit $?
+  fi
+  if [[ ",$provider_list," == *,claude-desktop,* ]]; then
+    archive_ids=()
+    for id in $(afyx_component_ids); do
+      [[ "$(afyx_component_field "$id" type)" == skill ]] || continue
+      if [[ -n "$preset" ]]; then
+        afyx_component_desired "$id" "$preset" "$custom_component_list" "$provider_list" || continue
+      else
+        [[ -f "$skills_root/$id/SKILL.md" ]] || continue
+      fi
+      archive_ids+=("$id")
+    done
+    if (("${#archive_ids[@]}" > 0)); then
+      node "$PACKAGE_ROOT/scripts/afyx-desktop-skills.mjs" apply "${AFYX_INSTALL_ROOT:-$HOME/.afyx}" "${archive_ids[@]}"
+    fi
+  fi
+fi
+
+printf '\nInstallation Summary (v1.3.5)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
 if [[ "$context_result" != skipped && "$context_result" != NOT_INSTALLED ]]; then
   printf '[NOT PROBED] Capability: afyx-work-ledger (local task ledger and integrity receipts)\n'

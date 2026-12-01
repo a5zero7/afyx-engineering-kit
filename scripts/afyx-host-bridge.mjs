@@ -12,10 +12,10 @@
 
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import readline from 'node:readline';
 
 import {
   runInstalledAfyxWorkflow,
@@ -187,6 +187,11 @@ export function serveHostMcpBridge(serverOptions = {}) {
   const outputStream = serverOptions.output ?? process.stdout;
   const exitOnShutdown = serverOptions.exitOnShutdown ?? true;
   let clientWorkspaceRoot = null;
+  const invokeWorkflow = serverOptions.invokeWorkflow ?? invokeHostWorkflow;
+  const maxConcurrent = serverOptions.maxConcurrentRequests ?? MAX_CONCURRENT_REQUESTS;
+  if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > MAX_CONCURRENT_REQUESTS) {
+    throw new TypeError('Invalid MCP concurrency limit');
+  }
   let activeRequests = 0;
   let queuedBytes = 0;
   const pendingQueue = [];
@@ -204,45 +209,66 @@ export function serveHostMcpBridge(serverOptions = {}) {
     document: serverOptions.trustedCapabilities?.document,
   });
 
+  let writeTail = Promise.resolve();
+  let writeFailure = false;
+  outputStream.on('error', () => { writeFailure = true; });
+  let shuttingDown = false;
+  let closing;
+  let resolveIdle;
   const sendResponse = (response) => {
-    outputStream.write(`${JSON.stringify(response)}\n`);
+    const line = JSON.stringify(response) + "\n";
+    writeTail = writeTail.then(async () => {
+      if (writeFailure) return;
+      let drained;
+      const cancelDrain = new AbortController();
+      const written = new Promise((resolve, reject) => {
+        if (!outputStream.write(line, error => error ? reject(error) : resolve())) {
+          inputStream.pause?.();
+          const wait = { signal: cancelDrain.signal };
+          drained = Promise.race([once(outputStream, 'drain', wait), once(outputStream, 'close', wait)]);
+        }
+      });
+      try { await Promise.all([written, drained]); }
+      finally { cancelDrain.abort(); }
+      if (drained && !shuttingDown) inputStream.resume?.();
+    }).catch(() => { writeFailure = true; });
+    return writeTail;
   };
 
-  let shuttingDown = false;
   const shutdown = () => {
-    if (shuttingDown) return;
+    if (closing) return closing;
     shuttingDown = true;
-    pendingQueue.length = 0;
-    queuedBytes = 0;
     inputStream.pause?.();
-    const boundedClose = Promise.race([
-      optional.close().then(() => 'CLOSED'),
-      new Promise((resolveTimeout) => {
-        const timer = setTimeout(() => resolveTimeout('TIMEOUT'), SHUTDOWN_TIMEOUT_MS);
-        timer.unref?.();
-      }),
-    ]);
-    boundedClose.then((outcome) => {
-      if (!exitOnShutdown) return;
-      if (outcome === 'TIMEOUT') {
-        process.stderr.write('AFYX_OPTIONAL_CLEANUP_TIMEOUT\n');
-        process.exit(1);
-      }
-      process.exit(0);
-    }, () => {
-      if (!exitOnShutdown) return;
-      process.stderr.write('AFYX_OPTIONAL_CLEANUP_FAILED\n');
-      process.exit(1);
+    for (const { request } of pendingQueue.splice(0)) {
+      sendResponse({ jsonrpc: '2.0', id: request.id, error: { code: -32001, message: 'SHUTTING_DOWN' } });
+    }
+    queuedBytes = 0;
+    const idle = activeRequests ? new Promise(resolve => { resolveIdle = resolve; }) : Promise.resolve();
+    let deadline;
+    const timeout = new Promise(resolve => { deadline = setTimeout(() => resolve('TIMEOUT'), SHUTDOWN_TIMEOUT_MS); });
+    const cleanup = idle.then(async () => {
+      await writeTail;
+      await optional.close();
+      return writeFailure ? 'FAILED' : 'CLOSED';
     });
+    closing = Promise.race([cleanup, timeout]).catch(() => 'FAILED').then(outcome => {
+      clearTimeout(deadline);
+      if (exitOnShutdown) {
+        process.removeListener('SIGTERM', shutdown);
+        process.removeListener('SIGINT', shutdown);
+        if (outcome !== 'CLOSED') process.stderr.write('AFYX_OPTIONAL_CLEANUP_' + outcome + '\n');
+        process.exit(outcome === 'FAILED' ? 1 : 0);
+      }
+      return outcome;
+    });
+    return closing;
   };
-  inputStream.on('end', shutdown);
-  inputStream.on('close', shutdown);
   if (exitOnShutdown) {
     process.once('SIGTERM', shutdown);
     process.once('SIGINT', shutdown);
   }
 
-  const dispatchRequest = async (request, frameBytes) => {
+  const dispatchRequest = async (request) => {
     const { id, method, params } = request;
     activeRequests += 1;
     try {
@@ -358,7 +384,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
             cwd: process.cwd(),
             installRoot: serverOptions.installRoot,
           });
-          const result = await invokeHostWorkflow({
+          const result = await invokeWorkflow({
             task: args.task,
             ...serverOptions,
             projectRoot: effectiveProjectRoot,
@@ -399,12 +425,15 @@ export function serveHostMcpBridge(serverOptions = {}) {
         break;
       }
     }
+    } catch {
+      sendResponse({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } });
     } finally {
-      activeRequests = Math.max(0, activeRequests - 1);
-      if (!shuttingDown && pendingQueue.length > 0 && activeRequests < MAX_CONCURRENT_REQUESTS) {
+      activeRequests--;
+      if (!activeRequests) resolveIdle?.();
+      if (!shuttingDown && pendingQueue.length > 0 && activeRequests < maxConcurrent) {
         const next = pendingQueue.shift();
         queuedBytes = Math.max(0, queuedBytes - next.frameBytes);
-        void dispatchRequest(next.request, next.frameBytes);
+        void dispatchRequest(next.request);
       }
     }
   };
@@ -423,12 +452,18 @@ export function serveHostMcpBridge(serverOptions = {}) {
       });
       return;
     }
+    if (!request || typeof request !== 'object' || Array.isArray(request)
+        || request.jsonrpc !== '2.0' || typeof request.method !== 'string'
+        || (request.id !== undefined && request.id !== null && !['string', 'number'].includes(typeof request.id))) {
+      sendResponse({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+      return;
+    }
     const { id } = request;
     if (id === undefined || id === null) {
       return;
     }
     const frameBytes = frameBuf.length;
-    if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
+    if (activeRequests >= maxConcurrent) {
       if (pendingQueue.length >= MAX_QUEUED_REQUESTS || queuedBytes + frameBytes > MAX_QUEUED_BYTES) {
         sendResponse({
           jsonrpc: '2.0',
@@ -441,7 +476,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
       queuedBytes += frameBytes;
       return;
     }
-    void dispatchRequest(request, frameBytes);
+    void dispatchRequest(request);
   };
 
   let frameChunks = [];
@@ -492,6 +527,16 @@ export function serveHostMcpBridge(serverOptions = {}) {
       handleFrame(complete);
     }
   });
+  const onInputEnd = () => {
+    if (!shuttingDown && !discardingOversized && frameBytes > 0) {
+      handleFrame(Buffer.concat(frameChunks, frameBytes));
+    }
+    frameChunks = [];
+    frameBytes = 0;
+    return shutdown();
+  };
+  inputStream.once('end', onInputEnd);
+  inputStream.once('close', onInputEnd);
   inputStream.resume?.();
 
   return { close: shutdown };

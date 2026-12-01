@@ -12,6 +12,7 @@ import {
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { detectClaudeHost } from './afyx-provider-inventory.mjs';
 import { probeMcp } from './afyx-mcp-integration.mjs';
 import { isAfyxServerEntry } from './afyx-provider-integration.mjs';
 import {
@@ -143,7 +144,29 @@ function restoreGuarded(file, before, lastKnown) {
   return sameBytes(snapshot(file), before);
 }
 
+function workspaceLaunch(options) {
+  if (options.scope !== 'workspace' || !options.portableWorkspace || Array.isArray(options.args)) return null;
+  const actual = launchArgs(options);
+  if (options.mode === 'workflow') {
+    const installation = canonicalPath(options.installRoot);
+    const suffix = '/current/afyx-host-bridge.mjs';
+    const normalized = actual[0].replaceAll('\\', '/');
+    if (!normalized.endsWith(suffix)) throw new Error('Unexpected portable Claude host bridge entry');
+    const args = ['${AFYX_HOST_BRIDGE_RUNTIME_ROOT}' + suffix, 'serve', '--mcp',
+      '--install-root', '${AFYX_INSTALL_ROOT}', '--project-root', '.', ...actual.slice(7)];
+    return { args, environment: { AFYX_INSTALL_ROOT: installation, AFYX_HOST_BRIDGE_RUNTIME_ROOT: normalized.slice(0, -suffix.length) },
+      expanded: [actual[0], ...args.slice(1).map(value => value === '${AFYX_INSTALL_ROOT}' ? installation : value)] };
+  }
+  const suffix = '/current/lib/dist/bin/afyx-graph.js';
+  const normalized = actual[0].replaceAll('\\', '/');
+  if (!normalized.endsWith(suffix)) throw new Error('Unexpected portable Claude Graph entry');
+  return { args: ['${AFYX_GRAPH_RUNTIME_ROOT}' + suffix, 'serve', '--mcp'], expanded: actual,
+    environment: { AFYX_GRAPH_RUNTIME_ROOT: normalized.slice(0, -suffix.length) } };
+}
+
 function expectedEntry(options) {
+  const portable = workspaceLaunch(options);
+  if (portable) return { type: 'stdio', command: 'node', args: portable.args };
   return {
     type: 'stdio',
     command: canonicalPath(options.node),
@@ -236,7 +259,8 @@ export function inspectClaude(options) {
   const claim = marker.entries?.[server] ?? null;
   const claimValid = claim?.provider === 'claude'
     && claim.scope === paths.nativeScope
-    && resolve(claim.configPath || '') === paths.config;
+    && ((paths.nativeScope === 'project' && claim.configPath === '.mcp.json')
+      || (typeof claim.configPath === 'string' && isAbsolute(claim.configPath) && resolve(claim.configPath) === paths.config));
   let state = 'MCP_NOT_CONFIGURED';
   let owned = false;
   if (actual) {
@@ -289,7 +313,6 @@ function escapeCmdArgument(value) {
 }
 
 export function shouldUseClaudeCli(options) {
-  if (options.extensionOnly) return false;
   if (options.claude !== undefined && options.claude !== null && String(options.claude).trim() !== '') {
     return true;
   }
@@ -307,7 +330,7 @@ function claudeRun(options, args) {
   const configuredTimeout = Number(options.providerTimeoutMs);
   const timeout = Number.isSafeInteger(configuredTimeout) && configuredTimeout > 0
     ? Math.min(configuredTimeout, 60_000) : 15_000;
-  const env = { ...process.env };
+  const env = { ...process.env, ...workspaceLaunch(options)?.environment };
   if (paths.configDirOverridden) env.CLAUDE_CONFIG_DIR = paths.configDir;
   else delete env.CLAUDE_CONFIG_DIR;
   return spawnSync(command, commandArgs, {
@@ -337,16 +360,33 @@ function requireClaudeSuccess(result, action) {
   }
 }
 
-function reportedEffectiveEntry(result) {
-  try {
-    const value = JSON.parse(String(result.stdout || '').trim());
-    if (!value || Array.isArray(value) || typeof value !== 'object') return null;
-    if (!value.entry || Array.isArray(value.entry) || typeof value.entry !== 'object') return null;
-    if (typeof value.name !== 'string' || typeof value.scope !== 'string') return null;
-    return { name: value.name, scope: value.scope, entry: value.entry };
-  } catch {
-    return null;
+export function parseClaudeMcpGet(stdout, name) {
+  const body = String(stdout ?? '').trim().replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  if (body.startsWith('{')) {
+    try {
+      const value = JSON.parse(body);
+      if (value.name !== name || typeof value.scope !== 'string' || !value.entry
+          || typeof value.entry !== 'object' || Array.isArray(value.entry)) return null;
+      return { name, scope: value.scope, connected: value.connected !== false, entry: value.entry };
+    } catch { return null; }
   }
+  const [header, ...lines] = body.split(/\r?\n/);
+  if (header.trim() !== name + ':') return null;
+  const fields = new Map();
+  for (const line of lines) {
+    const match = /^\s+(Scope|Status|Type|Command|Args):[ \t]*(.*)$/.exec(line);
+    if (!match) continue;
+    if (fields.has(match[1])) return null;
+    fields.set(match[1], match[2]);
+  }
+  if (!['Scope', 'Status', 'Command', 'Args'].every(key => fields.has(key))) return null;
+  const scopeText = fields.get('Scope');
+  const scope = /^User config\b/i.test(scopeText) ? 'user'
+    : /^Project config\b/i.test(scopeText) ? 'project'
+      : /^Local config\b/i.test(scopeText) ? 'local' : null;
+  const connected = /^(?:[✔✓]\s*)?Connected$/i.test(fields.get('Status').trim());
+  return { name, scope, connected, type: fields.get('Type'),
+    command: fields.get('Command'), argsText: fields.get('Args') };
 }
 
 function withoutAfyxServer(document, server) {
@@ -364,7 +404,7 @@ function writeClaim(inspection) {
   inspection.marker.entries[inspection.server] = {
     provider: 'claude',
     scope: inspection.paths.nativeScope,
-    configPath: inspection.paths.config,
+    configPath: inspection.paths.nativeScope === 'project' ? '.mcp.json' : inspection.paths.config,
     entry: inspection.expected,
   };
   atomicJson(inspection.paths.ownership, inspection.marker);
@@ -395,12 +435,20 @@ async function verifyClaude(options, inspection, result) {
     } catch (error) {
       return { ...result, status: 'BLOCKED', reason: 'CLAUDE_RUNTIME_UNVERIFIED', detail: error instanceof Error ? error.message : String(error) };
     }
-    const reported = reportedEffectiveEntry(native);
+    const reported = parseClaudeMcpGet(native.stdout, inspection.server);
     if (!reported) {
-      return { ...result, status: 'UNVERIFIED', reason: 'CLAUDE_EFFECTIVE_ENTRY_UNPROVEN', detail: 'Claude Code CLI succeeded but did not provide structured effective-entry identity evidence.' };
+      return { ...result, status: 'UNVERIFIED', reason: 'CLAUDE_EFFECTIVE_ENTRY_UNPROVEN', detail: 'Claude Code CLI succeeded but did not provide recognizable effective-entry identity evidence.' };
     }
-    if (reported.name !== inspection.server || reported.scope !== inspection.paths.nativeScope
-        || !entryEquivalent(reported.entry, inspection.expected)) {
+    if (!reported.connected) {
+      return { ...result, status: 'BLOCKED', reason: 'CLAUDE_NOT_CONNECTED', detail: 'Claude Code CLI did not report the approved server as connected.' };
+    }
+    const portable = workspaceLaunch(options);
+    const effective = portable ? { ...inspection.expected, args: portable.expanded } : null;
+    const candidateEntries = [inspection.expected, effective].filter(Boolean);
+    const matches = candidateEntries.some(candidate => reported.entry ? entryEquivalent(reported.entry, candidate)
+      : (reported.type === undefined || reported.type === 'stdio')
+        && reported.command === candidate.command && reported.argsText === candidate.args.join(' '));
+    if (reported.scope !== inspection.paths.nativeScope || !matches) {
       return { ...result, status: 'BLOCKED', reason: 'CLAUDE_EFFECTIVE_ENTRY_MISMATCH', detail: 'Claude Code CLI reported an effective entry that differs from the approved scope or runtime.' };
     }
   }
@@ -415,6 +463,15 @@ async function verifyClaude(options, inspection, result) {
 }
 
 export async function integrateClaude(options) {
+  const extensionHost = options.extensionOnly || options.claudeExtension;
+  if (!shouldUseClaudeCli(options) && extensionHost) {
+    const bundledCliPath = detectClaudeHost().bundledCliPath;
+    if (bundledCliPath) options = { ...options, claude: bundledCliPath };
+  }
+  const directFallback = extensionHost && !shouldUseClaudeCli(options);
+  const warnFallback = () => {
+    if (directFallback) console.warn('Claude Code CLI unavailable. Close active Claude Code sessions before using direct configuration updates.');
+  };
   let inspection;
   try {
     inspection = inspectClaude(options);
@@ -464,6 +521,7 @@ export async function integrateClaude(options) {
           );
           updateKnownState(backup);
         } else {
+          warnFallback();
           const doc = parseObject(inspection.paths.config);
           if (doc.mcpServers && doc.mcpServers[inspection.server]) {
             delete doc.mcpServers[inspection.server];
@@ -527,6 +585,7 @@ export async function integrateClaude(options) {
         );
         updateKnownState(backup);
       } else {
+        warnFallback();
         const doc = parseObject(inspection.paths.config);
         doc.mcpServers = mcpServers(doc, inspection.paths.config);
         doc.mcpServers[inspection.server] = inspection.expected;

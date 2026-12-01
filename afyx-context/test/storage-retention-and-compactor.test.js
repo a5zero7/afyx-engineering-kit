@@ -1,49 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ContextStore } from '../src/storage.js';
+import { ContextStore, readCollectionStatus, sha256 } from '../src/storage.js';
 import { CliCompactor } from '../src/cli-compactor.js';
 
-test('B14/N4: re-persisting a live segment extends freshness and persist triggers bounded collection (<=16)', async () => {
-  const stateDir = mkdtempSync(join(tmpdir(), 'afyx-ace-b14-n4-'));
+test('B3: absolute expiry, no-op persistence, and shared bounded collection use an injected clock', () => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'afyx-v135-retention-'));
   try {
-    const store = new ContextStore({
-      stateDir,
-      ownerId: 'owner-1',
-      sessionId: 'sess-1',
-      contentTtlMs: 200,
-    });
-    const seg = { id: 's1', classification: 'NORMAL', provenance: { source: 'tool' }, content: 'reused-segment-content-1234567890' };
+    let now = 1000;
+    const options = { stateDir, ownerId: 'owner-1', sessionId: 'sess-1',
+      contentTtlMs: 200, maxLifetimeMs: 300, gcMinIntervalMs: 40, clock: () => now };
+    const store = new ContextStore(options);
+    const seg = { id: 's1', classification: 'NORMAL', provenance: { source: 'fixture' }, content: 'reused-segment-content-1234567890' };
     store.persist([seg]);
-    const before = store.knownActiveDigests();
-    assert.equal(before.size, 1);
+    const reference = store.reference(seg.content);
+    const originalStat = statSync(store.sessionPath, { bigint: true });
+    store.persist([seg]);
+    assert.equal(statSync(store.sessionPath, { bigint: true }).ino, originalStat.ino);
+    assert.equal(statSync(store.sessionPath, { bigint: true }).mtimeNs, originalStat.mtimeNs);
+    assert.equal(readCollectionStatus(stateDir).timestampMs, 1000);
+    const restarted = new ContextStore(options);
+    now += 20;
+    restarted.persist([seg]);
+    assert.equal(readCollectionStatus(stateDir).timestampMs, 1000, 'GC throttle must survive process/store recreation');
+    now = 1180;
+    restarted.persist([seg]);
+    now = 1250;
+    assert.equal(restarted.retrieve(reference), seg.content);
+    restarted.persist([seg]);
+    assert.equal(JSON.parse(readFileSync(restarted.sessionPath, 'utf8')).expiresAt[sha256(seg.content)], 1300);
+    now = 1301;
+    restarted.persist([seg]);
+    assert.equal(restarted.knownActiveDigests().size, 0);
+    assert.throws(() => restarted.retrieve(reference), { code: 'REFERENCE_EXPIRED' });
+    assert.equal(existsSync(join(restarted.contentDir, sha256(seg.content) + '.txt')), false);
 
-    await new Promise((r) => setTimeout(r, 90));
-    store.persist([seg]); // should extend expiresAt to ~now + 200ms
-    await new Promise((r) => setTimeout(r, 140)); // past original 200ms, within extended 200ms!
-    assert.equal(store.knownActiveDigests().size, 1, 'sliding freshness must keep reused segment alive past initial TTL');
+    const expiredStore = new ContextStore({ ...options, sessionId: 'sess-expired', contentTtlMs: 30 });
+    expiredStore.persist(Array.from({ length: 20 }, (_, i) => ({
+      id: 'expired-' + i, classification: 'NORMAL', provenance: { source: 'fixture' }, content: 'expired-blob-' + i,
+    })));
+    now = 1360;
+    restarted.persist([seg]);
+    assert.equal(restarted.lastCollection.removed, 16);
+    assert.equal(restarted.collectExpired().removed, 4);
 
-    // Now test bounded collection (<=16) on expired unreferenced segments from another session
-    const expiredStore = new ContextStore({
-      stateDir,
-      ownerId: 'owner-1',
-      sessionId: 'sess-expired',
-      contentTtlMs: 30,
-    });
-    const batch = [];
-    for (let i = 0; i < 20; i += 1) {
-      batch.push({ id: `exp-${i}`, classification: 'NORMAL', provenance: { source: 'tool' }, content: `expired-blob-${i}-${'x'.repeat(20)}` });
-    }
-    expiredStore.persist(batch);
-    await new Promise((r) => setTimeout(r, 60));
-
-    // Trigger persist on owner-1/sess-1; #runBoundedCollection collects at most 16 expired blobs per call
-    store.persist([{ id: 's2', classification: 'NORMAL', provenance: { source: 'tool' }, content: 'fresh-segment-content-abcdef' }]);
-    assert.ok(store.lastCollection && typeof store.lastCollection.removed === 'number');
-    assert.ok(store.lastCollection.removed <= 16, `expected <= 16 deletions, got ${store.lastCollection.removed}`);
-    assert.ok(store.lastCollection.removed > 0, 'expected expired unreferenced blobs to be collected');
+    mkdirSync(join(stateDir, 'sessions', 'invalid-fixture-directory'));
+    now = 1420;
+    restarted.persist([]);
+    assert.deepEqual(readCollectionStatus(stateDir), { status: 'FAIL', timestampMs: 1420, code: 'RESOURCE_LIMIT' });
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
   }

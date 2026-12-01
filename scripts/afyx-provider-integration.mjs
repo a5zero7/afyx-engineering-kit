@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { integrate as integrateCodex, probeMcp } from './afyx-mcp-integration.mjs';
 import { inspectClaude, integrateClaude } from './afyx-claude-integration.mjs';
+import { inspectClaudeDesktop, integrateClaudeDesktop } from './afyx-claude-desktop.mjs';
 import {
   createConfigurationBackup,
   updateKnownState,
@@ -682,6 +683,7 @@ export const providerAdapters = Object.freeze({
   codex: defineProviderAdapter('codex', ['global'], integrateCodexAdapter),
   antigravity: defineProviderAdapter('antigravity', ['global'], integrateAntigravity),
   claude: defineProviderAdapter('claude', ['global', 'workspace'], integrateClaude),
+  'claude-desktop': defineProviderAdapter('claude-desktop', ['global'], integrateClaudeDesktop),
 });
 
 export function getProviderAdapter(provider) {
@@ -746,6 +748,10 @@ function providerRecoveryFiles(provider, options) {
       files.push(inspection.historicalWorkspace.paths.config, inspection.historicalWorkspace.ownership);
     }
     return { base: inspection.paths.base, files };
+  }
+  if (provider === 'claude-desktop') {
+    const { base, config, ownership } = inspectClaudeDesktop(options);
+    return { base, files: [config, ownership] };
   }
   if (provider === 'claude') {
     const inspection = inspectClaude(options);
@@ -911,6 +917,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     claude: argument('--claude'),
     claudeConfigDir: argument('--claude-config-dir') || undefined,
     claudeExtension: process.argv.includes('--claude-extension'),
+    portableWorkspace: process.argv.includes('--portable-workspace'),
     extensionOnly: process.argv.includes('--extension-only'),
     providerTimeoutMs: Number(argument('--provider-timeout-ms', '15000')),
     apply: process.argv.includes('--apply'),

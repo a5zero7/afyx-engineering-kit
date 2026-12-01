@@ -121,6 +121,7 @@ cleanup() {
 trap cleanup EXIT
 node "$ARTIFACT_TOOL" prepare --source "$SOURCE_ROOT" --target "$prepared/current" --metadata "$prepared/metadata.json" --manifest "$prepared/integrity.sha256" --revision "$revision" --provenance "$provenance"
 owned_runtime "$prepared" || { printf '%s\n' 'Prepared Afyx Context artifact failed integrity validation.' >&2; exit 1; }
+node "$PACKAGE_ROOT/scripts/afyx-runtime-drift.mjs" record afyx-context "$prepared" --local
 if [[ "$state" == HEALTHY ]]; then
   old_digest="$(sed -n 's/.*"artifact_digest"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1/p' "$runtime_root/metadata.json")"
   new_digest="$(sed -n 's/.*"artifact_digest"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1/p' "$prepared/metadata.json")"

@@ -26,12 +26,14 @@ if ($CustomComponent.Count) {
 $coreFailure = $false
 $configuredProviders = @()
 $claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
+$claudeVsCode = $false
 $claudeProbeNode = Get-Command node -ErrorAction SilentlyContinue
 if ($claudeProbeNode) {
     try {
         $claudeHostJson = (& $claudeProbeNode.Source (Join-Path $PSScriptRoot 'scripts\afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
         if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
             $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
+            $claudeVsCode = [bool]($claudeHostObj.extensionPresent -or $claudeHostObj.desktopCodeConfigured)
             if ($claudeHostObj.cliPath) { $claudeCommand = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
         }
     } catch { }
@@ -121,15 +123,7 @@ foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq '
             } catch { }
         }
     }
-    try {
-        $meta = Get-Content -Raw -LiteralPath (Join-Path $state.Path 'metadata.json') -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
-        $installedRev = if ($meta.PSObject.Properties['source_revision']) { [string]$meta.source_revision } else { '' }
-        if (-not $installedRev -or $installedRev -eq 'UNKNOWN') {
-            $state.State = 'DRIFTED'; $state.Detail = 'Afyx ownership verified but installed source_revision is missing'
-        } elseif ($expectedRev -match '^[0-9a-f]{40}$' -and $installedRev -ne $expectedRev) {
-            $state.State = 'DRIFTED'; $state.Detail = "Afyx ownership verified but source_revision drifted ($installedRev != $expectedRev)"
-        }
-    } catch { }
+    Update-AfyxRuntimeDrift -State $state -ExpectedRelease $expectedRev
 }
 if ($Preset -and $Preset -notin @('minimal', 'recommended', 'full', 'custom')) { throw "Unknown preset: $Preset" }
 if (-not $Preset -and $CustomComponent.Count) { throw '-CustomComponent requires -Preset custom.' }
@@ -140,7 +134,7 @@ foreach ($id in $CustomComponent) {
 }
 $controlPlan = if ($Preset) { Get-AfyxControlPlan -Preset $Preset -CustomComponent $CustomComponent -Provider $Provider -Context $componentContext -StateById $componentStates } else { $null }
 
-Show-AfyxBanner -Terminal $terminal -Subtitle 'Readiness Verification v1.3.4 | Midnight Circuit'
+Show-AfyxBanner -Terminal $terminal -Subtitle 'Readiness Verification v1.3.5 | Midnight Circuit'
 $gitSource = Get-Command git -ErrorAction SilentlyContinue
 if ($gitSource -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) {
     $sourceCommit = (& git -C $PSScriptRoot rev-parse HEAD 2>$null) -join ''
@@ -162,18 +156,20 @@ if ($Provider.Count -and -not $SkipProviderConfiguration) {
         $providerTool = Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'
         $providerArguments = @($providerTool, '--providers', ($Provider -join ','), '--scope', $ProviderScope,
             '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome, '--codex-home', $codexHome,
-            '--node', $nodeCommand.Source, '--entry', $entry)
+            '--node', $nodeCommand.Source, '--entry', $entry, '--verify')
         $codexHost = Get-AfyxCodexHost
         $codexCommand = if ($codexHost.State -eq 'CLI_READY') { [pscustomobject]@{ Source = $codexHost.Path } } else { $null }
         if ($codexCommand) { $providerArguments += @('--codex', $codexCommand.Source) }
         if ($claudeCommand) { $providerArguments += @('--claude', $claudeCommand.Source) }
+        elseif ($claudeVsCode) { $providerArguments += '--claude-extension' }
         if ($ClaudeConfigDir) { $providerArguments += @('--claude-config-dir', $ClaudeConfigDir) }
+        if ($ProviderScope -eq 'workspace') { $providerArguments += '--portable-workspace' }
         $providerJson = (& $nodeCommand.Source @providerArguments) -join ''
         try {
             $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20
             $configuredProviders = @($providerResult.providers | Where-Object { $_.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED') })
             foreach ($providerEntry in $providerResult.providers) {
-                $level = if ($providerEntry.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED')) { 'OK' } elseif ($providerEntry.status -in @('BLOCKED', 'INCOMPATIBLE')) { 'FAIL' } else { 'INFO' }
+                $level = if ($providerEntry.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED')) { 'OK' } elseif ($providerEntry.status -in @('BLOCKED', 'INCOMPATIBLE', 'UNVERIFIED')) { 'FAIL' } else { 'INFO' }
                 Write-Result $level "$($providerEntry.provider) MCP" "$($providerEntry.status): $($providerEntry.detail)"
                 if ($level -eq 'FAIL') { $coreFailure = $true }
             }
@@ -243,6 +239,7 @@ Write-Result 'OK' 'Archive/checksum [COMPONENT_REQUIRED:Afyx Graph]' 'Expand-Arc
 $providerExplicit = $PSBoundParameters.ContainsKey('Provider')
 $codexRequired = -not $SkipProviderConfiguration -and $providerExplicit -and ('codex' -in $Provider)
 $antigravityRequired = -not $SkipProviderConfiguration -and $providerExplicit -and ('antigravity' -in $Provider)
+if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $claudeRequired = -not $SkipProviderConfiguration -and $providerExplicit -and ('claude' -in $Provider)
 
 $codexHost = Get-AfyxCodexHost
@@ -283,14 +280,16 @@ if ($antigravityRequired) {
 }
 
 $claude = $null
-$claudeVsCode = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+if (-not $claudeProbeNode) {
+    $claudeVsCode = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode*\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
 if ($claudeRequired) {
     $claude = Get-Command claude.exe -ErrorAction SilentlyContinue
     if (-not $claude) { $claude = Get-Command claude.cmd -ErrorAction SilentlyContinue }
     if (-not $claude) { $claude = Get-Command claude -ErrorAction SilentlyContinue }
     if ($claude) {
         try {
-            $version = (& claude --version 2>$null) -join ' '
+        $version = (& $claude.Source --version 2>$null) -join ' '
             if ($LASTEXITCODE -ne 0) { throw 'version command returned non-zero exit code' }
             Write-Result 'OK' 'Claude Code host' "detected ($version)"
         } catch {
@@ -298,7 +297,7 @@ if ($claudeRequired) {
             $coreFailure = $true
         }
     } elseif ($claudeVsCode) {
-        Write-Result 'OK' 'Claude Code host' 'supported VS Code extension detected; standalone CLI is not installed'
+        Write-Result 'OK' 'Claude Code host' 'supported IDE extension or local Code settings detected'
     } else {
         Write-Result 'FAIL' 'Claude Code host' 'not found; install Claude Code CLI or the supported Claude Code VS Code extension'
         $coreFailure = $true
@@ -462,7 +461,7 @@ if (-not $usagePresent) {
 if ($Provider.Count -and $node -and -not $SkipProviderConfiguration) {
     $workflowProviders = @($Provider | Where-Object {
         ($_ -eq 'antigravity') -or
-        ($_ -eq 'claude') -or
+        ($_ -in @('claude', 'claude-desktop')) -or
         ($_ -eq 'codex' -and $ProviderScope -eq 'global')
     })
     $bridgeLifecycle = Join-Path $PSScriptRoot 'scripts\afyx-host-bridge-lifecycle.mjs'
@@ -481,6 +480,7 @@ if ($Provider.Count -and $node -and -not $SkipProviderConfiguration) {
             if ($claude) { $providerArgs += @('--claude', $claude.Source) }
             elseif ($claudeVsCode) { $providerArgs += @('--claude-extension') }
             if ($ClaudeConfigDir) { $providerArgs += @('--claude-config-dir', $ClaudeConfigDir) }
+            if ($ProviderScope -eq 'workspace') { $providerArgs += '--portable-workspace' }
             $providerJson = (& $node.Source @providerArgs 2>$null) -join ''
             try { $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20 }
             catch { $providerResult = $null }
@@ -515,6 +515,23 @@ function Write-VerificationContract {
         if ($LASTEXITCODE -ne 0) { throw 'Unable to serialize backend verification results.' }
     } finally { $OutputEncoding = $previousOutputEncoding }
 }
+if (-not $SkipProviderConfiguration -and $providerExplicit) {
+    if ('claude' -in $Provider -and $ProviderScope -eq 'global') {
+        $routing = (& node (Join-Path $PSScriptRoot 'scripts\afyx-global-routing.mjs') --providers claude --claude-home $ClaudeHome --verify) -join ''
+        try {
+            $routingResult = $routing | ConvertFrom-Json -ErrorAction Stop
+            if ($LASTEXITCODE -ne 0 -or $routingResult.providers[0].status -ne 'IN_SYNC') { throw 'Managed block unavailable or drifted' }
+            Write-Result 'OK' 'Claude Code instructions' 'Managed CLAUDE.md block matches'
+        } catch { Write-Result 'FAIL' 'Claude Code instructions' 'Managed CLAUDE.md block unavailable or drifted'; $coreFailure = $true }
+    }
+    if ('claude-desktop' -in $Provider) {
+        $archiveIds = @(Get-AfyxComponentContract | Where-Object { $_.type -eq 'skill' -and $controlPlan -and [string]$_.id -in $controlPlan.DesiredComponents } | ForEach-Object { $_.id })
+        $archiveReport = (& node (Join-Path $PSScriptRoot 'scripts\afyx-desktop-skills.mjs') verify $AfyxInstallRoot @archiveIds) -join ''
+        if ($LASTEXITCODE -eq 0) { Write-Result 'OK' 'Claude Desktop skill archives' $archiveReport }
+        else { Write-Result 'FAIL' 'Claude Desktop skill archives' 'Missing or modified archive'; $coreFailure = $true }
+    }
+}
+
 if ($coreFailure) { Write-Result 'FAIL' 'Core readiness'; Write-VerificationContract; exit 1 }
 Write-Result 'OK' 'Core readiness' 'ready; optional enhancement warnings do not affect this result'
 Write-VerificationContract

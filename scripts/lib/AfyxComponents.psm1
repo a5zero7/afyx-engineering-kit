@@ -432,6 +432,26 @@ function Get-AfyxComponentState {
     catch { return New-AfyxState $Component 'UNKNOWN' "inspection failed: $($_.Exception.Message)" '' $path }
 }
 
+function Update-AfyxRuntimeDrift {
+    param([Parameter(Mandatory)]$State, [string]$ExpectedRelease)
+    $native = Get-Command node -ErrorAction SilentlyContinue
+    $drift = $null
+    if ($native) {
+        try {
+            $script = Join-Path (Split-Path -Parent $PSScriptRoot) 'afyx-runtime-drift.mjs'
+            $output = (& $native.Source $script observe ([string]$State.Id) ([string]$State.Path) $ExpectedRelease 2>$null) -join ''
+            if ($LASTEXITCODE -eq 0) { $drift = $output -split [char]9, 2 }
+        } catch { $drift = $null }
+    }
+    if (-not $drift -or $drift.Count -ne 2 -or $drift[0] -notin @('HEALTHY', 'DRIFTED', 'UNKNOWN')) {
+        $State.State = 'UNKNOWN'
+        $State.Detail = 'Runtime drift inspection unavailable'
+    } elseif ($drift[0] -ne 'HEALTHY') {
+        $State.State = $drift[0]
+        $State.Detail = $drift[1]
+    }
+}
+
 function Get-AfyxComponentStates {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Context, [string]$ContractPath = $script:ContractPath)
@@ -440,4 +460,4 @@ function Get-AfyxComponentStates {
     }
 }
 
-Export-ModuleMember -Function Get-AfyxPlatform, Get-AfyxCodexHost, New-AfyxComponentContext, Get-AfyxComponentContract, Get-AfyxControlPlaneContract, Get-AfyxProviderRegistry, Get-AfyxDesiredComponentIds, Resolve-AfyxComponentId, Get-AfyxControlPlan, Get-AfyxComponentRoot, Test-AfyxSkillManifest, Get-AfyxSkillVersion, Get-AfyxComponentState, Get-AfyxComponentStates
+Export-ModuleMember -Function Get-AfyxPlatform, Get-AfyxCodexHost, New-AfyxComponentContext, Get-AfyxComponentContract, Get-AfyxControlPlaneContract, Get-AfyxProviderRegistry, Get-AfyxDesiredComponentIds, Resolve-AfyxComponentId, Get-AfyxControlPlan, Get-AfyxComponentRoot, Test-AfyxSkillManifest, Get-AfyxSkillVersion, Get-AfyxComponentState, Get-AfyxComponentStates, Update-AfyxRuntimeDrift

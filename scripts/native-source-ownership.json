@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 531,
+  "totalProductionFiles": 549,
   "entries": [
     {
       "path": "afyx-context/src/privacy.js",
@@ -37,7 +37,7 @@
     {
       "path": "afyx-context/src/cli.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "19dbc56a63d259fd052305a216c097d4691704cb29a599eb5ed6caff5ee23891",
+      "reviewedSha256": "dd6ba9b9762327717bb2308d78d3d1a22dbe52c62c855f566168e2d9929c4f18",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -157,7 +157,7 @@
     {
       "path": "afyx-context/src/storage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "51b5bb924e6ea4ad4dfd772094e1df2f4ed4157e26d18eea60eb4ddf2f67fac3",
+      "reviewedSha256": "2a0d24c59416b546d94d70002257457f0a86fabe8ca935f84a6d688f49462be9",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -2769,7 +2769,7 @@
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2f03b05658a8a1aeb1bd0cb08e4e31b140c7d28aff30e465558052b39ff41c13",
+      "reviewedSha256": "ea86e8445248ed517be971bc949d343b9fc9d9fab0cdd50bbedd1d67dd12c9e7",
       "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362)."
     },
     {
@@ -2787,7 +2787,7 @@
     {
       "path": "scripts/afyx-claude-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "686fee614de4904d8aba88726c9f6d5215e4a0e5a8a36894f7a8a35521cc2a1d",
+      "reviewedSha256": "0feca3b170cb16955abf490e7d4fe958df9831eec84b67bd426fc54e4d75bb99",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
     },
     {
@@ -2853,7 +2853,7 @@
     {
       "path": "scripts/afyx-global-routing.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9f0c820a13d0b0d4a315735ea592b8cb0bc0e97271ca94f10229b1732b315f2e",
+      "reviewedSha256": "fe0efd18c17aebb5d20eb0ab2e3169149790e92e1e519ada06ff8ea37cab2921",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -2883,7 +2883,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0d39b4ce1ebdb6518bd3ffeb4310d4fa285d57f3d34d6d45beee7779ebc7f96e",
+      "reviewedSha256": "e5bd51ba261740fed0abddbaeb46618b9245e40947f3fbbc111ac20e44b514f9",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed single-tool capability discovery metadata, informative JSON-RPC -32601 tool-name hints without path disclosure, and bounded --browser-session-timeout-ms CLI validation."
     },
     {
@@ -2937,7 +2937,7 @@
     {
       "path": "scripts/afyx-midnight-circuit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1aab20b8c2ff6e6f0a4f2a0284f2d291ff4ab98195a7a0fa72c97b323acb62b0",
+      "reviewedSha256": "5259716c5933c7ed62b718477118c0ee6ccee9410b327351fe4f307d07532d61",
       "evidence": "MB12 native-source review retained. MB14 AFYX-328 technical delta review: six existing pre-planning callbacks now forward keyboard focus and provider scroll offsets to the existing renderer; no new UI architecture, dependency, or upstream implementation. Regression confirms focus, visible row movement, safe cancellation and zero planning; 33 focused UI/inventory tests pass. Evidence AFYX-MB14-20261116; legal clearance remains separate."
     },
     {
@@ -2973,7 +2973,7 @@
     {
       "path": "scripts/afyx-npm-installer.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "178c50e07cf430f73d0eb085301c079dead9bca154740a0b40b24150f3543e44",
+      "reviewedSha256": "25949b369eadf44cd58c946e6e518f5b86bd76270e8282b39d98e6a5fb27bac1",
       "evidence": "Installer UX v2 universal capability summaries and CLI dispatch; AFYX-388 preserves the safe Windows Graph PATH opt-out through the npm CLI."
     },
     {
@@ -2991,19 +2991,19 @@
     {
       "path": "scripts/afyx-provider-backup.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "47f8be21cb6842c73230bbf478b0ed459524e5b5e8ea60febeee82a5b3182f27",
+      "reviewedSha256": "19e1b335c83a947291445b35dd004b868e2e09de9cbd35c49b8660fbdc6b0b67",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
     },
     {
       "path": "scripts/afyx-provider-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a0d95d1009f9748caee0e27117ac928e46634e7cd59af607ca5796b2d0de4aaa",
+      "reviewedSha256": "835241953005120aee722d337ed877ff6729ea9439b7f6686643983f32c06814",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts. POSTV1-CI-AND-TRACKD-CERTIFICATION: koreksi AFYX berdasarkan log CI dan kontrak lifecycle native."
     },
     {
       "path": "scripts/afyx-provider-inventory.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3e21019f0309fed567f946add667253c338513e0e162556fef09424f6b1f0281",
+      "reviewedSha256": "61569fa3bc7dc4b05e143b7a436da98d3e3cf9e061ca6a2fac8a92c9aeffb12d",
       "evidence": "MB12 native-source review retained. MB14 AFYX-328 technical delta review: existing filesystem inventory adds the official Antigravity extension identity and executable-presence fallback under the provider home, without launching it or claiming MCP readiness. Positive and preservation regressions pass; evidence AFYX-MB14-20261116. No upstream implementation or dependency imported; legal clearance remains separate."
     },
     {
@@ -3063,13 +3063,13 @@
     {
       "path": "scripts/install-afyx-graph.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "72d88bcad13a1b6ab09a65d18d7a13957d0b975c34a0661efa0fe6ec768ec895",
+      "reviewedSha256": "5514b2f62c74133f8cccbd584ce65d5a8bc56846630d1bb9ad0f444df931eb7b",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "scripts/install-afyx-graph.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "bce157c2667d3a61a0afb22c728868c7906da4a49b4079a68251fd95f30b04fc",
+      "reviewedSha256": "d64ec4cde9e355789ea7a7aacd99708784b566f44a5a712aa040c779c60b5b5b",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3171,25 +3171,25 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "00ead6ce538c35510e88164c2c392d3eaba1dc66d55b4f1e0a938bda2cd16bc2",
+      "reviewedSha256": "30949670e923d199834a69eeb92101aa27fb75e6dce93a03e63e4cdf12ea78cb",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "df8f4e26b017ea90c15e0e8e3700e7fbbe5588e94b2943b10ff1652615eb55c4",
+      "reviewedSha256": "3d7d4fa61c739fcf0f73f5761db37f57f50fd6bbb1fda23e863a3dde09286977",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "76c2f4427bd46a68d1be6530d3c919704b43c8c268427652342e0a335f125ce0",
+      "reviewedSha256": "c9d6f042b83dc1927c8ab4f7bd964a3f019f734fc7112c3ae1ac050f8bc1a12c",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ca4e0d59476ea9a8b329680e73eea57f2805f2d992d7e2e1e847a3d8fdcaa529",
+      "reviewedSha256": "7de9e866985ceb877a8eeac6a0e3f285a651615795df97125b7e981284c31140",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3197,6 +3197,114 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "35223b1c3c04961271c400174db5e4eda838d7345afa46f570b8caf90ee7ef68",
       "evidence": "AFYX-375 (V1.3.0-B4): Lightweight opt-in local invocation trace with bounded retention and privacy redaction."
+    },
+    {
+      "path": "install.ps1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "672549544b1e7bc70ac50518178ced61239cebdd044072a23e8e5446364f1d7e",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "package-lock.json",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "5100252f341e7f03bb937710760fc96420772defba1a7804d07e2257b6a668c1",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "package.json",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "bf5710a8877d36372b558589cae77ae0e3bfb01ec8aaeb1690cc83ee1724b17d",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/afyx-claude-desktop.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "a29fdd204a189ab3252e29ca1a5c2b6555f8c79bd2cca0407b0780e04a18b0c1",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/afyx-desktop-skills.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "b2a921c9f15f7cb01042239c7037dba31fc5eebda877b58b4c6b514749141c6a",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/afyx-doctor.ps1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "2247afa47414ce30a7bb6a51e0e88eb4ece2f0b72d8302f024bc33fb6499e3b7",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/afyx-doctor.sh",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "194d0df8361aa66710be355f84e4d46d2b8549034f50bbcaf96e53bdf8f5a7a9",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/afyx-runtime-drift.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "e01456b2d7411f8faf5250e274ded8a38f35a9d684f718253f7f8ec591f7c904",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/components.json",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "2919bb806173814a65c10b0c283982fa63c7b23c968055cce0dacd58e5ea791a",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/install-afyx-context.ps1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "dad90297d5c50187dbd27a8f96f2664a001c8efb1276c85685b49a39e8529e53",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/install-afyx-context.sh",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "88c310a1be9f1e5c111efaf3f4595f791e0599ad7250e740f47fb463e3293940",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/install-afyx-forge.ps1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "871c26a8cda084ad2c5b8ba5734f3f98724cde70cd65051a0406c2a069bcef9a",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/install-afyx-forge.sh",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "c7a099fafcc3bb896e5d1f8a8a77a370f9aa60d4d7087a1b9c7102c7460d4168",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/lib/AfyxComponents.psm1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "b08d6cce07035137518863a853124e311b5761f5f483a5e699d7d34a9fa00ce5",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/lib/afyx-components.sh",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "f8953ab8ff1c329940cf7270841d92245bd43ca52f3520afa272b335fd5bf80b",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/validate-components.py",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "e947df03d6c0e99bb56d66a61175e43d667f87e06dd8d1bab42f20bde05955d4",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "update.ps1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "536a08c9da9a2b10793aa1a51b583ba638a8dacbc14a36d136cc56631b36110f",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "verify.ps1",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "140baddeb28eb34b8ed4e7c5b90d508599d74bcd237d5c9cd08178d063947c77",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     }
   ]
 }

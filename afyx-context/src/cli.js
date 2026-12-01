@@ -4,6 +4,7 @@ import process from 'node:process';
 import { ACE_LIMITS, AfyxContextEngine, validateContextRequest } from './engine.js';
 import { collectClaudeLocalUsage, collectAntigravityLocalUsage } from './collector.js';
 import { AceError } from './errors.js';
+import { readCollectionStatus } from './storage.js';
 
 const VERSION = '0.1.0';
 
@@ -14,6 +15,7 @@ Usage:
   afyx-context reduce --state <absolute-path> --owner <id> --session <id> --input <json-file|-> [--budget <chars>]
   afyx-context get --state <absolute-path> --owner <id> --session <id> --reference <ace:v1:...>
   afyx-context usage --provider <claude|antigravity> --authorized <yes> [--provider-root <path>] [--format gemini-cli-chat/v1]
+  afyx-context retention-status --state <absolute-path>
   afyx-context --version
 `;
 }
@@ -83,6 +85,10 @@ function main() {
     return;
   }
   const parsed = options(rest);
+  if (command === 'retention-status') {
+    process.stdout.write(JSON.stringify(readCollectionStatus(required(parsed, 'state'))) + '\n');
+    return;
+  }
   if (command === 'usage') {
     const provider = required(parsed, 'provider');
     const collect = provider === 'claude' ? collectClaudeLocalUsage

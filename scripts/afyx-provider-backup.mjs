@@ -1265,7 +1265,7 @@ export function listProviderBackups(provider, backupRoot = '') {
 
 
 export function pruneOwnedProviderBackups({ providers, keep = 0, dryRun = false, backupRoot = '' }) {
-  if (!Array.isArray(providers) || providers.some((id) => !['codex', 'antigravity', 'claude'].includes(id)) ||
+  if (!Array.isArray(providers) || providers.some((id) => !['codex', 'antigravity', 'claude', 'claude-desktop'].includes(id)) ||
       !Number.isSafeInteger(keep) || keep < 0 || keep > DEFAULT_BACKUP_RETENTION_LIMIT) {
     throw new Error('PROVIDER_BACKUP_SCOPE_INVALID');
   }

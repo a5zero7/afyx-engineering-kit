@@ -24,7 +24,7 @@ workspace_root="$PWD"
 gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
 
 usage() {
-  printf '%s\n' 'Usage: ./verify.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--provider codex|antigravity|claude[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--preset minimal|recommended|full|custom] [--custom-component ID]'
+  printf '%s\n' 'Usage: ./verify.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--preset minimal|recommended|full|custom] [--custom-component ID]'
 }
 
 source "$PACKAGE_ROOT/scripts/lib/afyx-cli-options.sh"
@@ -54,7 +54,13 @@ while (($#)); do
 done
 case "$provider_scope" in global|workspace) ;; *) printf 'Unknown provider scope: %s\n' "$provider_scope" >&2; exit 2 ;; esac
 old_ifs=$IFS; IFS=','
-for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
+claude_extension=false
+if command -v node >/dev/null 2>&1; then
+  claude_host_json="$(node "$PACKAGE_ROOT/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+  [[ "$claude_host_json" != *'"configurationSupported":true'* ]] || claude_extension=true
+fi
+if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi
+for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude|claude-desktop) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
 IFS=$old_ifs
 if [[ "$skills_root_explicit" == false && "$provider_scope" == workspace && ",$provider_list," == *,antigravity,* ]]; then
   skills_root="$workspace_root/.agents/skills"
@@ -104,7 +110,7 @@ done
 IFS=$old_ifs
 
 verify_component_evaluate() {
-  local id="$1" owner target expected_rev installed_rev meta_file kit_rev manifest rev
+  local id="$1" owner target expected_rev kit_rev manifest rev
   afyx_component_evaluate "$id"
   if [[ -n "$preset" && "$(afyx_component_field "$id" type)" == skill && "$AFYX_STATE" != 'NOT INSTALLED' ]]; then
     owner="$(afyx_component_field "$id" ownership)"; target="$(afyx_component_root "$id")"
@@ -114,9 +120,8 @@ verify_component_evaluate() {
       AFYX_OWNED_MODIFIED) AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed content was modified' ;;
       *) AFYX_STATE=UNKNOWN; AFYX_DETAIL="installed ownership is $AFYX_OWNERSHIP_STATE" ;;
     esac
-  elif [[ -n "$preset" && "$(afyx_component_field "$id" type)" == runtime && "$AFYX_STATE" == HEALTHY ]]; then
+  elif [[ "$(afyx_component_field "$id" type)" == runtime && "$AFYX_STATE" == HEALTHY ]]; then
     target="$(afyx_component_root "$id")"
-    meta_file="$target/metadata.json"
     kit_rev=
     if command -v git >/dev/null 2>&1 && [[ -e "$PACKAGE_ROOT/.git" ]]; then
       kit_rev="$(git -C "$PACKAGE_ROOT" rev-parse HEAD 2>/dev/null || true)"
@@ -130,18 +135,11 @@ verify_component_evaluate() {
         expected_rev="$rev"
       fi
     fi
-    if [[ -f "$meta_file" ]]; then
-      installed_rev="$(sed -n 's/.*"source_revision"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta_file" | head -n 1)"
-      if [[ -z "$installed_rev" || "$installed_rev" == UNKNOWN ]]; then
-        AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but installed source_revision is missing'
-      elif [[ "$expected_rev" =~ ^[0-9a-f]{40}$ && "$installed_rev" != "$expected_rev" ]]; then
-        AFYX_STATE=DRIFTED; AFYX_DETAIL="Afyx ownership verified but source_revision drifted ($installed_rev != $expected_rev)"
-      fi
-    fi
+    afyx_runtime_drift "$id" "$target" "$expected_rev"
   fi
 }
 
-printf 'Afyx Engineering Kit v1.3.4 — readiness verification (Linux/macOS Bash)\n'
+printf 'Afyx Engineering Kit v1.3.5 — readiness verification (Linux/macOS Bash)\n'
 for provider_id in $(afyx_provider_ids); do
   result INFO "Provider adapter: $(afyx_provider_field "$provider_id" name)" "primary=$(afyx_provider_field "$provider_id" primary); ownership=$(afyx_provider_field "$provider_id" ownership_class); capabilities=$(afyx_provider_field "$provider_id" capabilities); policy=$(afyx_provider_field "$provider_id" configuration_policy)"
 done
@@ -218,8 +216,6 @@ if "$provider_explicit" && ! "$skip_provider_configuration"; then
     else result FAIL 'Antigravity provider' 'selected CLI is unavailable'; core_failure=true; fi
   fi
   if [[ ",$provider_list," == *,claude,* ]]; then
-    claude_extension=false
-    for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-* "$HOME"/.vscode-server/extensions/anthropic.claude-code-*; do [[ -d "$extension" ]] && { claude_extension=true; break; }; done
     if command -v claude >/dev/null 2>&1 || "$claude_extension"; then
       result OK 'Claude Code provider' 'CLI or supported VS Code extension detected'
     else result FAIL 'Claude Code provider' 'selected CLI and extension are unavailable'; core_failure=true; fi
@@ -307,21 +303,38 @@ if [[ ",$provider_list," == *,antigravity,* && "$AFYX_STATE" == HEALTHY ]] && co
   case "$provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Antigravity MCP' "$provider_state" ;; BLOCKED|INCOMPATIBLE) result FAIL 'Antigravity MCP' "$provider_json"; core_failure=true ;; *) result INFO 'Antigravity MCP' "${provider_state:-UNAVAILABLE}" ;; esac
   : "$provider_exit"
 fi
+if [[ ",$provider_list," == *,claude-desktop,* && "$AFYX_STATE" == HEALTHY ]] && ! "$skip_provider_configuration"; then
+  if desk_result="$(node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js" --verify)" && [[ "$desk_result" == *'"status":"CONFIGURED_RESTART_REQUIRED"'* ]]; then
+    result OK 'Claude Desktop MCP' 'Configuration verified. Restart Claude Desktop.'
+  else
+    result FAIL 'Claude Desktop MCP' 'Configuration or independent MCP handshake could not be verified'
+    core_failure=true
+  fi
+  desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+  desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
+  if bridge_result="$(node "$PACKAGE_ROOT/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$desktop_bridge_root")" &&
+    [[ "$bridge_result" == *'"status":"READY"'* ]] &&
+    desk_result="$(node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --verify)" &&
+    [[ "$desk_result" == *'"status":"CONFIGURED_RESTART_REQUIRED"'* ]]; then
+    result OK 'Claude Desktop workflow MCP' 'Configuration and independent MCP handshake verified'
+  else
+    result FAIL 'Claude Desktop workflow MCP' 'Configuration or independent MCP handshake could not be verified'
+    core_failure=true
+  fi
+fi
 if [[ ",$provider_list," == *,claude,* && "$AFYX_STATE" == HEALTHY ]] && command -v node >/dev/null 2>&1 && ! "$skip_provider_configuration"; then
   set +e
-  claude_verify_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js")
+  claude_verify_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --portable-workspace --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js")
   if command -v claude >/dev/null 2>&1; then
     claude_verify_args+=(--claude "$(command -v claude)")
-  else
-    for extension in "$HOME"/.vscode/extensions/anthropic.claude-code-* "$HOME"/.vscode-server/extensions/anthropic.claude-code-*; do
-      [[ -d "$extension" ]] && { claude_verify_args+=(--claude-extension); break; }
-    done
+  elif "$claude_extension"; then
+    claude_verify_args+=(--claude-extension)
   fi
   [[ -n "${CLAUDE_CONFIG_DIR:-}" ]] && claude_verify_args+=(--claude-config-dir "$CLAUDE_CONFIG_DIR")
-  claude_provider_json="$(node "${claude_verify_args[@]}" 2>/dev/null)"; claude_provider_exit=$?
+  claude_provider_json="$(node "${claude_verify_args[@]}" --verify 2>/dev/null)"; claude_provider_exit=$?
   set -e
   claude_provider_state="$(printf '%s' "$claude_provider_json" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')"
-  case "$claude_provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Claude Code MCP' "$claude_provider_state" ;; BLOCKED|INCOMPATIBLE) result FAIL 'Claude Code MCP' "$claude_provider_json"; core_failure=true ;; *) result INFO 'Claude Code MCP' "${claude_provider_state:-UNAVAILABLE}" ;; esac
+  case "$claude_provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Claude Code MCP' "$claude_provider_state" ;; BLOCKED|INCOMPATIBLE|PARTIAL|UNVERIFIED) result FAIL 'Claude Code MCP' "$claude_provider_json"; core_failure=true ;; *) result INFO 'Claude Code MCP' "${claude_provider_state:-UNAVAILABLE}" ;; esac
   : "$claude_provider_exit"
 fi
 
@@ -356,6 +369,30 @@ else result WARN 'Codex config' 'not found; optional MCP entries unavailable'; f
 emit_verification_contract() {
   if "$report_json"; then node "$PACKAGE_ROOT/scripts/afyx-install-contract.mjs" verification-rows ${verification_rows[@]+"${verification_rows[@]}"}; fi
 }
+if ! "$skip_provider_configuration"; then
+  if [[ ",$provider_list," == *,claude,* && "$provider_scope" == global ]]; then
+    if routing="$(node "$PACKAGE_ROOT/scripts/afyx-global-routing.mjs" --providers claude --claude-home "$claude_home" --verify)" && [[ "$routing" == *'"status": "IN_SYNC"'* ]]; then
+      result OK 'Claude Code instructions' 'Managed CLAUDE.md block matches'
+    else
+      result FAIL 'Claude Code instructions' 'Managed CLAUDE.md block unavailable or drifted'; core_failure=true
+    fi
+  fi
+  if [[ ",$provider_list," == *,claude-desktop,* ]]; then
+    archive_ids=()
+    if [[ -n "$preset" ]]; then
+      for id in $(afyx_component_ids); do
+        [[ "$(afyx_component_field "$id" type)" == skill ]] || continue
+        afyx_component_desired "$id" "$preset" "$custom_component_list" "$provider_list" && archive_ids+=("$id")
+      done
+    fi
+    if node "$PACKAGE_ROOT/scripts/afyx-desktop-skills.mjs" verify "${AFYX_INSTALL_ROOT:-$HOME/.afyx}" ${archive_ids[@]+"${archive_ids[@]}"}; then
+      result OK 'Claude Desktop skill archives' 'Owned archive digests match'
+    else
+      result FAIL 'Claude Desktop skill archives' 'Missing or modified archive'; core_failure=true
+    fi
+  fi
+fi
+
 if "$core_failure"; then result FAIL 'Core readiness'; emit_verification_contract; exit 1; fi
 result OK 'Core readiness' 'ready; optional enhancement warnings do not affect this result'
 emit_verification_contract

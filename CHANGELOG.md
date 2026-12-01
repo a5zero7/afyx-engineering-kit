@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.5] - 2026-12-01
+
+- **AFYX-389:** Memverifikasi output teks Claude MCP dan menggunakan CLI bawaan ekstensi yang terverifikasi ketika CLI standalone absen. Pemeriksaan drift memakai revisi komponen dan digest payload Graph. Graph standalone tetap `1.2.1`.
+- **AFYX-390:** Membatasi umur absolut penyimpanan ACE serta menampilkan status pengumpulan sampah, menuntaskan request aktif saat Host Bridge berhenti, dan memperbaiki pelaporan lifecycle PowerShell/Bash.
+- **AFYX-391:** Menambahkan konfigurasi Claude Desktop dengan backup dan arsip skill ZIP, penemuan ekstensi lintas IDE, konfigurasi workspace yang portabel, dan lifecycle blok `CLAUDE.md`.
+- Gerbang paket memeriksa inventaris terhadap aturan manifest dan exclusion serta memverifikasi artefak yang sama sebelum publikasi.
+
 ## [1.3.4] - 2026-11-30
 
 Tanggal ini adalah target identitas rilis; ketersediaan publik hanya diklaim setelah diverifikasi pada receipt rilis.

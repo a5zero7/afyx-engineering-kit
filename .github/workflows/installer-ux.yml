@@ -74,6 +74,9 @@ jobs:
           candidate="$RUNNER_TEMP/installer-package/afyx-engineering-kit-$version.tgz"
           node scripts/tests/verify_npm_acceptance_artifact.mjs "$candidate" "$RUNNER_TEMP/installer-package/stage-receipt.json"
           AFYX_NPM_RELEASE_TARBALL="$candidate" node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs
+      - name: Verify Claude ecosystem and runtime lifecycle contracts
+        if: matrix.os == 'ubuntu-latest' || matrix.backend == 'pwsh'
+        run: node --test --test-concurrency=1 scripts/tests/test_claude_desktop_and_ide_hosts.mjs scripts/tests/test_audit4_native_lifecycle.mjs scripts/tests/test_component_runtime_drift.mjs
       - name: Focused state, binding, failure and rendering regressions
         # Native Windows tests launch CIM observers and PowerShell compilers.
         # Keep their existing deadlines while avoiding competing cold starts.

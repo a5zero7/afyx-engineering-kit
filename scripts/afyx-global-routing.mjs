@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 
 const registry = JSON.parse(readFileSync(fileURLToPath(new URL('./components.json', import.meta.url)), 'utf8'));
-const SUPPORTED = Object.freeze(registry.providers.map(p => p.provider));
+const SUPPORTED = Object.freeze(registry.providers.filter(p => p.provider !== "claude-desktop").map(p => p.provider));
 const DEFAULT_POLICY = fileURLToPath(new URL('./afyx-global-routing-policy.md', import.meta.url));
 const START = '<!-- AFYX-ADAPTIVE-ROUTING:START v1 -->';
 const END = '<!-- AFYX-ADAPTIVE-ROUTING:END v1 -->';
+const CLAUDE_START = '<!-- AFYX:BEGIN -->';
+const CLAUDE_END = '<!-- AFYX:END -->';
 const LEGACY_NAME = ['code', 'graph'].join('');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -29,7 +31,7 @@ function safeTarget(root, file) {
     cursor = parent;
   }
 }
-export function providerTargets({home = homedir(), codexHome, geminiHome, claudeHome} = {}) {
+export function providerTargets({home = homedir(), codexHome, geminiHome, claudeHome, providers = SUPPORTED} = {}) {
   function rooted(value, fallback) {
     const path = value ?? fallback;
     if (typeof path !== 'string' || !isAbsolute(path)) throw Error('GLOBAL_ROOT_MUST_BE_ABSOLUTE');
@@ -40,52 +42,61 @@ export function providerTargets({home = homedir(), codexHome, geminiHome, claude
   const gemini = rooted(geminiHome, join(base, '.gemini'));
   const claude = rooted(claudeHome ?? process.env.CLAUDE_CONFIG_DIR, join(base, '.claude'));
   const override = join(codex, 'AGENTS.override.md');
-  safeTarget(codex, override);
+  if (providers.includes('codex')) safeTarget(codex, override);
   return Object.freeze({
-    codex: {root: codex, file: existsSync(override) && readFileSync(override).length ? override : join(codex, 'AGENTS.md')},
+    codex: {root: codex, file: providers.includes('codex') && existsSync(override) && readFileSync(override).length ? override : join(codex, 'AGENTS.md')},
     antigravity: {root: gemini, file: join(gemini, 'GEMINI.md')},
     claude: {root: claude, file: join(claude, 'CLAUDE.md')},
   });
 }
-function inspectFile(file, policy) {
+function inspectFile(file, policy, provider) {
   const bytes = existsSync(file) ? readFileSync(file) : null;
   let data = '';
   if (bytes !== null) {
     try { data = decoder.decode(bytes); }
     catch { return {status:'BLOCKED_ENCODING', bytes, data:''}; }
   }
-  const start = data.indexOf(START), end = data.indexOf(END);
+  const wantedMarkers = provider === 'claude' ? [CLAUDE_START, CLAUDE_END] : [START, END];
+  const useLegacy = provider === 'claude' && (data.includes(START) || data.includes(END));
+  if (useLegacy && wantedMarkers.some(marker => data.includes(marker))) return {status:'BLOCKED_MARKER', bytes, data};
+  const [opening, closing] = useLegacy ? [START, END] : wantedMarkers;
+  const start = data.indexOf(opening), end = data.indexOf(closing);
   if ((start < 0) !== (end < 0) ||
-      (start >= 0 && (start > end || data.lastIndexOf(START) !== start || data.lastIndexOf(END) !== end))) {
+      (start >= 0 && (start > end || data.lastIndexOf(opening) !== start || data.lastIndexOf(closing) !== end))) {
     return {status:'BLOCKED_MARKER', bytes, data};
   }
   const owned = start >= 0;
-  const outside = owned ? data.slice(0,start) + data.slice(end + END.length) : data;
+  const outside = owned ? data.slice(0,start) + data.slice(end + closing.length) : data;
   const legacy = new RegExp('\\b' + LEGACY_NAME + '\\b','iu');
   const conflictLines = outside.split(/\r?\n/u)
     .flatMap((line, n) => legacy.test(line) &&
       /\b(must|always|before|first|prefer|required|mandatory|wajib|harus|priorit)/iu.test(line)
       ? [n+1] : []);
   if (conflictLines.length) return {status:'BLOCKED_CONFLICT', bytes, data, conflictLines};
-  const wanted = START + '\n' + policy.trim() + '\n' + END;
+  const wanted = wantedMarkers[0] + '\n' + policy.trim() + '\n' + wantedMarkers[1];
   if (!owned) return {status:bytes === null ? 'MISSING' : 'UNMANAGED', bytes, data, wanted};
-  const current = data.slice(start,end+END.length);
+  const current = data.slice(start,end+closing.length);
   return {status:current.replace(/\r\n/gu,'\n') === wanted ? 'IN_SYNC' : 'DRIFTED_OWNED',
-    bytes, data, wanted, start, end};
+    bytes, data, wanted, start, end: end + closing.length, legacyMarkers: useLegacy};
 }
 function writeBlock(item) {
   const eol = item.data.includes('\r\n') ? '\r\n' : '\n';
   const wanted = item.wanted.replace(/\n/gu,eol);
   if (item.start !== undefined) {
-    return Buffer.from(item.data.slice(0,item.start)+wanted+item.data.slice(item.end+END.length),'utf8');
+    return Buffer.from(item.data.slice(0,item.start)+wanted+item.data.slice(item.end),'utf8');
   }
-  return Buffer.from(item.data + (item.data && !item.data.endsWith('\n') ? eol : '') + wanted + eol,'utf8');
+  const bomLength = item.data.startsWith('\uFEFF') ? 1 : 0;
+  const next = item.provider === 'claude'
+    ? item.data.slice(0, bomLength) + wanted + eol + item.data.slice(bomLength)
+    : item.data + (item.data && !item.data.endsWith('\n') ? eol : '') + wanted + eol;
+  return Buffer.from(next, 'utf8');
 }
 function removeBlock(item) {
   if (item.start === undefined) throw Error('OWNED_BLOCK_NOT_FOUND');
   const prefix = item.data.slice(0,item.start);
-  const suffix = item.data.slice(item.end+END.length);
-  return Buffer.from(prefix + suffix.replace(/^\r?\n/u,''),'utf8');
+  const suffix = item.data.slice(item.end);
+  const insertedSeparator = item.provider !== 'claude' || (!item.legacyMarkers && /^\uFEFF?$/u.test(prefix));
+  return Buffer.from(prefix + (insertedSeparator ? suffix.replace(/^\r?\n/u, '') : suffix), 'utf8');
 }
 function backupOriginal(root, file, before) {
   if (before === null) return;
@@ -110,14 +121,14 @@ export function runGlobalRouting({operation='plan',providers=SUPPORTED,
   if(!Array.isArray(providers) || !providers.length ||
       providers.some(p=>!SUPPORTED.includes(p))) throw Error('UNSUPPORTED_PROVIDER');
   if((operation==='apply'||operation==='uninstall')&&!apply) throw Error('EXPLICIT_APPLY_REQUIRED');
-  const targets = providerTargets(roots);
+  const targets = providerTargets({ ...roots, providers });
   const policy = readFileSync(policyFile,'utf8').replace(/\r\n/gu,'\n');
   if (!policy.includes('Afyx adaptive tool routing') || policy.trim().length<100) throw Error('INVALID_POLICY');
   const inspected = [...new Set(providers)].map(provider => {
     const target=targets[provider];
     if(!target) throw Error('PROVIDER_TARGET_UNSUPPORTED');
     safeTarget(target.root,target.file);
-    return {provider,...target,...inspectFile(target.file,policy)};
+    return {provider,...target,...inspectFile(target.file,policy,provider)};
   });
   const summary = inspected.map(({provider,file,status,conflictLines}) =>
     ({provider,path:file,status,conflictLines:conflictLines??[]}));
@@ -130,7 +141,7 @@ export function runGlobalRouting({operation='plan',providers=SUPPORTED,
       if(operation==='apply' && item.status==='IN_SYNC') continue;
       if(operation==='uninstall' && !['IN_SYNC','DRIFTED_OWNED'].includes(item.status)) continue;
       if(operation==='apply' && !['MISSING','UNMANAGED','DRIFTED_OWNED'].includes(item.status)) throw Error('UNSAFE_STATE');
-      if(item.bytes!==null && sha(readFileSync(item.file))!==sha(item.bytes)) throw Error('CONCURRENT_OWNER_EDIT');
+      if (item.bytes === null ? existsSync(item.file) : !existsSync(item.file) || sha(readFileSync(item.file)) !== sha(item.bytes)) throw Error('CONCURRENT_OWNER_EDIT');
       const next = operation==='apply'?writeBlock(item):removeBlock(item);
       if(item.bytes!==null && sha(next)===sha(item.bytes)) continue;
       backupOriginal(item.root,item.file,item.bytes);

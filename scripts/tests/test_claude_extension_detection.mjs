@@ -156,6 +156,14 @@ test('RT-05: Claude host detection distinguishes all 5 states, custom dir, inval
 
 test('RT-05: Claude extension-only lifecycle is idempotent, preserves foreign MCP config, and removes only AFYX-owned entries', async (t) => {
   const root = makeTempDir(t, 'afyx-rt05-lifecycle-');
+  for (const key of ['HOME', 'USERPROFILE', 'AFYX_VSCODE_EXTENSIONS_DIR', 'VSCODE_EXTENSIONS', 'AFYX_BACKUP_ROOT']) {
+    const previous = process.env[key];
+    process.env[key] = key === 'AFYX_BACKUP_ROOT' ? join(root, 'backups') : root;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
   const workspaceRoot = join(root, 'workspace');
   const claudeConfigDir = join(root, 'claude-config');
   mkdirSync(workspaceRoot, { recursive: true });

@@ -32,6 +32,8 @@ AFYX is explicitly authorized to inspect, plan, register, update, and remove its
 
 ## 2. Universal Integration Architecture
 
+Claude Desktop Chat uses its canonical OS-specific configuration file and a separate AFYX ownership receipt. A conflicting Desktop path or foreign entry is preserved and blocks that change. AFYX verifies the managed MCP server handshake independently of the app session. The user restarts Desktop and uploads any skill ZIPs they choose to activate. Claude Code workspace MCP entries use explicit environment placeholders for installed runtimes and retain their per-project approval requirement.
+
 ```mermaid
 flowchart TD
     A["Integration Request (install / update / uninstall)"] --> B["Preflight & Capability Negotiation"]

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, isAbsolute, join, posix } from 'node:path';
 
 const [candidate, receiptPath] = process.argv.slice(2);
 assert.ok(candidate && isAbsolute(candidate) && receiptPath && isAbsolute(receiptPath),
@@ -33,4 +33,28 @@ assert.equal(readMember('package/.afyx-source-revision').trim(), revision, 'Pack
 const packed = JSON.parse(readMember('package/package.json'));
 assert.equal(packed.name, project.name);
 assert.equal(packed.version, project.version);
-console.log(JSON.stringify({ revision, version: packed.version, sha256: receipt.sha256, sha512: receipt.sha512 }));
+assert.deepEqual(packed.files, project.files, 'Packed allowlist differs from the reviewed source');
+
+const inventory = execFileSync(tar, ['-tzf', candidate], { encoding: 'utf8', timeout: 30_000 })
+  .split(/\r?\n/).filter(path => path && !path.endsWith('/'));
+function matches(pattern, file) {
+  if (pattern.endsWith('/**')) return file.startsWith(pattern.slice(0, -2));
+  return pattern.endsWith('/') ? file.startsWith(pattern) : posix.matchesGlob(file, pattern);
+}
+const includes = project.files.filter(pattern => !pattern.startsWith('!'));
+const excludes = project.files.filter(pattern => pattern.startsWith('!')).map(pattern => pattern.slice(1));
+assert.equal(inventory.length, receipt.fileCount, 'Staged inventory size mismatch');
+assert.equal(new Set(inventory).size, inventory.length, 'Duplicate paths in staged inventory');
+const files = inventory.map(path => {
+  assert.ok(path.startsWith('package/'), 'Invalid npm package member: ' + path);
+  const file = path.slice('package/'.length);
+  assert.ok(file && !file.includes('\\') && file.split('/').every(part => part && part !== '.' && part !== '..'),
+    'Unsafe npm package member: ' + path);
+  assert.ok(file === 'package.json' || (includes.some(pattern => matches(pattern, file))
+    && !excludes.some(pattern => matches(pattern, file))), 'Unexpected npm package member: ' + path);
+  return file;
+});
+for (const pattern of includes) {
+  assert.ok(files.some(file => matches(pattern, file)), 'Missing npm package inclusion: ' + pattern);
+}
+console.log(JSON.stringify({ revision, version: packed.version, fileCount: files.length, sha256: receipt.sha256, sha512: receipt.sha512 }));

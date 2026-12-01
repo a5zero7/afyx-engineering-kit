@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // Read-only inventory for installer presentation. Provider configuration remains
 // owned by afyx-provider-integration.mjs.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { claudeDesktopConfig } from './afyx-claude-desktop.mjs';
 
 const catalog = [
   { id: 'antigravity', name: 'Antigravity', supported: true, commands: ['agy', 'antigravity'], extension: 'google.google-antigravity' },
   { id: 'claude', name: 'Claude Code', supported: true, commands: ['claude'], extension: 'anthropic.claude-code' },
+  { id: 'claude-desktop', name: 'Claude Desktop', supported: true, commands: [] },
   { id: 'codex', name: 'Codex', supported: true, commands: ['codex'], extension: 'openai.chatgpt' },
   { id: 'cursor', name: 'Cursor', supported: false, future: true, commands: ['cursor'] },
   { id: 'opencode', name: 'OpenCode', supported: false, future: true, commands: ['opencode'] },
@@ -43,8 +45,7 @@ function resolveExtensionDirectories(home, platform, env = process.env, extraDir
     for (const part of String(configured).split(delimiter).map((v) => v.trim()).filter(Boolean)) addDir(part);
   }
   for (const extra of extraDirs || []) addDir(extra);
-  const roots = ['.vscode', '.vscode-insiders'];
-  if (platform !== 'win32') roots.push('.vscode-server');
+  const roots = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf', '.vscode-oss', '.vscode-server'];
   for (const root of roots) addDir(join(home, root, 'extensions'));
   return dirs;
 }
@@ -108,6 +109,22 @@ function extensionProducts(home, platform, env = process.env, extraDirs = []) {
   return scanExtensions(home, platform, env, extraDirs).found;
 }
 
+function bundledClaudeCli(extensions, platform) {
+  for (const { path: root } of extensions) {
+    const candidate = join(root, 'resources', 'native-binary', platform === 'win32' ? 'claude.exe' : 'claude');
+    try {
+      if (!lstatSync(root).isDirectory() || !lstatSync(join(root, 'resources')).isDirectory()
+          || !lstatSync(join(root, 'resources', 'native-binary')).isDirectory()) continue;
+      const file = lstatSync(candidate);
+      if (!file.isFile() || (platform !== 'win32' && !(file.mode & 0o111))) continue;
+      const actual = realpathSync.native(candidate);
+      const rel = relative(realpathSync.native(root), actual);
+      if (rel && !isAbsolute(rel) && !rel.startsWith('..')) return actual;
+    } catch { /* bundled CLI absent or unreadable; do not execute it */ }
+  }
+  return null;
+}
+
 export function detectClaudeHost({
   platform = process.platform,
   env = process.env,
@@ -132,10 +149,20 @@ export function detectClaudeHost({
   let configDirPresent = false;
   try { configDirPresent = statSync(configDir).isDirectory(); } catch { configDirPresent = false; }
 
+  let desktopCodeConfigured = false;
+  try {
+    const settings = join(configDir, 'settings.json');
+    const stat = lstatSync(settings);
+    if (stat.isFile() && stat.size <= 65536) {
+      const parsed = JSON.parse(readFileSync(settings, 'utf8'));
+      desktopCodeConfigured = Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
+    }
+  } catch { /* no verified local Code settings */ }
   let state = 'CLAUDE_HOST_NOT_FOUND';
   if (cliPath && claudeExtensions.length > 0) state = 'CLAUDE_CLI_AND_EXTENSION_PRESENT';
   else if (cliPath) state = 'CLAUDE_CLI_PRESENT';
   else if (claudeExtensions.length > 0) state = 'CLAUDE_VSCODE_EXTENSION_PRESENT';
+  else if (desktopCodeConfigured) state = 'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT';
   else if (claudeUnverified.length > 0 || claudeObsolete.length > 0) state = 'CLAUDE_HOST_DETECTION_UNVERIFIED';
 
   return {
@@ -144,13 +171,15 @@ export function detectClaudeHost({
     state,
     cliPresent: Boolean(cliPath),
     cliPath,
+    bundledCliPath: bundledClaudeCli(claudeExtensions, platform),
     extensionPresent: claudeExtensions.length > 0,
     extensions: claudeExtensions,
     unverifiedCandidates: claudeUnverified,
     obsoleteCandidates: claudeObsolete,
     configDir,
     configDirPresent,
-    configurationSupported: Boolean(cliPath) || claudeExtensions.length > 0,
+    desktopCodeConfigured,
+    configurationSupported: Boolean(cliPath) || claudeExtensions.length > 0 || desktopCodeConfigured,
     runtimeAuthenticated: false,
   };
 }
@@ -193,6 +222,13 @@ export function discoverProviderInventory({ platform = process.platform, env = p
   const inventory = [];
   for (const entry of catalog) {
     const products = [];
+    if (entry.id === 'claude-desktop') {
+      try {
+        const config = claudeDesktopConfig({ home, platform, env });
+        if (isFile(config)) products.push({ type: 'IDE/Desktop', name: entry.name, path: config,
+          version: null, mcp: true, configuration: 'NOT_VERIFIED' });
+      } catch { /* ambiguous or inaccessible configuration remains unverified */ }
+    }
     for (const command of entry.commands) {
       let location = commands ? commands[command] : commandPath(command, env, platform);
       if (!commands && !location && entry.id === 'antigravity' && command === 'agy') {
@@ -220,6 +256,11 @@ export function discoverProviderInventory({ platform = process.platform, env = p
       products.push({ type: 'VS Code Extension', name: entry.name, path: extension.path,
         version: extension.version || null, mcp: entry.id === 'claude', configuration: 'NOT_VERIFIED' });
     }
+    if (entry.id === 'claude' && !products.length) {
+      const host = detectClaudeHost({ platform, home, env, probe: { claude: null, extensions: [] } });
+      if (host.desktopCodeConfigured) products.push({ type: 'Local Code Configuration', name: entry.name,
+        path: host.configDir, version: null, mcp: true, configuration: 'NOT_VERIFIED' });
+    }
     if (!entry.supported && !products.length) continue;
     inventory.push({ id: entry.id, name: entry.name, supported: entry.supported,
       status: entry.supported ? 'SUPPORTED' : entry.future ? 'COMING SOON' : 'UNSUPPORTED', installed: products.length > 0,
@@ -245,7 +286,7 @@ export function formatProviderInventory(inventory) {
 
 export function selectableProviderIds(inventory) {
   return inventory.filter((provider) => provider.supported && provider.products.some((product) =>
-    product.type === 'CLI' || (provider.id === 'claude' && product.type === 'VS Code Extension')))
+    product.type === 'CLI' || ((provider.id === 'claude' && ['VS Code Extension', 'Local Code Configuration'].includes(product.type)) || (provider.id === 'claude-desktop' && product.type === 'IDE/Desktop'))))
     .map((provider) => provider.id);
 }
 

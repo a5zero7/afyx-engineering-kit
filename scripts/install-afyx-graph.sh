@@ -19,6 +19,7 @@ skip_mcp=false
 require_attestation=false
 artifact_source=
 source_revision=
+local_build_provenance=LOCAL_CLEAN_BUILD
 requested_revision=UNKNOWN
 artifact_revision=UNKNOWN
 artifact_revision_status=UNKNOWN
@@ -124,6 +125,7 @@ build_local_archive() {
     printf 'BUILD_ONLY: local source has uncommitted changes. Refusing to build an unverifiable Technical Alpha artifact; commit the changes or explicitly use --allow-dirty-source.\n' >&2
     return 1
   fi
+  if [[ -n "$dirty" ]]; then local_build_provenance=LOCAL_SOURCE_DIRTY; fi
   engine="$PACKAGE_ROOT/afyx-graph/engine"
   [[ -f "$engine/package-lock.json" ]] || { printf 'BUILD_ONLY: afyx-graph/engine/package-lock.json is missing; local source is incomplete.\n' >&2; return 1; }
   printf 'Verified release unavailable; building Afyx Graph locally from %s on %s.\n' "$source_revision" "$branch"
@@ -348,7 +350,9 @@ backup="$RECOVERY_ROOT"
 cleanup() { rm -rf -- "$transaction"; }
 trap cleanup EXIT
 
-if [[ -z "$archive_path" ]]; then
+if [[ -z "$archive_path" && -e "$PACKAGE_ROOT/.git" ]] && [[ "$(node "$PACKAGE_ROOT/scripts/afyx-runtime-drift.mjs" source afyx-graph)" == *+dirty ]]; then
+  build_local_archive
+elif [[ -z "$archive_path" ]]; then
   local_archive="$RELEASE_ROOT/$asset"
   if [[ -f "$local_archive" ]]; then
     if archive_checksum_valid "$local_archive" && archive_bundle_identity_valid "$local_archive" && read_archive_identity "$local_archive"; then
@@ -466,7 +470,11 @@ if [[ -n "$identity_extraction" ]]; then
   compiled_extraction="$(node "$ARTIFACT_IDENTITY" read-extraction-version --compiled "$bundle/lib/dist/extraction/extraction-version.js")"
   [[ "$compiled_extraction" == "$identity_extraction" ]] || { printf 'Installed artifact extraction identity mismatch: metadata %s, compiled runtime %s.\n' "$identity_extraction" "$compiled_extraction" >&2; exit 1; }
 fi
+if [[ "$artifact_source" == local-build ]]; then build_provenance="$local_build_provenance"; fi
 node "$ARTIFACT_IDENTITY" record-install --metadata "$bundle/metadata.json" --archive "$archive_path" --provenance "$artifact_source" --requested-revision "$requested_revision" --release-manifest-status "$manifest_status" --publisher-authenticity "$publisher_authenticity" --build-provenance "$build_provenance" >/dev/null
+drift_mode=--released
+[[ "$artifact_source" != local-build ]] || drift_mode=--local
+node "$PACKAGE_ROOT/scripts/afyx-runtime-drift.mjs" record afyx-graph "$bundle" "$drift_mode"
 mv "$bundle" "$transaction/prepared/current"
 cp "$transaction/prepared/current/metadata.json" "$transaction/prepared/metadata.json"
 

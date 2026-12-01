@@ -271,6 +271,7 @@ node "$(host_path "$ARTIFACT_STAGER")" \
   --provenance "$resolved_provenance" \
   --installed-at "$installed_at"
 
+node "$PACKAGE_ROOT/scripts/afyx-runtime-drift.mjs" record afyx-forge "$prepared" --local
 # Pre-swap verification
 healthy_runtime "$prepared" || { printf '%s\n' 'Staged Afyx Forge runtime failed integrity validation.' >&2; exit 1; }
 

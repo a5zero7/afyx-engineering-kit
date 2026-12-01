@@ -47,7 +47,7 @@ test('Antigravity extension-only installation is visible without claiming MCP re
 
 test('supported providers are alphabetic and unavailable products are honest', () => {
   const inventory = inspect({ commands: {}, extensions: [], desktops: {}, files: [] });
-  assert.deepEqual(inventory.map((item) => item.name), ['Antigravity', 'Claude Code', 'Codex']);
+  assert.deepEqual(inventory.map((item) => item.name), ['Antigravity', 'Claude Code', 'Claude Desktop', 'Codex']);
   assert.ok(inventory.every((item) => item.supported && !item.installed));
   assert.ok(formatProviderInventory(inventory).includes('  - Unavailable'));
 });

@@ -104,18 +104,22 @@ if ($claudeProbeNode) {
         if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
             $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
             if ($claudeHostObj.cliPath) { $claudeCommandDetected = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
-            $claudeVsCodeDetected = [bool]$claudeHostObj.extensionPresent
+            $claudeVsCodeDetected = [bool]($claudeHostObj.extensionPresent -or $claudeHostObj.desktopCodeConfigured)
             $claudeAvailabilityState = switch ([string]$claudeHostObj.state) {
                 'CLAUDE_CLI_AND_EXTENSION_PRESENT' { 'CLI_AND_EXTENSION' }
                 'CLAUDE_CLI_PRESENT' { 'CLI_AVAILABLE' }
                 'CLAUDE_VSCODE_EXTENSION_PRESENT' { 'EXTENSION_ONLY' }
+                'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT' { 'EXTENSION_ONLY' }
                 default { 'UNAVAILABLE' }
             }
         }
     } catch { }
 }
-if ($claudeAvailabilityState -eq 'UNAVAILABLE' -and -not $claudeProbeNode) {
+if ($claudeAvailabilityState -eq 'UNAVAILABLE') {
+    $claudeCommandDetected = Get-Command claude -ErrorAction SilentlyContinue
+    if (-not $claudeProbeNode) {
     $claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+    }
     $claudeAvailabilityState = if ($claudeCommandDetected -and $claudeVsCodeDetected) {
         'CLI_AND_EXTENSION'
     } elseif ($claudeCommandDetected) {
@@ -177,7 +181,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.3.4 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.3.5 | Midnight Circuit'
 }
 
 try {
@@ -273,6 +277,7 @@ if (-not $Provider.Count) {
 }
 $unknownProviders = @($Provider | Where-Object { $_ -notin $providerIds })
 if ($unknownProviders.Count) { throw "Unknown provider(s): $($unknownProviders -join ', ')" }
+if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $Provider = @($providerIds | Where-Object { $_ -in $Provider })
 $providerSkillRoots = @()
 if ('codex' -in $Provider) {
@@ -315,8 +320,18 @@ foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq '
         $state.Detail = "installed ownership is $installedOwnership"
     }
 }
+function Invoke-AfyxGitProbe([string[]]$GitArguments) {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if (-not $git) { return '' }
+    try {
+        $ErrorActionPreference = 'Continue'
+        $result = (& $git.Source -C $packageRoot @GitArguments 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0) { return $result.Trim() }
+    } catch { Write-Verbose 'Git source identity probe failed' }
+    return ''
+}
 $expectedKitRevision = if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $packageRoot '.git'))) {
-    ((& git -C $packageRoot rev-parse HEAD 2>$null) -join '').Trim()
+    Invoke-AfyxGitProbe @('rev-parse', 'HEAD')
 } elseif (Test-Path -LiteralPath (Join-Path $packageRoot '.afyx-source-revision') -PathType Leaf) {
     (Get-Content -Raw -LiteralPath (Join-Path $packageRoot '.afyx-source-revision')).Trim()
 } else { '' }
@@ -341,18 +356,7 @@ foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq '
     $state = $componentStates[$cid]
     if (-not $state -or $state.State -ne 'HEALTHY') { continue }
     $expectedRev = Get-ExpectedRuntimeRevision $cid
-    $metaPath = Join-Path $state.Path 'metadata.json'
-    try {
-        $meta = Get-Content -Raw -LiteralPath $metaPath -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
-        $installedRev = if ($meta.PSObject.Properties['source_revision']) { [string]$meta.source_revision } else { '' }
-        if (-not $installedRev -or $installedRev -eq 'UNKNOWN') {
-            $state.State = 'DRIFTED'
-            $state.Detail = 'Afyx ownership verified but installed source_revision is missing'
-        } elseif ($expectedRev -match '^[0-9a-f]{40}$' -and $installedRev -ne $expectedRev) {
-            $state.State = 'DRIFTED'
-            $state.Detail = "Afyx ownership verified but source_revision drifted ($installedRev != $expectedRev)"
-        }
-    } catch { }
+    Update-AfyxRuntimeDrift -State $state -ExpectedRelease $expectedRev
 }
 $componentActions = @{}
 $retiredComponentIds = @('prompt-master', 'headroom')
@@ -762,9 +766,9 @@ Write-AfyxStatus -Status $(if ($nodeVersion) { 'HEALTHY' } else { 'BLOCKED' }) -
 Write-AfyxStatus -Status $(if ($npmVersion) { 'HEALTHY' } else { 'SKIPPED' }) -Name 'npm [BUILD_ONLY:Afyx Graph]' -Detail $(if ($npmVersion) { $npmVersion } else { 'missing; needed only for automatic local fallback' }) -Terminal $terminal
 Write-AfyxStatus -Status HEALTHY -Name 'Archive/checksum [COMPONENT_REQUIRED:Afyx Graph]' -Detail 'Expand-Archive + Get-FileHash available' -Terminal $terminal
 $sourceIsCheckout = $gitVersion -and (Test-Path -LiteralPath (Join-Path $packageRoot '.git'))
-$sourceBranch = if ($sourceIsCheckout) { (& git -C $packageRoot branch --show-current 2>$null) -join '' } else { 'PACKAGED' }
-$sourceCommit = if ($sourceIsCheckout) { (& git -C $packageRoot rev-parse HEAD 2>$null) -join '' } elseif (Test-Path -LiteralPath (Join-Path $packageRoot '.afyx-source-revision') -PathType Leaf) { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot '.afyx-source-revision')).Trim() } else { 'unavailable' }
-$sourceDirty = if ($sourceIsCheckout) { [bool]((& git -C $packageRoot status --porcelain 2>$null) -join '') } else { $false }
+$sourceBranch = if ($sourceIsCheckout) { Invoke-AfyxGitProbe @('branch', '--show-current') } else { 'PACKAGED' }
+$sourceCommit = if ($sourceIsCheckout) { Invoke-AfyxGitProbe @('rev-parse', 'HEAD') } elseif (Test-Path -LiteralPath (Join-Path $packageRoot '.afyx-source-revision') -PathType Leaf) { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot '.afyx-source-revision')).Trim() } else { 'unavailable' }
+$sourceDirty = if ($sourceIsCheckout) { [bool](Invoke-AfyxGitProbe @('status', '--porcelain')) } else { $false }
 if (-not $sourceBranch) { $sourceBranch = 'DETACHED' }
 Write-AfyxStatus -Status $(if ($sourceDirty) { 'WARNING' } else { 'HEALTHY' }) -Name 'Source identity' -Detail "branch=$sourceBranch; commit=$sourceCommit; dirty=$sourceDirty; channel=$graphReleaseChannel" -Terminal $terminal
 Write-AfyxSection -Title 'Provider Plan' -Terminal $terminal
@@ -810,6 +814,7 @@ function Get-AfyxProviderArguments([string]$Entry) {
     if ($claudeCommandDetected) { $arguments += @('--claude', $claudeCommandDetected.Source) }
     elseif ($claudeVsCodeDetected) { $arguments += @('--claude-extension') }
     if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
+    if ($ProviderScope -eq 'workspace') { $arguments += '--portable-workspace' }
     return $arguments
 }
 function Get-AfyxWorkflowProviderArguments([string]$Entry, [string[]]$TargetProviders) {
@@ -821,6 +826,7 @@ function Get-AfyxWorkflowProviderArguments([string]$Entry, [string[]]$TargetProv
     if ($claudeCommandDetected) { $arguments += @('--claude', $claudeCommandDetected.Source) }
     elseif ($claudeVsCodeDetected) { $arguments += @('--claude-extension') }
     if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
+    if ($ProviderScope -eq 'workspace') { $arguments += '--portable-workspace' }
     return $arguments
 }
 if (-not $ValidateOnly -and -not $SkipProviderConfiguration -and -not $SkipGraphMcp -and 'antigravity' -in $Provider -and $ProviderScope -eq 'workspace') {
@@ -1203,7 +1209,7 @@ if ($shouldInstallHostBridge) {
     }
     $workflowProviders = @($Provider | Where-Object {
         ($_ -eq 'antigravity' -and $ProviderScope -eq 'global') -or
-        ($_ -eq 'claude') -or
+        ($_ -in @('claude', 'claude-desktop')) -or
         ($_ -eq 'codex' -and $ProviderScope -eq 'global')
     })
     if (-not $SkipProviderConfiguration -and -not $SkipGraphMcp -and $workflowProviders.Count -and (Test-Path -LiteralPath $hostBridgeInstalledEntry -PathType Leaf)) {
@@ -1289,6 +1295,27 @@ $usageAction = if ($controlPlan) {
     if ($actionDecisions.Contains('afyx-usage-intelligence')) { [string]$actionDecisions['afyx-usage-intelligence'] } else { [string]$actionDecisions['codex-usage-tracking'] }
 } else { Resolve-ComponentAction 'afyx-usage-intelligence' 'Usage Tracking' }
 if (-not $usageAction) { $usageAction = 'skip' }
+if (-not $SkipProviderConfiguration -and -not $WhatIfPreference) {
+    if ('claude' -in $Provider -and $ProviderScope -eq 'global') {
+        if (-not $nodeCommand) { throw 'Node.js is required to configure Claude Code instructions.' }
+        & $nodeCommand.Source (Join-Path $packageRoot 'scripts\afyx-global-routing.mjs') --providers claude --claude-home $ClaudeHome --apply
+        if ($LASTEXITCODE -ne 0) { throw 'Claude Code instruction block was not applied.' }
+    }
+    if ('claude-desktop' -in $Provider) {
+        if (-not $nodeCommand) { throw 'Node.js is required to prepare Claude Desktop skill archives.' }
+        $archiveIds = @()
+        foreach ($component in (Get-AfyxComponentContract | Where-Object { $_.type -eq 'skill' })) {
+            $id = [string]$component.id
+            if (($controlPlan -and $id -in $controlPlan.DesiredComponents) -or
+                (-not $controlPlan -and $skillActions[$id] -notin @('skip', 'adopt'))) { $archiveIds += $id }
+        }
+        if ($archiveIds.Count) {
+            & $nodeCommand.Source (Join-Path $packageRoot 'scripts\afyx-desktop-skills.mjs') apply $AfyxInstallRoot @archiveIds
+            if ($LASTEXITCODE -ne 0) { throw 'Claude Desktop skill archive preparation failed.' }
+        }
+    }
+}
+
 if ($usageAction -eq 'skip') { $summary['Usage Tracking'] = 'skipped'; Write-Host 'Usage Tracking: skipped' }
 else {
     Write-AfyxStatus -Status INFO -Name 'Usage Tracking' -Detail "$usageAction in progress" -Terminal $terminal

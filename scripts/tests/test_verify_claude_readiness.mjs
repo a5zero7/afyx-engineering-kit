@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { buildSubprocessCall, PACKAGE_ROOT, subprocessEnvironment } from '../afyx-npm-installer.mjs';
 import { decodeContract } from '../afyx-install-contract.mjs';
+import { runGlobalRouting } from '../afyx-global-routing.mjs';
 
 const windows = process.platform === 'win32';
 for (const shell of windows ? ['powershell.exe', 'pwsh.exe'] : ['bash']) {
@@ -43,6 +44,9 @@ for (const shell of windows ? ['powershell.exe', 'pwsh.exe'] : ['bash']) {
       writeFileSync(foreign, originalConfig);
       const seeded = invoke('install', { skipProviderConfiguration: true, nonInteractive: true });
       assert.equal(seeded.status, 0, `${seeded.stdout}\n${seeded.stderr}`);
+      const routing = runGlobalRouting({ operation: 'apply', apply: true, providers: ['claude'],
+        roots: { home: profile, claudeHome: join(profile, '.claude') } });
+      assert.equal(routing.status, 'APPLIED');
       if (scenario !== 'missing-host' && scenario !== 'cli-only') {
         const extension = join(profile, '.vscode/extensions/anthropic.claude-code-test');
         mkdirSync(extension, { recursive: true });

@@ -174,6 +174,7 @@ governed separately by each host's verified discovery contract:
 | **Codex** | `global` only | `~/.codex/config.toml` | `global`, `workspace` | `~/.agents/skills`, `~/.codex/skills` |
 | **Antigravity** | `global` only | `~/.gemini/config/mcp_config.json` | `global`, `workspace` (skills-only) | Global: `~/.gemini/config/skills/` (plus compatibility roots); Workspace skills-only: `<workspace>/.agents/skills/` |
 | **Claude Code** | `global`, `workspace` | Global: `~/.claude.json`; Workspace: `<workspace>/.mcp.json` | `global`, `workspace` | Global: `~/.claude/skills`; Workspace: `<workspace>/.claude/skills` |
+| **Claude Desktop Chat** | `global` | `Claude/claude_desktop_config.json` in the platform configuration directory | Manual upload | `desktop-skills/` under `AFYX_INSTALL_ROOT` (default `~/.afyx`) |
 
 Any MCP selection containing Codex or Antigravity must use `global`. Requesting
 Antigravity MCP at `workspace` scope is rejected fail-closed with
@@ -232,6 +233,31 @@ Note on test status: The regression suite uses hermetic mock-provider harnesses
 to validate config file serialization, schema contracts, and isolation boundaries.
 Actual live host acceptance has been verified for native Antigravity IDE and Codex CLI;
 Claude Code live host acceptance is evaluated separately.
+
+### Claude Desktop and team workspaces
+
+Select `--provider claude-desktop --provider-scope global` with a preset that includes Graph to register the Desktop MCP servers. AFYX resolves the configuration in `%APPDATA%` or the discovered MSIX package cache on Windows, `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or `~/.config` on Linux. It preserves foreign entries and backs up the configuration before an owned change. Restart Claude Desktop, then upload the generated skill ZIPs in **Settings → Skills**. The local Code tab can use the native Claude skill directory. CLI and IDE detection are separate from account authentication.
+
+For Claude Code team repositories, select `--provider claude --provider-scope workspace --workspace-root <path>`. Review and commit `.mcp.json`, the workspace skill files under `.claude/skills/`, and `.claude/.afyx-provider-ownership.json` if the team wants AFYX to manage those shared entries. Set `AFYX_GRAPH_RUNTIME_ROOT` to the installed Graph runtime directory in each Claude host environment. For Workflow entries, also set `AFYX_HOST_BRIDGE_RUNTIME_ROOT` and `AFYX_INSTALL_ROOT` to the corresponding local directories. Claude requires per-project approval to launch workspace MCP servers. Cloud sessions need Node and the selected AFYX runtimes provisioned in their own environment.
+
+For Claude Agent SDK use, load user settings explicitly and configure the Graph runtime path for the SDK process.
+
+```javascript
+import { query } from '@anthropic-ai/claude-agent-sdk';
+import { join } from 'node:path';
+
+const options = {
+  settingSources: ['user'],
+  mcpServers: {
+    afyx_graph: {
+      type: 'stdio',
+      command: 'node',
+      args: [join(process.env.AFYX_GRAPH_RUNTIME_ROOT, 'current', 'lib', 'dist', 'bin', 'afyx-graph.js'), 'serve', '--mcp'],
+    },
+  },
+};
+const run = query({ prompt: 'Find the tests affected by the current source changes.', options });
+```
 
 Preview with `-WhatIf` / `--dry-run`; verification accepts the same provider and
 scope arguments. Remove provider configuration only when explicitly requested:

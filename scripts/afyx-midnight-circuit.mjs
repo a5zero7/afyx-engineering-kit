@@ -11,7 +11,7 @@ import { GRAPH_PACKAGE_TARGETS } from './afyx-graph-targets.mjs';
 import { detectInstallerEnvironment, environmentLines, recordBackendExecution } from './afyx-installer-environment.mjs';
 
 const stages = ['DETECT', 'SELECT', 'CONFIGURE', 'REVIEW / APPLY', 'FINISH'];
-const supported = ['antigravity', 'claude', 'codex'];
+const supported = ['antigravity', 'claude', 'claude-desktop', 'codex'];
 
 export function terminalMode({ input = process.stdin, output = process.stdout, env = process.env, requested = 'auto' } = {}) {
   const interactive = Boolean(input.isTTY && output.isTTY && !env.CI);
@@ -40,7 +40,8 @@ export function providerExtensionOnly(entry) {
 export function providerSelectable(entry, platform = process.platform) {
   const types = new Set((entry.products || []).map((product) => product.type));
   if (entry.id === 'antigravity') return types.has('CLI') || (platform === 'win32' && types.has('IDE/Desktop'));
-  if (entry.id === 'claude') return types.has('CLI') || types.has('VS Code Extension');
+  if (entry.id === 'claude') return types.has('CLI') || types.has('VS Code Extension') || types.has('Local Code Configuration');
+  if (entry.id === 'claude-desktop') return types.has('IDE/Desktop');
   if (entry.id === 'codex') return types.has('CLI');
   return false;
 }
@@ -164,7 +165,7 @@ export function renderFrame({ stage = 0, providers = [], providerSummary, select
     const statusText = entry.supported === false
       ? 'COMING SOON'
       : providerExtensionOnly(entry)
-        ? 'VS Code extension only — standalone CLI required for MCP registration'
+        ? (entry.id === 'claude' ? 'IDE extension only — MCP configuration supported' : 'VS Code extension only — standalone CLI required for MCP registration')
         : products.length ? 'detected' : 'not detected';
     return [`${entry.name}: ${statusText}`, ...products.map((product) => `  ${product}`)];
   });
@@ -417,7 +418,7 @@ export async function runMidnightCircuit({ input = process.stdin, output = proce
       step = 3;
     } else if (step === 3) {
       const scopeOptions = [{ id: 'global', label: 'Global provider scope' }];
-      if (!provider.includes('codex') && !provider.includes('antigravity')) scopeOptions.push({ id: 'workspace', label: 'Workspace provider scope' });
+      if (!provider.includes('codex') && !provider.includes('antigravity') && !provider.includes('claude-desktop')) scopeOptions.push({ id: 'workspace', label: 'Workspace provider scope' });
       const chosen = await choose({ input, output, frame: (rows, _cursor, view) => frame(2, rows, [`Preset: ${preset}`, `Components: ${selectedComponents().join(', ')}`, `Provider: ${provider.join(', ') || 'skipped'}`], '↑/↓: move  Enter: choose  Esc: back', view), options: scopeOptions, selected: Math.max(0, scopeOptions.findIndex((item) => item.id === scope)) });
       if (chosen === null) { step = 2; continue; }
       scope = chosen;

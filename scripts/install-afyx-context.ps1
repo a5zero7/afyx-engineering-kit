@@ -122,6 +122,8 @@ try {
     New-Item -ItemType Directory -Path $prepared | Out-Null
     & node $artifactTool prepare --source $sourceRoot --target (Join-Path $prepared 'current') --metadata (Join-Path $prepared 'metadata.json') --manifest (Join-Path $prepared 'integrity.sha256') --revision $revision --provenance $provenance
     if ($LASTEXITCODE -ne 0 -or -not (Test-OwnedRuntime $prepared)) { throw 'Prepared Afyx Context artifact failed integrity validation.' }
+    & node (Join-Path $packageRoot 'scripts\afyx-runtime-drift.mjs') record afyx-context $prepared --local
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to record Context runtime identity.' }
     if ($state -eq 'HEALTHY') {
         $oldDigest = (Get-Content -Raw -LiteralPath (Join-Path $RuntimeRoot 'metadata.json') | ConvertFrom-Json).artifact_digest
         $newDigest = (Get-Content -Raw -LiteralPath (Join-Path $prepared 'metadata.json') | ConvertFrom-Json).artifact_digest

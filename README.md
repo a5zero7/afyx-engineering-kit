@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.3.4.** Bounded release scope. Check the Git tag and
+**Kit version 1.3.5.** Bounded release scope. Check the Git tag and
 npm registry for publication status. The Kit tarball includes Windows
 PowerShell scripts and a Graph command launcher. Verify its source
 revision and SHA-256 before running it.
@@ -87,7 +87,7 @@ installable IDs, presets, supported platforms, and ownership. Consult the
 
 ## Kit and component versions
 
-The Kit version is `1.3.4`. Independent component versions
+The Kit version is `1.3.5`. Independent component versions
 track their individual CLI and contract compatibility. The Kit version tracks
 distribution and installer releases, so a component can retain its version
 while the Kit evolves. Check the release notes for distribution status.
@@ -251,6 +251,8 @@ linked a local development build globally, remove the link with
 `npm uninstall -g afyx-engineering-kit` before testing the registry package.
 
 ## Quick start
+
+Claude Code supports user and team-workspace configuration. Claude Desktop Chat is an optional global provider with skill ZIP upload through **Settings → Skills**. See the [installation guide](docs/INSTALLATION.md#claude-desktop-and-team-workspaces) for host configuration, workspace approval, and runtime paths.
 
 ### Prerequisites
 

@@ -6,6 +6,8 @@ import { canPersistSegment } from './privacy.js';
 import { AceError, assertNonEmpty } from './errors.js';
 
 const CONTENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
+const GC_MIN_INTERVAL_MS = 60_000;
 const STATE_FORMAT = 'ace.state/v1';
 const SESSION_FORMAT = 'ace.session/v1';
 const MAX_STATE_METADATA_BYTES = 65_536;
@@ -83,8 +85,21 @@ function readContentFile(target) {
   return fs.readFileSync(target, 'utf8');
 }
 
+export function readCollectionStatus(stateDir) {
+  if (typeof stateDir !== 'string' || !path.isAbsolute(stateDir)) throw new AceError('INVALID_INPUT', 'stateDir must be absolute');
+  assertNoAliases(stateDir);
+  const file = path.join(stateDir, 'state.json');
+  if (!fs.existsSync(file)) return { status: 'NOT_RUN' };
+  assertRegularFile(file);
+  if (fs.statSync(file).size > MAX_STATE_METADATA_BYTES) throw new AceError('RESOURCE_LIMIT', 'ACE state receipt exceeds the metadata limit');
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (manifest?.format !== STATE_FORMAT || !/^[0-9a-f]{64}$/.test(manifest.ownerHash)) throw new AceError('INVALID_STATE', 'ACE state receipt is unverified');
+  return manifest.gc ?? { status: 'NOT_RUN' };
+}
+
 export class ContextStore {
-  constructor({ stateDir, ownerId, sessionId, lockTimeoutMs, lockRetryMs, contentTtlMs = CONTENT_TTL_MS } = {}) {
+  constructor({ stateDir, ownerId, sessionId, lockTimeoutMs, lockRetryMs, contentTtlMs = CONTENT_TTL_MS,
+    maxLifetimeMs = MAX_LIFETIME_MS, gcMinIntervalMs = GC_MIN_INTERVAL_MS, clock = Date.now } = {}) {
     assertNonEmpty(stateDir, 'stateDir');
     assertNonEmpty(ownerId, 'ownerId');
     assertNonEmpty(sessionId, 'sessionId');
@@ -99,7 +114,14 @@ export class ContextStore {
     if (!Number.isSafeInteger(contentTtlMs) || contentTtlMs < 1 || contentTtlMs > 365 * 24 * 60 * 60 * 1000) {
       throw new AceError('INVALID_INPUT', 'contentTtlMs must be a positive duration of at most one year');
     }
+    if (!Number.isSafeInteger(maxLifetimeMs) || maxLifetimeMs < 1 || maxLifetimeMs > 365 * 24 * 60 * 60 * 1000
+        || !Number.isSafeInteger(gcMinIntervalMs) || gcMinIntervalMs < 1 || typeof clock !== "function") {
+      throw new AceError('INVALID_INPUT', 'invalid lifetime, GC interval, or clock');
+    }
     this.contentTtlMs = contentTtlMs;
+    this.maxLifetimeMs = maxLifetimeMs;
+    this.gcMinIntervalMs = gcMinIntervalMs;
+    this.clock = clock;
     this.stateDir = path.resolve(stateDir);
     this.ownerHash = sha256(ownerId);
     this.sessionHash = sha256(sessionId);
@@ -223,6 +245,12 @@ export class ContextStore {
           !Number.isSafeInteger(expiry) || expiry < 1))) {
       throw new AceError('INVALID_SESSION', 'session content expiration metadata is malformed');
     }
+    if (session.firstSeenAt !== undefined &&
+        (!session.firstSeenAt || typeof session.firstSeenAt !== "object" || Array.isArray(session.firstSeenAt) ||
+        Object.entries(session.firstSeenAt).some(([digest, timestamp]) => !known.has(digest) ||
+          !Number.isSafeInteger(timestamp) || timestamp < 0))) {
+      throw new AceError('INVALID_SESSION', 'session first-seen metadata is malformed');
+    }
     for (const [digest, observations] of Object.entries(session.records)) {
       if (!known.has(digest) || !Array.isArray(observations) || observations.length > MAX_OBSERVATIONS_PER_CONTENT) {
         throw new AceError('INVALID_SESSION', 'session provenance records are malformed');
@@ -276,7 +304,7 @@ export class ContextStore {
   knownActiveDigests() {
     return this.withExclusiveAccess(() => {
       const session = this.#readSession();
-      const now = Date.now();
+      const now = this.clock();
       return new Set(session.content.filter((digest) => (session.expiresAt?.[digest] ?? Infinity) > now));
     });
   }
@@ -287,7 +315,7 @@ export class ContextStore {
   snapshotAndPersist(segments) {
     const knownBefore = this.withExclusiveAccess(() => {
       const session = this.#readSession();
-      const now = Date.now();
+      const now = this.clock();
       const known = new Set(session.content.filter((digest) => (session.expiresAt?.[digest] ?? Infinity) > now));
       this.#persist(segments);
       return known;
@@ -306,9 +334,26 @@ export class ContextStore {
     if (this.#collecting) return;
     this.#collecting = true;
     try {
-      this.lastCollection = this.collectExpired({ maxDeletes: 16 });
+      this.withExclusiveAccess(() => {
+        const file = path.join(this.stateDir, 'state.json');
+        const manifest = this.#readJson(file, 'INVALID_STATE', MAX_STATE_METADATA_BYTES);
+        if (manifest.format !== STATE_FORMAT || manifest.ownerHash !== this.ownerHash) throw new AceError('FOREIGN_STATE', 'ACE state receipt is unverified');
+        const now = this.clock();
+        if (Number.isSafeInteger(manifest.gc?.timestampMs) && now - manifest.gc.timestampMs < this.gcMinIntervalMs) return;
+        const started = { status: 'RUNNING', timestampMs: now };
+        atomicJson(file, { ...manifest, gc: started }, MAX_STATE_METADATA_BYTES);
+        try {
+          this.lastCollection = this.#collectExpired(16);
+          manifest.gc = { ...started, status: 'PASS', ...this.lastCollection };
+        } catch (error) {
+          const code = error instanceof AceError ? error.code : 'GC_IO_ERROR';
+          this.lastCollection = { error: code, removed: 0 };
+          manifest.gc = { ...started, status: 'FAIL', code };
+        }
+        atomicJson(file, manifest, MAX_STATE_METADATA_BYTES);
+      });
     } catch (error) {
-      this.lastCollection = { error: error instanceof Error ? error.message : String(error), removed: 0 };
+      this.lastCollection = { error: error instanceof AceError ? error.code : 'GC_METADATA_IO_ERROR', removed: 0 };
     } finally {
       this.#collecting = false;
     }
@@ -319,7 +364,9 @@ export class ContextStore {
     const known = new Set(session.content);
     const records = { ...session.records };
     const expiresAt = { ...session.expiresAt };
-    const now = Date.now();
+    const firstSeenAt = { ...session.firstSeenAt };
+    let changed = false;
+    const now = this.clock();
     const expires = now + this.contentTtlMs;
     const pending = [];
     for (const segment of segments) {
@@ -327,8 +374,12 @@ export class ContextStore {
       const { content } = segment;
       const digest = sha256(content);
       known.add(digest);
-      // Sliding freshness for actively reused segments, bounded by contentTtlMs.
-      expiresAt[digest] = Math.max(expiresAt[digest] ?? 0, expires);
+      const initial = firstSeenAt[digest] ?? Math.max(0, Math.min(now, (expiresAt[digest] ?? expires) - this.contentTtlMs));
+      const expiry = Math.min(Math.max(expiresAt[digest] ?? 0, expires), initial + this.maxLifetimeMs);
+      if (firstSeenAt[digest] !== initial || expiresAt[digest] !== expiry) changed = true;
+      firstSeenAt[digest] = initial;
+      expiresAt[digest] = expiry;
+      if (expiry <= now) continue;
       const observation = {
         id: segment.id,
         classification: segment.classification,
@@ -341,15 +392,16 @@ export class ContextStore {
           throw new AceError('RESOURCE_LIMIT', `content provenance exceeds the ${MAX_OBSERVATIONS_PER_CONTENT} observation limit`);
         }
         observations.push(observation);
+        changed = true;
       }
       records[digest] = observations;
       pending.push({ content, digest, target: path.join(this.contentDir, `${digest}.txt`) });
     }
-    if (pending.length === 0) return;
+    if (!changed && pending.length === 0) return;
     if (known.size > MAX_SESSION_CONTENT) {
       throw new AceError('RESOURCE_LIMIT', `session exceeds the ${MAX_SESSION_CONTENT} content limit`);
     }
-    const nextSession = { ...session, content: [...known].sort(), records, expiresAt };
+    const nextSession = { ...session, content: [...known].sort(), records, expiresAt, firstSeenAt };
     jsonText(nextSession, MAX_SESSION_METADATA_BYTES);
     const missing = [];
     for (const { content, digest, target } of pending) {
@@ -363,44 +415,46 @@ export class ContextStore {
       }
     }
     for (const { content, target } of missing) atomicText(target, content);
-    atomicJson(this.sessionPath, nextSession, MAX_SESSION_METADATA_BYTES);
+    if (changed) atomicJson(this.sessionPath, nextSession, MAX_SESSION_METADATA_BYTES);
   }
 
   collectExpired({ maxDeletes = 64 } = {}) {
     if (!Number.isSafeInteger(maxDeletes) || maxDeletes < 1 || maxDeletes > 256) {
       throw new AceError('INVALID_INPUT', 'maxDeletes must be between 1 and 256');
     }
-    return this.withExclusiveAccess(() => {
-      const sessionsRoot = path.dirname(this.sessionDir);
-      const hashes = fs.readdirSync(sessionsRoot).sort();
-      if (hashes.length > 4096 || hashes.some((hash) => !/^[0-9a-f]{64}$/.test(hash))) {
-        throw new AceError('RESOURCE_LIMIT', 'cannot verify all ACE sessions within collection bounds');
-      }
-      const live = new Set();
-      const expired = new Set();
-      const now = Date.now();
-      for (const hash of hashes) {
-        const directory = path.join(sessionsRoot, hash);
-        const stat = fs.lstatSync(directory);
-        if (!stat.isDirectory() || stat.isSymbolicLink()) throw new AceError('UNSAFE_STATE_PATH', 'unsafe ACE session directory');
-        const file = path.join(directory, 'session.json');
-        const session = this.#validateSession(this.#readJson(file, 'INVALID_SESSION', MAX_SESSION_METADATA_BYTES), hash);
-        for (const digest of session.content) {
-          ((session.expiresAt?.[digest] ?? Infinity) > now ? live : expired).add(digest);
-        }
-      }
+    return this.withExclusiveAccess(() => this.#collectExpired(maxDeletes));
+  }
 
-      let removed = 0;
-      for (const digest of expired) {
-        if (live.has(digest)) continue;
-        const file = path.join(this.contentDir, digest + '.txt');
-        if (!fs.existsSync(file)) continue;
-        assertRegularFile(file);
-        fs.unlinkSync(file);
-        if (++removed >= maxDeletes) break;
+  #collectExpired(maxDeletes) {
+    const sessionsRoot = path.dirname(this.sessionDir);
+    const hashes = fs.readdirSync(sessionsRoot).sort();
+    if (hashes.length > 4096 || hashes.some((hash) => !/^[0-9a-f]{64}$/.test(hash))) {
+      throw new AceError('RESOURCE_LIMIT', 'cannot verify all ACE sessions within collection bounds');
+    }
+    const live = new Set();
+    const expired = new Set();
+    const now = this.clock();
+    for (const hash of hashes) {
+      const directory = path.join(sessionsRoot, hash);
+      const stat = fs.lstatSync(directory);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new AceError('UNSAFE_STATE_PATH', 'unsafe ACE session directory');
+      const file = path.join(directory, 'session.json');
+      const session = this.#validateSession(this.#readJson(file, 'INVALID_SESSION', MAX_SESSION_METADATA_BYTES), hash);
+      for (const digest of session.content) {
+        ((session.expiresAt?.[digest] ?? Infinity) > now ? live : expired).add(digest);
       }
-      return { removed, sessionsScanned: hashes.length };
-    });
+    }
+
+    let removed = 0;
+    for (const digest of expired) {
+      if (live.has(digest)) continue;
+      const file = path.join(this.contentDir, digest + '.txt');
+      if (!fs.existsSync(file)) continue;
+      assertRegularFile(file);
+      fs.unlinkSync(file);
+      if (++removed >= maxDeletes) break;
+    }
+    return { removed, sessionsScanned: hashes.length };
   }
 
   reference(content) {
@@ -419,7 +473,7 @@ export class ContextStore {
     }
     const session = this.#readSession();
     if (!session.content.includes(match[3])) throw new AceError('REFERENCE_BOUNDARY', 'reference is not owned by this session');
-    if ((session.expiresAt?.[match[3]] ?? Infinity) <= Date.now()) {
+    if ((session.expiresAt?.[match[3]] ?? Infinity) <= this.clock()) {
       throw new AceError('REFERENCE_EXPIRED', 'ACE original expired under the content retention policy');
     }
     const target = path.join(this.contentDir, `${match[3]}.txt`);

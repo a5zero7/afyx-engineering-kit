@@ -30,9 +30,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $SelectedComponent = @($SelectedComponent | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Provider = @($Provider | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 
-Write-Host 'Afyx Engineering Kit v1.3.4 — Windows uninstaller (PowerShell)'
+Write-Host 'Afyx Engineering Kit v1.3.5 — Windows uninstaller (PowerShell)'
 if ($All) {
     $RemoveProviderConfiguration = $true
     $RemoveUsageTracker = $true
@@ -183,7 +184,7 @@ if ($RemoveProviderConfiguration) {
 
     $workflowProviders = @($effectiveRemoveProviders | Where-Object {
         ($_ -eq 'antigravity') -or
-        ($_ -eq 'claude') -or
+        ($_ -in @('claude', 'claude-desktop')) -or
         ($_ -eq 'codex' -and $ProviderScope -eq 'global')
     })
     if ($workflowProviders.Count) {
@@ -203,7 +204,7 @@ if ($RemoveProviderConfiguration) {
             if ($LASTEXITCODE -ne 0 -or $wfResult.status -eq 'BLOCKED') { throw "Host bridge provider removal failed: $wfJson" }
         }
     }
-    if ($codexRemovalBlocked -and $effectiveRemoveProviders.Count -eq 0) {
+    if (-not $All -and $codexRemovalBlocked -and $effectiveRemoveProviders.Count -eq 0) {
         throw "Codex MCP removal requires a native Codex CLI because AFYX entries remain in $codexConfigFile. $($codexHost.Detail)"
     }
 }
@@ -250,6 +251,14 @@ if ($RemoveHostBridge) {
     }
 }
 
+if ('claude-desktop' -in $Provider -and ($SelectedComponent.Count -or $RemoveProviderConfiguration) -and -not $WhatIfPreference) {
+    & node (Join-Path $PSScriptRoot 'scripts\afyx-desktop-skills.mjs') uninstall $AfyxInstallRoot @SelectedComponent
+    if ($LASTEXITCODE -ne 0) { throw 'Claude Desktop owned archive removal failed.' }
+}
+if ('claude' -in $Provider -and $ProviderScope -eq 'global' -and $RemoveProviderConfiguration -and -not $WhatIfPreference) {
+    & node (Join-Path $PSScriptRoot 'scripts\afyx-global-routing.mjs') --providers claude --claude-home $ClaudeHome --apply --uninstall
+    if ($LASTEXITCODE -ne 0) { throw 'Claude Code managed instructions could not be removed safely.' }
+}
 if ($PurgeBackups -or $PruneBackups) {
     $backupKeep = if ($PruneBackups) { 5 } else { 0 }
     foreach ($entry in $targets) {

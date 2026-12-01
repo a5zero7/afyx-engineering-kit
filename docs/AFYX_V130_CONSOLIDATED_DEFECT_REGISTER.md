@@ -1,5 +1,15 @@
 # AFYX V1.3.0 — Consolidated Defect Register (N1–N15 & Related Stabilization)
 
+## Audit #4 — Kandidat V1.3.5 (2026-12-01)
+
+| Tiket | Temuan audit | Disposisi kandidasi |
+|---|---|---|
+| AFYX-389 | B1, B2, B7, B8 | Parser teks Claude, pemilihan CLI ekstensi dan drift berbasis revisi komponen serta digest diperbaiki. Fixture mencakup penolakan scope/koneksi yang salah dan receipt yang tidak dapat diverifikasi. |
+| AFYX-390 | B3, B4, B5, B6, B9, N8 residual, `verify.sh` | TTL absolut ACE, pencatatan GC, framing dan penghentian Host Bridge, fallback CLI, uninstall parsial, dan deteksi drift diuji lokal. |
+| AFYX-391 | Ekosistem Claude | Fixture memverifikasi lifecycle Desktop, IDE, Code tab, workspace dan instruksi global. Pembuktian fixture mencakup konfigurasi dan handshake lokal. |
+
+Status publikasi dan penutupan Jira mengikuti gerbang exact-artifact V1.3.5 pada catatan kesiapan rilis.
+
 ## Checkpoint korektif V1.3.3 — AFYX-388 (2026-11-30)
 
 | Temuan | Disposisi | Bukti |

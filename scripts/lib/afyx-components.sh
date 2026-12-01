@@ -175,6 +175,19 @@ afyx_skill_version() {
   sed -n 's/^[[:space:]]*version:[[:space:]]*"\{0,1\}\([^"[:space:]]*\).*/\1/p' "$1/SKILL.md" 2>/dev/null | head -n 1
 }
 
+afyx_runtime_drift() {
+  local id="$1" runtime="$2" expected_release="$3" observation
+  if ! command -v node >/dev/null 2>&1 ||
+    ! observation="$(node "$PACKAGE_ROOT/scripts/afyx-runtime-drift.mjs" observe "$id" "$runtime" "$expected_release" 2>/dev/null)"; then
+    AFYX_STATE=UNKNOWN; AFYX_DETAIL='Runtime drift inspection unavailable'; return 0
+  fi
+  case "${observation%%$'\t'*}" in
+    HEALTHY) ;;
+    DRIFTED|UNKNOWN) AFYX_STATE="${observation%%$'\t'*}"; AFYX_DETAIL="${observation#*$'\t'}" ;;
+    *) AFYX_STATE=UNKNOWN; AFYX_DETAIL='Runtime drift inspection returned an invalid result' ;;
+  esac
+}
+
 afyx_component_evaluate() {
   local id="$1" type platforms path list item present total platform marker_file field value
   AFYX_STATE=UNKNOWN; AFYX_DETAIL=''; AFYX_VERSION=''; AFYX_PATH=''

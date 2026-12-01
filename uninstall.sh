@@ -17,6 +17,7 @@ prune_backups=false
 selected_components=()
 selected_component_count=0
 remove_provider_configuration=false
+uninstall_all=false
 provider_list=codex
 provider_scope=global
 workspace_root="$PWD"
@@ -25,10 +26,10 @@ gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
 claude_home="${CLAUDE_CONFIG_DIR:-${CLAUDE_HOME:-$HOME/.claude}}"
 claude_config_dir="${CLAUDE_CONFIG_DIR:-}"
 
-printf 'Afyx Engineering Kit v1.3.4 — Linux/macOS uninstaller (Bash)\n'
+printf 'Afyx Engineering Kit v1.3.5 — Linux/macOS uninstaller (Bash)\n'
 
 usage() {
-  printf '%s\n' 'Usage: ./uninstall.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--component AFYX-SKILL-ID] [--remove-provider-configuration] [--provider codex|antigravity|claude[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--remove-afyx-graph] [--remove-afyx-context] [--remove-afyx-forge] [--all] [--purge-backups | --prune-backups] [--non-interactive] [--dry-run]'
+  printf '%s\n' 'Usage: ./uninstall.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--component AFYX-SKILL-ID] [--remove-provider-configuration] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--remove-afyx-graph] [--remove-afyx-context] [--remove-afyx-forge] [--all] [--purge-backups | --prune-backups] [--non-interactive] [--dry-run]'
 }
 
 source "$root/scripts/lib/afyx-cli-options.sh"
@@ -48,7 +49,7 @@ while (($#)); do
     --remove-afyx-graph) remove_afyx_graph=true; shift ;;
     --remove-afyx-context) remove_afyx_context=true; shift ;;
     --remove-afyx-forge) remove_afyx_forge=true; shift ;;
-    --all) remove_afyx_graph=true; remove_afyx_context=true; remove_afyx_forge=true; remove_provider_configuration=true; shift ;;
+    --all) uninstall_all=true; remove_afyx_graph=true; remove_afyx_context=true; remove_afyx_forge=true; remove_provider_configuration=true; shift ;;
     --remove-provider-configuration) remove_provider_configuration=true; shift ;;
     --provider) afyx_require_option_value "$@" || exit 2; provider_list="$2"; shift 2 ;;
     --provider-scope) afyx_require_option_value "$@" || exit 2; provider_scope="$2"; shift 2 ;;
@@ -66,7 +67,8 @@ while (($#)); do
 done
 case "$provider_scope" in global|workspace) ;; *) printf 'Unknown provider scope: %s\n' "$provider_scope" >&2; exit 2 ;; esac
 old_ifs=$IFS; IFS=','
-for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
+if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi
+for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude|claude-desktop) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
 IFS=$old_ifs
 if [[ "$skills_root_explicit" == false && "$provider_scope" == workspace && ",$provider_list," == *,antigravity,* ]]; then
   skills_root="$workspace_root/.agents/skills"
@@ -195,7 +197,7 @@ if "$remove_provider_configuration"; then
       claude_host_json="$(node "$root/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
       if [[ "$claude_host_json" == *'"cliPresent":true'* ]] && command -v claude >/dev/null 2>&1; then
         provider_args+=(--claude "$(command -v claude)")
-      elif [[ "$claude_host_json" == *'"extensionPresent":true'* ]]; then
+      elif [[ "$claude_host_json" == *'"configurationSupported":true'* ]]; then
         provider_args+=(--claude-extension)
       fi
     elif command -v claude >/dev/null 2>&1; then provider_args+=(--claude "$(command -v claude)"); else
@@ -203,9 +205,19 @@ if "$remove_provider_configuration"; then
     fi
     [[ -n "$claude_config_dir" ]] && provider_args+=(--claude-config-dir "$claude_config_dir")
     if "$dry_run"; then printf 'Dry-run: would remove only Afyx-owned provider MCP entries at %s scope.\n' "$provider_scope"
-    else provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || { printf 'Provider removal failed: %s\n' "$provider_json" >&2; exit 1; }; fi
+    else
+      provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || { printf 'Provider removal failed: %s\n' "$provider_json" >&2; exit 1; }
+      if [[ ",$effective_provider_list," == *,claude-desktop,* ]]; then
+        desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+        desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
+        node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply || exit $?
+        if "$uninstall_all"; then
+          node "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$desktop_bridge_root" --uninstall || exit $?
+        fi
+      fi
+    fi
   fi
-  if "$codex_removal_blocked" && ((${#effective_providers[@]} == 0)); then
+  if ! "$uninstall_all" && "$codex_removal_blocked" && ((${#effective_providers[@]} == 0)); then
     printf 'Codex MCP removal requires the native Codex CLI because AFYX entries remain in %s.\n' "$codex_config_file" >&2
     exit 1
   fi
@@ -277,6 +289,17 @@ preserved_dirs=()
 if ((${#preserved_dirs[@]} > 0)); then
   printf 'Preserved directories: %s\n' "${preserved_dirs[*]}"
   printf 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups\n'
+fi
+
+if [[ ",$provider_list," == *,claude-desktop,* ]] && ! "$dry_run"; then
+  if "$remove_provider_configuration"; then
+    node "$root/scripts/afyx-desktop-skills.mjs" uninstall "${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+  elif (("${#selected_components[@]}" > 0)); then
+    node "$root/scripts/afyx-desktop-skills.mjs" uninstall "${AFYX_INSTALL_ROOT:-$HOME/.afyx}" "${selected_components[@]}"
+  fi
+fi
+if [[ ",$provider_list," == *,claude,* && "$provider_scope" == global ]] && "$remove_provider_configuration" && ! "$dry_run"; then
+  node "$root/scripts/afyx-global-routing.mjs" --providers claude --claude-home "$claude_home" --apply --uninstall
 fi
 
 printf 'ACE user state, project indexes, external software, and Codex configuration were not changed.\n'

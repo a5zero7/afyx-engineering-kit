@@ -147,6 +147,12 @@ function provisionForeignFiles(f) {
     // entries there and compare all unowned files byte for byte.
     for (const [path, expected] of files) {
       if (integrated && Object.values(paths).includes(path)) continue;
+      if (integrated && path === join(f.env.CLAUDE_CONFIG_DIR, 'CLAUDE.md')) {
+        const text = readFileSync(path, 'utf8');
+        const outside = text.replace(/<!-- AFYX:BEGIN -->[\s\S]*?<!-- AFYX:END -->\r?\n?/, '');
+        assert.equal(digest(outside), expected, 'Foreign CLAUDE.md content changed');
+        continue;
+      }
       assert.equal(digest(readFileSync(path)), expected, 'Foreign file changed: ' + path);
     }
     if (integrated) {
@@ -466,12 +472,24 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assertForeign(false);
   });
 
-  test('complete platform full selection plus explicit UI Architect integrates three fixture providers through repair and uninstall', () => {
+  test('complete platform full selection plus UI Architect integrates fixture providers through repair and uninstall', () => {
     const f = fixture(join(tempRoot, 'full-integrated'), tools, mockBinDir, true);
     const assertForeign = provisionForeignFiles(f);
-    const args = [...fullArgs(f), ...providerSelection];
+    const desktopSelection = ['--provider', 'codex,antigravity,claude,claude-desktop', '--provider-scope', 'global'];
+    const args = [...fullArgs(f), ...desktopSelection];
+    const desktopBase = windows ? f.env.APPDATA : process.platform === 'darwin'
+      ? join(f.profile, 'Library', 'Application Support') : f.env.XDG_CONFIG_HOME;
+    const desktop = join(desktopBase, 'Claude', 'claude_desktop_config.json');
+    const foreignDesktop = { command: 'foreign', args: ['desktop-fixture'] };
+    mkdirSync(dirname(desktop), { recursive: true });
+    writeFileSync(desktop, JSON.stringify({ mcpServers: { foreign: foreignDesktop } }));
     const roots = [f.skills, ...providerSkillRoots(f.profile)];
     runLifecycle(f, 'install', [...args, ...installSafety]);
+    const desktopServers = JSON.parse(readFileSync(desktop, 'utf8')).mcpServers;
+    assert.deepEqual(desktopServers.foreign, foreignDesktop);
+    assert.ok(desktopServers.afyx_graph && desktopServers.afyx_workflow, 'Desktop Graph and Workflow selection was incomplete');
+    const desktopZip = join(f.env.AFYX_INSTALL_ROOT, 'desktop-skills', 'afyx-ui-architect.zip');
+    assert.ok(readFileSync(desktopZip).includes(Buffer.from('afyx-ui-architect/SKILL.md')));
     const original = assertOwnedUiArchitect(roots);
     assert.match(runLifecycle(f, 'verify', args), /Afyx UI Architect/i);
     const doctor = runLifecycle(f, 'doctor', ['--skills-root', f.skills]);
@@ -495,8 +513,9 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
       const skill = join(root, 'afyx-efficient-coding', 'SKILL.md');
       return [skill, digest(readFileSync(skill))];
     }));
-    runLifecycle(f, 'uninstall', ['--skills-root', f.skills, '--workspace-root', f.workspace, ...providerSelection,
+    runLifecycle(f, 'uninstall', ['--skills-root', f.skills, '--workspace-root', f.workspace, ...desktopSelection,
       '--component', 'afyx-ui-architect', '--non-interactive']);
+    assert.equal(existsSync(desktopZip), false, 'Desktop UI Architect archive was left behind');
     for (const root of roots) {
       assert.ok(!existsSync(join(root, 'afyx-ui-architect')), 'Uninstall left UI Architect under ' + root);
     }
@@ -504,6 +523,9 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
       assert.equal(digest(readFileSync(skill)), expected, 'Uninstall changed a different skill: ' + skill);
     }
     assertForeign(true);
+    runLifecycle(f, 'uninstall', ['--skills-root', f.skills, '--workspace-root', f.workspace,
+      '--provider', 'claude-desktop', '--remove-provider-configuration', '--component', 'afyx-ui-architect', '--non-interactive']);
+    assert.deepEqual(JSON.parse(readFileSync(desktop, 'utf8')), { mcpServers: { foreign: foreignDesktop } });
   });
 
   test('packaged CLI verify fails without a detectable fixture host', () => {

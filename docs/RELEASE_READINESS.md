@@ -1,5 +1,16 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.3.5 — Audit #4 dan kesiapan rilis (2026-12-01)
+
+| Gerbang | Status checkpoint | Bukti |
+|---|---|---|
+| AFYX-389 | `PASS` fixture | Output teks Claude, CLI bawaan ekstensi, dan drift komponen serta digest Graph diverifikasi melalui fixture terisolasi. |
+| AFYX-390 | `PASS` fixture | ACE dan Forge lulus rangkaian regresi lokal. Fixture Windows dan Ubuntu WSL2 memverifikasi penghentian Host Bridge, alur uninstall parsial, dan deteksi drift tanpa preset. |
+| AFYX-391 | `PASS` fixture | Konfigurasi dan ownership MCP Desktop, arsip skill, deteksi IDE, pemindahan workspace, serta byte di luar blok `CLAUDE.md` diuji. Status koneksi aplikasi dan autentikasi akun mengikuti verifikasi host tersendiri. |
+| Kandidat dan distribusi | `PENDING_CI` | DEV_CI dan MAIN_CI wajib hijau pada satu SHA. TAG_CI, provenance npm, paritas tiga sumber, dan lifecycle publik wajib diverifikasi sebelum pembaruan harian dan penutupan Jira. |
+
+Versi Graph standalone tetap `1.2.1`. Batas penerimaan dan distribusi yang disetujui Owner pada rilis sebelumnya tetap berlaku.
+
 ## V1.3.4 — Rekonsiliasi V1.3.3 & Perbaikan Residual Installer/Runtime (2026-11-30)
 
 - **Rekonsiliasi V1.3.3:** V1.3.3 dicatat sebagai *bump* pengembangan perantara pada `dev` (`53a3eff`) yang **tidak** memiliki tag `v1.3.3`, GitHub Release `v1.3.3`, maupun paket npm `1.3.3`. Seluruh tag historis (`v1.3.0`, `v1.3.1`, `v1.3.2`) dipertahankan *immutable*.

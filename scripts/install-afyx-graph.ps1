@@ -284,6 +284,8 @@ function Resolve-Archive {
         $resolved = Resolve-Path -LiteralPath $ArchivePath -ErrorAction Stop
         return [pscustomobject]@{ Path = $resolved.Path; Source = 'explicit-archive'; Commit = $null; RevisionStatus = 'UNKNOWN'; BuildProvenance = 'EXPLICIT_ARCHIVE' }
     }
+    $source = Get-SourceRevision
+    if ($source -and $source.GraphDirty) { return (Build-LocalArchive) }
     $requestedRevision = Get-RequestedRevision
     $local = Join-Path $releaseRoot $assetName
     if (Test-Path -LiteralPath $local -PathType Leaf) {
@@ -598,6 +600,10 @@ try {
     Test-StagedRuntimeIdentity -Path $bundle.FullName
     & (Get-Command node).Source $artifactIdentityTool record-install --metadata (Join-Path $bundle.FullName 'metadata.json') --archive $archive --provenance $resolvedArchive.Source --requested-revision $(if ($requestedRevision) { $requestedRevision } else { 'UNKNOWN' }) --release-manifest-status $manifestStatus --publisher-authenticity $publisherAuthenticity --build-provenance $buildProvenance *> $null
     if ($LASTEXITCODE -ne 0) { throw 'Failed to record installed artifact provenance.' }
+    $recordIdentity = @((Join-Path $kitRoot 'scripts\afyx-runtime-drift.mjs'), 'record', 'afyx-graph', $bundle.FullName)
+    if ($resolvedArchive.Source -eq 'local-build') { $recordIdentity += '--local' }
+    & (Get-Command node).Source @recordIdentity
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to record Graph runtime digest.' }
     Move-Item -LiteralPath $bundle.FullName -Destination (Join-Path $prepared 'current')
     Copy-Item -LiteralPath (Join-Path $prepared 'current\metadata.json') -Destination (Join-Path $prepared 'metadata.json')
     $stagedPublicBin = Join-Path $prepared 'bin'

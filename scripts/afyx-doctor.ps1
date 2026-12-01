@@ -106,6 +106,19 @@ foreach ($id in @('afyx-odoo-engineering', 'afyx-context', 'afyx-forge')) {
 }
 $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $codexRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $userHome '.codex' }
+if ($env:AFYX_CONTEXT_STATE_DIR) {
+    $runtime = $states['afyx-context']
+    $aceCli = if ($runtime -and $runtime.Path) { Join-Path $runtime.Path 'current\dist\cli.js' } else { '' }
+    if ((Get-Command node -ErrorAction SilentlyContinue) -and $aceCli -and (Test-Path -LiteralPath $aceCli -PathType Leaf)) {
+        try {
+            $gcStatus = (& node $aceCli retention-status --state $env:AFYX_CONTEXT_STATE_DIR 2>$null) -join ''
+            if ($LASTEXITCODE -ne 0) { throw 'Retention status is unavailable' }
+            $gc = $gcStatus | ConvertFrom-Json -ErrorAction Stop
+            $level = if ($gc.status -in @('FAIL', 'RUNNING')) { 'WARN' } else { 'INFO' }
+            Write-Line $level 'ACE garbage collection' $gcStatus
+        } catch { Write-Line 'WARN' 'ACE garbage collection' 'retention status is unavailable for the configured state directory' }
+    } else { Write-Line 'WARN' 'ACE garbage collection' 'retention status is unavailable for the configured state directory' }
+}
 $mcpLock = Join-Path $codexRoot '.afyx-codex-mcp.lock'
 if ((Test-Path -LiteralPath $mcpLock -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $mcpLock '.ace-lock'))) {
@@ -149,6 +162,7 @@ if ($antigravityVersion -or $antigravityExtension) { Write-Line 'OK' 'Antigravit
 switch ($claudeState) {
     'CLAUDE_CLI_AND_EXTENSION_PRESENT' { Write-Line 'OK' 'Claude Code host' "$claudeVersion + VS Code extension detected (runtime/auth unverified)" }
     'CLAUDE_CLI_PRESENT' { Write-Line 'OK' 'Claude Code host' "$claudeVersion (runtime/auth unverified)" }
+    'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT' { Write-Line 'INFO' 'Claude Code host' 'Local Code settings detected; runtime/auth unverified' }
     'CLAUDE_VSCODE_EXTENSION_PRESENT' { Write-Line 'INFO' 'Claude Code host' 'VS Code extension detected (CLI absent; configuration supported, runtime/auth unverified)' }
     'CLAUDE_HOST_DETECTION_UNVERIFIED' { Write-Line 'WARN' 'Claude Code host' 'unverified or obsolete extension directory detected; not treated as installed' }
     default { Write-Line 'INFO' 'Claude Code host' 'not found (optional)' }

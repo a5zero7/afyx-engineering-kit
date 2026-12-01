@@ -1,11 +1,13 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseClaudeMcpGet } from '../afyx-claude-integration.mjs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const moduleUrl = new URL('../afyx-claude-integration.mjs', import.meta.url).href;
+const profileKeys = ['HOME', 'USERPROFILE', 'AFYX_VSCODE_EXTENSIONS_DIR', 'VSCODE_EXTENSIONS', 'AFYX_BACKUP_ROOT'];
 
 describe('Claude Code Provider Integration (Node.js)', () => {
   let tempRoot;
@@ -13,9 +15,13 @@ describe('Claude Code Provider Integration (Node.js)', () => {
   let mockClaudeScript;
   let fakeServerScript;
   let mockClaudeCmd;
+  let previousProfile;
 
   beforeEach(() => {
     tempRoot = mkdtempSync(join(tmpdir(), 'afyx-claude-test-'));
+    previousProfile = Object.fromEntries(profileKeys.map(key => [key, process.env[key]]));
+    for (const key of profileKeys) process.env[key] = tempRoot;
+    process.env.AFYX_BACKUP_ROOT = join(tempRoot, 'backups');
     mockBinDir = join(tempRoot, 'bin');
     mkdirSync(mockBinDir, { recursive: true });
 
@@ -53,17 +59,24 @@ const read = (file) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'u
 const write = (file, val) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(val, null, 2) + '\\n'); };
 const scope = () => { const idx = args.indexOf('--scope'); return idx >= 0 ? args[idx + 1] : 'user'; };
 const fileFor = (val) => val === 'project' ? projectConfig : userConfig;
+const report = (name, scope, entry) => {
+  const testState = read(path.join(configDir, 'fixture-get-state.json'));
+  const scopeLabel = testState.scope || (scope === 'user' ? 'User' : 'Project');
+  console.log([name + ':', '  Scope: ' + scopeLabel + ' config',
+    '  Status: ' + (testState.status || '✔ Connected'), '  Type: stdio',
+    '  Command: ' + (testState.command || entry.command), '  Args: ' + (testState.args || entry.args.join(' '))].join('\\n'));
+};
 
 if (args[0] !== 'mcp') { process.exit(1); }
 if (args[1] === 'get') {
   const name = args[2];
   const u = read(userConfig); const p = read(projectConfig);
   if (p.mcpServers && p.mcpServers[name]) {
-    console.log(JSON.stringify({ name, scope: 'project', entry: p.mcpServers[name] }));
+    report(name, 'project', p.mcpServers[name]);
     process.exit(0);
   }
   if (u.mcpServers && u.mcpServers[name]) {
-    console.log(JSON.stringify({ name, scope: 'user', entry: u.mcpServers[name] }));
+    report(name, 'user', u.mcpServers[name]);
     process.exit(0);
   }
   process.exit(1);
@@ -105,9 +118,44 @@ process.exit(1);\n`,
   });
 
   afterEach(() => {
+    for (const [key, value] of Object.entries(previousProfile)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     if (tempRoot && existsSync(tempRoot)) {
       rmSync(tempRoot, { recursive: true, force: true });
     }
+  });
+
+  it('requires correct plain-text connection, scope, command, args and server', async () => {
+    const { integrateClaude } = await import(moduleUrl);
+    const claudeConfigDir = join(tempRoot, 'claude-profile');
+    const workspaceRoot = join(tempRoot, 'workspace');
+    mkdirSync(claudeConfigDir);
+    mkdirSync(workspaceRoot);
+    const options = { claude: mockClaudeCmd, claudeConfigDir, workspaceRoot, scope: 'global',
+      node: process.execPath, entry: fakeServerScript };
+    assert.equal((await integrateClaude({ ...options, apply: true })).status, 'READY');
+    const config = join(claudeConfigDir, '.claude.json');
+    const unchanged = readFileSync(config);
+    const state = join(claudeConfigDir, 'fixture-get-state.json');
+    for (const [fields, reason] of [
+      [{ status: '✗ Disconnected' }, 'CLAUDE_NOT_CONNECTED'],
+      [{ status: 'Not connected' }, 'CLAUDE_NOT_CONNECTED'],
+      [{ scope: 'Project' }, 'CLAUDE_EFFECTIVE_ENTRY_MISMATCH'],
+      [{ command: 'wrong-node' }, 'CLAUDE_EFFECTIVE_ENTRY_MISMATCH'],
+      [{ args: 'wrong.js serve --mcp' }, 'CLAUDE_EFFECTIVE_ENTRY_MISMATCH'],
+    ]) {
+      writeFileSync(state, JSON.stringify(fields));
+      const result = await integrateClaude({ ...options, operation: 'verify' });
+      assert.equal(result.status, 'BLOCKED');
+      assert.equal(result.reason, reason);
+      assert.deepEqual(readFileSync(config), unchanged);
+    }
+    assert.equal(parseClaudeMcpGet('No MCP server named afyx_graph', 'afyx_graph'), null);
+    assert.equal(parseClaudeMcpGet('other:\n  Scope: User config\n  Status: ✔ Connected', 'afyx_graph'), null);
+    assert.equal(parseClaudeMcpGet(JSON.stringify({ name: 'afyx_graph', scope: 'user',
+      connected: false, entry: { command: 'node', args: [] } }), 'afyx_graph').connected, false);
   });
 
   it('rejects foreign literal arguments that only look equivalent after path normalization', async () => {
@@ -227,6 +275,50 @@ process.exit(1);\n`,
 
     const afterDoc = JSON.parse(readFileSync(mcpJson, 'utf8'));
     assert.equal(afterDoc.mcpServers?.afyx_graph, undefined);
+  });
+
+  it('uses the bundled Claude CLI of a verified Insiders extension for add, verify and remove', async (t) => {
+    const { integrateClaude } = await import(moduleUrl);
+    const profile = join(tempRoot, 'insiders-profile');
+    const extension = join(profile, '.vscode-insiders', 'extensions', 'anthropic.claude-code-2.1.333');
+    const bin = join(extension, 'resources', 'native-binary');
+    const launcher = process.platform === 'win32' ? 'claude.exe' : 'claude';
+    const config = join(profile, '.claude');
+    const workspaceRoot = join(tempRoot, 'workspace');
+    for (const dir of [bin, config, workspaceRoot]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(extension, 'package.json'), JSON.stringify({ publisher: 'anthropic', name: 'claude-code', version: '2.1.333' }));
+    copyFileSync(process.execPath, join(bin, launcher));
+    const preload = join(tempRoot, 'bundled-fixture.cjs');
+    writeFileSync(preload, [
+      'if (require("node:path").basename(process.execPath) === ' + JSON.stringify(launcher) + ') {',
+      'process.argv[1] = require("node:path").basename(process.argv[1]);',
+      'process.argv.splice(1, 0, "fixture");',
+      'require("node:fs").appendFileSync(' + JSON.stringify(join(config, 'cli.log')) + ', process.argv[3] + "\\n");',
+      'require(' + JSON.stringify(mockClaudeScript) + ');',
+      '}',
+    ].join('\n'));
+    const restore = {};
+    for (const [key, value] of Object.entries({ HOME: profile, USERPROFILE: profile,
+      CLAUDE_CONFIG_DIR: config, AFYX_VSCODE_EXTENSIONS_DIR: '', VSCODE_EXTENSIONS: '',
+      NODE_OPTIONS: '--require ' + JSON.stringify(preload) })) {
+      restore[key] = process.env[key];
+      process.env[key] = value;
+    }
+    t.after(() => {
+      for (const [key, previous] of Object.entries(restore)) {
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+      }
+    });
+    const opts = { extensionOnly: true, claudeConfigDir: config, workspaceRoot, scope: 'global',
+      node: process.execPath, entry: fakeServerScript };
+    const installed = await integrateClaude({ ...opts, apply: true });
+    assert.equal(installed.status, 'READY', JSON.stringify(installed));
+    assert.equal((await integrateClaude({ ...opts, operation: 'verify' })).status, 'READY');
+    const removed = await integrateClaude({ ...opts, apply: true, uninstall: true });
+    assert.equal(removed.status, 'UNAVAILABLE', JSON.stringify(removed));
+    assert.deepEqual(readFileSync(join(config, 'cli.log'), 'utf8').trim().split(/\r?\n/),
+      ['add-json', 'get', 'get', 'remove']);
   });
 
   it('supports extension-only mode: standalone CLI absent, direct transactional MCP update, probe verify, and uninstall', async () => {

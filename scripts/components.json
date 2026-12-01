@@ -45,12 +45,24 @@
       "name": "Claude Code",
       "primary": "false",
       "ownership_class": "USER",
-      "capabilities": "instructions;skills;mcp;hooks",
+      "capabilities": "instructions;skills;mcp",
       "host_commands": "claude",
       "surfaces": "cli;ide",
       "mcp_scopes": "global;workspace",
       "skill_scopes": "global;workspace",
       "instruction_scopes": "global;workspace",
+      "configuration_policy": "merge-afyx-owned-entries-only"
+    },
+    {
+      "provider": "claude-desktop",
+      "name": "Claude Desktop",
+      "primary": "false",
+      "ownership_class": "USER",
+      "capabilities": "skills;mcp",
+      "host_commands": "",
+      "surfaces": "desktop",
+      "mcp_scopes": "global",
+      "skill_scopes": "global",
       "configuration_policy": "merge-afyx-owned-entries-only"
     }
   ],

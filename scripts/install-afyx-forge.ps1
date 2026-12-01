@@ -239,6 +239,8 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Failed to stage Afyx Forge Core artifact.'
     }
+    & $nodeCmd.Source (Join-Path $PSScriptRoot 'afyx-runtime-drift.mjs') record afyx-forge $stageDir --local
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to record Forge runtime identity.' }
     if (-not (Test-HealthyRuntime $stageDir)) {
         throw 'Staged Afyx Forge runtime failed pre-swap integrity validation.'
     }

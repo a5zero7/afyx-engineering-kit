@@ -91,6 +91,15 @@ for id in afyx-odoo-engineering afyx-context afyx-forge; do
     *) line WARN "$name" "$AFYX_STATE: $AFYX_DETAIL" ;;
   esac
 done
+if [[ -n "${AFYX_CONTEXT_STATE_DIR:-}" ]]; then
+  ace_cli="$context_root/current/dist/cli.js"
+  if [[ -f "$ace_cli" ]] && ace_gc="$(node "$ace_cli" retention-status --state "$AFYX_CONTEXT_STATE_DIR" 2>/dev/null)"; then
+    case "$ace_gc" in
+      *'"status":"FAIL"'*|*'"status":"RUNNING"'*) line WARN "ACE garbage collection" "$ace_gc" ;;
+      *) line INFO "ACE garbage collection" "$ace_gc" ;;
+    esac
+  else line WARN "ACE garbage collection" "retention status is unavailable for the configured state directory"; fi
+fi
 mcp_lock="${CODEX_HOME:-$HOME/.codex}/.afyx-codex-mcp.lock"
 if [[ -f "$mcp_lock" || -d "$mcp_lock/.ace-lock" || -L "$mcp_lock" ]]; then
   line WARN 'Codex MCP transaction lock' 'Owner requires verification. Use verify with the same provider scope before recovery.'
@@ -135,6 +144,7 @@ if [[ -n "$antigravity_version" ]]; then line OK 'Antigravity host' "$antigravit
 case "$claude_state" in
   CLAUDE_CLI_AND_EXTENSION_PRESENT) line OK 'Claude Code host' "$claude_version + VS Code extension detected (runtime/auth unverified)" ;;
   CLAUDE_CLI_PRESENT) line OK 'Claude Code host' "$claude_version (runtime/auth unverified)" ;;
+  CLAUDE_DESKTOP_CODE_CONFIG_PRESENT) line INFO 'Claude Code host' 'Local Code settings detected; runtime/auth unverified' ;;
   CLAUDE_VSCODE_EXTENSION_PRESENT) line INFO 'Claude Code host' 'VS Code extension detected (CLI absent; configuration supported, runtime/auth unverified)' ;;
   CLAUDE_HOST_DETECTION_UNVERIFIED) line WARN 'Claude Code host' 'unverified or obsolete extension directory detected; not treated as installed' ;;
   *) line INFO 'Claude Code host' 'not found (optional)' ;;
