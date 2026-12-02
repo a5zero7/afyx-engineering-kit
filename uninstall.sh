@@ -19,6 +19,7 @@ selected_component_count=0
 remove_provider_configuration=false
 uninstall_all=false
 provider_list=codex
+provider_explicit=false
 provider_scope=global
 workspace_root="$PWD"
 codex_home="${CODEX_HOME:-$HOME/.codex}"
@@ -51,7 +52,7 @@ while (($#)); do
     --remove-afyx-forge) remove_afyx_forge=true; shift ;;
     --all) uninstall_all=true; remove_afyx_graph=true; remove_afyx_context=true; remove_afyx_forge=true; remove_provider_configuration=true; shift ;;
     --remove-provider-configuration) remove_provider_configuration=true; shift ;;
-    --provider) afyx_require_option_value "$@" || exit 2; provider_list="$2"; shift 2 ;;
+    --provider) afyx_require_option_value "$@" || exit 2; provider_list="$2"; provider_explicit=true; shift 2 ;;
     --provider-scope) afyx_require_option_value "$@" || exit 2; provider_scope="$2"; shift 2 ;;
     --workspace-root) afyx_require_option_value "$@" || exit 2; workspace_root="$2"; shift 2 ;;
     --gemini-home) afyx_require_option_value "$@" || exit 2; gemini_home="$2"; shift 2 ;;
@@ -65,6 +66,12 @@ while (($#)); do
     *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
 done
+# --all without an explicit --provider removes AFYX-owned entries from every provider;
+# providers with nothing owned report UNAVAILABLE and are left untouched.
+if "$uninstall_all" && ! "$provider_explicit"; then
+  provider_list=codex,antigravity,claude
+  [[ "$provider_scope" == global ]] && provider_list="$provider_list,claude-desktop"
+fi
 case "$provider_scope" in global|workspace) ;; *) printf 'Unknown provider scope: %s\n' "$provider_scope" >&2; exit 2 ;; esac
 old_ifs=$IFS; IFS=','
 if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi

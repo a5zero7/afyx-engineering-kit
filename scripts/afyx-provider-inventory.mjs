@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { claudeDesktopConfig } from './afyx-claude-desktop.mjs';
+import { claudeDesktopCodeCli, claudeDesktopConfig, claudeDesktopInstallations, compareVersions } from './afyx-claude-desktop.mjs';
 
 const catalog = [
   { id: 'antigravity', name: 'Antigravity', supported: true, commands: ['agy', 'antigravity'], extension: 'google.google-antigravity' },
@@ -110,7 +110,9 @@ function extensionProducts(home, platform, env = process.env, extraDirs = []) {
 }
 
 function bundledClaudeCli(extensions, platform) {
-  for (const { path: root } of extensions) {
+  // Newest extension first: lexical order would pick 2.0.10 before 2.0.9.
+  const ordered = [...extensions].sort((a, b) => compareVersions(b.version, a.version));
+  for (const { path: root } of ordered) {
     const candidate = join(root, 'resources', 'native-binary', platform === 'win32' ? 'claude.exe' : 'claude');
     try {
       if (!lstatSync(root).isDirectory() || !lstatSync(join(root, 'resources')).isDirectory()
@@ -149,15 +151,32 @@ export function detectClaudeHost({
   let configDirPresent = false;
   try { configDirPresent = statSync(configDir).isDirectory(); } catch { configDirPresent = false; }
 
-  let desktopCodeConfigured = false;
+  // Desktop app evidence (installation or app data) is strong; a lone
+  // ~/.claude/settings.json is weak (any Claude Code surface writes it) but still a
+  // usable profile for workspace skills. `hostEvidence` reports which one applies.
+  let desktopAppDetected = false;
+  let desktopCliPath = null;
+  if (probe?.desktop !== undefined) {
+    desktopAppDetected = Boolean(probe.desktop?.installed);
+    desktopCliPath = probe.desktop?.cliPath ?? null;
+  } else {
+    try {
+      desktopAppDetected = claudeDesktopInstallations({ platform, env, home }).length > 0;
+      desktopCliPath = desktopAppDetected ? claudeDesktopCodeCli({ platform, env, home }) : null;
+    } catch { /* inaccessible Desktop data stays undetected here; the inventory reports it */ }
+  }
+  let profileSettingsPresent = false;
   try {
     const settings = join(configDir, 'settings.json');
     const stat = lstatSync(settings);
     if (stat.isFile() && stat.size <= 65536) {
       const parsed = JSON.parse(readFileSync(settings, 'utf8'));
-      desktopCodeConfigured = Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
+      profileSettingsPresent = Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
     }
   } catch { /* no verified local Code settings */ }
+  const desktopCodeConfigured = desktopAppDetected || profileSettingsPresent;
+  const hostEvidence = cliPath ? 'cli' : claudeExtensions.length ? 'extension'
+    : desktopAppDetected ? 'desktop-app' : profileSettingsPresent ? 'profile-only' : 'none';
   let state = 'CLAUDE_HOST_NOT_FOUND';
   if (cliPath && claudeExtensions.length > 0) state = 'CLAUDE_CLI_AND_EXTENSION_PRESENT';
   else if (cliPath) state = 'CLAUDE_CLI_PRESENT';
@@ -171,7 +190,10 @@ export function detectClaudeHost({
     state,
     cliPresent: Boolean(cliPath),
     cliPath,
-    bundledCliPath: bundledClaudeCli(claudeExtensions, platform),
+    bundledCliPath: bundledClaudeCli(claudeExtensions, platform) ?? desktopCliPath,
+    desktopCliPath,
+    desktopAppDetected,
+    hostEvidence,
     extensionPresent: claudeExtensions.length > 0,
     extensions: claudeExtensions,
     unverifiedCandidates: claudeUnverified,
@@ -225,9 +247,15 @@ export function discoverProviderInventory({ platform = process.platform, env = p
     if (entry.id === 'claude-desktop') {
       try {
         const config = claudeDesktopConfig({ home, platform, env });
-        if (isFile(config)) products.push({ type: 'IDE/Desktop', name: entry.name, path: config,
-          version: null, mcp: true, configuration: 'NOT_VERIFIED' });
-      } catch { /* ambiguous or inaccessible configuration remains unverified */ }
+        // A fresh Desktop install has no configuration file yet; the app itself counts.
+        const installed = probe ? [] : claudeDesktopInstallations({ platform, env, home });
+        if (isFile(config) || installed.length) products.push({ type: 'IDE/Desktop', name: entry.name,
+          path: isFile(config) ? config : installed[0].path, version: null, mcp: true, configuration: 'NOT_VERIFIED' });
+      } catch (error) {
+        // Ambiguous (standard + MSIX) or unsafe paths are surfaced, never silently hidden.
+        products.push({ type: 'IDE/Desktop', name: entry.name, path: '', version: null, mcp: true,
+          configuration: 'UNVERIFIED', detail: error instanceof Error ? error.message : String(error) });
+      }
     }
     for (const command of entry.commands) {
       let location = commands ? commands[command] : commandPath(command, env, platform);

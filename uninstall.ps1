@@ -30,6 +30,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $SelectedComponent = @($SelectedComponent | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Provider = @($Provider | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+# -All without an explicit -Provider removes AFYX-owned entries from every provider;
+# providers with nothing owned report UNAVAILABLE and are left untouched.
+if ($All -and -not $PSBoundParameters.ContainsKey('Provider')) {
+    $Provider = @('codex', 'antigravity', 'claude')
+    if ($ProviderScope -eq 'global') { $Provider += 'claude-desktop' }
+}
 if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 
@@ -133,7 +139,7 @@ if ($RemoveProviderConfiguration) {
     $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
     $codexHost = Get-AfyxCodexHost
     $codexCommand = if ($codexHost.State -eq 'CLI_READY') { [pscustomobject]@{ Source = $codexHost.Path } } else { $null }
-    $claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
+    $claudeCommand = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
     $claudeVsCodeDetected = $false
     if ($nodeCommand) {
         try {
@@ -141,7 +147,7 @@ if ($RemoveProviderConfiguration) {
             if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
                 $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
                 if ($claudeHostObj.cliPath) { $claudeCommand = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
-                $claudeVsCodeDetected = [bool]$claudeHostObj.extensionPresent
+                $claudeVsCodeDetected = [bool]($claudeHostObj.extensionPresent -or $claudeHostObj.desktopCodeConfigured)
             }
         } catch { }
     }
@@ -171,6 +177,7 @@ if ($RemoveProviderConfiguration) {
             '--entry', $installedEntry, '--uninstall')
         if ($codexCommand) { $arguments += @('--codex', $codexCommand.Source) }
         if ($claudeCommand) { $arguments += @('--claude', $claudeCommand.Source) }
+        elseif ($claudeVsCodeDetected) { $arguments += @('--claude-extension') }
         if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
         if (-not $WhatIfPreference) { $arguments += '--apply' }
         if ($WhatIfPreference) { Write-Host "WhatIf: would remove only Afyx-owned provider MCP entries at $ProviderScope scope" }

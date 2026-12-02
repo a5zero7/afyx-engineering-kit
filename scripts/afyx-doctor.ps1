@@ -162,7 +162,10 @@ if ($antigravityVersion -or $antigravityExtension) { Write-Line 'OK' 'Antigravit
 switch ($claudeState) {
     'CLAUDE_CLI_AND_EXTENSION_PRESENT' { Write-Line 'OK' 'Claude Code host' "$claudeVersion + VS Code extension detected (runtime/auth unverified)" }
     'CLAUDE_CLI_PRESENT' { Write-Line 'OK' 'Claude Code host' "$claudeVersion (runtime/auth unverified)" }
-    'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT' { Write-Line 'INFO' 'Claude Code host' 'Local Code settings detected; runtime/auth unverified' }
+    'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT' {
+        if ($claudeHostInfo -and $claudeHostInfo.hostEvidence -eq 'desktop-app') { Write-Line 'INFO' 'Claude Code host' 'Claude Desktop detected (Code tab shares ~/.claude); runtime/auth unverified' }
+        else { Write-Line 'WARN' 'Claude Code host' 'Only ~/.claude/settings.json found (weak evidence); install a Claude Code CLI or extension for verified MCP registration' }
+    }
     'CLAUDE_VSCODE_EXTENSION_PRESENT' { Write-Line 'INFO' 'Claude Code host' 'VS Code extension detected (CLI absent; configuration supported, runtime/auth unverified)' }
     'CLAUDE_HOST_DETECTION_UNVERIFIED' { Write-Line 'WARN' 'Claude Code host' 'unverified or obsolete extension directory detected; not treated as installed' }
     default { Write-Line 'INFO' 'Claude Code host' 'not found (optional)' }

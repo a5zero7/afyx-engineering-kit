@@ -68,3 +68,28 @@ test('Graph drift skips docs commits, detects dirty changes, and verifies the in
   writeFileSync(join(runtime, 'metadata.json'), '{invalid');
   assert.equal(observe().State, 'UNKNOWN');
 });
+
+test('Host bridge drift is tracked over exactly its bundled source files', (t) => {
+  const fixture = mkdtempSync(join(tmpdir(), 'afyx-bridge-drift-'));
+  t.after(() => rmSync(fixture, { recursive: true, force: true }));
+  const repo = join(fixture, 'source');
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+  mkdirSync(join(repo, 'scripts', 'browser'), { recursive: true });
+  execFileSync('git', ['init', '-q', repo]);
+  git('config', 'user.email', 'fixture@example.invalid'); git('config', 'user.name', 'fixture');
+  writeFileSync(join(repo, 'scripts', 'afyx-host-bridge.mjs'), 'export {};\n');
+  writeFileSync(join(repo, 'README.md'), 'docs\n');
+  git('add', '-A'); git('commit', '-qm', 'bridge');
+  const bridgeRevision = git('rev-parse', 'HEAD');
+  writeFileSync(join(repo, 'README.md'), 'docs changed\n');
+  git('commit', '-qam', 'docs only');
+  // A docs-only commit does not move the bridge's component revision.
+  assert.equal(componentSource('afyx-host-bridge', repo).revision, bridgeRevision);
+  writeFileSync(join(repo, 'scripts', 'browser', 'locators.mjs'), 'export {};\n');
+  git('add', '-A'); git('commit', '-qm', 'browser module');
+  assert.notEqual(componentSource('afyx-host-bridge', repo).revision, bridgeRevision, 'bundled browser modules count');
+  const runtime = join(fixture, 'bridge');
+  mkdirSync(runtime);
+  writeFileSync(join(runtime, 'metadata.json'), JSON.stringify({ source_revision: bridgeRevision }));
+  assert.equal(observeRuntimeDrift('afyx-host-bridge', runtime, '', repo).State, 'DRIFTED');
+});

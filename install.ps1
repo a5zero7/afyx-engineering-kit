@@ -93,7 +93,7 @@ $codexHost = Get-AfyxCodexHost
 $codexCommandDetected = if ($codexHost.State -eq 'CLI_READY') { [pscustomobject]@{ Source = $codexHost.Path } } else { $null }
 $agyCommandDetected = Get-Command agy -ErrorAction SilentlyContinue
 $antigravityCommandDetected = if ($agyCommandDetected) { $agyCommandDetected } else { Get-Command antigravity -ErrorAction SilentlyContinue }
-$claudeCommandDetected = Get-Command claude -ErrorAction SilentlyContinue
+$claudeCommandDetected = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
 $vscodeExtensionDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\openai.chatgpt-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
 # Read-only IDE discovery: use canonical detectClaudeHost (--claude-host) when node is available.
 $claudeVsCodeDetected = $false
@@ -117,7 +117,7 @@ if ($claudeProbeNode) {
     } catch { }
 }
 if ($claudeAvailabilityState -eq 'UNAVAILABLE') {
-    $claudeCommandDetected = Get-Command claude -ErrorAction SilentlyContinue
+    $claudeCommandDetected = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
     if (-not $claudeProbeNode) {
     $claudeVsCodeDetected = [bool](Get-ChildItem -Path (Join-Path $env:USERPROFILE '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
     }

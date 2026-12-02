@@ -144,7 +144,9 @@ if [[ -n "$antigravity_version" ]]; then line OK 'Antigravity host' "$antigravit
 case "$claude_state" in
   CLAUDE_CLI_AND_EXTENSION_PRESENT) line OK 'Claude Code host' "$claude_version + VS Code extension detected (runtime/auth unverified)" ;;
   CLAUDE_CLI_PRESENT) line OK 'Claude Code host' "$claude_version (runtime/auth unverified)" ;;
-  CLAUDE_DESKTOP_CODE_CONFIG_PRESENT) line INFO 'Claude Code host' 'Local Code settings detected; runtime/auth unverified' ;;
+  CLAUDE_DESKTOP_CODE_CONFIG_PRESENT)
+    if [[ "${claude_host_json:-}" == *'"hostEvidence":"desktop-app"'* ]]; then line INFO 'Claude Code host' 'Claude Desktop detected (Code tab shares ~/.claude); runtime/auth unverified'
+    else line WARN 'Claude Code host' 'Only ~/.claude/settings.json found (weak evidence); install a Claude Code CLI or extension for verified MCP registration'; fi ;;
   CLAUDE_VSCODE_EXTENSION_PRESENT) line INFO 'Claude Code host' 'VS Code extension detected (CLI absent; configuration supported, runtime/auth unverified)' ;;
   CLAUDE_HOST_DETECTION_UNVERIFIED) line WARN 'Claude Code host' 'unverified or obsolete extension directory detected; not treated as installed' ;;
   *) line INFO 'Claude Code host' 'not found (optional)' ;;

@@ -393,7 +393,7 @@ if ! "$skip_provider_configuration"; then
     if node "$PACKAGE_ROOT/scripts/afyx-desktop-skills.mjs" verify "${AFYX_INSTALL_ROOT:-$HOME/.afyx}" ${archive_ids[@]+"${archive_ids[@]}"}; then
       result OK 'Claude Desktop skill archives' 'Owned archive digests match'
     else
-      result FAIL 'Claude Desktop skill archives' 'Missing or modified archive'; core_failure=true
+      result FAIL 'Claude Desktop skill archives' 'Missing, modified, stale, or unrecorded archive; rerun install for claude-desktop'; core_failure=true
     fi
   fi
 fi

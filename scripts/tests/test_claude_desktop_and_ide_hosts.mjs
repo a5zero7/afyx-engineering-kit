@@ -169,8 +169,15 @@ test('A4-18: inventory discovers configured Claude extension roots consistently'
 test('A4-19/A4-20: Code tab and portable Claude workspace support owned lifecycle after relocation', async t => {
   const { root, profile } = fixture(t);
   write(join(profile.CLAUDE_CONFIG_DIR, 'settings.json'), { fixture: true });
+  // ~/.claude/settings.json alone is a usable but weak profile signal; Desktop app data is strong.
+  const profileOnly = detectClaudeHost({ home: root, env: { ...profile, PATH: '' } });
+  assert.equal(profileOnly.state, 'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT');
+  assert.equal(profileOnly.hostEvidence, 'profile-only');
+  assert.equal(profileOnly.desktopAppDetected, false);
+  mkdirSync(dirname(claudeDesktopConfig({ home: root, env: profile })), { recursive: true });
   const host = detectClaudeHost({ home: root, env: { ...profile, PATH: '' } });
   assert.equal(host.state, 'CLAUDE_DESKTOP_CODE_CONFIG_PRESENT');
+  assert.equal(host.hostEvidence, 'desktop-app');
   assert.equal(host.cliPresent, false);
   assert.equal(host.configurationSupported, true);
   const workspace = join(root, 'workspace');

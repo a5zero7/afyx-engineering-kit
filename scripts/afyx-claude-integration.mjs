@@ -511,6 +511,13 @@ async function verifyClaude(options, inspection, result) {
 }
 
 export async function integrateClaude(options) {
+  // PowerShell may resolve `claude` to npm's claude.ps1 shim, which Node cannot spawn.
+  // Use the sibling .exe/.cmd launcher when present; otherwise fall back as if no CLI.
+  if (shouldUseClaudeCli(options) && extname(String(options.claude)).toLowerCase() === '.ps1') {
+    const stem = String(options.claude).slice(0, -4);
+    const sibling = ['.exe', '.cmd'].map(extension => stem + extension).find(path => existsSync(path));
+    options = { ...options, claude: sibling };
+  }
   const extensionHost = options.extensionOnly || options.claudeExtension;
   if (!shouldUseClaudeCli(options) && extensionHost) {
     const bundledCliPath = detectClaudeHost().bundledCliPath;

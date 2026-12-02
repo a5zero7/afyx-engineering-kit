@@ -25,7 +25,7 @@ if ($CustomComponent.Count) {
 }
 $coreFailure = $false
 $configuredProviders = @()
-$claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
+$claudeCommand = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
 $claudeVsCode = $false
 $claudeProbeNode = Get-Command node -ErrorAction SilentlyContinue
 if ($claudeProbeNode) {
@@ -285,7 +285,7 @@ if (-not $claudeProbeNode) {
 if ($claudeRequired) {
     $claude = Get-Command claude.exe -ErrorAction SilentlyContinue
     if (-not $claude) { $claude = Get-Command claude.cmd -ErrorAction SilentlyContinue }
-    if (-not $claude) { $claude = Get-Command claude -ErrorAction SilentlyContinue }
+    if (-not $claude) { $claude = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1) }
     if ($claude) {
         try {
         $version = (& $claude.Source --version 2>$null) -join ' '
@@ -469,6 +469,11 @@ if ($Provider.Count -and $node -and -not $SkipProviderConfiguration) {
     catch { $bridge = $null }
     if ($bridge -and $bridge.status -eq 'READY') {
         Write-Result 'OK' 'Afyx Universal Host Bridge' "$($bridge.sourceRevision); integrity verified"
+        # Integrity proves the bundle is intact; drift shows whether it is older than this kit.
+        $bridgeDrift = (& $node.Source (Join-Path $PSScriptRoot 'scripts\afyx-runtime-drift.mjs') observe afyx-host-bridge $HostBridgeRuntimeRoot 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0 -and $bridgeDrift -like 'DRIFTED*') {
+            Write-Result 'WARN' 'Afyx Universal Host Bridge drift' "$(($bridgeDrift -split [char]9, 2)[-1]); run install or update to refresh"
+        }
         if ($workflowProviders.Count) {
             $providerArgs = @((Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'), '--providers', ($workflowProviders -join ','),
                 '--scope', $ProviderScope, '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome,
@@ -526,7 +531,7 @@ if (-not $SkipProviderConfiguration -and $providerExplicit) {
         $archiveIds = @(Get-AfyxComponentContract | Where-Object { $_.type -eq 'skill' -and $controlPlan -and [string]$_.id -in $controlPlan.DesiredComponents } | ForEach-Object { $_.id })
         $archiveReport = (& node (Join-Path $PSScriptRoot 'scripts\afyx-desktop-skills.mjs') verify $AfyxInstallRoot @archiveIds) -join ''
         if ($LASTEXITCODE -eq 0) { Write-Result 'OK' 'Claude Desktop skill archives' $archiveReport }
-        else { Write-Result 'FAIL' 'Claude Desktop skill archives' 'Missing or modified archive'; $coreFailure = $true }
+        else { Write-Result 'FAIL' 'Claude Desktop skill archives' 'Missing, modified, stale, or unrecorded archive; rerun install for claude-desktop'; $coreFailure = $true }
     }
 }
 

@@ -3,9 +3,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { HOST_BRIDGE_FILES } from './afyx-host-bridge-lifecycle.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const paths = {
+  // Derived from the bridge's own bundle manifest, so the two lists cannot drift apart.
+  'afyx-host-bridge': HOST_BRIDGE_FILES.map((file) => (file.startsWith('afyx-context/') ? file : `scripts/${file}`)),
   'afyx-graph': ['afyx-graph/afyx-graph.json', 'afyx-graph/engine/src', 'afyx-graph/engine/package.json',
     'afyx-graph/engine/package-lock.json', 'afyx-graph/engine/tsconfig.json', 'afyx-graph/engine/scripts'],
   'afyx-context': ['afyx-context/src', 'afyx-context/bin', 'afyx-context/contracts',
@@ -116,8 +119,9 @@ export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = ro
     return recorded === desired.revision
       ? state('HEALTHY', 'Component-scoped source revision matches (' + recorded + ')')
       : state('DRIFTED', 'Component-scoped source revision differs (' + recorded + ' != ' + desired.revision + ')');
-  } catch {
-    return state('UNKNOWN', 'Runtime metadata, artifact digest, or component source revision could not be verified');
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return state('UNKNOWN', `Runtime metadata, artifact digest, or component source revision could not be verified: ${reason.slice(0, 200)}`);
   }
 }
 

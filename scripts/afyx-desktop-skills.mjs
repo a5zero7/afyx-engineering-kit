@@ -84,9 +84,18 @@ export function reconcileDesktopSkills({ installRoot, operation, ids, sourceRoot
       throw new Error('Preserved unowned or modified Claude Desktop archive: ' + id);
     }
     const next = operation === 'apply' ? buildSkillZip(join(sourceRoot, id), id) : null;
-    if (operation === 'verify' && !present) throw new Error('Missing Claude Desktop skill archive: ' + id);
+    if (operation === 'verify') {
+      if (!present) throw new Error('Missing Claude Desktop skill archive: ' + id);
+      // Rebuild from the kit's skill source: an archive left from an older kit is stale.
+      if (existsSync(join(sourceRoot, id)) && digest(buildSkillZip(join(sourceRoot, id), id)) !== previous.entries[id]) {
+        throw new Error('Stale Claude Desktop skill archive (re-run install to refresh): ' + id);
+      }
+    }
     return { id, archive, present, next };
   });
+  if (operation === 'verify' && !plan.length) {
+    throw new Error('No Claude Desktop skill archives are recorded; run install with the claude-desktop provider');
+  }
   if (operation === 'verify' || !plan.length) return { count: plan.length, path: target };
   mkdirSync(target, { recursive: true, mode: 0o700 });
   const atomic = (path, bytes) => {
@@ -118,7 +127,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const [operation, installRoot, ...ids] = process.argv.slice(2);
     const result = reconcileDesktopSkills({ installRoot, operation, ids });
     console.log(JSON.stringify(result));
-    if (operation === 'apply' && result.count) console.log('Restart Claude Desktop. Upload the selected ZIPs from ' + result.path + ' via Settings → Skills.');
+    if (operation === 'apply' && result.count) {
+      console.log('Claude Desktop reads skills from uploads, not from disk. Upload each ZIP from ' + result.path
+        + ' in Claude Desktop under Settings → Capabilities → Skills.');
+    }
   } catch (error) {
     console.error('Claude Desktop skills: ' + error.message);
     process.exitCode = 2;
