@@ -31,7 +31,66 @@ import { redactSensitiveText } from './afyx-context-source.mjs';
 import { exportDownload, prepareMask, saveScreenshot } from './browser/evidence.mjs';
 import { snapshotPayload } from './browser/snapshot-delta.mjs';
 import { correlateBrowserEvidence } from './browser/code-correlation.mjs';
-// globalThis.WebSocket is available natively in Node.js 21+
+
+// =============================================================================
+// CDP Pipe Transport
+// =============================================================================
+
+// `--remote-debugging-pipe` gives the owning process the only CDP channel: no TCP
+// port exists for other local processes to discover, and Chromium exits when the
+// pipe closes, so a killed host never leaves an attachable browser behind.
+const MAX_CDP_MESSAGE_BYTES = 128 * 1024 * 1024;
+const MAX_INTERNAL_COMMANDS = 200_000;
+
+export class PipeTransport {
+  #chunks = [];
+  #bytes = 0;
+  #open = true;
+
+  constructor(writable, readable) {
+    this.out = writable;
+    this.onmessage = null;
+    this.onclose = null;
+    readable.on('data', (chunk) => this.#data(chunk));
+    readable.on('close', () => this.#closed());
+    readable.on('error', () => this.#closed());
+    writable.on('error', () => this.#closed());
+  }
+
+  get readyState() { return this.#open ? 1 : 3; }
+
+  #data(chunk) {
+    let start = 0;
+    for (let end = chunk.indexOf(0); end !== -1; end = chunk.indexOf(0, start)) {
+      this.#chunks.push(chunk.subarray(start, end));
+      const text = Buffer.concat(this.#chunks).toString('utf8');
+      this.#chunks = []; this.#bytes = 0; start = end + 1;
+      try { this.onmessage?.(text); } catch { /* A malformed message must not stop the reader. */ }
+    }
+    if (start < chunk.length) {
+      this.#bytes += chunk.length - start;
+      if (this.#bytes > MAX_CDP_MESSAGE_BYTES) { this.close(); return; }
+      this.#chunks.push(chunk.subarray(start));
+    }
+  }
+
+  #closed() {
+    if (!this.#open) return;
+    this.#open = false; this.#chunks = []; this.#bytes = 0;
+    this.onclose?.();
+  }
+
+  send(text) {
+    if (!this.#open) throw new Error('BROWSER_CDP_DISCONNECTED');
+    this.out.write(`${text}\0`);
+  }
+
+  close() {
+    if (!this.#open) return;
+    try { this.out.end(); } catch { /* Already closed. */ }
+    this.#closed();
+  }
+}
 
 // =============================================================================
 // Chrome Binary Detection
@@ -239,7 +298,7 @@ export class AfyxBrowserSession {
     const tempRoot = realpathSync(tmpdir());
     try { collectStaleProfiles(tempRoot); } catch { /* Cleanup is best effort. */ }
     this.userDataDir = mkdtempSync(join(tempRoot, 'afyx-browser-session-'));
-    const flags = ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${this.userDataDir}`,
+    const flags = ['--remote-debugging-pipe', `--user-data-dir=${this.userDataDir}`,
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-default-apps',
       '--disable-sync', '--disable-component-update', '--disable-extensions', '--disable-domain-reliability',
       '--disable-client-side-phishing-detection', '--safebrowsing-disable-auto-update',
@@ -247,7 +306,8 @@ export class AfyxBrowserSession {
     if (this.headless) flags.push('--headless=new');
     flags.push('about:blank');
     try {
-      this.process = spawn(this.chromePath, flags, { stdio: 'ignore', windowsHide: true });
+      // fd 3 carries commands to Chromium and fd 4 carries its replies.
+      this.process = spawn(this.chromePath, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
       const ownedChild = this.process;
       const profileStat = lstatSync(this.userDataDir);
       try {
@@ -270,27 +330,14 @@ export class AfyxBrowserSession {
           if (this.process === ownedChild) void this._close().catch(() => {}); });
         this.process.once('error', () => { this.isAttached = false; this._rejectPending('BROWSER_PROCESS_ERROR'); done(); });
       });
-      const activePort = join(this.userDataDir, 'DevToolsActivePort');
-      const deadline = Date.now() + 15000;
-      let activePortContent = '';
-      while (true) {
-        if (!this.process || this.process.exitCode !== null || Date.now() > deadline) throw new Error('BROWSER_LAUNCH_FAILED');
-        if (existsSync(activePort)) {
-          try {
-            activePortContent = readFileSync(activePort, 'utf8').trim();
-            if (activePortContent.includes('\n')) break;
-          } catch (e) {
-            if (e.code !== 'EBUSY' && e.code !== 'EPERM') throw e;
-          }
-        }
-        await delay(50);
-      }
-      if (lstatSync(activePort).isSymbolicLink()) throw new Error('BROWSER_ENDPOINT_OWNERSHIP_FAILED');
-      const [port, endpoint] = activePortContent.split(/\r?\n/);
-      if (!/^\d+$/.test(port) || +port < 1 || +port > 65535 || !/^\/devtools\/browser\/[a-zA-Z0-9-]+$/.test(endpoint)) throw new Error('BROWSER_ENDPOINT_OWNERSHIP_FAILED');
-      this.port = +port; this.wsUrl = `ws://127.0.0.1:${port}${endpoint}`;
+      if (!this.process.stdio?.[3] || !this.process.stdio?.[4]) throw new Error('BROWSER_LAUNCH_FAILED');
+      this.ws = new PipeTransport(this.process.stdio[3], this.process.stdio[4]);
       await this._connect();
-      const version = await this.send('Browser.getVersion');
+      // The first reply proves Chromium is serving CDP on the owned pipe.
+      const version = await Promise.race([
+        this.send('Browser.getVersion'),
+        this._processExited.then(() => { throw new Error('BROWSER_LAUNCH_FAILED'); }),
+      ]);
       await this.send('Browser.setDownloadBehavior', { behavior: 'deny' });
       await this.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
       const targets = await this.send('Target.getTargets');
@@ -310,37 +357,39 @@ export class AfyxBrowserSession {
       this._exitCleanup = () => { this.process?.kill(); };
       process.once('exit', this._exitCleanup);
       diagnosticSessions.set(this, { child: this.process, socket: this.ws, profile: this.userDataDir });
-      return { port: this.port, wsUrl: this.wsUrl, browser: version.product, protocolVersion: version.protocolVersion,
+      return { transport: 'pipe', browser: version.product, protocolVersion: version.protocolVersion,
         pageId: this.selectedPage, profile: 'ISOLATED_EPHEMERAL',
         budget: { sessionTimeoutMs: this.policy.sessionTimeoutMs, maxCommands: this.policy.maxCommands } };
     } catch (error) { await this._close(); throw error; }
   }
 
   async _connect() {
-    if (!globalThis.WebSocket) throw new Error('BROWSER_NATIVE_WEBSOCKET_REQUIRED');
-    await new Promise((done, fail) => {
-      const socket = new WebSocket(this.wsUrl); this.ws = socket;
-      const timer = setTimeout(() => { socket.close(); fail(new Error('BROWSER_CONNECT_TIMEOUT')); }, 5000);
-      socket.onopen = () => { clearTimeout(timer); this.isAttached = true; done(); };
-      socket.onerror = () => { clearTimeout(timer); fail(new Error('BROWSER_CONNECT_FAILED')); };
-      socket.onclose = () => {
-        this.isAttached = false;
-        this._rejectPending('BROWSER_CDP_DISCONNECTED');
-        if (!this.#closing) {
-          this.budgetDiagnostics.closureReason ??= 'CDP_DISCONNECTED';
-          this.budgetDiagnostics.interruptionSource ??= 'CHROMIUM';
-          void this._close().catch(() => {});
-        }
-      };
-      socket.onmessage = ({ data }) => { try { this._handleMessage(JSON.parse(data)); } catch {} };
-    });
+    const transport = this.ws;
+    if (!transport || transport.readyState !== 1) throw new Error('BROWSER_CONNECT_FAILED');
+    transport.onclose = () => {
+      this.isAttached = false;
+      this._rejectPending('BROWSER_CDP_DISCONNECTED');
+      if (!this.#closing) {
+        this.budgetDiagnostics.closureReason ??= 'CDP_DISCONNECTED';
+        this.budgetDiagnostics.interruptionSource ??= 'CHROMIUM';
+        void this._close().catch(() => {});
+      }
+    };
+    transport.onmessage = (data) => { try { this._handleMessage(JSON.parse(data)); } catch {} };
+    this.isAttached = true;
   }
 
   _rejectPending(reason) { for (const entry of this.pendingCallbacks.values()) { clearTimeout(entry.timer); entry.reject(new Error(reason)); } this.pendingCallbacks.clear(); }
 
-  async send(method, params = {}, sessionId = undefined) {
+  // `internal` commands are the session's own plumbing (request interception and
+  // child-target setup). Page traffic drives them, so they use a separate, larger
+  // bound instead of consuming the agent's command budget.
+  async send(method, params = {}, sessionId = undefined, { internal = false } = {}) {
     if (!this.ws || this.ws.readyState !== 1) throw new Error('BROWSER_CDP_DISCONNECTED');
-    if (++this.commandCount > this.policy.maxCommands) throw new Error('BROWSER_COMMAND_BUDGET_EXHAUSTED');
+    if (internal) {
+      this.internalCommandCount = (this.internalCommandCount ?? 0) + 1;
+      if (this.internalCommandCount > MAX_INTERNAL_COMMANDS) throw new Error('BROWSER_INTERNAL_BUDGET_EXHAUSTED');
+    } else if (++this.commandCount > this.policy.maxCommands) throw new Error('BROWSER_COMMAND_BUDGET_EXHAUSTED');
     const id = this.messageId++;
     const timeoutMs = method === 'Tracing.start' ? 20000 : 10000;
     return new Promise((resolveCommand, reject) => {
@@ -363,13 +412,18 @@ export class AfyxBrowserSession {
     }
     const event = message.params ?? {};
     if (message.method === 'Target.attachedToTarget') {
-      const promise = this._attach(event.sessionId, event.targetInfo).catch(() => { void this._close(); });
+      // Events from a page/frame session describe its workers and out-of-process
+      // frames; only browser-level events describe new top-level targets.
+      const promise = (message.sessionId
+        ? this._attachChild(event.sessionId, event.targetInfo)
+        : this._attach(event.sessionId, event.targetInfo)).catch(() => { void this._close(); });
       this._attachments ??= new Set(); this._attachments.add(promise); void promise.finally(() => this._attachments.delete(promise));
     } else if (message.method === 'Target.detachedFromTarget') {
       for (const [id, page] of this.pages) if (page.sessionId === event.sessionId) this.pages.delete(id);
+      this.childSessions?.delete(event.sessionId);
     } else if (message.method === 'Fetch.requestPaused') {
-      try { this._allowed(event.request.url); void this.send('Fetch.continueRequest', { requestId: event.requestId }, message.sessionId).catch((error) => this._interceptionFailure(error, message.sessionId)); }
-      catch { void this.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' }, message.sessionId).catch((error) => this._interceptionFailure(error, message.sessionId)); }
+      try { this._allowed(event.request.url); void this.send('Fetch.continueRequest', { requestId: event.requestId }, message.sessionId, { internal: true }).catch((error) => this._interceptionFailure(error, message.sessionId)); }
+      catch { void this.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' }, message.sessionId, { internal: true }).catch((error) => this._interceptionFailure(error, message.sessionId)); }
     } else if (message.method === 'Page.javascriptDialogOpening') {
       this.dialog = { type: event.type, message: redact(event.message), sessionId: message.sessionId };
       for (const done of this._dialogWaiters ?? []) done();
@@ -443,8 +497,48 @@ export class AfyxBrowserSession {
     await this.send('Network.setBypassServiceWorker', { bypass: true }, sessionId);
     await this.send('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*', 'ftp://*'] }, sessionId);
     await this.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] }, sessionId);
+    // Workers and out-of-process frames run in their own targets, outside this
+    // page session's Fetch interception. Attach them paused so the origin policy
+    // is installed before any of their code can issue a request.
+    await this.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, sessionId);
     await this.send('Runtime.runIfWaitingForDebugger', {}, sessionId);
     const page = this.pages.get(target.targetId); if (page) page.ready = true;
+  }
+
+  async _attachChild(sessionId, target) {
+    const kind = target?.type;
+    // Service and shared workers outlive pages and bypass page-scoped policy: refuse them.
+    if (!['worker', 'iframe'].includes(kind)) {
+      await this.send('Target.closeTarget', { targetId: target.targetId }, undefined, { internal: true }).catch(() => {});
+      return;
+    }
+    this.childSessions ??= new Set();
+    if (this.childSessions.size >= 64) return; // Left paused: a bounded number of children may run.
+    // Dedicated workers expose no Fetch domain; once attached through the owning
+    // page session, their requests pause in that page's Fetch interception
+    // (verified by test_browser_devtools_child_targets.mjs). Only "method not
+    // found" is tolerated; every other failure leaves the child paused.
+    const optional = async (method, params = {}) => {
+      try { await this.send(method, params, sessionId, { internal: true }); }
+      catch (error) { if (error?.cdpCode !== -32601) throw error; }
+    };
+    try {
+      if (kind === 'iframe') {
+        for (const method of ['Page.enable', 'Runtime.enable', 'Network.enable']) await this.send(method, {}, sessionId, { internal: true });
+        await this.send('Network.setBypassServiceWorker', { bypass: true }, sessionId, { internal: true });
+        await this.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] }, sessionId, { internal: true });
+      } else {
+        await optional('Network.enable');
+        await optional('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
+      }
+      await optional('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*', 'ftp://*'] });
+      await optional('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+    } catch {
+      // Fail closed: without interception the child stays paused and can make no request.
+      return;
+    }
+    this.childSessions.add(sessionId);
+    await this.send('Runtime.runIfWaitingForDebugger', {}, sessionId, { internal: true });
   }
   async _settleAttachments() { await Promise.all([...(this._attachments ?? [])]); }
   _page() {

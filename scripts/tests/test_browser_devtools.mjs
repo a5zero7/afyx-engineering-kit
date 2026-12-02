@@ -40,9 +40,11 @@ test('AfyxBrowserSession lifecycle: launch, evaluate, inspect, and clean teardow
 
   try {
     const info = await session.launch();
-    assert.ok(info.port > 0, 'Port must be a positive integer');
-    assert.ok(info.wsUrl, 'WebSocket URL must be present');
+    assert.equal(info.transport, 'pipe', 'CDP must use the owned pipe, never a TCP port');
+    assert.equal(info.port, undefined);
+    assert.equal(info.wsUrl, undefined);
     assert.ok(session.userDataDir, 'Temporary user data dir must be populated');
+    assert.equal(existsSync(`${session.userDataDir}/DevToolsActivePort`), false, 'No discoverable debugging endpoint may exist');
     dir = session.userDataDir;
     assert.ok(existsSync(dir), 'User data directory must exist while running');
 

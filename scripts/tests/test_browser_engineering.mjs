@@ -181,7 +181,8 @@ test('real owned Chrome: pages, DOM, interaction, diagnostics, trace, export and
   let profile;
   try {
     const info = await session.launch(); profile = session.userDataDir;
-    assert.ok(info.port > 0 && info.wsUrl.startsWith(`ws://127.0.0.1:${info.port}/devtools/browser/`));
+    assert.equal(info.transport, 'pipe');
+    assert.equal(existsSync(join(profile, 'DevToolsActivePort')), false);
     assert.equal((await session.listPages()).length, 1);
     await session.navigate(origin);
     await session.waitFor('#submit');
@@ -260,7 +261,7 @@ test('real isolated sessions can run concurrently without page/profile ownership
   const a = new AfyxBrowserSession({ chromePath }); const b = new AfyxBrowserSession({ chromePath });
   try {
     const [one, two] = await Promise.all([a.launch(), b.launch()]);
-    assert.notEqual(one.port, two.port); assert.notEqual(a.userDataDir, b.userDataDir);
+    assert.deepEqual([one.transport, two.transport], ['pipe', 'pipe']); assert.notEqual(a.userDataDir, b.userDataDir);
     await assert.rejects(a.selectPage(b.selectedPage), /PAGE_NOT_AVAILABLE/);
     await Promise.all([a.inspectPage(), b.inspectPage()]);
   } finally { await Promise.all([a.close(), b.close()]); }
