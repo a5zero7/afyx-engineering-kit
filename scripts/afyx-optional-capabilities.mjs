@@ -7,7 +7,7 @@ export const OPTIONAL_CAPABILITIES = Object.freeze([
   Object.freeze({ id: 'afyx-document-intelligence', contract: 'AfyxDocument/v1', tool: 'afyx_document', intent: 'document-conversion', activation: 'ON_DEMAND' }),
 ]);
 
-const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
+const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
 
 export function createOptionalCapabilityHost({ projectRoot = undefined, resolveProjectRoot = null, browser = {}, document = {} } = {}) {
   const enabled = browser.enabled === true || document.enabled === true;
@@ -178,7 +178,7 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
     if (args.action === 'findElements' && (typeof args.selector !== 'string' || !args.selector)) {
       throw new Error("BROWSER_ARGUMENT_REQUIRED: 'selector' is required for action 'findElements'");
     }
-    if (args.action === 'click' && (typeof args.selector !== 'string' || !args.selector)) {
+    if (args.action === 'click' && !args.options?.locator && (typeof args.selector !== 'string' || !args.selector)) {
       throw new Error("BROWSER_ARGUMENT_REQUIRED: 'selector' is required for action 'click'");
     }
     if (args.action === 'typeText') {
@@ -205,9 +205,20 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
       case 'navigate': return session.navigate(args.url);
       case 'waitFor': return session.waitFor(args.selector, args.options);
       case 'findElements': return session.findElements(args.selector);
-      case 'click': return session.click(args.selector);
-      case 'clickAt': return session.clickAt(args.options?.x, args.options?.y);
-      case 'drag': return session.drag(args.options?.from, args.options?.to);
+      case 'click': return session.click(args.options?.locator ?? args.selector, args.options);
+      case 'locate': return session.locate(args.options?.locator ?? args.selector, args.options);
+        case 'control': {
+          const options = { ...args.options };
+          if (options.kind === 'upload' && typeof options.path === 'string' && browserPolicy.uploadRoot) {
+            options.path = resolve(browserPolicy.uploadRoot, options.path);
+          }
+          return session.control(options.kind, options.locator ?? args.selector, options);
+        }
+        case 'history': return session.history(args.options?.direction);
+        case 'assert': return session.assert(args.options);
+        case 'runScenario': return session.runScenario(args.options ?? {});
+        case 'clickAt': return session.clickAt(args.options?.x, args.options?.y);
+      case 'drag': return session.drag(args.options?.from, args.options?.to, args.options);
       case 'fillForm': return session.fillForm(args.options?.fields);
       case 'hover': return session.hover(args.selector);
       case 'typeText': return session.typeText(args.selector, args.text);

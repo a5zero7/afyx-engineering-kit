@@ -22,6 +22,10 @@ import { existsSync, lstatSync, mkdtempSync, opendirSync, readFileSync, realpath
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BrowserLocators } from './browser/locators.mjs';
+import { actionable, dispatchOnce } from './browser/actionability.mjs';
+import { runControl } from './browser/controls.mjs';
+import { assertBrowser, runScenario } from './browser/scenario-runner.mjs';
 // globalThis.WebSocket is available natively in Node.js 21+
 
 // =============================================================================
@@ -186,6 +190,7 @@ export class AfyxBrowserSession {
     this.process = null; this.userDataDir = null; this.ws = null; this.port = 0; this.wsUrl = null;
     this.isAttached = false; this.pendingCallbacks = new Map(); this.messageId = 1;
     this.pages = new Map(); this.selectedPage = null; this.consoleLogs = []; this.networkRequests = [];
+    this.locators = new BrowserLocators(this);
     this.dialog = null; this.trace = null; this.commandCount = 0; this._queue = Promise.resolve();
     this.interceptionDiagnostics = { staleRequests: 0, closedPageSessions: 0, fatalErrors: 0 };
     this.budgetDiagnostics = {
@@ -198,7 +203,7 @@ export class AfyxBrowserSession {
     // Serialize public operations so page selection/navigation cannot race.
     for (const name of ['launch', 'close', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor',
       'evaluate', 'inspectPage', 'snapshot', 'findElements', 'click', 'clickAt', 'drag', 'hover', 'fillForm', 'typeText', 'pressKey', 'handleDialog',
-      'uploadFile', 'getComputedStyles', 'takeScreenshot', 'resourceTiming', 'performanceMetrics', 'traceStart', 'traceStop', 'exportTrace', 'emulate']) {
+      'uploadFile', 'getComputedStyles', 'takeScreenshot', 'resourceTiming', 'performanceMetrics', 'traceStart', 'traceStop', 'exportTrace', 'emulate', 'locate', 'control', 'history', 'assert', 'runScenario']) {
       const operation = this[name].bind(this);
       this[name] = (...args) => { const next = this._queue.then(() => operation(...args)); this._queue = next.catch(() => {}); return next; };
     }
@@ -482,26 +487,67 @@ export class AfyxBrowserSession {
     try { await Promise.race([command, dialog]); }
     finally { this._dialogWaiters.delete(opened); }
   }
-  async click(selector) { const { x, y } = await this._element(selector); for (const type of ['mousePressed', 'mouseReleased']) await this._mouse({ type, x, y, button: 'left', clickCount: 1 }); return { clicked: true, dialogOpen: Boolean(this.dialog) }; }
+  async click(locator, options) {
+    let point;
+    try { point = await actionable(this.locators, locator, options); }
+    catch (error) {
+      if (typeof locator === 'string' && !options && error.message === 'ELEMENT_NOT_FOUND') {
+        throw Error('BROWSER_ELEMENT_MISSING_OR_DETACHED', { cause: error });
+      }
+      throw error;
+    }
+    const { x, y } = point;
+    await dispatchOnce(async () => {
+      for (const type of ['mousePressed', 'mouseReleased']) await this._mouse({ type, x, y, button: 'left', clickCount: 1 });
+    });
+    return { clicked: true, dialogOpen: Boolean(this.dialog) };
+  }
+  async control(kind, locator, options = {}) {
+    return runControl(this, kind, locator, options, {
+      scopedPath: path => {
+        const file = scopedPath(this.policy.uploadRoot, path);
+        const stat = lstatSync(file);
+        if (!stat.isFile() || stat.size > 10_000_000) throw Error('BROWSER_UPLOAD_SIZE_DENIED');
+        return { path: file, bytes: stat.size };
+      },
+      click: (target, configuration) => AfyxBrowserSession.prototype.click.call(this, target, configuration),
+    });
+  }
+  async history(direction) {
+    if (!['back', 'forward', 'reload'].includes(direction)) throw Error('BROWSER_INVALID_HISTORY_DIRECTION');
+    const page = this._page();
+    const { entries, currentIndex } = await this.send('Page.getNavigationHistory', {}, page);
+    const entry = entries[currentIndex + (direction === 'back' ? -1 : direction === 'forward' ? 1 : 0)];
+    if (!entry) throw Error('BROWSER_HISTORY_ENTRY_UNAVAILABLE');
+    this._allowed(entry.url);
+    await dispatchOnce(() => direction === 'reload'
+      ? this.send('Page.reload', {}, page)
+      : this.send('Page.navigateToHistoryEntry', { entryId: entry.id }, page));
+    return { direction, url: safeUrl(entry.url) };
+  }
   async clickAt(x, y) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 3840 || y > 2160) throw new Error('BROWSER_INVALID_COORDINATES');
     for (const type of ['mousePressed', 'mouseReleased']) await this._mouse({ type, x, y, button: 'left', clickCount: 1 });
     return { clicked: true };
   }
-  async drag(from, to) {
-    const start = await this._element(from); const end = await this._element(to);
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: start.x, y: start.y, button: 'left', clickCount: 1 }, this._page());
-    try { for (let step = 1; step <= 8; step++) await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved',
-      x: start.x + (end.x - start.x) * step / 8, y: start.y + (end.y - start.y) * step / 8, button: 'left', buttons: 1 }, this._page()); }
-    finally { await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: end.x, y: end.y, button: 'left', clickCount: 1 }, this._page()); }
+  async drag(from, to, options) {
+    const end = await actionable(this.locators, to, options);
+    const start = await actionable(this.locators, from, options);
+    const send = params => this.send('Input.dispatchMouseEvent', params, this._page());
+    await dispatchOnce(async () => {
+      await send({ type: 'mousePressed', x: start.x, y: start.y, button: 'left', clickCount: 1 });
+      for (let step = 1; step <= 8; step++) {
+        await send({ type: 'mouseMoved', x: start.x + (end.x - start.x) * step / 8,
+          y: start.y + (end.y - start.y) * step / 8, button: 'left', buttons: 1 });
+      }
+      await send({ type: 'mouseReleased', x: end.x, y: end.y, button: 'left', clickCount: 1 });
+    });
     return { dragged: true, assurance: 'POINTER_DRAG_NOT_HTML5_DATA_TRANSFER' };
   }
   async hover(selector) { const { x, y } = await this._element(selector); await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, this._page()); return { hovered: true }; }
   async typeText(selector, text) {
-    if (typeof text !== 'string' || text.length > 16384) throw new Error('BROWSER_INVALID_TEXT');
-    const element = this._selector(selector);
-    const ready = await this._eval(`(()=>{const e=document.querySelector(${element});if(!e||!e.isConnected||e.disabled||e.readOnly||!e.matches('input:not([type=file]),textarea,[contenteditable=true]'))return false;e.focus();if('value'in e)e.value='';else e.textContent='';return true;})()`);
-    if (!ready) throw new Error('BROWSER_ELEMENT_NOT_EDITABLE'); await this.send('Input.insertText', { text }, this._page()); return { entered: true, characters: text.length };
+    await AfyxBrowserSession.prototype.control.call(this, 'text', selector, { value: text });
+    return { entered: true, characters: text.length };
   }
   async fillForm(fields) {
     if (!Array.isArray(fields) || fields.length < 1 || fields.length > 32 || fields.some((field) => !field || typeof field.selector !== 'string'
@@ -526,25 +572,34 @@ export class AfyxBrowserSession {
     await this.send('Page.handleJavaScriptDialog', { accept, promptText }, this._page()); this.dialog = null; return { handled: true };
   }
   async uploadFile(selector, path) {
-    const file = scopedPath(this.policy.uploadRoot, path);
-    if (!lstatSync(file).isFile() || lstatSync(file).size > 10_000_000) throw new Error('BROWSER_UPLOAD_SIZE_DENIED');
-    const { root } = await this.send('DOM.getDocument', {}, this._page());
-    const { nodeId } = await this.send('DOM.querySelector', { nodeId: root.nodeId, selector: JSON.parse(this._selector(selector)) }, this._page());
-    if (!nodeId) throw new Error('BROWSER_ELEMENT_MISSING_OR_DETACHED');
-    const { attributes } = await this.send('DOM.getAttributes', { nodeId }, this._page());
-    if (!attributes.some((value, index) => value === 'type' && attributes[index + 1] === 'file')) throw new Error('BROWSER_NOT_FILE_INPUT');
-    await this.send('DOM.setFileInputFiles', { files: [file], nodeId }, this._page()); return { uploaded: true, bytes: lstatSync(file).size };
+    return AfyxBrowserSession.prototype.control.call(this, 'upload', selector, { path });
   }
   async inspectPage() {
     const page = await this._eval('({url:location.href,title:document.title,summary:{links:document.links.length,forms:document.forms.length,buttons:document.querySelectorAll("button").length}})');
     page.url = safeUrl(page.url); page.title = redact(page.title); return { ...page, summary: { ...page.summary, consoleMessages: this.consoleLogs.length, networkRequests: this.networkRequests.length } };
   }
-  async snapshot({ limit = 100 } = {}) {
+  async assert(step) { return assertBrowser(this, step, redact); }
+  async runScenario(scenario) {
+    return runScenario(this, scenario, async step => {
+      const api = AfyxBrowserSession.prototype;
+      if (step.action === 'click') await api.click.call(this, step.locator, step);
+      else if (step.action === 'control') await api.control.call(this, step.kind, step.locator, step);
+      else if (step.action === 'navigate') await api.navigate.call(this, step.url, step);
+      else await api.history.call(this, step.direction);
+      return { status: 'PASS' };
+    }, redact);
+  }
+  async locate(locator, options = {}) {
+    const { frame, target } = await this.locators.resolve(locator, options);
+    const { tag, visible } = await this.locators.describe(frame, target);
+    return { found: true, frameId: frame.frameId, tag, visible };
+  }
+  async snapshot({ limit = 100, frameScope } = {}) {
     integer(limit, 100, 200);
-    const { nodes } = await this.send('Accessibility.getFullAXTree', { depth: 8 }, this._page());
-    return { kind: 'ACCESSIBILITY_SNAPSHOT_UNTRUSTED_PAGE_DATA', nodes: nodes.filter((node) => !node.ignored).slice(0, limit).map((node) => ({ nodeId: node.nodeId,
+    const { nodes, epoch, total } = await this.locators.snapshot(frameScope);
+    return { kind: 'ACCESSIBILITY_SNAPSHOT_UNTRUSTED_PAGE_DATA', nodes: nodes.slice(0, limit).map((node) => ({ nodeId: node.nodeId,
       role: node.role?.value, name: node.role?.value === 'textbox' || sensitive.test(node.name?.value ?? '') ? '[REDACTED_INPUT]' : redact(node.name?.value),
-      childIds: node.childIds?.slice(0, 30) })), truncated: nodes.length > limit };
+      childIds: node.childIds?.slice(0, 30), ...(node.ref ? { ref: node.ref } : {}) })), epoch, truncated: total > limit };
   }
   async getComputedStyles(selector, properties = ['display', 'color', 'background-color', 'font-size', 'width', 'height']) {
     if (!Array.isArray(properties) || properties.length > 32 || properties.some((value) => typeof value !== 'string' || !/^[a-z-]{1,64}$/.test(value))) throw new Error('BROWSER_INVALID_STYLE_PROPERTIES');

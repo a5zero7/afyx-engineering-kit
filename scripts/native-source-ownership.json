@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 549,
+  "totalProductionFiles": 553,
   "entries": [
     {
       "path": "afyx-context/src/privacy.js",
@@ -2775,7 +2775,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2e3f7a5bfa749bf6bd7f15086a2a3c7a9eb53a7fd19f0bc3343bc60f4e753ba6",
+      "reviewedSha256": "47cd82f2674f342dfe5d1d662cea06a0e575536281d0d60deea1d8888c2ec49e",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
     },
     {
@@ -2877,7 +2877,7 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9e2accddc2f595b93e17f7f19fcc70342da31001d2ad736b76a4cff7d5767bc1",
+      "reviewedSha256": "89c55853292fad60766805e0e80d3c7c1a337251e38d0974836dfb389995ff23",
       "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
     },
     {
@@ -2979,7 +2979,7 @@
     {
       "path": "scripts/afyx-optional-capabilities.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4fb20c403b3677f31fb965514a9ab672a286ba7ab89bc430bb2421f6569936b7",
+      "reviewedSha256": "1bf3fe2abb2f73b92b5c92126160493813d512954a6058ae3589e25e3a77c311",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed rich discovery metadata with required/supported action signatures, safe example calls, single-tool guidance, and explicit required argument validation per action."
     },
     {
@@ -3305,6 +3305,30 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "140baddeb28eb34b8ed4e7c5b90d508599d74bcd237d5c9cd08178d063947c77",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+    },
+    {
+      "path": "scripts/browser/actionability.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "d6b0c675d156c1bfdc8ed8882d5b1e9b3529cb79f20e1b8e742c9f88d1add7a6",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/controls.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "070a3d5e93c958eec63158f571996df87209e64c5cb8acafa09adf0f0e59c35e",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/locators.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "b81b8e70b1236bc69a90429227e9f501c492d2a538749ce8810fab1b24344992",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/scenario-runner.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "a284bb0ab432acb9e8c2adea9394c9806e5689e8503cb096d13fad67691b33db",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     }
   ]
 }

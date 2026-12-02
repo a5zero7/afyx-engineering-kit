@@ -45,10 +45,18 @@ const CONTEXT_FILES = Object.freeze([
   'afyx-context/src/privacy.js',
 ]);
 
-export const HOST_BRIDGE_FILES = Object.freeze([
+const V2_HOST_BRIDGE_FILES = Object.freeze([
   ...LEGACY_HOST_BRIDGE_FILES,
   'afyx-context-source.mjs',
   ...CONTEXT_FILES,
+]);
+
+export const HOST_BRIDGE_FILES = Object.freeze([
+  ...V2_HOST_BRIDGE_FILES,
+  'browser/locators.mjs',
+  'browser/actionability.mjs',
+  'browser/controls.mjs',
+  'browser/scenario-runner.mjs',
 ]);
 
 function sourceFile(source, file) {
@@ -92,10 +100,11 @@ export function verifyHostBridge(runtimeRoot) {
     return { status: 'NOT_INSTALLED', runtimeRoot: root, entry: join(root, 'current', 'afyx-host-bridge.mjs') };
   }
   const integrity = json(join(root, 'integrity.json'));
-  if (![1, 2].includes(integrity?.schema_version) || !integrity.files || typeof integrity.files !== 'object') {
+  if (![1, 2, 3].includes(integrity?.schema_version) || !integrity.files || typeof integrity.files !== 'object') {
     return { status: 'BROKEN', runtimeRoot: root, reason: 'INTEGRITY_MISSING' };
   }
-  const expected = integrity.schema_version === 1 ? LEGACY_HOST_BRIDGE_FILES : HOST_BRIDGE_FILES;
+  const expected = integrity.schema_version === 1 ? LEGACY_HOST_BRIDGE_FILES
+    : integrity.schema_version === 2 ? V2_HOST_BRIDGE_FILES : HOST_BRIDGE_FILES;
   if (integrity.schema_version === 1 && existsSync(join(root, 'current', 'afyx-context-source.mjs'))) {
     return { status: 'BROKEN', runtimeRoot: root, reason: 'INTEGRITY_SCHEMA_MISMATCH' };
   }
@@ -151,7 +160,7 @@ export function installHostBridge({ sourceRoot, runtimeRoot, sourceRevision = 'U
       movedCurrent = true;
     }
     renameSync(stage, current);
-    atomicJson(join(root, 'integrity.json'), { schema_version: 2, files: hashes });
+    atomicJson(join(root, 'integrity.json'), { schema_version: 3, files: hashes });
     atomicJson(join(root, 'metadata.json'), {
       schema_version: 1,
       product_name: AFYX_HOST_BRIDGE_PRODUCT,
