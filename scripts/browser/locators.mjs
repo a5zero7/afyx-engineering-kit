@@ -126,7 +126,8 @@ export class BrowserLocators {
       refs.set(ref, node.backendDOMNodeId);
       return { ...node, ref };
     });
-    return { nodes: tagged, epoch, total: nodes.length };
+    return { nodes: tagged, epoch, total: nodes.length,
+      identity: JSON.stringify([frame.sessionId, frame.frameId, frame.loaderId, frame.executionContextId]) };
   }
 
   async resolve(locator, { frameScope, all = false } = {}) {

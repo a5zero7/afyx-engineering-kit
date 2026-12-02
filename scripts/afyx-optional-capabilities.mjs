@@ -29,7 +29,7 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
   // Clone plain policy data so later caller mutation cannot change authority.
   const browserPolicy = structuredClone(browser);
   const documentPolicy = structuredClone(document);
-  let session, pending = Promise.resolve(), closing = false;
+  let session, pending = Promise.resolve(), closing = false, queued = 0;
   const configured = (id) => id === 'afyx-browser-devtools' ? browserPolicy.enabled === true : documentPolicy.enabled === true;
 
   function discover({ intent } = {}) {
@@ -154,6 +154,12 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
     if (!BROWSER_ACTIONS.includes(args.action)) {
       throw new Error(`UNKNOWN_BROWSER_ACTION: '${args.action}'. Supported actions: ${BROWSER_ACTIONS.join(', ')}`);
     }
+    const hostOnly = ['port', 'wsUrl', 'userDataDir', 'chromePath', 'allowedOrigins', 'origins',
+      'fileRoot', 'exportRoot', 'uploadRoot', 'sourceMapRoot', 'allowEvaluation', 'allowDownloads', 'captureEvidence',
+      'inspectRpc', 'maxCommands', 'sessionTimeoutMs', 'maxTraceBytes'];
+    if (args.action !== 'close' && hostOnly.some(key => Object.hasOwn(args, key) || Object.hasOwn(args.options ?? {}, key))) {
+      throw Error('BROWSER_HOST_POLICY_OVERRIDE_DENIED');
+    }
     if (args.action === 'close') {
       if (session) {
         const diagnostics = session.budgetDiagnostics || {};
@@ -256,8 +262,15 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
 
   function call(name, args) {
     if (closing) return Promise.reject(new Error('CAPABILITY_HOST_CLOSED'));
+    if (queued >= 8) return Promise.reject(new Error('BROWSER_COMMAND_QUEUE_FULL'));
+    queued++;
     // One authoritative browser manager; commands cannot race navigation/close.
-    const result = pending.then(() => execute(name, args));
+    const result = pending.then(() => execute(name, args)).then(output => {
+      if (name === 'afyx_browser' && Buffer.byteLength(JSON.stringify(output) ?? '') > 4_100_000) {
+        throw Error('BROWSER_OUTPUT_BUDGET_EXCEEDED');
+      }
+      return output;
+    }).finally(() => { queued--; });
     pending = result.catch(() => {});
     return result;
   }

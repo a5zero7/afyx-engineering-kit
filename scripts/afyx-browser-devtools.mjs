@@ -29,6 +29,7 @@ import { assertBrowser, runScenario } from './browser/scenario-runner.mjs';
 import { captureRpcFailure, installLabObservers, labMetrics, mapStackFrame, stackFrames } from './browser/diagnostics.mjs';
 import { redactSensitiveText } from './afyx-context-source.mjs';
 import { exportDownload, prepareMask, saveScreenshot } from './browser/evidence.mjs';
+import { snapshotPayload } from './browser/snapshot-delta.mjs';
 // globalThis.WebSocket is available natively in Node.js 21+
 
 // =============================================================================
@@ -177,7 +178,7 @@ export class AfyxBrowserSession {
   constructor(options = {}) {
     this.chromePath = options.chromePath || findChromeBinary();
     this.headless = options.headless !== false;
-    if (options.port || options.wsUrl || options.userDataDir) throw new Error('BROWSER_EXTERNAL_ATTACH_DENIED');
+    if (['port', 'wsUrl', 'userDataDir'].some(key => Object.hasOwn(options, key))) throw new Error('BROWSER_EXTERNAL_ATTACH_DENIED');
     const origins = (options.allowedOrigins ?? []).map((value) => {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href !== `${url.origin}/`) throw new Error('BROWSER_EXACT_ORIGIN_REQUIRED');
@@ -221,7 +222,7 @@ export class AfyxBrowserSession {
     if (url.href === 'about:blank') return true;
     if (url.protocol === 'file:' && this.policy.fileRoot) { scopedPath(this.policy.fileRoot, fileURLToPath(url)); return true; }
     if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid URL scheme: BROWSER_URL_DENIED');
-    if (url.username || url.password || !this.policy.origins.includes(url.origin)) throw new Error('BROWSER_ORIGIN_DENIED');
+    if (url.username || url.password || !this.policy.origins.includes(url.origin)) throw new Error('BROWSER_ORIGIN_DENIED: ORIGIN_NOT_AUTHORIZED');
     return true;
   }
 
@@ -260,7 +261,11 @@ export class AfyxBrowserSession {
         }), { flag: 'wx', mode: 0o600 });
       } catch { /* A profile without a receipt remains ineligible for stale cleanup. */ }
       this._processExited = new Promise((done) => {
-        this.process.once('exit', () => { this.isAttached = false; this._rejectPending('BROWSER_PROCESS_EXITED'); done();
+        this.process.once('exit', () => { if (!this.#closing && !this.budgetDiagnostics.closureReason) {
+          this.budgetDiagnostics.closureReason = 'PROCESS_EXIT';
+          this.budgetDiagnostics.interruptionSource = 'CHROMIUM';
+        }
+        this.isAttached = false; this._rejectPending('BROWSER_PROCESS_EXITED'); done();
           if (this.process === ownedChild) void this._close().catch(() => {}); });
         this.process.once('error', () => { this.isAttached = false; this._rejectPending('BROWSER_PROCESS_ERROR'); done(); });
       });
@@ -317,7 +322,15 @@ export class AfyxBrowserSession {
       const timer = setTimeout(() => { socket.close(); fail(new Error('BROWSER_CONNECT_TIMEOUT')); }, 5000);
       socket.onopen = () => { clearTimeout(timer); this.isAttached = true; done(); };
       socket.onerror = () => { clearTimeout(timer); fail(new Error('BROWSER_CONNECT_FAILED')); };
-      socket.onclose = () => { this.isAttached = false; this._rejectPending('BROWSER_CDP_DISCONNECTED'); };
+      socket.onclose = () => {
+        this.isAttached = false;
+        this._rejectPending('BROWSER_CDP_DISCONNECTED');
+        if (!this.#closing) {
+          this.budgetDiagnostics.closureReason ??= 'CDP_DISCONNECTED';
+          this.budgetDiagnostics.interruptionSource ??= 'CHROMIUM';
+          void this._close().catch(() => {});
+        }
+      };
       socket.onmessage = ({ data }) => { try { this._handleMessage(JSON.parse(data)); } catch {} };
     });
   }
@@ -619,12 +632,17 @@ export class AfyxBrowserSession {
     const { tag, visible } = await this.locators.describe(frame, target);
     return { found: true, frameId: frame.frameId, tag, visible };
   }
-  async snapshot({ limit = 100, frameScope } = {}) {
+  async snapshot({ limit = 100, frameScope, mode = 'full', sinceEpoch } = {}) {
     integer(limit, 100, 200);
-    const { nodes, epoch, total } = await this.locators.snapshot(frameScope);
-    return { kind: 'ACCESSIBILITY_SNAPSHOT_UNTRUSTED_PAGE_DATA', nodes: nodes.slice(0, limit).map((node) => ({ nodeId: node.nodeId,
+    if (!['full', 'compact', 'delta'].includes(mode)) throw Error('BROWSER_INVALID_SNAPSHOT_MODE');
+    const { nodes, epoch, total, identity } = await this.locators.snapshot(frameScope);
+    const current = { kind: 'ACCESSIBILITY_SNAPSHOT_UNTRUSTED_PAGE_DATA', nodes: nodes.slice(0, limit).map((node) => ({ nodeId: node.nodeId,
       role: node.role?.value, name: node.role?.value === 'textbox' || sensitive.test(node.name?.value ?? '') ? '[REDACTED_INPUT]' : redact(node.name?.value),
       childIds: node.childIds?.slice(0, 30), ...(node.ref ? { ref: node.ref } : {}) })), epoch, truncated: total > limit };
+    const previous = this._snapshotHistory;
+    this._snapshotHistory = { identity, limit, current };
+    return snapshotPayload(current, previous?.identity === identity && previous.limit === limit
+      && previous.current.epoch === sinceEpoch ? previous.current : null, mode);
   }
   async getComputedStyles(selector, properties = ['display', 'color', 'background-color', 'font-size', 'width', 'height']) {
     if (!Array.isArray(properties) || properties.length > 32 || properties.some((value) => typeof value !== 'string' || !/^[a-z-]{1,64}$/.test(value))) throw new Error('BROWSER_INVALID_STYLE_PROPERTIES');
@@ -878,6 +896,7 @@ export class AfyxBrowserSession {
       rmSync(owned, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); this.userDataDir = null;
     }
     this.pages.clear(); this.selectedPage = null;
+    this._snapshotHistory = undefined;
     return { closed: true, processExited: true, profileRemoved: this.userDataDir === null };
   }
   async close() { return this._close(); }

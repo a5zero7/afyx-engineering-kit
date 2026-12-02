@@ -59,6 +59,7 @@ export const HOST_BRIDGE_FILES = Object.freeze([
   'browser/scenario-runner.mjs',
   'browser/diagnostics.mjs',
   'browser/evidence.mjs',
+  'browser/snapshot-delta.mjs',
 ]);
 
 function sourceFile(source, file) {

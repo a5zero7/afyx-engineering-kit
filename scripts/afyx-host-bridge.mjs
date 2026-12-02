@@ -564,6 +564,10 @@ function trustedLaunchCapabilities() {
     allowedOrigins: (argumentValue('--browser-origins') || '').split(',').filter(Boolean),
     allowEvaluation: process.argv.includes('--browser-evaluation'),
     uploadRoot: argumentValue('--browser-upload-root'), exportRoot: argumentValue('--browser-export-root'),
+    inspectRpc: process.argv.includes('--browser-inspect-rpc'),
+    allowDownloads: process.argv.includes('--browser-downloads'),
+    captureEvidence: process.argv.includes('--browser-capture-evidence'),
+    sourceMapRoot: argumentValue('--browser-source-map-root'),
     ...(browserSessionTimeoutMs !== undefined ? { sessionTimeoutMs: browserSessionTimeoutMs } : {}) };
   return capabilities;
 }
