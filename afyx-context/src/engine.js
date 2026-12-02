@@ -166,6 +166,9 @@ export class AfyxContextEngine {
       // Inspect known active digests read-only first; persist only reference-eligible
       // normal segments after confirming we will not fall back to passthrough.
       const knownBefore = this.store.knownActiveDigests();
+      // Content past its absolute retention lifetime is never stored again, so it must
+      // stay inline: a reference to it would be unresolvable the moment it is issued.
+      const retired = this.store.retiredDigests();
       const seen = new Set();
       const rendered = [];
       const items = [];
@@ -173,7 +176,7 @@ export class AfyxContextEngine {
       let used = 0;
       for (const segment of normalized) {
         const digest = sha256(segment.content);
-        const candidateRef = canPersistSegment(segment) ? this.store.reference(segment.content) : undefined;
+        const candidateRef = canPersistSegment(segment) && !retired.has(digest) ? this.store.reference(segment.content) : undefined;
         const eligible = isReferenceEligible(segment, candidateRef, { benefitAware });
         const reference = eligible ? candidateRef : undefined;
         const original = originalLine(segment);

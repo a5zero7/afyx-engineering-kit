@@ -79,7 +79,7 @@
     {
       "path": "afyx-context/src/engine.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "769af2d5a2bb92b967b89e4102654164d8cdaed5f2ed40354b5472b467099fc7",
+      "reviewedSha256": "b10ee3036def0d9af782f7546444c6de7e3fbfad5ac5b152869bbaa808c81e59",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -157,7 +157,7 @@
     {
       "path": "afyx-context/src/storage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2a0d24c59416b546d94d70002257457f0a86fabe8ca935f84a6d688f49462be9",
+      "reviewedSha256": "cafa1aced6832b89872cb1abffddc556a572f03c51fc9f6b7e8e276434fffc89",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {

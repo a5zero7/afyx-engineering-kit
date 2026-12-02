@@ -70,3 +70,46 @@ test('N7: CliCompactor enforces UTF-8 byte limit on failureLines in both streami
     rmSync(spillDir, { recursive: true, force: true });
   }
 });
+
+test('engine never issues a reference to content past its absolute retention lifetime', async () => {
+  const { AfyxContextEngine } = await import('../src/engine.js');
+  const stateDir = mkdtempSync(join(tmpdir(), 'afyx-retired-ref-'));
+  try {
+    let now = 1000;
+    const engine = new AfyxContextEngine({ stateDir, ownerId: 'owner-1', sessionId: 'sess-1',
+      contentTtlMs: 200, maxLifetimeMs: 300, gcMinIntervalMs: 40, clock: () => now });
+    const content = 'long reused diagnostic block '.repeat(40);
+    const request = { segments: [{ id: 'block', content }], budgetChars: 4000 };
+    for (const step of [1000, 1100, 1200, 1290, 1301, 1500, 2000]) {
+      now = step;
+      const result = engine.reduce(request);
+      for (const item of result.items) {
+        // Any reference handed to the agent must be resolvable right now.
+        if (item.reference) assert.equal(engine.retrieve(item.reference), content, `step ${step}`);
+      }
+      if (step >= 1300) {
+        assert.ok(result.items.every((item) => !item.reference), `step ${step}: retired content must stay inline`);
+        assert.ok(result.renderedContext.includes(content.trim()), `step ${step}: original text must be emitted`);
+      }
+    }
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('a future GC timestamp (clock moved backwards) does not suppress collection', () => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'afyx-gc-skew-'));
+  try {
+    let now = 5000;
+    const options = { stateDir, ownerId: 'owner-1', sessionId: 'sess-1',
+      contentTtlMs: 200, maxLifetimeMs: 300, gcMinIntervalMs: 40, clock: () => now };
+    const store = new ContextStore(options);
+    store.persist([{ id: 's', classification: 'NORMAL', provenance: {}, content: 'skewed-clock-content-1234567890' }]);
+    assert.equal(readCollectionStatus(stateDir).timestampMs, 5000);
+    now = 1000; // The clock moved backwards far beyond the GC interval.
+    store.persist([{ id: 't', classification: 'NORMAL', provenance: {}, content: 'after-skew-content-1234567890' }]);
+    assert.equal(readCollectionStatus(stateDir).timestampMs, 1000, 'collection must run instead of waiting for time 5040');
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});

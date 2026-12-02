@@ -309,6 +309,23 @@ export class ContextStore {
     });
   }
 
+  /**
+   * Digests whose absolute lifetime (firstSeenAt + maxLifetimeMs) has ended. `#persist`
+   * no longer stores them, so the engine must emit their original text instead of a
+   * reference that could never be retrieved.
+   */
+  retiredDigests() {
+    return this.withExclusiveAccess(() => {
+      const session = this.#readSession();
+      const now = this.clock();
+      const retired = new Set();
+      for (const [digest, firstSeen] of Object.entries(session.firstSeenAt ?? {})) {
+        if (firstSeen + this.maxLifetimeMs <= now) retired.add(digest);
+      }
+      return retired;
+    });
+  }
+
   #collecting = false;
   lastCollection = null;
 
@@ -339,7 +356,10 @@ export class ContextStore {
         const manifest = this.#readJson(file, 'INVALID_STATE', MAX_STATE_METADATA_BYTES);
         if (manifest.format !== STATE_FORMAT || manifest.ownerHash !== this.ownerHash) throw new AceError('FOREIGN_STATE', 'ACE state receipt is unverified');
         const now = this.clock();
-        if (Number.isSafeInteger(manifest.gc?.timestampMs) && now - manifest.gc.timestampMs < this.gcMinIntervalMs) return;
+        // A recorded time in the future (clock moved backwards, or a skewed writer) must
+        // not suppress collection until real time catches up.
+        const last = manifest.gc?.timestampMs;
+        if (Number.isSafeInteger(last) && last <= now && now - last < this.gcMinIntervalMs) return;
         const started = { status: 'RUNNING', timestampMs: now };
         atomicJson(file, { ...manifest, gc: started }, MAX_STATE_METADATA_BYTES);
         try {
