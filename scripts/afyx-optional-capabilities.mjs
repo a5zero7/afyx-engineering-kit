@@ -7,7 +7,7 @@ export const OPTIONAL_CAPABILITIES = Object.freeze([
   Object.freeze({ id: 'afyx-document-intelligence', contract: 'AfyxDocument/v1', tool: 'afyx_document', intent: 'document-conversion', activation: 'ON_DEMAND' }),
 ]);
 
-const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
+const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'captureScreenshot', 'download', 'consoleEvidence', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
 
 export function createOptionalCapabilityHost({ projectRoot = undefined, resolveProjectRoot = null, browser = {}, document = {} } = {}) {
   const enabled = browser.enabled === true || document.enabled === true;
@@ -238,7 +238,10 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
       case 'networkRequest': return session.getNetworkRequest(args.options?.requestId);
       case 'resourceTiming': return session.resourceTiming();
       case 'screenshot': return { screenshotBase64: await session.takeScreenshot() };
-      case 'traceStart': return session.traceStart();
+      case 'captureScreenshot': return session.captureScreenshot({ ...args.options, path: args.path ?? args.options?.path });
+        case 'download': return session.download({ ...args.options, path: args.path ?? args.options?.path });
+        case 'consoleEvidence': return session.consoleEvidence(args.options);
+        case 'traceStart': return session.traceStart(args.options);
       case 'traceStop': return session.traceStop();
       case 'exportTrace': {
         if (!browserPolicy.exportRoot) throw new Error('BROWSER_FILE_SCOPE_REQUIRED');

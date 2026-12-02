@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 553,
+  "totalProductionFiles": 555,
   "entries": [
     {
       "path": "afyx-context/src/privacy.js",
@@ -2775,7 +2775,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "47cd82f2674f342dfe5d1d662cea06a0e575536281d0d60deea1d8888c2ec49e",
+      "reviewedSha256": "3422cd7c26fd029adb52e75f62d7e6cb0c00c64a3cc8c046d9a62141f5f57d92",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
     },
     {
@@ -2877,7 +2877,7 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "89c55853292fad60766805e0e80d3c7c1a337251e38d0974836dfb389995ff23",
+      "reviewedSha256": "814701c6620d66f39089060f76e279fe918a4ccaf66dd68b37ebdfd866162668",
       "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
     },
     {
@@ -2979,7 +2979,7 @@
     {
       "path": "scripts/afyx-optional-capabilities.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1bf3fe2abb2f73b92b5c92126160493813d512954a6058ae3589e25e3a77c311",
+      "reviewedSha256": "f94806a8f4e61c673fe60ad218c78e611cfc16230189393c26a3e5f904424946",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed rich discovery metadata with required/supported action signatures, safe example calls, single-tool guidance, and explicit required argument validation per action."
     },
     {
@@ -3328,6 +3328,18 @@
       "path": "scripts/browser/scenario-runner.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "a284bb0ab432acb9e8c2adea9394c9806e5689e8503cb096d13fad67691b33db",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/diagnostics.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "9ee7ba2b5872584eb9231a3e8e5665c2d2cbe37ab5c29951c11864bfcd12263e",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/evidence.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "198b9815faf89bb41131b39a89859b0934a33528a9e24582050a37dadeaa8ded",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     }
   ]

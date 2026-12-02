@@ -26,6 +26,9 @@ import { BrowserLocators } from './browser/locators.mjs';
 import { actionable, dispatchOnce } from './browser/actionability.mjs';
 import { runControl } from './browser/controls.mjs';
 import { assertBrowser, runScenario } from './browser/scenario-runner.mjs';
+import { captureRpcFailure, installLabObservers, labMetrics, mapStackFrame, stackFrames } from './browser/diagnostics.mjs';
+import { redactSensitiveText } from './afyx-context-source.mjs';
+import { exportDownload, prepareMask, saveScreenshot } from './browser/evidence.mjs';
 // globalThis.WebSocket is available natively in Node.js 21+
 
 // =============================================================================
@@ -184,6 +187,10 @@ export class AfyxBrowserSession {
       fileRoot: options.fileRoot ? realpathSync(options.fileRoot) : null,
       uploadRoot: options.uploadRoot ? realpathSync(options.uploadRoot) : null,
       exportRoot: options.exportRoot ? realpathSync(options.exportRoot) : null,
+      inspectRpc: options.inspectRpc === true,
+      captureEvidence: options.captureEvidence === true,
+      allowDownloads: options.allowDownloads === true,
+      sourceMapRoot: options.sourceMapRoot ? realpathSync(options.sourceMapRoot) : null,
       maxCommands: integer(options.maxCommands, 2000, 10000),
       sessionTimeoutMs: integer(options.sessionTimeoutMs, 300000, 1800000),
       maxTraceBytes: integer(options.maxTraceBytes, 2_000_000, 8_000_000) });
@@ -203,7 +210,7 @@ export class AfyxBrowserSession {
     // Serialize public operations so page selection/navigation cannot race.
     for (const name of ['launch', 'close', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor',
       'evaluate', 'inspectPage', 'snapshot', 'findElements', 'click', 'clickAt', 'drag', 'hover', 'fillForm', 'typeText', 'pressKey', 'handleDialog',
-      'uploadFile', 'getComputedStyles', 'takeScreenshot', 'resourceTiming', 'performanceMetrics', 'traceStart', 'traceStop', 'exportTrace', 'emulate', 'locate', 'control', 'history', 'assert', 'runScenario']) {
+      'uploadFile', 'getComputedStyles', 'takeScreenshot', 'resourceTiming', 'performanceMetrics', 'traceStart', 'traceStop', 'exportTrace', 'emulate', 'locate', 'control', 'history', 'assert', 'runScenario', 'consoleEvidence', 'captureScreenshot', 'download']) {
       const operation = this[name].bind(this);
       this[name] = (...args) => { const next = this._queue.then(() => operation(...args)); this._queue = next.catch(() => {}); return next; };
     }
@@ -354,7 +361,11 @@ export class AfyxBrowserSession {
     } else if (message.method === 'Runtime.consoleAPICalled' || message.method === 'Runtime.exceptionThrown') {
       const text = message.method === 'Runtime.exceptionThrown' ? event.exceptionDetails?.text
         : event.args?.map((arg) => typeof arg.value === 'string' ? arg.value : arg.type === 'number' ? arg.value : `[${arg.type}]`).join(' ');
-      this.consoleLogs.push({ type: event.type ?? 'error', text: redact(text), timestamp: event.timestamp ?? null });
+      const exception = event.exceptionDetails;
+      this.consoleLogs.push({ type: event.type ?? 'error',
+        text: redact(redactSensitiveText(String(exception?.exception?.description ?? text ?? '').slice(0, 16_384))),
+        timestamp: event.timestamp ?? null, stack: stackFrames(exception?.stackTrace ?? event.stackTrace, safeUrl, redactSensitiveText),
+        pageSession: message.sessionId });
       if (this.consoleLogs.length > LIMIT) this.consoleLogs.shift();
     } else if (message.method === 'Network.requestWillBeSent') {
       this.networkRequests.push({ requestId: event.requestId, pageSession: message.sessionId, url: safeUrl(event.request?.url),
@@ -363,7 +374,19 @@ export class AfyxBrowserSession {
     } else if (message.method === 'Network.responseReceived' || message.method === 'Network.loadingFailed') {
       const item = this.networkRequests.findLast((value) => value.requestId === event.requestId && value.pageSession === message.sessionId);
       if (item) Object.assign(item, event.response ? { status: event.response.status, mimeType: event.response.mimeType,
-        protocol: event.response.protocol } : { failed: true, error: redact(event.errorText), blockedReason: event.blockedReason });
+        protocol: event.response.protocol, responseMs: Math.max(0, (event.timestamp - item.timestamp) * 1000) } : { failed: true, error: redact(event.errorText), blockedReason: event.blockedReason });
+    } else if (message.method === 'Network.loadingFinished') {
+      const item = this.networkRequests.findLast(value => value.requestId === event.requestId && value.pageSession === message.sessionId);
+      if (item) {
+        item.durationMs = Math.max(0, (event.timestamp - item.timestamp) * 1000);
+        if (this.policy.inspectRpc && !this._rpcInFlight) {
+          this._rpcInFlight = true;
+          void captureRpcFailure(this.send.bind(this), item, event.encodedDataLength, value => redact(redactSensitiveText(value)))
+            .finally(() => { this._rpcInFlight = false; });
+        }
+      }
+    } else if (message.method === 'Browser.downloadWillBegin' || message.method === 'Browser.downloadProgress') {
+      this._downloadEvent?.(message.method, event);
     } else if (message.method === 'Tracing.dataCollected' && this.trace?.active) {
       for (const item of event.value ?? []) {
         const clean = { name: redact(item.name), cat: redact(item.cat), ph: item.ph, ts: item.ts, dur: item.dur, pid: item.pid, tid: item.tid };
@@ -399,6 +422,8 @@ export class AfyxBrowserSession {
     if (this.pages.size >= 8) { await this.send('Target.closeTarget', { targetId: target.targetId }); return; }
     this.pages.set(target.targetId, { sessionId, ready: false });
     for (const method of ['Page.enable', 'Runtime.enable', 'Network.enable', 'DOM.enable']) await this.send(method, {}, sessionId);
+    if (this.policy.sourceMapRoot) await this.send('Debugger.enable', {}, sessionId);
+    if (this.policy.inspectRpc) await this.send('Network.enable', { maxTotalBufferSize: 262144, maxResourceBufferSize: 65536 }, sessionId);
     await this.send('Network.setCacheDisabled', { cacheDisabled: true }, sessionId);
     await this.send('Network.setBypassServiceWorker', { bypass: true }, sessionId);
     await this.send('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*', 'ftp://*'] }, sessionId);
@@ -617,6 +642,93 @@ export class AfyxBrowserSession {
       if (!response.data || response.data.length > 4_000_000) throw new Error('BROWSER_SCREENSHOT_BUDGET_EXCEEDED'); return response.data;
     } finally { await this._eval(`document.getElementById(${JSON.stringify(styleId)})?.remove()`); }
   }
+  async captureScreenshot({ path, locator, fullPage = false, maskSelectors = [], maskBoxes = [] } = {}) {
+    if (!this.policy.captureEvidence) throw Error('BROWSER_SCREENSHOT_EXPORT_NOT_AUTHORIZED');
+    const output = this._evidencePath(path);
+    if (!Array.isArray(maskSelectors) || maskSelectors.length > 24
+      || !maskSelectors.every(selector => typeof selector === 'string' && selector.length > 0 && selector.length <= 256)
+      || !Array.isArray(maskBoxes) || maskBoxes.length > 24
+      || !maskBoxes.every(box => Array.isArray(box) && box.length === 4 && box.every(v => Number.isFinite(v) && v >= 0 && v <= 16384))
+      || typeof fullPage !== 'boolean' || (fullPage && locator)) throw Error('BROWSER_INVALID_MASK_OPTIONS');
+    const page = this._page();
+    let clip;
+    if (locator) {
+      const { frame, target } = await this.locators.resolve(locator);
+      const { model } = await frame.send('DOM.getBoxModel', target);
+      const [x, y] = model.border;
+      clip = { x, y, width: model.width, height: model.height, scale: 1 };
+    } else if (fullPage) {
+      const { cssContentSize: bounds } = await this.send('Page.getLayoutMetrics', {}, page);
+      clip = { x: 0, y: 0, width: bounds.width, height: bounds.height, scale: 1 };
+    }
+    if (clip && (clip.x < 0 || clip.y < 0 || !clip.width || !clip.height || clip.width * clip.height > 12_000_000)) {
+      throw Error('BROWSER_SCREENSHOT_BUDGET_EXCEEDED');
+    }
+    const id = 'afyx-mask-' + randomUUID();
+    const encoded = JSON.stringify([id, maskSelectors, maskBoxes]);
+    try {
+      const masks = await this._eval('(' + prepareMask.toString() + ')(...' + encoded + ')');
+      if (!masks) throw Error('BROWSER_MASK_FAILED');
+      const { data } = await this.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: Boolean(clip), ...(clip ? { clip } : {}) }, page);
+      if (typeof data !== 'string' || data.length > 4_000_000) throw Error('BROWSER_SCREENSHOT_BUDGET_EXCEEDED');
+      const count = await this._eval('document.querySelectorAll(' + JSON.stringify('[data-afyx-mask="' + id + '"]') + ').length');
+      if (count !== masks.count) throw Error('BROWSER_MASK_CHANGED');
+      return { ...saveScreenshot(this._evidencePath(output), data), masked: count, fullPage };
+    } finally {
+      await this._eval('document.getElementById(' + JSON.stringify(id) + ')?.remove();document.querySelectorAll('
+        + JSON.stringify('[data-afyx-mask="' + id + '"]') + ').forEach(node=>node.remove());true').catch(() => {});
+    }
+  }
+  _evidencePath(path) {
+    if (typeof path !== 'string' || path.split(/[\\/]/u).includes('..') || /:/u.test(path.replace(/^[A-Za-z]:[\\/]/u, ''))) {
+      throw Error('PATH_TRAVERSAL_DENIED');
+    }
+    const target = this.policy.exportRoot && !isAbsolute(path) ? resolve(this.policy.exportRoot, path) : path;
+    try { return scopedPath(this.policy.exportRoot, target, false); }
+    catch (error) {
+      if (/PATH_OUTSIDE_SCOPE|SYMLINK_DENIED/u.test(error.message)) throw Error('PATH_TRAVERSAL_DENIED', { cause: error });
+      throw error;
+    }
+  }
+  async download({ path, kind, locator, maxBytes = 2_000_000, timeoutMs = 5000 } = {}) {
+    if (!this.policy.allowDownloads || !this.userDataDir) throw Error('BROWSER_DOWNLOAD_NOT_AUTHORIZED');
+    const output = this._evidencePath(path);
+    integer(maxBytes, 2_000_000, 10_000_000);
+    integer(timeoutMs, 5000, 10_000);
+    if (!['pdf', 'xlsx', 'csv'].includes(kind)) throw Error('BROWSER_UNSUPPORTED_DOWNLOAD_FORMAT');
+    const dir = mkdtempSync(join(this.userDataDir, 'download-'));
+    let guid, timer;
+    const event = new Promise((done, fail) => {
+      timer = setTimeout(() => fail(Error('BROWSER_DOWNLOAD_TIMEOUT')), timeoutMs);
+      this._downloadEvent = (method, payload) => {
+        if (method === 'Browser.downloadWillBegin') {
+          try {
+            this._allowed(payload.url);
+            if (guid || !/^[0-9a-f-]{36}$/iu.test(payload.guid ?? '')) throw Error('BROWSER_UNEXPECTED_DOWNLOAD');
+            guid = payload.guid;
+          } catch (error) { fail(error); }
+        } else if (payload.guid === guid) {
+          if (payload.totalBytes > maxBytes || payload.receivedBytes > maxBytes) fail(Error('BROWSER_DOWNLOAD_SIZE_DENIED'));
+          else if (payload.state === 'canceled') fail(Error('BROWSER_DOWNLOAD_CANCELLED'));
+          else if (payload.state === 'completed') done();
+        }
+      };
+    });
+    void event.catch(() => {});
+    try {
+      await this.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: dir, eventsEnabled: true });
+      await AfyxBrowserSession.prototype.click.call(this, locator, { timeoutMs: Math.min(timeoutMs, 5000) });
+      await event;
+      const file = scopedPath(dir, join(dir, guid));
+      return exportDownload(file, this._evidencePath(output), kind, maxBytes);
+    } finally {
+      clearTimeout(timer);
+      this._downloadEvent = undefined;
+      if (guid) await this.send('Browser.cancelDownload', { guid }).catch(() => {});
+      await this.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => this._close());
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
   async readDiagnostics({ relevant = false, optIn = false, authorize, limit = 25 } = {}) {
     if (relevant !== true || optIn !== true || typeof authorize !== 'function' ||
         authorize(Object.freeze({ action: 'READ_BROWSER_DIAGNOSTICS' })) !== true) {
@@ -637,7 +749,33 @@ export class AfyxBrowserSession {
     };
   }
 
-  getConsoleMessages({ limit = 100 } = {}) { integer(limit, 100, LIMIT); return this.consoleLogs.slice(-limit).map((item) => ({ ...item })); }
+  getConsoleMessages({ limit = 100 } = {}) {
+    integer(limit, 100, LIMIT);
+    return this.consoleLogs.slice(-limit).map(({ pageSession, stack, ...item }) => ({
+      ...item, ...(stack ? { stack: stack.map(({ scriptId, ...frame }) => frame) } : {}),
+    }));
+  }
+  async consoleEvidence({ limit = 8 } = {}) {
+    integer(limit, 8, 16);
+    const source = this.consoleLogs.slice(-limit);
+    const publicRows = this.getConsoleMessages({ limit });
+    const page = this._page();
+    const cache = new Map();
+    let budget = 12;
+    for (const [index, row] of source.entries()) {
+      if (!row.stack) continue;
+      publicRows[index].stack = [];
+      for (const frame of row.stack) {
+        if (this.policy.sourceMapRoot && row.pageSession === page && frame.scriptId && !cache.has(frame.scriptId) && budget > 0) {
+          budget--;
+          const reply = await this.send('Debugger.getScriptSource', { scriptId: frame.scriptId }, page).catch(() => null);
+          cache.set(frame.scriptId, reply?.scriptSource?.length <= 1_048_576 ? reply.scriptSource : null);
+        }
+        publicRows[index].stack.push(mapStackFrame(frame, this.policy.sourceMapRoot, this._allowed.bind(this), scopedPath, cache.get(frame.scriptId)));
+      }
+    }
+    return publicRows;
+  }
   getNetworkRequests({ limit = 100, filter = '', failedOnly = false } = {}) {
     integer(limit, 100, LIMIT); if (typeof filter !== 'string' || filter.length > 256) throw new Error('BROWSER_INVALID_FILTER');
     return this.networkRequests.filter((item) => (!failedOnly || item.failed) && item.url.includes(filter)).slice(-limit).map(({ pageSession, ...item }) => ({ ...item }));
@@ -658,9 +796,16 @@ export class AfyxBrowserSession {
     await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile }, this._page());
     await this.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, this._page()); return { width, height, mobile, offline };
   }
-  async traceStart() {
+  async traceStart({ cpuRate = 1, latencyMs = 0, downloadBytes = -1, uploadBytes = -1 } = {}) {
+    if (!Number.isFinite(cpuRate) || cpuRate < 1 || cpuRate > 20 || !Number.isFinite(latencyMs) || latencyMs < 0 || latencyMs > 5000
+      || ![downloadBytes, uploadBytes].every(value => Number.isSafeInteger(value) && value >= -1 && value <= 100_000_000)) throw Error('BROWSER_INVALID_THROTTLE');
     if (this.trace?.active) throw new Error('BROWSER_TRACE_ALREADY_ACTIVE');
-    this.trace = { active: true, events: [], bytes: 0, truncated: false };
+    const page = this._page();
+    const source = '(' + installLabObservers.toString() + ')()';
+    const { identifier } = await this.send('Page.addScriptToEvaluateOnNewDocument', { source, worldName: 'afyx-lab', runImmediately: true }, page);
+    await this.send('Emulation.setCPUThrottlingRate', { rate: cpuRate }, page);
+    await this.send('Network.emulateNetworkConditions', { offline: false, latency: latencyMs, downloadThroughput: downloadBytes, uploadThroughput: uploadBytes }, page);
+    this.trace = { active: true, events: [], bytes: 0, truncated: false, page, identifier, throttle: { cpuRate, latencyMs, downloadBytes, uploadBytes } };
     try { await this.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', options: 'record-as-much-as-possible', transferMode: 'ReportEvents' }); }
     catch (error) { this.trace.active = false; throw error; }
     this._traceExpiry = setTimeout(() => { void this.traceStop().catch(() => this._close()); }, 10000); this._traceExpiry.unref();
@@ -675,9 +820,17 @@ export class AfyxBrowserSession {
     void completed.catch(() => {});
     try { await this.send('Tracing.end'); await completed; }
     finally { clearTimeout(timer); this.trace.active = false; delete this.trace.complete; }
+    const { frameTree } = await this.send('Page.getFrameTree', {}, this.trace.page);
+    const { executionContextId } = await this.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'afyx-lab' }, this.trace.page);
+    const metrics = await this.send('Runtime.evaluate', { expression: '(' + labMetrics.toString() + ')()', contextId: executionContextId, returnByValue: true }, this.trace.page);
+    await this.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: this.trace.identifier }, this.trace.page);
+    await this.send('Emulation.setCPUThrottlingRate', { rate: 1 }, this.trace.page);
+    await this.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, this.trace.page);
+    const resources = await AfyxBrowserSession.prototype.resourceTiming.call(this);
+    const slowest = resources.slice().sort((a, b) => b.duration - a.duration).slice(0, 5);
     const longTasks = this.trace.events.filter((item) => item.dur > 50000).length;
     return { ...(includeEvents ? { events: this.trace.events } : {}), eventCount: this.trace.events.length,
-      truncated: this.trace.truncated, bytes: this.trace.bytes, analysis: { longTasks,
+      truncated: this.trace.truncated, bytes: this.trace.bytes, throttle: this.trace.throttle, metrics: metrics.result?.value ?? null, resources, slowest, analysis: { longTasks,
       assurance: 'BOUNDED_CDP_EVENTS_NOT_FULL_PERFORMANCE_AUDIT' } };
   }
   async exportTrace(path) {

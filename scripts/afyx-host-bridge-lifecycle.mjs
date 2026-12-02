@@ -57,6 +57,8 @@ export const HOST_BRIDGE_FILES = Object.freeze([
   'browser/actionability.mjs',
   'browser/controls.mjs',
   'browser/scenario-runner.mjs',
+  'browser/diagnostics.mjs',
+  'browser/evidence.mjs',
 ]);
 
 function sourceFile(source, file) {

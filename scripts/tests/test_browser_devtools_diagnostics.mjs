@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import { AfyxBrowserSession, findChromeBinary } from '../afyx-browser-devtools.mjs';
+
+test('BD-12 to BD-14: redacted diagnostics, verified source map and synthetic lab metrics', { timeout: 90_000 }, async t => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const root = mkdtempSync(join(tmpdir(), 'afyx-browser-diagnostics-'));
+  const script = 'console.error("Authorization: Bearer fixture12345 Cookie=sampleCookie9 API_KEY=sampleKey9");\n//# sourceMappingURL=bundle.js.map\n';
+  writeFileSync(join(root, 'bundle.js'), script);
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src', 'component.js'), 'console.error("fixture");\n');
+  writeFileSync(join(root, 'bundle.js.map'), JSON.stringify({
+    version: 3, sources: ['src/component.js'], names: [], mappings: 'AAAA',
+  }));
+  const server = createServer((req, res) => {
+    if (req.url === '/bundle.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(script); return; }
+    if (req.url === '/web/dataset/call_kw/res.partner/save') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Set-Cookie', 'session_id=fixtureOutgoing9');
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: 200, message: 'Validation failed token=fixtureRpcSecret9',
+        data: { name: 'odoo.exceptions.ValidationError', debug: 'Test traceback password=fixtureDebug9' } } }));
+      return;
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end('<h1>Partner fixture</h1><script src="/bundle.js"></script>'
+      + '<script>fetch("/web/dataset/call_kw/res.partner/save",{method:"POST",headers:{Authorization:"Bearer requestSecret123"}});</script>');
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin], sourceMapRoot: root, inspectRpc: true });
+  t.after(async () => {
+    try { await session.close(); } finally { server.close(); rmSync(root, { recursive: true, force: true }); }
+  });
+  await session.launch();
+  await session.traceStart({ cpuRate: 2, latencyMs: 10, downloadBytes: 250000, uploadBytes: 250000 });
+  await session.navigate(origin);
+  for (let attempt = 0; attempt < 40 && !session.getNetworkRequests().some(row => row.rpcError); attempt++) await delay(25);
+  const network = session.getNetworkRequests();
+  assert.ok(network.some(row => row.rpcError?.name === 'odoo.exceptions.ValidationError' && Number.isFinite(row.durationMs)));
+  const console = await session.consoleEvidence();
+  const app = console.find(row => row.text.startsWith('Authorization'));
+  assert.ok(app?.stack.some(frame => frame.sourceMapResolved && frame.source.file === 'src/component.js' && frame.source.line === 1), JSON.stringify(console));
+  assert.doesNotMatch(JSON.stringify({ network, console }), /fixture12345|sampleCookie9|sampleKey9|fixtureOutgoing9|fixtureRpcSecret9|fixtureDebug9|requestSecret123/);
+  rmSync(join(root, 'bundle.js.map'));
+  const unresolved = await session.consoleEvidence();
+  assert.ok(unresolved.some(row => row.stack?.some(frame => frame.url.endsWith('/bundle.js') && frame.sourceMapResolved === false)));
+  const trace = await session.traceStop();
+  assert.equal(trace.throttle.cpuRate, 2);
+  assert.equal(trace.throttle.latencyMs, 10);
+  assert.equal(trace.metrics.synthetic, true);
+  assert.equal(trace.metrics.type, 'BOUNDED_LAB_OBSERVATION');
+  assert.ok(Array.isArray(trace.slowest) && trace.resources.some(resource => resource.name.endsWith('/bundle.js')));
+  assert.ok(trace.eventCount > 0);
+});
