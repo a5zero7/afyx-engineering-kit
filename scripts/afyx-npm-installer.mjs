@@ -77,7 +77,7 @@ export const COMMAND_ALLOWED_OPTIONS = {
     'contextRuntimeRoot', 'forgeRuntimeRoot', 'graphRuntimeRoot',
     'customComponents', 'componentActions',
     'dryRun', 'validateOnly', 'force', 'allowDowngrade', 'offline', 'noBuildFallback', 'verifyAttestation',
-    'skipProviderConfiguration', 'skipGraphPathUpdate', 'nonInteractive', 'ui'
+    'skipProviderConfiguration', 'skipGraphPathUpdate', 'portableWorkspace', 'nonInteractive', 'ui'
   ]),
   verify: new Set([
     'preset', 'provider', 'providerScope', 'workspaceRoot', 'skillsRoot',
@@ -94,7 +94,7 @@ export const COMMAND_ALLOWED_OPTIONS = {
     'contextRuntimeRoot', 'forgeRuntimeRoot', 'graphRuntimeRoot',
     'customComponents', 'componentActions',
     'dryRun', 'allowDowngrade', 'offline', 'noBuildFallback', 'verifyAttestation', 'skipProviderConfiguration',
-    'skipSelfUpdate', 'skipGraphPathUpdate', 'nonInteractive'
+    'skipSelfUpdate', 'skipGraphPathUpdate', 'portableWorkspace', 'nonInteractive'
   ]),
   uninstall: new Set([
     'skillsRoot', 'provider', 'providerScope', 'workspaceRoot',

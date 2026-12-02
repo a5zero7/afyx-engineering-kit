@@ -2973,7 +2973,7 @@
     {
       "path": "scripts/afyx-npm-installer.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d306925a3ce1611b49766e56525d8f75c8f71e1b6d8bb93ef8bd56de72392ffc",
+      "reviewedSha256": "b9953014b171e004889b2f89a0088a1c2bc364ec58350125569e582643d9ce49",
       "evidence": "Installer UX v2 universal capability summaries and CLI dispatch; AFYX-388 preserves the safe Windows Graph PATH opt-out through the npm CLI."
     },
     {

@@ -542,7 +542,7 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     const scope = ['--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', f.workspace, '--skills-root', f.skills];
     const selection = ['--preset', 'custom', '--custom-component', 'afyx-efficient-coding', '--custom-component', 'afyx-graph'];
     writeFileSync(config, JSON.stringify({ mcpServers: { foreign } }));
-    runLifecycle(f, 'install', [...scope, ...selection, ...installSafety]);
+    runLifecycle(f, 'install', [...scope, ...selection, '--portable-workspace', ...installSafety]);
     const installed = JSON.parse(readFileSync(config, 'utf8')).mcpServers;
     assert.deepEqual(installed.foreign, foreign);
     assert.equal(installed.afyx_graph.command, 'node');
