@@ -410,7 +410,8 @@ export class AfyxBrowserSession {
       if (this.internalCommandCount > MAX_INTERNAL_COMMANDS) throw new Error('BROWSER_INTERNAL_BUDGET_EXHAUSTED');
     } else if (++this.commandCount > this.policy.maxCommands) throw new Error('BROWSER_COMMAND_BUDGET_EXHAUSTED');
     const id = this.messageId++;
-    const timeoutMs = method === 'Tracing.start' ? 20000 : 10000;
+    // The initial pipe command includes cold Chromium startup on loaded hosts.
+    const timeoutMs = method === 'Browser.getVersion' ? 25000 : method === 'Tracing.start' ? 20000 : 10000;
     return new Promise((resolveCommand, reject) => {
       const timer = setTimeout(() => { this.pendingCallbacks.delete(id); reject(new Error(`BROWSER_CDP_TIMEOUT:${method}`)); }, timeoutMs);
       this.pendingCallbacks.set(id, { resolve: resolveCommand, reject, timer });

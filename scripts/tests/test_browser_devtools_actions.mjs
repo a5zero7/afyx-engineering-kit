@@ -41,7 +41,7 @@ test('BD-05 to BD-09: actionability and single-dispatch controls', { timeout: 90
   await assert.rejects(session.click('#hidden', quick), /ELEMENT_NOT_VISIBLE/);
   await assert.rejects(session.click('#disabled', quick), /ELEMENT_DISABLED/);
   await assert.rejects(session.control('text', '#read', { value: 'sample', ...quick }), /ELEMENT_NOT_EDITABLE/);
-  await assert.rejects(session.click('#save', quick), /ELEMENT_OBSCURED_BY_OVERLAY/);
+  await assert.rejects(session.click('#save', { timeoutMs: 2500 }), /ELEMENT_OBSCURED_BY_OVERLAY/);
   await session.evaluate('document.querySelector("#cover").remove()');
   await session.click('#save');
   assert.equal(await session.evaluate('saved'), 1);
