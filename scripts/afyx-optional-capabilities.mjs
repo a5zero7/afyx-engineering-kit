@@ -1,5 +1,5 @@
 /** Optional host surfaces. Policies are host supplied, never tool arguments. */
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { lstatSync, realpathSync } from 'node:fs';
 
 export const OPTIONAL_CAPABILITIES = Object.freeze([
@@ -7,9 +7,9 @@ export const OPTIONAL_CAPABILITIES = Object.freeze([
   Object.freeze({ id: 'afyx-document-intelligence', contract: 'AfyxDocument/v1', tool: 'afyx_document', intent: 'document-conversion', activation: 'ON_DEMAND' }),
 ]);
 
-const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'captureScreenshot', 'download', 'consoleEvidence', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
+const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'captureScreenshot', 'download', 'consoleEvidence', 'correlate', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
 
-export function createOptionalCapabilityHost({ projectRoot = undefined, resolveProjectRoot = null, browser = {}, document = {} } = {}) {
+export function createOptionalCapabilityHost({ projectRoot = undefined, resolveProjectRoot = null, browser = {}, document = {}, browserGraphLookup = null } = {}) {
   const enabled = browser.enabled === true || document.enabled === true;
   const resolveVerifiedRoot = () => {
     const candidate = typeof resolveProjectRoot === 'function'
@@ -198,6 +198,11 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
       throw new Error("BROWSER_ARGUMENT_REQUIRED: 'expression' is required for action 'evaluate'");
     }
     if (!session) {
+      if (browserPolicy.sourceMapRoot) {
+        const activeRoot = resolveVerifiedRoot();
+        const candidate = relative(activeRoot, realpathSync(browserPolicy.sourceMapRoot));
+        if (isAbsolute(candidate) || candidate === '..' || candidate.startsWith('..' + sep)) throw Error('BROWSER_SOURCE_MAP_SCOPE_DENIED');
+      }
       const { AfyxBrowserSession } = await import('./afyx-browser-devtools.mjs');
       session = new AfyxBrowserSession({ ...browserPolicy, headless: true });
       try { await session.launch(); } catch (error) { await session.close().catch(() => {}); session = undefined; throw error; }
@@ -247,6 +252,8 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
       case 'captureScreenshot': return session.captureScreenshot({ ...args.options, path: args.path ?? args.options?.path });
         case 'download': return session.download({ ...args.options, path: args.path ?? args.options?.path });
         case 'consoleEvidence': return session.consoleEvidence(args.options);
+        case 'correlate': return session.correlate(browserGraphLookup
+          ? request => browserGraphLookup(request, resolveVerifiedRoot()) : undefined);
         case 'traceStart': return session.traceStart(args.options);
       case 'traceStop': return session.traceStop();
       case 'exportTrace': {

@@ -46,7 +46,8 @@ async function hitTarget(frame, target, x, y) {
   if (hit.frameId !== frame.frameId) return false;
   const { object } = await frame.send('DOM.resolveNode', { backendNodeId: hit.backendNodeId, executionContextId: frame.executionContextId });
   try {
-    return await onElement(frame, target, function (node) { return this.isConnected && this.contains(node); }, [{ objectId: object.objectId }]);
+    return await onElement(frame, target, function (node) { return this.isConnected && node instanceof Node && this.contains(node); },
+      [object.objectId ? { objectId: object.objectId } : { value: null }]);
   } finally { await frame.send('Runtime.releaseObject', { objectId: object.objectId }).catch(() => {}); }
 }
 

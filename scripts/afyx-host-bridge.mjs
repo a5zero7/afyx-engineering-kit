@@ -21,6 +21,7 @@ import {
   runInstalledAfyxWorkflow,
 } from './afyx-universal-runtime.mjs';
 import { createOptionalCapabilityHost } from './afyx-optional-capabilities.mjs';
+import { createInstalledHostAdapters } from './afyx-host-adapters.mjs';
 
 export const AFYX_HOST_BRIDGE_CONTRACT = 'AfyxHostBridge/v1';
 
@@ -207,6 +208,13 @@ export function serveHostMcpBridge(serverOptions = {}) {
     resolveProjectRoot: resolveSessionProjectRoot,
     browser: serverOptions.trustedCapabilities?.browser,
     document: serverOptions.trustedCapabilities?.document,
+    browserGraphLookup: serverOptions.installRoot && (serverOptions.providerPermissions ?? serverOptions.authorizations)?.['afyx-graph'] === true
+      ? async ({ model }, projectRoot) => {
+          const adapters = createInstalledHostAdapters({ installRoot: serverOptions.installRoot, projectRoot });
+          const output = await adapters['afyx-graph']({ payload: { operation: 'inventory', declaration: '_inherit', value: model }, timeoutMs: 2000 });
+          return output.status === 'SUCCESS' ? output.evidence : [];
+        }
+      : null,
   });
 
   let writeTail = Promise.resolve();

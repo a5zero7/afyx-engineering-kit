@@ -30,6 +30,7 @@ import { captureRpcFailure, installLabObservers, labMetrics, mapStackFrame, stac
 import { redactSensitiveText } from './afyx-context-source.mjs';
 import { exportDownload, prepareMask, saveScreenshot } from './browser/evidence.mjs';
 import { snapshotPayload } from './browser/snapshot-delta.mjs';
+import { correlateBrowserEvidence } from './browser/code-correlation.mjs';
 // globalThis.WebSocket is available natively in Node.js 21+
 
 // =============================================================================
@@ -793,6 +794,10 @@ export class AfyxBrowserSession {
       }
     }
     return publicRows;
+  }
+  async correlate(graphLookup) {
+    const console = await this.consoleEvidence();
+    return correlateBrowserEvidence({ console, network: this.getNetworkRequests(), root: this.policy.sourceMapRoot, graphLookup });
   }
   getNetworkRequests({ limit = 100, filter = '', failedOnly = false } = {}) {
     integer(limit, 100, LIMIT); if (typeof filter !== 'string' || filter.length > 256) throw new Error('BROWSER_INVALID_FILTER');

@@ -67,7 +67,12 @@ export async function assertBrowser(session, step, redact) {
   const end = performance.now() + timeout;
   let actual;
   do {
-    actual = await observe(session, step);
+    try { actual = await observe(session, step); }
+    catch (error) {
+      if (step.locator?.snapshotRef || (error.message !== 'ELEMENT_DETACHED'
+        && !(error.cdpCode === -32000 && error.cdpMessage === 'No node with given id found'))) throw error;
+      actual = null;
+    }
     if (Object.is(actual, expected)) return { status: 'PASS' };
     if (performance.now() < end) await delay(40);
   } while (performance.now() < end);

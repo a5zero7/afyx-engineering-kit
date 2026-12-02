@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 556,
+  "totalProductionFiles": 557,
   "entries": [
     {
       "path": "afyx-context/src/privacy.js",
@@ -2775,7 +2775,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "75aeec30c94e95eb1b1501ff4f199d3f8ec693166f0c8d5e298521cfa28aa1ae",
+      "reviewedSha256": "783d19a48748af8cb3dfe0872e698d7ba7ccb3cfb4b9e83a6f6a49892b0915f1",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
     },
     {
@@ -2877,13 +2877,13 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8c14b1242a8b342938a3d0c9481bee3667229f2f8d5f22edb7b872cb33f4c109",
+      "reviewedSha256": "b86a370d64721769c9f318fa5124cf0fc9e86ed322207c0f0be439eb9b66c6ab",
       "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
     },
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9dec0a12868305d1598455922b75bf63767e6415fb9336f3c2bfa20a61711c14",
+      "reviewedSha256": "23311ad18f1dd007ac702d7fa27d913685d482bb957410f0fafe8bc3638bd31d",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed single-tool capability discovery metadata, informative JSON-RPC -32601 tool-name hints without path disclosure, and bounded --browser-session-timeout-ms CLI validation."
     },
     {
@@ -2979,7 +2979,7 @@
     {
       "path": "scripts/afyx-optional-capabilities.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1509a5ef5e2038f4441d44e048acfbc6f0975ae1d5766b2e06ce161f53854e49",
+      "reviewedSha256": "76e9f5ba0e16cd34d1f5bc45958240058148dcb55c9ed85bc111bcf15565f676",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed rich discovery metadata with required/supported action signatures, safe example calls, single-tool guidance, and explicit required argument validation per action."
     },
     {
@@ -3309,7 +3309,7 @@
     {
       "path": "scripts/browser/actionability.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d6b0c675d156c1bfdc8ed8882d5b1e9b3529cb79f20e1b8e742c9f88d1add7a6",
+      "reviewedSha256": "cdbc0ea6437a84692bcff6c7dddd5df29e83f221ccd6626b9abe307f448ab508",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     },
     {
@@ -3327,7 +3327,7 @@
     {
       "path": "scripts/browser/scenario-runner.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a284bb0ab432acb9e8c2adea9394c9806e5689e8503cb096d13fad67691b33db",
+      "reviewedSha256": "ba15439c3819451c4f3de9fe13d0e35de44a221e515d0f68b9cd6bfe1fa73673",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     },
     {
@@ -3346,6 +3346,12 @@
       "path": "scripts/browser/snapshot-delta.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "1ab2cde9613add573202eeb8845342747fb702a103f46e30f2c9387e7110b3d3",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/code-correlation.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "d1783a55806679a1a786d484fc6d6796586e9ed24af1f39defac282ecad5b748",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     }
   ]

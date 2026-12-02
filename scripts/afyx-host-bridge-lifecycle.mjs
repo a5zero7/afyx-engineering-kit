@@ -60,6 +60,7 @@ export const HOST_BRIDGE_FILES = Object.freeze([
   'browser/diagnostics.mjs',
   'browser/evidence.mjs',
   'browser/snapshot-delta.mjs',
+  'browser/code-correlation.mjs',
 ]);
 
 function sourceFile(source, file) {
