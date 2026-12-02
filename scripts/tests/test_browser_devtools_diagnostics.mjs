@@ -24,6 +24,32 @@ test('trace finalization failure closes the session and discards partial evidenc
   await assert.rejects(session.exportTrace('unused'), /BROWSER_COMPLETED_TRACE_REQUIRED/);
 });
 
+test('trace expiry sends one stop even when public operations are busy', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = new AfyxBrowserSession();
+  session._page = () => 'fixture';
+  let endCount = 0;
+  session.send = async (method) => {
+    if (method === 'Tracing.end') {
+      endCount++;
+      session._handleMessage({ method: 'Tracing.tracingComplete' });
+    }
+    if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'fixture' } } };
+    if (method === 'Runtime.evaluate') return { result: { value: [] } };
+    return {};
+  };
+  await session.traceStart();
+  let finishOperation;
+  session._queue = new Promise(done => { finishOperation = done; });
+  const stop = session.traceStop();
+  t.mock.timers.tick(10_000);
+  assert.equal(endCount, 1);
+  finishOperation();
+  await stop;
+  await session._queue;
+  assert.equal(endCount, 1);
+});
+
 test('BD-12 to BD-14: redacted diagnostics, verified source map and synthetic lab metrics', { timeout: 90_000 }, async t => {
   const browser = findChromeBinary();
   if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }

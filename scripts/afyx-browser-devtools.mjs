@@ -342,8 +342,9 @@ export class AfyxBrowserSession {
     if (!this.ws || this.ws.readyState !== 1) throw new Error('BROWSER_CDP_DISCONNECTED');
     if (++this.commandCount > this.policy.maxCommands) throw new Error('BROWSER_COMMAND_BUDGET_EXHAUSTED');
     const id = this.messageId++;
+    const timeoutMs = method === 'Tracing.start' ? 20000 : 10000;
     return new Promise((resolveCommand, reject) => {
-      const timer = setTimeout(() => { this.pendingCallbacks.delete(id); reject(new Error(`BROWSER_CDP_TIMEOUT:${method}`)); }, 10000);
+      const timer = setTimeout(() => { this.pendingCallbacks.delete(id); reject(new Error(`BROWSER_CDP_TIMEOUT:${method}`)); }, timeoutMs);
       this.pendingCallbacks.set(id, { resolve: resolveCommand, reject, timer });
       try { this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }
       catch (error) { clearTimeout(timer); this.pendingCallbacks.delete(id); reject(error); }
@@ -830,33 +831,52 @@ export class AfyxBrowserSession {
       await this.send('Emulation.setCPUThrottlingRate', { rate: cpuRate }, page);
       await this.send('Network.emulateNetworkConditions', { offline: false, latency: latencyMs, downloadThroughput: downloadBytes, uploadThroughput: uploadBytes }, page);
       this.trace = { active: true, events: [], bytes: 0, truncated: false, page, identifier, throttle: { cpuRate, latencyMs, downloadBytes, uploadBytes } };
-      await this.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', options: 'record-as-much-as-possible', transferMode: 'ReportEvents' });
+      await this.send('Tracing.start', {
+        traceConfig: { recordMode: 'recordUntilFull', traceBufferSizeInKb: 8192, includedCategories: ['devtools.timeline', 'blink.user_timing'] },
+        transferMode: 'ReportEvents',
+      });
     } catch (error) {
       this.trace = null;
       await this._close();
       throw error;
     }
-    this._traceExpiry = setTimeout(() => { void this.traceStop().catch(() => {}); }, 10000); this._traceExpiry.unref();
+    const trace = this.trace;
+    this._traceExpiry = setTimeout(() => {
+      // End recording independently of a potentially busy public operation queue.
+      void this.#endTrace(trace).catch(() => this._close()).catch(() => {});
+      void this.traceStop().catch(() => {});
+    }, 10000);
+    this._traceExpiry.unref();
     return { recording: true, maxDurationMs: 10000, maxBytes: this.policy.maxTraceBytes };
+  }
+  #endTrace(trace) {
+    trace.ending ??= (async () => {
+      let timer;
+      const completed = new Promise((done, fail) => {
+        trace.complete = done;
+        // Chromium flushes trace events asynchronously after recording ends.
+        timer = setTimeout(() => fail(new Error('BROWSER_TRACE_STOP_TIMEOUT')), 15000);
+      });
+      void completed.catch(() => {});
+      try {
+        await this.send('Tracing.end');
+        await completed;
+      } finally {
+        clearTimeout(timer);
+        delete trace.complete;
+      }
+    })();
+    return trace.ending;
   }
   async traceStop({ includeEvents = false } = {}) {
     if (typeof includeEvents !== 'boolean') throw new Error('BROWSER_INVALID_TRACE_OPTIONS');
     if (!this.trace?.active) throw new Error('BROWSER_TRACE_NOT_ACTIVE');
     clearTimeout(this._traceExpiry);
-    let timer;
-    const completed = new Promise((done, fail) => {
-      this.trace.complete = done;
-      // Chromium flushes trace events asynchronously after recording ends.
-      timer = setTimeout(() => fail(new Error('BROWSER_TRACE_STOP_TIMEOUT')), 15000);
-    });
-    void completed.catch(() => {});
     const trace = this.trace;
     let metrics;
     let resources;
     try {
-      await this.send('Tracing.end');
-      await completed;
-      clearTimeout(timer);
+      await this.#endTrace(trace);
       const { frameTree } = await this.send('Page.getFrameTree', {}, trace.page);
       const { executionContextId } = await this.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'afyx-lab' }, trace.page);
       metrics = await this.send('Runtime.evaluate', { expression: '(' + labMetrics.toString() + ')()', contextId: executionContextId, returnByValue: true }, trace.page);
@@ -869,9 +889,7 @@ export class AfyxBrowserSession {
       await this._close();
       throw error;
     } finally {
-      clearTimeout(timer);
       trace.active = false;
-      delete trace.complete;
     }
     const slowest = resources.slice().sort((a, b) => b.duration - a.duration).slice(0, 5);
     const longTasks = this.trace.events.filter((item) => item.dur > 50000).length;
