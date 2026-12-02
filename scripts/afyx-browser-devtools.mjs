@@ -825,13 +825,18 @@ export class AfyxBrowserSession {
     if (this.trace?.active) throw new Error('BROWSER_TRACE_ALREADY_ACTIVE');
     const page = this._page();
     const source = '(' + installLabObservers.toString() + ')()';
-    const { identifier } = await this.send('Page.addScriptToEvaluateOnNewDocument', { source, worldName: 'afyx-lab', runImmediately: true }, page);
-    await this.send('Emulation.setCPUThrottlingRate', { rate: cpuRate }, page);
-    await this.send('Network.emulateNetworkConditions', { offline: false, latency: latencyMs, downloadThroughput: downloadBytes, uploadThroughput: uploadBytes }, page);
-    this.trace = { active: true, events: [], bytes: 0, truncated: false, page, identifier, throttle: { cpuRate, latencyMs, downloadBytes, uploadBytes } };
-    try { await this.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', options: 'record-as-much-as-possible', transferMode: 'ReportEvents' }); }
-    catch (error) { this.trace.active = false; throw error; }
-    this._traceExpiry = setTimeout(() => { void this.traceStop().catch(() => this._close()); }, 10000); this._traceExpiry.unref();
+    try {
+      const { identifier } = await this.send('Page.addScriptToEvaluateOnNewDocument', { source, worldName: 'afyx-lab', runImmediately: true }, page);
+      await this.send('Emulation.setCPUThrottlingRate', { rate: cpuRate }, page);
+      await this.send('Network.emulateNetworkConditions', { offline: false, latency: latencyMs, downloadThroughput: downloadBytes, uploadThroughput: uploadBytes }, page);
+      this.trace = { active: true, events: [], bytes: 0, truncated: false, page, identifier, throttle: { cpuRate, latencyMs, downloadBytes, uploadBytes } };
+      await this.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing', options: 'record-as-much-as-possible', transferMode: 'ReportEvents' });
+    } catch (error) {
+      this.trace = null;
+      await this._close();
+      throw error;
+    }
+    this._traceExpiry = setTimeout(() => { void this.traceStop().catch(() => {}); }, 10000); this._traceExpiry.unref();
     return { recording: true, maxDurationMs: 10000, maxBytes: this.policy.maxTraceBytes };
   }
   async traceStop({ includeEvents = false } = {}) {
@@ -839,17 +844,35 @@ export class AfyxBrowserSession {
     if (!this.trace?.active) throw new Error('BROWSER_TRACE_NOT_ACTIVE');
     clearTimeout(this._traceExpiry);
     let timer;
-    const completed = new Promise((done, fail) => { this.trace.complete = done; timer = setTimeout(() => fail(new Error('BROWSER_TRACE_STOP_TIMEOUT')), 5000); });
+    const completed = new Promise((done, fail) => {
+      this.trace.complete = done;
+      // Chromium flushes trace events asynchronously after recording ends.
+      timer = setTimeout(() => fail(new Error('BROWSER_TRACE_STOP_TIMEOUT')), 15000);
+    });
     void completed.catch(() => {});
-    try { await this.send('Tracing.end'); await completed; }
-    finally { clearTimeout(timer); this.trace.active = false; delete this.trace.complete; }
-    const { frameTree } = await this.send('Page.getFrameTree', {}, this.trace.page);
-    const { executionContextId } = await this.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'afyx-lab' }, this.trace.page);
-    const metrics = await this.send('Runtime.evaluate', { expression: '(' + labMetrics.toString() + ')()', contextId: executionContextId, returnByValue: true }, this.trace.page);
-    await this.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: this.trace.identifier }, this.trace.page);
-    await this.send('Emulation.setCPUThrottlingRate', { rate: 1 }, this.trace.page);
-    await this.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, this.trace.page);
-    const resources = await AfyxBrowserSession.prototype.resourceTiming.call(this);
+    const trace = this.trace;
+    let metrics;
+    let resources;
+    try {
+      await this.send('Tracing.end');
+      await completed;
+      clearTimeout(timer);
+      const { frameTree } = await this.send('Page.getFrameTree', {}, trace.page);
+      const { executionContextId } = await this.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'afyx-lab' }, trace.page);
+      metrics = await this.send('Runtime.evaluate', { expression: '(' + labMetrics.toString() + ')()', contextId: executionContextId, returnByValue: true }, trace.page);
+      await this.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: trace.identifier }, trace.page);
+      await this.send('Emulation.setCPUThrottlingRate', { rate: 1 }, trace.page);
+      await this.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, trace.page);
+      resources = await AfyxBrowserSession.prototype.resourceTiming.call(this);
+    } catch (error) {
+      this.trace = null;
+      await this._close();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      trace.active = false;
+      delete trace.complete;
+    }
     const slowest = resources.slice().sort((a, b) => b.duration - a.duration).slice(0, 5);
     const longTasks = this.trace.events.filter((item) => item.dur > 50000).length;
     return { ...(includeEvents ? { events: this.trace.events } : {}), eventCount: this.trace.events.length,

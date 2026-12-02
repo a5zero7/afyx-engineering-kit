@@ -81,6 +81,7 @@ try {
     $stagedScripts = Join-Path $stagingDir 'scripts'
     New-Item -ItemType Directory -Path $stagedScripts -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\lib') -Destination $stagedScripts -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\browser') -Destination $stagedScripts -Recurse -Force
     Copy-Item -LiteralPath $contractsDir -Destination $stagedScripts -Recurse -Force
 
     Get-ChildItem -Path (Join-Path $repoRoot 'scripts') -File | Where-Object {

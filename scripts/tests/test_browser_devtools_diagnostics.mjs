@@ -7,6 +7,23 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { AfyxBrowserSession, findChromeBinary } from '../afyx-browser-devtools.mjs';
 
+test('trace finalization failure closes the session and discards partial evidence', async () => {
+  const session = new AfyxBrowserSession();
+  session.trace = { active: true, events: [], page: 'fixture' };
+  let closed = false;
+  session._close = async () => { closed = true; };
+  session.send = async (method) => {
+    if (method === 'Tracing.end') {
+      session._handleMessage({ method: 'Tracing.tracingComplete' });
+      return {};
+    }
+    throw new Error('fixture CDP failure');
+  };
+  await assert.rejects(session.traceStop(), /fixture CDP failure/);
+  assert.equal(closed, true);
+  await assert.rejects(session.exportTrace('unused'), /BROWSER_COMPLETED_TRACE_REQUIRED/);
+});
+
 test('BD-12 to BD-14: redacted diagnostics, verified source map and synthetic lab metrics', { timeout: 90_000 }, async t => {
   const browser = findChromeBinary();
   if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }

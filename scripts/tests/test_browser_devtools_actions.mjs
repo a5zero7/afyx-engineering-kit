@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +28,7 @@ test('BD-05 to BD-09: actionability and single-dispatch controls', { timeout: 90
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const uploadRoot = mkdtempSync(join(tmpdir(), 'afyx-browser-action-'));
+  const uploadRoot = mkdtempSync(join(realpathSync(tmpdir()), 'afyx-browser-action-'));
   const file = join(uploadRoot, 'fixture.txt');
   writeFileSync(file, 'fixture');
   const session = new AfyxBrowserSession({ allowedOrigins: [origin], allowEvaluation: true, chromePath: browser, uploadRoot });
