@@ -2775,7 +2775,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "783d19a48748af8cb3dfe0872e698d7ba7ccb3cfb4b9e83a6f6a49892b0915f1",
+      "reviewedSha256": "43830cc8cc989d48e497eb86f85cfad863e06910596b7885d481890bf3d80f4f",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
     },
     {
@@ -3321,7 +3321,7 @@
     {
       "path": "scripts/browser/locators.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "96daeb45bd8bd4e96696ba3ab51cb5b424fa6ab53cca3e99ffd30330f9807b97",
+      "reviewedSha256": "6d07ce55f87a47e7ba6c9320498ed01d02f5db2ba011e6065e95067e434f249a",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     },
     {

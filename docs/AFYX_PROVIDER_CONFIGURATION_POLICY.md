@@ -136,6 +136,8 @@ Under this universal policy, the G6 Codex provider integration blocker is resolv
 
 ## 6. Security & Operational Boundaries
 
+- **Browser DevTools** uses exact host-authorized origins and scoped source-map, upload, and export roots. Tool arguments cannot elevate those permissions. Chromium runs with a task-owned profile and loopback CDP. Use separate OS accounts or isolated hosts where untrusted local processes may be present.
+
 - **Secret Protection:** Backups preserve raw bytes locally with strict file modes; no secrets, tokens, or credential payloads are logged, emitted to stdout, or exposed in `.meta.json`.
 - **Zero In-Repo Backups:** All backups reside outside the project and repository worktrees (`$AFYX_BACKUP_ROOT`). Backups are never committed to Git or published in packages.
 - **Fail-Closed on Policy Restrictions:** System-wide or enterprise-managed configuration policies (e.g., read-only profiles or managed enterprise MCP restrictions) are respected; AFYX never attempts to bypass permissions.

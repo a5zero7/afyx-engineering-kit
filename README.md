@@ -349,6 +349,8 @@ and project diagnostics without installing, repairing, or calling a model.
 
 ## First useful workflows
 
+**Browser DevTools.** An authorized Chromium session can locate controls by role or label, run bounded scenarios, and collect redacted diagnostics. It can save masked screenshots and approved downloads in a workspace evidence directory. [Browser setup and limits](https://github.com/a5zero7/afyx-engineering-kit/blob/dev/docs/INSTALLATION.md#browser-devtools)
+
 ### Discover and navigate a repository
 
 ```bash

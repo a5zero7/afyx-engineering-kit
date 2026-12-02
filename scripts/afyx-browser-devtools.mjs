@@ -636,7 +636,7 @@ export class AfyxBrowserSession {
   async snapshot({ limit = 100, frameScope, mode = 'full', sinceEpoch } = {}) {
     integer(limit, 100, 200);
     if (!['full', 'compact', 'delta'].includes(mode)) throw Error('BROWSER_INVALID_SNAPSHOT_MODE');
-    const { nodes, epoch, total, identity } = await this.locators.snapshot(frameScope);
+    const { nodes, epoch, total, identity } = await this.locators.snapshot(frameScope, limit);
     const current = { kind: 'ACCESSIBILITY_SNAPSHOT_UNTRUSTED_PAGE_DATA', nodes: nodes.slice(0, limit).map((node) => ({ nodeId: node.nodeId,
       role: node.role?.value, name: node.role?.value === 'textbox' || sensitive.test(node.name?.value ?? '') ? '[REDACTED_INPUT]' : redact(node.name?.value),
       childIds: node.childIds?.slice(0, 30), ...(node.ref ? { ref: node.ref } : {}) })), epoch, truncated: total > limit };

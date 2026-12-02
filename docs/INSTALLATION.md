@@ -568,6 +568,28 @@ npm pack --dry-run
 This builds/tests source; it is not a managed installation. Use the Kit entrypoint
 for runtime lifecycle behavior.
 
+## Browser DevTools
+
+Use Node.js with native WebSocket support and a local Chromium-family browser. The engine searches standard Chromium, Chrome and Edge locations. The host process can set `CHROME_PATH` to an approved executable. Browser discovery is lazy.
+
+Enable Browser DevTools in the owned Host Bridge launch configuration with `--capabilities browser --browser-origins http://127.0.0.1:4173`. List exact origins separated by commas. CDP runs against task-owned profiles created under the OS temporary directory. The MCP contract is `AfyxBrowser/v1`.
+
+The `afyx_browser` actions `locate`, `click`, and `control` accept `options.locator` with `role` and `name`, `label`, `text`, `css`, or `snapshotRef`. Set `options.frameScope` to `{"selector":"#customer-frame"}` or `{"frameId":"…"}` for a same-origin frame. Use an explicit `index` to disambiguate intentional matches. Each snapshot refreshes references. Request `mode: 'delta'` with the last compatible `sinceEpoch` to get changes, removals, and refreshed references.
+
+`control` supports `text`, `select`, `check`, `uncheck`, `autocomplete`, `date`, `upload`, and `press`. `runScenario` accepts an ordered `options.steps` array and returns JSON and Markdown. The following assertion checks a visible button.
+
+```json
+{"action":"assert","options":{"action":"assertVisible","locator":{"role":"button","name":"Save"}}}
+```
+
+Inspect application state after `UNCERTAIN_MUTATION_OUTCOME` before dispatching any further mutation.
+
+Enable sensitive features explicitly in the trusted host configuration. `--browser-inspect-rpc` enables bounded redacted RPC errors. `--browser-source-map-root <workspace-dir>` enables local mappings when the loaded script matches the source artifact. `--browser-capture-evidence` and `--browser-export-root <dir>` enable masked PNG exports. Add `--browser-downloads` for bounded PDF, XLSX or CSV downloads. `--browser-upload-root <dir>` grants upload access under that root. `--browser-evaluation` grants explicit page evaluation. Use task-owned files and approved application origins. Screenshot masking targets visible content in trusted applications.
+
+`traceStart` and `traceStop` report bounded synthetic lab observations. `tbtThroughCaptureMs` measures blocking from FCP through capture and can be absent when unsupported or truncated. Field INP and Lighthouse scores are outside this contract. `correlate` can corroborate a source match with an authorized installed Graph inventory. Its proposed steps are advisory.
+
+Close the session with `{"action":"close"}`. To disable Browser DevTools, remove its capability and browser flags from the owned Host Bridge configuration and restart the host. Keep the provider configuration backup for rollback.
+
 ## Verification and result interpretation
 
 ```powershell

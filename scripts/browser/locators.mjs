@@ -114,13 +114,13 @@ export class BrowserLocators {
     } finally { await frame.send('Runtime.releaseObject', { objectId: object.objectId }).catch(() => {}); }
   }
 
-  async snapshot(scope) {
+  async snapshot(scope, limit) {
     const frame = await this.#frame(scope);
     const { nodes } = await frame.send('Accessibility.getFullAXTree', { depth: 8, frameId: frame.frameId });
     const epoch = ++this.#epoch;
     const refs = new Map();
     this.#snapshot = { ...frame, epoch, refs };
-    const tagged = nodes.filter(node => !node.ignored).slice(0, 200).map((node, index) => {
+    const tagged = nodes.filter(node => !node.ignored).slice(0, limit).map((node, index) => {
       if (!node.backendDOMNodeId) return node;
       const ref = this.#id + ':' + epoch + ':' + index;
       refs.set(ref, node.backendDOMNodeId);
