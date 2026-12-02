@@ -2883,7 +2883,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "23311ad18f1dd007ac702d7fa27d913685d482bb957410f0fafe8bc3638bd31d",
+      "reviewedSha256": "564f9ea149b512e644aa5a53f3ba597a4f25ad62749565edf42536970fcf92bb",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed single-tool capability discovery metadata, informative JSON-RPC -32601 tool-name hints without path disclosure, and bounded --browser-session-timeout-ms CLI validation."
     },
     {

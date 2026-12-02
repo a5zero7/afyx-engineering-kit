@@ -90,3 +90,36 @@ test('host bridge rejects only queued requests and drains the active response be
   assert.equal(await closing, 'CLOSED');
   assert.equal(count, 1);
 });
+
+test('Invalid Request replies echo a usable id so the client is not left waiting', { timeout: 10_000 }, async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let transcript = '';
+  output.on('data', chunk => { transcript += chunk; });
+  const server = serveHostMcpBridge({ input, output, exitOnShutdown: false });
+  input.end(JSON.stringify({ jsonrpc: '2.0', id: 7 }) + '\n' + JSON.stringify({ jsonrpc: '1.0', id: 'abc', method: 'tools/list' }) + '\n');
+  await once(input, 'end');
+  assert.equal(await server.close(), 'CLOSED');
+  const replies = transcript.trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(replies.map(reply => [reply.id, reply.error.code]), [[7, -32600], ['abc', -32600]]);
+});
+
+test('a shutdown timeout still releases optional capabilities and reports TIMEOUT', { timeout: 10_000 }, async (t) => {
+  const project = mkdtempSync(join(realpathSync.native(tmpdir()), 'afyx-bridge-timeout-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const input = new PassThrough();
+  // An output the host never drains: every write stays pending.
+  const output = new Writable({ highWaterMark: 1, write() {} });
+  let closed = 0;
+  const optionalHost = { tools: () => [], has: () => false, close: async () => { closed++; } };
+  const server = serveHostMcpBridge({
+    input, output, projectRoot: project, exitOnShutdown: false, shutdownTimeoutMs: 200, optionalHost,
+    invokeWorkflow: () => new Promise(() => {}),
+  });
+  const params = { name: 'afyx_workflow', arguments: { task: { taskType: 'status' } } };
+  input.write(rpc(1, 'tools/call', params) + '\n');
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await server.close(), 'TIMEOUT');
+  assert.equal(closed >= 1, true, 'optional capabilities must be closed even when shutdown times out');
+  assert.equal(output.destroyed, true, 'a stalled output must be released');
+});

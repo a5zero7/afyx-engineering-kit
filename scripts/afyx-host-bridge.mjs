@@ -193,6 +193,10 @@ export function serveHostMcpBridge(serverOptions = {}) {
   if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > MAX_CONCURRENT_REQUESTS) {
     throw new TypeError('Invalid MCP concurrency limit');
   }
+  const shutdownTimeoutMs = serverOptions.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS;
+  if (!Number.isSafeInteger(shutdownTimeoutMs) || shutdownTimeoutMs < 1 || shutdownTimeoutMs > SHUTDOWN_TIMEOUT_MS) {
+    throw new TypeError('Invalid MCP shutdown timeout');
+  }
   let activeRequests = 0;
   let queuedBytes = 0;
   const pendingQueue = [];
@@ -203,7 +207,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
     cwd: process.cwd(),
     installRoot: serverOptions.installRoot,
   });
-  const optional = createOptionalCapabilityHost({
+  const optional = serverOptions.optionalHost ?? createOptionalCapabilityHost({
     projectRoot: serverOptions.projectRoot || undefined,
     resolveProjectRoot: resolveSessionProjectRoot,
     browser: serverOptions.trustedCapabilities?.browser,
@@ -219,11 +223,17 @@ export function serveHostMcpBridge(serverOptions = {}) {
 
   let writeTail = Promise.resolve();
   let writeFailure = false;
-  outputStream.on('error', () => { writeFailure = true; });
+  const onOutputError = () => { writeFailure = true; };
+  outputStream.on('error', onOutputError);
   let shuttingDown = false;
   let closing;
   let resolveIdle;
+  // Ids of in-flight requests that already received a reply: a handler that throws
+  // after answering must not produce a second (internal error) reply for the same id.
+  const answeredInFlight = new Set();
+  const inFlightIds = new Set();
   const sendResponse = (response) => {
+    if (inFlightIds.has(response.id)) answeredInFlight.add(response.id);
     const line = JSON.stringify(response) + "\n";
     writeTail = writeTail.then(async () => {
       if (writeFailure) return;
@@ -253,19 +263,32 @@ export function serveHostMcpBridge(serverOptions = {}) {
     queuedBytes = 0;
     const idle = activeRequests ? new Promise(resolve => { resolveIdle = resolve; }) : Promise.resolve();
     let deadline;
-    const timeout = new Promise(resolve => { deadline = setTimeout(() => resolve('TIMEOUT'), SHUTDOWN_TIMEOUT_MS); });
+    const timeout = new Promise(resolve => { deadline = setTimeout(() => resolve('TIMEOUT'), shutdownTimeoutMs); });
     const cleanup = idle.then(async () => {
       await writeTail;
       await optional.close();
       return writeFailure ? 'FAILED' : 'CLOSED';
     });
-    closing = Promise.race([cleanup, timeout]).catch(() => 'FAILED').then(outcome => {
+    closing = Promise.race([cleanup, timeout]).catch(() => 'FAILED').then(async outcome => {
       clearTimeout(deadline);
+      // onOutputError stays attached: a late write error after destroy() must never be unhandled.
+      if (outcome === 'TIMEOUT') {
+        // The host stopped reading or a request hung: stop waiting for 'drain' and still
+        // release browser/document resources, bounded so shutdown always completes.
+        try { outputStream.destroy?.(); } catch { /* already closed */ }
+        let closeDeadline;
+        await Promise.race([
+          Promise.resolve().then(() => optional.close()).catch(() => {}),
+          new Promise(resolve => { closeDeadline = setTimeout(resolve, 2_000); }),
+        ]);
+        clearTimeout(closeDeadline);
+      }
       if (exitOnShutdown) {
         process.removeListener('SIGTERM', shutdown);
         process.removeListener('SIGINT', shutdown);
         if (outcome !== 'CLOSED') process.stderr.write('AFYX_OPTIONAL_CLEANUP_' + outcome + '\n');
-        process.exit(outcome === 'FAILED' ? 1 : 0);
+        // Supervisors must see an unclean shutdown when replies or cleanup were lost.
+        process.exit(outcome === 'CLOSED' ? 0 : 1);
       }
       return outcome;
     });
@@ -279,6 +302,8 @@ export function serveHostMcpBridge(serverOptions = {}) {
   const dispatchRequest = async (request) => {
     const { id, method, params } = request;
     activeRequests += 1;
+    inFlightIds.add(id);
+    answeredInFlight.delete(id);
     try {
 
     switch (method) {
@@ -434,8 +459,10 @@ export function serveHostMcpBridge(serverOptions = {}) {
       }
     }
     } catch {
-      sendResponse({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } });
+      if (!answeredInFlight.has(id)) sendResponse({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } });
     } finally {
+      inFlightIds.delete(id);
+      answeredInFlight.delete(id);
       activeRequests--;
       if (!activeRequests) resolveIdle?.();
       if (!shuttingDown && pendingQueue.length > 0 && activeRequests < maxConcurrent) {
@@ -463,7 +490,10 @@ export function serveHostMcpBridge(serverOptions = {}) {
     if (!request || typeof request !== 'object' || Array.isArray(request)
         || request.jsonrpc !== '2.0' || typeof request.method !== 'string'
         || (request.id !== undefined && request.id !== null && !['string', 'number'].includes(typeof request.id))) {
-      sendResponse({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+      // Echo a usable id so a client waiting on it gets an answer instead of hanging.
+      const echoed = request && typeof request === 'object' && !Array.isArray(request)
+        && ['string', 'number'].includes(typeof request.id) ? request.id : null;
+      sendResponse({ jsonrpc: '2.0', id: echoed, error: { code: -32600, message: 'Invalid Request' } });
       return;
     }
     const { id } = request;
