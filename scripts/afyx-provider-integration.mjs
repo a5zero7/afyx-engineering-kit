@@ -795,17 +795,22 @@ function validateRecoveryPathIsolation(captures) {
 function operationSucceeded(result, uninstall) {
   const accepted = uninstall
     ? new Set(['UNAVAILABLE'])
-    : new Set(['READY', 'CONFIGURED_RESTART_REQUIRED']);
+    : new Set(['READY', 'CONFIGURED_RESTART_REQUIRED', 'CONFIGURED_ACTION_REQUIRED']);
   return accepted.has(result.status);
 }
 
+// CONFIGURED_ACTION_REQUIRED: configuration is correct, but the user must act
+// (approve a project server, or define portable environment variables) before use.
 function aggregateStatus(results, uninstall = false) {
   if (results.some((item) => item.status === 'BLOCKED')) return 'BLOCKED';
   if (uninstall) {
     return results.every((item) => item.status === 'UNAVAILABLE') ? 'READY' : 'PARTIAL';
   }
-  return results.some((item) => item.status === 'CONFIGURED_RESTART_REQUIRED') ? 'CONFIGURED_RESTART_REQUIRED'
-    : results.every((item) => item.status === 'READY') ? 'READY' : 'PARTIAL';
+  const configured = new Set(['READY', 'CONFIGURED_RESTART_REQUIRED', 'CONFIGURED_ACTION_REQUIRED']);
+  if (!results.every((item) => configured.has(item.status))) return 'PARTIAL';
+  return results.some((item) => item.status === 'CONFIGURED_ACTION_REQUIRED') ? 'CONFIGURED_ACTION_REQUIRED'
+    : results.some((item) => item.status === 'CONFIGURED_RESTART_REQUIRED') ? 'CONFIGURED_RESTART_REQUIRED'
+      : 'READY';
 }
 
 function recoveryBlockedResult(provider, reason, detail) {

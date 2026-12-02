@@ -15,6 +15,7 @@ param(
     [switch]$SkipUsageTracker,
     [switch]$SkipGraphMcp,
     [switch]$SkipGraphPathUpdate,
+    [switch]$PortableWorkspace,
     [string[]]$Provider = @(),
     [ValidateSet('global', 'workspace')][string]$ProviderScope = 'global',
     [string]$WorkspaceRoot = (Get-Location).Path,
@@ -814,7 +815,7 @@ function Get-AfyxProviderArguments([string]$Entry) {
     if ($claudeCommandDetected) { $arguments += @('--claude', $claudeCommandDetected.Source) }
     elseif ($claudeVsCodeDetected) { $arguments += @('--claude-extension') }
     if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
-    if ($ProviderScope -eq 'workspace') { $arguments += '--portable-workspace' }
+    if ($ProviderScope -eq 'workspace' -and $PortableWorkspace) { $arguments += '--portable-workspace' }
     return $arguments
 }
 function Get-AfyxWorkflowProviderArguments([string]$Entry, [string[]]$TargetProviders) {
@@ -826,7 +827,7 @@ function Get-AfyxWorkflowProviderArguments([string]$Entry, [string[]]$TargetProv
     if ($claudeCommandDetected) { $arguments += @('--claude', $claudeCommandDetected.Source) }
     elseif ($claudeVsCodeDetected) { $arguments += @('--claude-extension') }
     if ($ClaudeConfigDir) { $arguments += @('--claude-config-dir', $ClaudeConfigDir) }
-    if ($ProviderScope -eq 'workspace') { $arguments += '--portable-workspace' }
+    if ($ProviderScope -eq 'workspace' -and $PortableWorkspace) { $arguments += '--portable-workspace' }
     return $arguments
 }
 if (-not $ValidateOnly -and -not $SkipProviderConfiguration -and -not $SkipGraphMcp -and 'antigravity' -in $Provider -and $ProviderScope -eq 'workspace') {
@@ -1185,6 +1186,9 @@ if ($providerMcpRequested) {
         Write-Host "Provider transaction: $($providerResult.status)"
         if ($LASTEXITCODE -ne 0 -or $providerResult.status -eq 'BLOCKED') { $providerFailures += "Graph MCP ($($providerResult.status))" }
         foreach ($providerEntry in $providerResult.providers) { $summary["$($providerEntry.provider) MCP"] = $providerEntry.status }
+        foreach ($actionEntry in @($providerResult.providers | Where-Object { $_.status -eq 'CONFIGURED_ACTION_REQUIRED' })) {
+            Write-Warning "$($actionEntry.provider) MCP needs a follow-up action ($($actionEntry.reason)): $($actionEntry.detail)"
+        }
         if (@($providerResult.providers | Where-Object { $_.changed }).Count) { $changesApplied = $true }
     } else { throw 'Installed Graph entry is unavailable for selected provider configuration.' }
 }

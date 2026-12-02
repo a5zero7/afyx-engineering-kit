@@ -178,10 +178,24 @@ test('A4-19/A4-20: Code tab and portable Claude workspace support owned lifecycl
   const { graph, workflow } = serverOptions(root);
   const base = { providers: ['claude'], node: process.execPath, workspaceRoot: workspace, scope: 'workspace',
     claudeExtension: true, portableWorkspace: true, claudeConfigDir: profile.CLAUDE_CONFIG_DIR };
+  // Portable placeholders only work when real Claude sessions define them; until then the
+  // result is an explicit follow-up action, never READY.
+  const required = new Map();
   for (const server of [graph, workflow]) {
     const applied = await runProviderLifecycle({ ...base, ...server, apply: true });
-    assert.equal(applied.status, 'READY', confidence(applied));
+    assert.equal(applied.status, 'CONFIGURED_ACTION_REQUIRED', confidence(applied));
+    assert.equal(applied.providers[0].reason, 'ENV_REQUIRED');
+    for (const [, name, value] of applied.providers[0].detail.matchAll(/(AFYX_[A-Z_]+)=(.+?)(?=, AFYX_|\. Set them)/g)) {
+      required.set(name, value);
+    }
   }
+  assert.deepEqual([...required.keys()].sort(), ['AFYX_GRAPH_RUNTIME_ROOT', 'AFYX_HOST_BRIDGE_RUNTIME_ROOT', 'AFYX_INSTALL_ROOT']);
+  const previous = Object.fromEntries([...required.keys()].map(name => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
   const document = json(join(workspace, '.mcp.json'));
   assert.deepEqual(document.mcpServers.afyx_graph, {
     type: 'stdio', command: 'node', args: ['${AFYX_GRAPH_RUNTIME_ROOT}/current/lib/dist/bin/afyx-graph.js', 'serve', '--mcp'],
@@ -192,6 +206,14 @@ test('A4-19/A4-20: Code tab and portable Claude workspace support owned lifecycl
   assert.ok(Object.values(claim.entries).every(item => item.configPath === '.mcp.json'));
   const relocated = join(root, 'relocated');
   renameSync(workspace, relocated);
+  for (const server of [graph, workflow]) {
+    // Read-only verification recognizes the existing portable entry without the flag.
+    const { portableWorkspace, ...unflagged } = { ...base, ...server, workspaceRoot: relocated };
+    assert.equal(portableWorkspace, true);
+    const missing = await runProviderLifecycle({ ...unflagged, verify: true });
+    assert.equal(missing.status, 'CONFIGURED_ACTION_REQUIRED', confidence(missing));
+  }
+  for (const [name, value] of required) process.env[name] = value;
   for (const server of [graph, workflow]) {
     const options = { ...base, ...server, workspaceRoot: relocated };
     const verified = await runProviderLifecycle({ ...options, verify: true });

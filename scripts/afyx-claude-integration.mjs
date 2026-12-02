@@ -319,7 +319,29 @@ export function shouldUseClaudeCli(options) {
   return false;
 }
 
-function claudeRun(options, args) {
+/** Whether the workspace `.mcp.json` already holds a portable `${AFYX_*}` entry for this server. */
+function portableEntryPresent(options) {
+  if (options.scope !== 'workspace' || !options.workspaceRoot) return false;
+  try {
+    const entry = mcpServers(parseObject(resolve(options.workspaceRoot, '.mcp.json')), '.mcp.json')[serverName(options)];
+    return Array.isArray(entry?.args) && typeof entry.args[0] === 'string' && entry.args[0].startsWith('${AFYX_');
+  } catch {
+    return false;
+  }
+}
+
+/** Portable placeholders that the real Claude session environment does not define. */
+function missingPortableEnvironment(options) {
+  const portable = workspaceLaunch(options);
+  if (!portable) return [];
+  return Object.entries(portable.environment)
+    .filter(([name]) => !String(process.env[name] ?? '').trim())
+    .map(([name, value]) => `${name}=${value}`);
+}
+
+// `injectPortableEnvironment` is used only to register or remove entries. Verification
+// runs with the caller's real environment, exactly as a Claude session would see it.
+function claudeRun(options, args, { injectPortableEnvironment = true } = {}) {
   const claude = options.claude;
   const paths = claudePaths(options);
   const isWindowsCmd = process.platform === 'win32' && extname(claude).toLowerCase() === '.cmd';
@@ -330,7 +352,7 @@ function claudeRun(options, args) {
   const configuredTimeout = Number(options.providerTimeoutMs);
   const timeout = Number.isSafeInteger(configuredTimeout) && configuredTimeout > 0
     ? Math.min(configuredTimeout, 60_000) : 15_000;
-  const env = { ...process.env, ...workspaceLaunch(options)?.environment };
+  const env = { ...process.env, ...(injectPortableEnvironment ? workspaceLaunch(options)?.environment : undefined) };
   if (paths.configDirOverridden) env.CLAUDE_CONFIG_DIR = paths.configDir;
   else delete env.CLAUDE_CONFIG_DIR;
   return spawnSync(command, commandArgs, {
@@ -384,8 +406,12 @@ export function parseClaudeMcpGet(stdout, name) {
   const scope = /^User config\b/i.test(scopeText) ? 'user'
     : /^Project config\b/i.test(scopeText) ? 'project'
       : /^Local config\b/i.test(scopeText) ? 'local' : null;
-  const connected = /^(?:[✔✓]\s*)?Connected$/i.test(fields.get('Status').trim());
-  return { name, scope, connected, type: fields.get('Type'),
+  // Status glyphs vary by terminal and platform (✔, ✔️, ✓, √); the word decides.
+  const status = fields.get('Status').trim();
+  const negative = /\b(?:fail(?:ed|ure)?|error|disconnected|not connected|needs?)\b/i.test(status);
+  const pending = !negative && /\b(?:pending|approval)\b/i.test(status);
+  const connected = !negative && !pending && /(?:^|[\s✓✔√️])connected\s*$/i.test(status);
+  return { name, scope, connected, pending, type: fields.get('Type'),
     command: fields.get('Command'), argsText: fields.get('Args') };
 }
 
@@ -428,18 +454,38 @@ async function verifyClaude(options, inspection, result) {
       || !entryEquivalent(inspection.effective?.entry, inspection.expected)) {
     return { ...result, status: 'BLOCKED', reason: 'MCP_CONFIGURATION_MISMATCH', detail: 'The effective Claude Code MCP entry does not match the approved Afyx Graph runtime and scope.' };
   }
+  // A portable `.mcp.json` only works when each Claude session defines these variables.
+  const missingEnvironment = missingPortableEnvironment(options);
+  const environmentRequired = () => ({
+    ...result,
+    status: 'CONFIGURED_ACTION_REQUIRED',
+    reason: 'ENV_REQUIRED',
+    detail: `Portable workspace MCP entry needs these variables in every Claude session environment: ${missingEnvironment.join(', ')}. `
+      + 'Set them persistently (user environment or shell profile), then restart the Claude host.',
+  });
   if (shouldUseClaudeCli(options)) {
-    const native = claudeRun(options, ['mcp', 'get', inspection.server]);
+    const native = claudeRun(options, ['mcp', 'get', inspection.server], { injectPortableEnvironment: false });
     try {
       requireClaudeSuccess(native, 'Claude Code MCP verification');
     } catch (error) {
+      if (missingEnvironment.length) return environmentRequired();
       return { ...result, status: 'BLOCKED', reason: 'CLAUDE_RUNTIME_UNVERIFIED', detail: error instanceof Error ? error.message : String(error) };
     }
     const reported = parseClaudeMcpGet(native.stdout, inspection.server);
     if (!reported) {
+      if (missingEnvironment.length) return environmentRequired();
       return { ...result, status: 'UNVERIFIED', reason: 'CLAUDE_EFFECTIVE_ENTRY_UNPROVEN', detail: 'Claude Code CLI succeeded but did not provide recognizable effective-entry identity evidence.' };
     }
+    if (reported.pending) {
+      return {
+        ...result,
+        status: 'CONFIGURED_ACTION_REQUIRED',
+        reason: 'APPROVAL_REQUIRED',
+        detail: 'The project .mcp.json server is configured and awaits per-project approval. Approve it when Claude Code prompts, or through /mcp.',
+      };
+    }
     if (!reported.connected) {
+      if (missingEnvironment.length) return environmentRequired();
       return { ...result, status: 'BLOCKED', reason: 'CLAUDE_NOT_CONNECTED', detail: 'Claude Code CLI did not report the approved server as connected.' };
     }
     const portable = workspaceLaunch(options);
@@ -459,6 +505,8 @@ async function verifyClaude(options, inspection, result) {
   if (shouldUseClaudeCli(options)) {
     return { ...result, status: 'READY', detail: `${probe.detail} Claude Code CLI confirmed the configured server.` };
   }
+  // Without a CLI, the handshake proves the runtime, not that sessions can expand placeholders.
+  if (missingEnvironment.length) return environmentRequired();
   return { ...result, status: 'READY', detail: `${probe.detail} Extension-only MCP configuration verified; server verified via handshake (extension session connects on next IDE start).` };
 }
 
@@ -467,6 +515,12 @@ export async function integrateClaude(options) {
   if (!shouldUseClaudeCli(options) && extensionHost) {
     const bundledCliPath = detectClaudeHost().bundledCliPath;
     if (bundledCliPath) options = { ...options, claude: bundledCliPath };
+  }
+  // Portable placeholders are an explicit install choice. Read-only operations recognize
+  // an existing portable entry instead of requiring the caller to repeat the flag.
+  if (options.scope === 'workspace' && !options.portableWorkspace && !options.apply && !options.uninstall
+      && portableEntryPresent(options)) {
+    options = { ...options, portableWorkspace: true };
   }
   const directFallback = extensionHost && !shouldUseClaudeCli(options);
   const warnFallback = () => {

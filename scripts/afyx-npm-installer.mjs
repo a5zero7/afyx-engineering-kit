@@ -115,6 +115,7 @@ const OPTIONS = {
   'no-build-fallback': { key: 'noBuildFallback', type: 'boolean' },
   'verify-attestation': { key: 'verifyAttestation', type: 'boolean' },
   'skip-graph-path-update': { key: 'skipGraphPathUpdate', type: 'boolean' },
+  'portable-workspace': { key: 'portableWorkspace', type: 'boolean' },
   'skip-provider-configuration': { key: 'skipProviderConfiguration', type: 'boolean' },
   'skip-self-update': { key: 'skipSelfUpdate', type: 'boolean' },
   'remove-provider-configuration': { key: 'removeProviderConfiguration', type: 'boolean' },
@@ -190,6 +191,7 @@ Options:
   --custom-component <id>         Specify individual component (repeatable)
   --component <id=action>         Individual component lifecycle action (repeatable)
   --skip-graph-path-update        Prevent Graph from editing Windows User PATH
+  --portable-workspace            With --provider-scope workspace, write team-portable AFYX_* placeholders
   --skip-provider-configuration   Bypass AI provider host MCP and skill registration
   --skip-self-update              Skip git self-update during update command
   --remove-provider-configuration Remove configured provider entries during uninstall
@@ -421,6 +423,7 @@ export function buildSubprocessCall(command, options = {}, platform = process.pl
     if (effectiveOptions.offline && (command === 'install' || command === 'update')) psArgs.push('-Offline');
     if (effectiveOptions.noBuildFallback && (command === 'install' || command === 'update')) psArgs.push('-NoBuildFallback');
     if (effectiveOptions.skipGraphPathUpdate && (command === 'install' || command === 'update')) psArgs.push('-SkipGraphPathUpdate');
+    if (effectiveOptions.portableWorkspace && (command === 'install' || command === 'update')) psArgs.push('-PortableWorkspace');
     if (effectiveOptions.skipProviderConfiguration && (command === 'install' || command === 'update' || command === 'verify')) psArgs.push('-SkipProviderConfiguration');
     if (effectiveOptions.skipSelfUpdate && command === 'update' && isGitRepo) psArgs.push('-SkipSelfUpdate');
     if (effectiveOptions.removeProviderConfiguration && command === 'uninstall') psArgs.push('-RemoveProviderConfiguration');
@@ -469,6 +472,7 @@ export function buildSubprocessCall(command, options = {}, platform = process.pl
   if (effectiveOptions.provider) shArgs.push('--provider', effectiveOptions.provider);
   if (effectiveOptions.providerScope) shArgs.push('--provider-scope', effectiveOptions.providerScope);
   if (effectiveOptions.workspaceRoot) shArgs.push('--workspace-root', effectiveOptions.workspaceRoot);
+  if (effectiveOptions.portableWorkspace && (command === 'install' || command === 'update')) shArgs.push('--portable-workspace');
   if (effectiveOptions.skillsRoot) shArgs.push('--skills-root', effectiveOptions.skillsRoot);
   if (effectiveOptions.contextRuntimeRoot) shArgs.push('--context-runtime-root', effectiveOptions.contextRuntimeRoot);
   if (effectiveOptions.forgeRuntimeRoot) shArgs.push('--forge-runtime-root', effectiveOptions.forgeRuntimeRoot);

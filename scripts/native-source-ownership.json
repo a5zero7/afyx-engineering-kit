@@ -2769,7 +2769,7 @@
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ea86e8445248ed517be971bc949d343b9fc9d9fab0cdd50bbedd1d67dd12c9e7",
+      "reviewedSha256": "06f3da37049c55ad11f08ae300f9b606d68f1e42e77c0b87f81c4a75657f7947",
       "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362)."
     },
     {
@@ -2787,7 +2787,7 @@
     {
       "path": "scripts/afyx-claude-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0feca3b170cb16955abf490e7d4fe958df9831eec84b67bd426fc54e4d75bb99",
+      "reviewedSha256": "32f41c984ed9547ff11bbf6b467e12aab4f27a4dfade29cfb960d4c6523433c4",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
     },
     {
@@ -2973,7 +2973,7 @@
     {
       "path": "scripts/afyx-npm-installer.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "25949b369eadf44cd58c946e6e518f5b86bd76270e8282b39d98e6a5fb27bac1",
+      "reviewedSha256": "d306925a3ce1611b49766e56525d8f75c8f71e1b6d8bb93ef8bd56de72392ffc",
       "evidence": "Installer UX v2 universal capability summaries and CLI dispatch; AFYX-388 preserves the safe Windows Graph PATH opt-out through the npm CLI."
     },
     {
@@ -2997,7 +2997,7 @@
     {
       "path": "scripts/afyx-provider-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "835241953005120aee722d337ed877ff6729ea9439b7f6686643983f32c06814",
+      "reviewedSha256": "0319a9faa6e57c4ecd76942a6544a2c64daa9b06fc7a89ae360d33e3b9e2f117",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts. POSTV1-CI-AND-TRACKD-CERTIFICATION: koreksi AFYX berdasarkan log CI dan kontrak lifecycle native."
     },
     {
@@ -3189,7 +3189,7 @@
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "88af3bf6dace7f080c87770d23d333f629db2ec4170765cf3cb4e6dd559e9caa",
+      "reviewedSha256": "a8e003888d3d00cc259b4dff4d182bfc70134a39249b9c8ebcd6b17d8cc64239",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3201,7 +3201,7 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "672549544b1e7bc70ac50518178ced61239cebdd044072a23e8e5446364f1d7e",
+      "reviewedSha256": "6adc17eed3e0cf79311a1ce8e1b58ef3db33bd434f8226d6c5cb7efcb2f4a66e",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -3297,13 +3297,13 @@
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "536a08c9da9a2b10793aa1a51b583ba638a8dacbc14a36d136cc56631b36110f",
+      "reviewedSha256": "e98c266b82df21bf1a4cbfb4c98d5f998293fd4fa79ed9450639f97830650c11",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "140baddeb28eb34b8ed4e7c5b90d508599d74bcd237d5c9cd08178d063947c77",
+      "reviewedSha256": "b63a1f183e1c1920c118b5498aba9e46ae961c18c5c46ff587a8df76937089ba",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {

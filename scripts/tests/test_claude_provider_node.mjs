@@ -152,10 +152,29 @@ process.exit(1);\n`,
       assert.equal(result.reason, reason);
       assert.deepEqual(readFileSync(config), unchanged);
     }
+    writeFileSync(state, JSON.stringify({ status: '⏸ Pending approval' }));
+    const pending = await integrateClaude({ ...options, operation: 'verify' });
+    assert.equal(pending.status, 'CONFIGURED_ACTION_REQUIRED');
+    assert.equal(pending.reason, 'APPROVAL_REQUIRED');
+    assert.deepEqual(readFileSync(config), unchanged);
     assert.equal(parseClaudeMcpGet('No MCP server named afyx_graph', 'afyx_graph'), null);
     assert.equal(parseClaudeMcpGet('other:\n  Scope: User config\n  Status: ✔ Connected', 'afyx_graph'), null);
     assert.equal(parseClaudeMcpGet(JSON.stringify({ name: 'afyx_graph', scope: 'user',
       connected: false, entry: { command: 'node', args: [] } }), 'afyx_graph').connected, false);
+    // Real CLI status glyphs vary by terminal; the status word decides.
+    const statusOf = status => parseClaudeMcpGet(
+      `afyx_graph:\r\n  Scope: Project config (shared via .mcp.json)\r\n  Status: ${status}\r\n  Type: stdio\r\n  Command: node\r\n  Args: a.js serve --mcp\r\n`,
+      'afyx_graph');
+    for (const status of ['✔ Connected', '✔️ Connected', '✓ Connected', '√ Connected', 'Connected']) {
+      assert.deepEqual([statusOf(status).connected, statusOf(status).pending], [true, false], status);
+    }
+    for (const status of ['⏸ Pending approval', 'Pending approval']) {
+      assert.deepEqual([statusOf(status).connected, statusOf(status).pending], [false, true], status);
+    }
+    for (const status of ['✘ Failed to connect', '✗ Disconnected', 'Not connected', '△ Needs authentication']) {
+      assert.deepEqual([statusOf(status).connected, statusOf(status).pending], [false, false], status);
+    }
+    assert.equal(statusOf('✔ Connected').scope, 'project');
   });
 
   it('rejects foreign literal arguments that only look equivalent after path normalization', async () => {

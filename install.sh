@@ -40,13 +40,14 @@ gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
 claude_home="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 claude_config_dir="${CLAUDE_CONFIG_DIR:-}"
 skip_provider_configuration=false
+portable_workspace=false
 plan_json=false
 expected_plan=
 contract_plan_ready=false
 contract_plan_actions=()
 
 usage() {
-  printf '%s\n' 'Usage: ./install.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--graph-runtime-root PATH] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--codex-home PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--skip-provider-configuration] [--preset minimal|recommended|full|custom] [--custom-component ID] [--component ID=skip|install|update|repair|adopt] [--update-installed] [--force] [--validate-only] [--dry-run]'
+  printf '%s\n' 'Usage: ./install.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--graph-runtime-root PATH] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--codex-home PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--skip-provider-configuration] [--portable-workspace] [--preset minimal|recommended|full|custom] [--custom-component ID] [--component ID=skip|install|update|repair|adopt] [--update-installed] [--force] [--validate-only] [--dry-run]'
 }
 
 source "$PACKAGE_ROOT/scripts/lib/afyx-cli-options.sh"
@@ -80,6 +81,7 @@ while (($#)); do
     --claude-home) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--claude-home requires a value.' >&2; exit 2; }; claude_home="$2"; shift 2 ;;
     --claude-config-dir) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--claude-config-dir requires a value.' >&2; exit 2; }; claude_config_dir="$2"; shift 2 ;;
     --skip-provider-configuration) skip_provider_configuration=true; shift ;;
+    --portable-workspace) portable_workspace=true; shift ;;
     --plan-json) plan_json=true; shift ;;
     --expected-plan) (($# >= 2)) && [[ "$2" != -* ]] || exit 2; expected_plan="$2"; shift 2 ;;
     --validate-only) validate_only=true; shift ;;
@@ -511,9 +513,10 @@ fi
 if ! "$skip_graph_mcp" && ! "$skip_provider_configuration" && [[ ",$provider_list," == *,claude,* ]] && command -v node >/dev/null 2>&1; then
   set +e
   claude_cmd="$(command -v claude || true)"
-  claude_pre_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --portable-workspace --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
+  claude_pre_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
   if [[ -n "$claude_cmd" ]]; then claude_pre_args+=(--claude "$claude_cmd"); elif "$claude_vscode_detected"; then claude_pre_args+=(--claude-extension); fi
   [[ -n "$claude_config_dir" ]] && claude_pre_args+=(--claude-config-dir "$claude_config_dir")
+  if "$portable_workspace" && [[ "$provider_scope" == workspace ]]; then claude_pre_args+=(--portable-workspace); fi
   preflight_json="$(node ${claude_pre_args[@]+"${claude_pre_args[@]}"} 2>/dev/null)"; preflight_exit=$?
   set -e
   preflight_reason="$(printf '%s' "$preflight_json" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"
@@ -734,11 +737,15 @@ if ! "$skip_graph_mcp" && ! "$skip_provider_configuration" && [[ ",$provider_lis
   elif [[ -z "$node_cmd" ]]; then printf 'Node.js is required for Claude Code provider configuration.\n' >&2; exit 1
   elif [[ -f "$graph_root/current/lib/dist/bin/afyx-graph.js" ]]; then
     claude_cmd="$(command -v claude || true)"
-    claude_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --portable-workspace --scope "$provider_scope" --workspace-root "$workspace_root" --node "$node_cmd" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
+    claude_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$node_cmd" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js")
     if [[ -n "$claude_cmd" ]]; then claude_args+=(--claude "$claude_cmd"); elif "$claude_vscode_detected"; then claude_args+=(--claude-extension); fi
+    if "$portable_workspace" && [[ "$provider_scope" == workspace ]]; then claude_args+=(--portable-workspace); fi
     [[ -n "$claude_config_dir" ]] && claude_args+=(--claude-config-dir "$claude_config_dir")
     provider_json="$("$node_cmd" ${claude_args[@]+"${claude_args[@]}"} --apply)" || { printf 'Claude Code provider configuration failed: %s\n' "$provider_json" >&2; exit 1; }
     printf 'Claude Code provider: %s\n' "$(printf '%s' "$provider_json" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')"
+    if [[ "$provider_json" == *'"status":"CONFIGURED_ACTION_REQUIRED"'* ]]; then
+      printf 'Claude Code MCP needs a follow-up action: %s\n' "$(printf '%s' "$provider_json" | sed -n 's/.*"detail":"\([^"]*\)".*/\1/p')" >&2
+    fi
   elif [[ "$graph_action" != skip ]]; then printf 'Installed Graph entry is unavailable for Claude Code configuration.\n' >&2; exit 1
   fi
 fi

@@ -329,7 +329,7 @@ if [[ ",$provider_list," == *,claude-desktop,* && "$AFYX_STATE" == HEALTHY ]] &&
 fi
 if [[ ",$provider_list," == *,claude,* && "$AFYX_STATE" == HEALTHY ]] && command -v node >/dev/null 2>&1 && ! "$skip_provider_configuration"; then
   set +e
-  claude_verify_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --portable-workspace --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js")
+  claude_verify_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude --scope "$provider_scope" --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$AFYX_PATH/current/lib/dist/bin/afyx-graph.js")
   if command -v claude >/dev/null 2>&1; then
     claude_verify_args+=(--claude "$(command -v claude)")
   elif "$claude_extension"; then
@@ -339,7 +339,7 @@ if [[ ",$provider_list," == *,claude,* && "$AFYX_STATE" == HEALTHY ]] && command
   claude_provider_json="$(node "${claude_verify_args[@]}" --verify 2>/dev/null)"; claude_provider_exit=$?
   set -e
   claude_provider_state="$(printf '%s' "$claude_provider_json" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')"
-  case "$claude_provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Claude Code MCP' "$claude_provider_state" ;; BLOCKED|INCOMPATIBLE|PARTIAL|UNVERIFIED) result FAIL 'Claude Code MCP' "$claude_provider_json"; core_failure=true ;; *) result INFO 'Claude Code MCP' "${claude_provider_state:-UNAVAILABLE}" ;; esac
+  case "$claude_provider_state" in READY|CONFIGURED_RESTART_REQUIRED) result OK 'Claude Code MCP' "$claude_provider_state" ;; CONFIGURED_ACTION_REQUIRED) result WARN 'Claude Code MCP' "$claude_provider_json" ;; BLOCKED|INCOMPATIBLE|PARTIAL|UNVERIFIED) result FAIL 'Claude Code MCP' "$claude_provider_json"; core_failure=true ;; *) result INFO 'Claude Code MCP' "${claude_provider_state:-UNAVAILABLE}" ;; esac
   : "$claude_provider_exit"
 fi
 

@@ -163,13 +163,12 @@ if ($Provider.Count -and -not $SkipProviderConfiguration) {
         if ($claudeCommand) { $providerArguments += @('--claude', $claudeCommand.Source) }
         elseif ($claudeVsCode) { $providerArguments += '--claude-extension' }
         if ($ClaudeConfigDir) { $providerArguments += @('--claude-config-dir', $ClaudeConfigDir) }
-        if ($ProviderScope -eq 'workspace') { $providerArguments += '--portable-workspace' }
         $providerJson = (& $nodeCommand.Source @providerArguments) -join ''
         try {
             $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20
-            $configuredProviders = @($providerResult.providers | Where-Object { $_.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED') })
+            $configuredProviders = @($providerResult.providers | Where-Object { $_.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED', 'CONFIGURED_ACTION_REQUIRED') })
             foreach ($providerEntry in $providerResult.providers) {
-                $level = if ($providerEntry.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED')) { 'OK' } elseif ($providerEntry.status -in @('BLOCKED', 'INCOMPATIBLE', 'UNVERIFIED')) { 'FAIL' } else { 'INFO' }
+                $level = if ($providerEntry.status -in @('READY', 'CONFIGURED', 'CONFIGURED_RESTART_REQUIRED')) { 'OK' } elseif ($providerEntry.status -eq 'CONFIGURED_ACTION_REQUIRED') { 'WARN' } elseif ($providerEntry.status -in @('BLOCKED', 'INCOMPATIBLE', 'UNVERIFIED')) { 'FAIL' } else { 'INFO' }
                 Write-Result $level "$($providerEntry.provider) MCP" "$($providerEntry.status): $($providerEntry.detail)"
                 if ($level -eq 'FAIL') { $coreFailure = $true }
             }
@@ -480,7 +479,6 @@ if ($Provider.Count -and $node -and -not $SkipProviderConfiguration) {
             if ($claude) { $providerArgs += @('--claude', $claude.Source) }
             elseif ($claudeVsCode) { $providerArgs += @('--claude-extension') }
             if ($ClaudeConfigDir) { $providerArgs += @('--claude-config-dir', $ClaudeConfigDir) }
-            if ($ProviderScope -eq 'workspace') { $providerArgs += '--portable-workspace' }
             $providerJson = (& $node.Source @providerArgs 2>$null) -join ''
             try { $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20 }
             catch { $providerResult = $null }
