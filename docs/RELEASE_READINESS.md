@@ -1,5 +1,15 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.4.0 — Browser DevTools dan Audit #5
+
+| Gerbang | Bukti dan syarat |
+|---|---|
+| AFYX-387 | Browser DevTools native diterima melalui fixture Windows, Linux, dan macOS CI. WSL2 lokal tetap `NOT_TESTED` karena Chromium native tidak tersedia. |
+| AFYX-392–394 | Penutupan Audit #5 merekam regresi browser, drift, lifecycle provider, dan lima gerbang lokal pada `588a520`. Kandidat pra-bump `101cc7b` lulus tujuh workflow DEV_CI setelah koreksi CLI portabel dan fixture. |
+| Distribusi | Kandidat 1.4.0 memerlukan DEV_CI, MAIN_CI, dan TAG_CI pada SHA yang sama. Receipt rilis mencatat verifikasi provenance npm, paritas tiga sumber, dan lifecycle publik sebelum pembaruan instalasi harian. |
+
+Cakupan distribusi menggunakan npm dan GitHub Release. Graph standalone tetap `1.2.1` dan distribusi EXE Windows standalone tetap ditunda.
+
 ## V1.3.5 — Audit #4 dan kesiapan rilis (2026-12-01)
 
 | Gerbang | Status checkpoint | Bukti |

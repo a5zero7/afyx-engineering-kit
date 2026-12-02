@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0] - 2026-12-02
+
+- **AFYX-387:** Menambahkan pengujian browser native berbasis CDP dengan locator semantik, pemeriksaan actionability, skenario deklaratif, diagnostik, trace sintetis, ekspor bukti, dan korelasi ke kode.
+- **AFYX-392:** Menggunakan pipe CDP privat, menegakkan kebijakan origin pada worker dan iframe lintas proses, serta melaporkan tindakan konfigurasi atau persetujuan yang masih diperlukan oleh Claude workspace.
+- **AFYX-393:** Menegakkan retensi referensi ACE, memperkuat lifecycle Claude Desktop dan Host Bridge, serta memeriksa drift payload runtime. Uninstall penuh mencakup konfigurasi provider yang dimiliki AFYX.
+- **AFYX-394:** Memperkuat locator halaman besar, masking screenshot, pembersihan profil dan proses browser, deteksi host, serta gerbang Chromium CI.
+- Versi Graph standalone tetap `1.2.1`.
+
 ## [1.3.5] - 2026-12-01
 
 - **AFYX-389:** Memverifikasi output teks Claude MCP dan menggunakan CLI bawaan ekstensi yang terverifikasi ketika CLI standalone absen. Pemeriksaan drift memakai revisi komponen dan digest payload Graph. Graph standalone tetap `1.2.1`.

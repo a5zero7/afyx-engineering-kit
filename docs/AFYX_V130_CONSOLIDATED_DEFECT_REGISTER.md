@@ -1,5 +1,15 @@
 # AFYX V1.3.0 — Consolidated Defect Register (N1–N15 & Related Stabilization)
 
+## Audit #5 — Kandidat V1.4.0
+
+| Tiket | Disposisi | Bukti |
+|---|---|---|
+| AFYX-392 | Konfigurasi Claude workspace dan status tindakan yang diperlukan, pipe CDP privat, serta kontrol origin worker dan OOPIF | Regresi browser dan provider. Opt-in portabel diuji pada paket pra-tag Windows dan Linux. |
+| AFYX-393 | Retensi referensi ACE, lifecycle Claude Desktop, shutdown Host Bridge, verifikasi drift, dan uninstall provider milik AFYX | Regresi retensi, doctor, lifecycle, dan fixture perubahan payload Graph, Context, dan Forge. |
+| AFYX-394 | Anggaran dan cleanup browser, locator halaman besar, masking, deteksi kanal Chromium, dan gerbang CI | Regresi 42/42 pada penutupan AUDIT5, termasuk Edge aktual. |
+
+Ketiga tiket tercatat `Done`. Status distribusi 1.4.0 mengikuti receipt rilis.
+
 ## Audit #4 — Kandidat V1.3.5 (2026-12-01)
 
 | Tiket | Temuan audit | Disposisi kandidasi |
