@@ -1,10 +1,36 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { componentSource, observeRuntimeDrift, recordRuntimeIdentity } from '../afyx-runtime-drift.mjs';
+
+for (const id of ['afyx-context', 'afyx-forge']) {
+  test(id + ' checks the staged integrity receipt and installed payload', (t) => {
+    const runtime = mkdtempSync(join(tmpdir(), 'afyx-payload-drift-fixture-'));
+    t.after(() => rmSync(runtime, { recursive: true, force: true }));
+    const revision = 'a'.repeat(40);
+    const digest = value => createHash('sha256').update(value).digest('hex');
+    const content = 'export {};\n';
+    const manifest = digest(content) + '  current/index.js\n';
+    const payload = join(runtime, 'current', 'index.js');
+    mkdirSync(dirname(payload));
+    writeFileSync(payload, content);
+    writeFileSync(join(runtime, 'integrity.sha256'), manifest);
+    const metadata = join(runtime, 'metadata.json');
+    writeFileSync(metadata, JSON.stringify({ source_revision: revision, artifact_digest: digest(manifest) }));
+    recordRuntimeIdentity(id, runtime, false);
+    const observe = () => observeRuntimeDrift(id, runtime, revision, runtime).State;
+    assert.equal(observe(), 'HEALTHY');
+    writeFileSync(payload, 'export const changed = true;\n');
+    assert.equal(observe(), 'DRIFTED');
+    writeFileSync(payload, content);
+    writeFileSync(join(runtime, 'integrity.sha256'), manifest + '\n');
+    assert.equal(observe(), 'DRIFTED');
+  });
+}
 
 test('Graph drift skips docs commits, detects dirty changes, and verifies the installed payload', (t) => {
   const fixture = mkdtempSync(join(tmpdir(), 'afyx-v135-drift-'));

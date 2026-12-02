@@ -48,6 +48,26 @@ function describeElement() {
     label: (byId || explicit || labels.join(' ')).slice(0, 512) };
 }
 
+// Run the same text and label matching logic in the isolated world to bound CDP
+// handles without dropping transformed text or counting hidden matches.
+function prefilterElements(kind, value, mode, limit, maxScan, describe, match) {
+  const matches = match(value, mode);
+  const found = [];
+  const root = kind === 'label' ? document.documentElement : document.body;
+  if (!root) return found;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let scanned = 0;
+  for (let element = kind === 'text' ? walker.nextNode() : walker.currentNode; element; element = walker.nextNode()) {
+    if (++scanned > maxScan) return null;
+    if (kind === 'label' && !element.matches('input,select,textarea,button,[aria-label],[aria-labelledby]')) continue;
+    const info = describe.call(element);
+    if (!matches(info[kind]) || (kind === 'text' && (!info.visible || info.childText.some(matches)))) continue;
+    found.push(element);
+    if (found.length > limit) break;
+  }
+  return found;
+}
+
 export class BrowserLocators {
   #session;
   #snapshot;
@@ -104,6 +124,33 @@ export class BrowserLocators {
     } finally { await frame.send('Runtime.releaseObject', { objectId }).catch(() => {}); }
   }
 
+  // Map the isolated-world prefilter result to DOM node ids, releasing every handle.
+  async #prefiltered(frame, kind, value, mode) {
+    matcher(value, mode); // Validates the locator before any page work.
+    await frame.send('DOM.getDocument', { depth: 0 });
+    const expression = '(() => { const normalize = ' + normalize + '; return (' + prefilterElements + ')('
+      + [kind, value, mode, MAX_CANDIDATES, 50000].map(item => JSON.stringify(item)).join(',')
+      + ',' + describeElement + ',' + matcher + '); })()';
+    const list = await frame.evaluate(expression, false);
+    if (list?.subtype === 'null') throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
+    if (!list?.objectId) return [];
+    const handles = [];
+    try {
+      const { result } = await frame.send('Runtime.getProperties', { objectId: list.objectId, ownProperties: true });
+      const elements = result.filter(property => /^\d+$/u.test(property.name) && property.value?.objectId);
+      handles.push(...elements.map(property => property.value.objectId));
+      if (elements.length > MAX_CANDIDATES) throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
+      const ids = [];
+      for (const property of elements) {
+        const { nodeId } = await frame.send('DOM.requestNode', { objectId: property.value.objectId });
+        ids.push(nodeId);
+      }
+      return ids;
+    } finally {
+      for (const objectId of [list.objectId, ...handles]) await frame.send('Runtime.releaseObject', { objectId }).catch(() => {});
+    }
+  }
+
   async describe(frame, target) {
     const { object } = await frame.send('DOM.resolveNode', { ...target, executionContextId: frame.executionContextId });
     try {
@@ -154,9 +201,9 @@ export class BrowserLocators {
         .map(node => ({ backendNodeId: node.backendDOMNodeId }));
       if (candidates.length > MAX_CANDIDATES) throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
     } else {
-      const selector = key === 'css' ? this.#selector(locator.css)
-        : key === 'label' ? 'input,select,textarea,button,[aria-label],[aria-labelledby]' : 'body *';
-      const ids = await this.#query(frame, selector);
+      const mode = locator.match ?? (key === 'label' ? 'exact' : 'substring');
+      const ids = key === 'css' ? await this.#query(frame, this.#selector(locator.css))
+        : await this.#prefiltered(frame, key, locator[key], mode);
       candidates = ids.map(nodeId => ({ nodeId }));
       if (key !== 'css') {
         const matches = matcher(locator[key], locator.match ?? (key === 'label' ? 'exact' : 'substring'));

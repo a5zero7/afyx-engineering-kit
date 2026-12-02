@@ -2775,7 +2775,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e33fb11c068e372673d0f8106a138e9975bdf17834d55eff99c6a31fb4e5bd08",
+      "reviewedSha256": "b6a7680a94f03e72d6a56b395539690bae82eee1c936c93f2ad7852a32ae63a4",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
     },
     {
@@ -3243,7 +3243,7 @@
     {
       "path": "scripts/afyx-runtime-drift.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d423c02640b7cc4747714ae738bef2ab894b799020add70dc79901e9bb882440",
+      "reviewedSha256": "09c2e4f6b7960ef57ba454d97b8393d6a59f698ab1753fef7cc5919ec6368b00",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -3321,13 +3321,13 @@
     {
       "path": "scripts/browser/locators.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6d07ce55f87a47e7ba6c9320498ed01d02f5db2ba011e6065e95067e434f249a",
+      "reviewedSha256": "557d622c8fd49b416b4f60122258e965284b34df8c7c496e7797b0fd5a6fdb02",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     },
     {
       "path": "scripts/browser/scenario-runner.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ba15439c3819451c4f3de9fe13d0e35de44a221e515d0f68b9cd6bfe1fa73673",
+      "reviewedSha256": "3d43a2a6be44f21fd0a8c6b3796dfd799ca7242e8aa456d168ff81fdb206e6d1",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     },
     {
@@ -3339,7 +3339,7 @@
     {
       "path": "scripts/browser/evidence.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "198b9815faf89bb41131b39a89859b0934a33528a9e24582050a37dadeaa8ded",
+      "reviewedSha256": "140e6c64baed7d22572fc9000a7b80d7d589c45446985598d886abef64250f31",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
     },
     {

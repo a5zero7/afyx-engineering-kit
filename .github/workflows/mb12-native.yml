@@ -27,6 +27,8 @@ jobs:
           node-version: 24
       - name: Discover and run hermetic repository suites
         run: npm run test:hermetic
+      - name: Require a Chromium-family browser for browser acceptance
+        run: node scripts/afyx-browser-devtools.mjs --detect
       - name: Component and isolated browser acceptance
         run: node --test --test-concurrency=1 afyx-context/test/native-consolidation.test.js afyx-forge/test/workflow.test.js afyx-forge/test/refiner-semantics.test.js scripts/tests/test_browser_devtools.mjs scripts/tests/test_browser_engineering.mjs scripts/tests/test_browser_temp_alias.mjs scripts/tests/test_browser_mcp_ergonomics_budget.mjs afyx-context/test/document-conversion.test.js
       - name: Confirm source remains unchanged

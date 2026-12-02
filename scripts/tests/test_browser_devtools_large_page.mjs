@@ -1,0 +1,142 @@
+// Copyright (c) 2026 Afyx
+// Text and label locators must work on realistic pages with thousands of nodes,
+// and the isolated-world prefilter must never drop a match the host would accept.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { hostname, tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { AfyxBrowserSession, collectStaleProfiles, findChromeBinary } from '../afyx-browser-devtools.mjs';
+
+test('CLI rejects session budgets outside the operator range', () => {
+  const cli = fileURLToPath(new URL('../afyx-browser-devtools.mjs', import.meta.url));
+  for (const value of ['5', '299999', '1800001']) {
+    const result = spawnSync(process.execPath, [cli, '--inspect', 'about:blank', '--session-timeout-ms', value],
+      { timeout: 5000, encoding: 'utf8' });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /must be an integer from 300000 through 1800000/);
+  }
+});
+
+test('trace export rejects alternate stream and traversal paths', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-trace-path-fixture-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const session = new AfyxBrowserSession({ exportRoot: root });
+  session.trace = { active: false, events: [], truncated: false };
+  for (const path of [root + '/trace.json:stream', root + '/../trace.json']) {
+    await assert.rejects(session.exportTrace(path), /PATH_TRAVERSAL_DENIED/);
+  }
+});
+
+test('scenario validation rejects sensitive attribute reads before browser dispatch', async () => {
+  const session = new AfyxBrowserSession();
+  for (const attribute of ['csrf', 'nonce', 'content']) {
+    const steps = [{ action: 'assertAttribute', locator: { css: 'meta' }, attribute, expected: 'fixture' }];
+    await assert.rejects(session.runScenario({ steps }), /BROWSER_INVALID_ASSERTION_ATTRIBUTE/);
+  }
+});
+
+test('browser discovery covers alternate channels without host path dependencies', () => {
+  const prefix = join(tmpdir(), 'afyx-browser-discovery');
+  for (const [platform, env, candidate] of [
+    ['win32', { LOCALAPPDATA: prefix }, join(prefix, 'Google', 'Chrome SxS', 'Application', 'chrome.exe')],
+    ['win32', { PROGRAMFILES: prefix }, join(prefix, 'Microsoft', 'Edge Beta', 'Application', 'msedge.exe')],
+    ['win32', { PROGRAMFILES: prefix }, join(prefix, 'Microsoft', 'Edge Dev', 'Application', 'msedge.exe')],
+    ['darwin', { HOME: prefix }, join(prefix, 'Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome')],
+    ['linux', {}, '/opt/google/chrome/chrome'],
+    ['linux', {}, '/usr/bin/microsoft-edge'],
+  ]) {
+    assert.equal(findChromeBinary(platform, env, path => path === candidate), candidate);
+  }
+});
+
+test('stale profile sweep counts matching profile directories only', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-stale-profile-fixture-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (let index = 0; index < 300; index++) mkdirSync(join(root, '000-unrelated-' + index));
+  const profile = join(root, 'afyx-browser-session-Ab1234');
+  mkdirSync(profile);
+  const stat = lstatSync(profile);
+  writeFileSync(join(profile, '.afyx-browser-owner.json'), JSON.stringify({
+    schema: 'afyx-browser-profile/v1', host: hostname(), name: basename(profile),
+    inode: stat.ino, createdAt: stat.birthtimeMs, hostPid: 123, browserPid: 124,
+  }));
+  t.mock.method(Date, 'now', () => stat.birthtimeMs + 11 * 60 * 1000);
+  const probe = t.mock.method(process, 'kill', (pid, signal) => {
+    assert.ok([123, 124].includes(pid));
+    assert.equal(signal, 0);
+    throw Object.assign(new Error('fixture process exited'), { code: 'ESRCH' });
+  });
+  collectStaleProfiles(root);
+  assert.equal(probe.mock.callCount(), 2);
+  assert.equal(existsSync(profile), false);
+  assert.equal(existsSync(join(root, '000-unrelated-299')), true);
+});
+
+test('text and label locators resolve on a page with thousands of nodes', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const filler = Array.from({ length: 3000 }, (_, i) => `<div class="row"><span>Line ${i}</span></div>`).join('');
+  const page = '<main>' + filler
+    + '<form><label for="email">Customer email</label><input id="email"></form>'
+    + '<p style="text-transform:uppercase">approve this order</p>'
+    + '<section><h2>Save</h2><button type="button">save draft</button></section>'
+    + '<div><span>Totals</span> <span>ready</span></div>'
+    + '</main>';
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end(page);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin] });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+
+  // Previously refused outright with BROWSER_LOCATOR_CANDIDATE_LIMIT on any large page.
+  assert.equal((await session.locate({ label: 'Customer email' })).tag, 'input');
+  assert.equal((await session.locate({ text: 'Line 2999' })).tag, 'span');
+  // innerText applies text-transform; the prefilter must still let it through.
+  assert.equal((await session.locate({ text: 'APPROVE THIS ORDER', match: 'exact' })).tag, 'p');
+  // A case-sensitive host match on the parent must not be lost because a child
+  // contains the same letters in a different case.
+  assert.equal((await session.locate({ text: 'Save', match: 'exact' })).tag, 'h2');
+  // Text split across inline elements still matches its owning element.
+  assert.equal((await session.locate({ text: 'Totals ready' })).tag, 'div');
+  await assert.rejects(session.locate({ text: 'No such text anywhere' }), /ELEMENT_NOT_FOUND/);
+});
+
+test('capture masking reaches open shadow roots and same-origin iframes, then restores them', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (request.url === '/frame') { response.end('<input id="framed" value="frame-secret">'); return; }
+    response.end('<input id="plain" value="plain-secret" style="visibility:visible">'
+      + '<div id="host"></div><iframe id="same" src="/frame"></iframe>'
+      + '<script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = \'<input id="shadowed" value="shadow-secret">\';</script>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin], allowEvaluation: true });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+  await session.waitFor('#same');
+  await new Promise((done) => setTimeout(done, 300));
+  const state = () => session._eval(`({
+    plain: getComputedStyle(document.getElementById('plain')).visibility,
+    shadowed: getComputedStyle(document.getElementById('host').shadowRoot.getElementById('shadowed')).visibility,
+    framed: getComputedStyle(document.getElementById('same').contentDocument.getElementById('framed')).visibility,
+    plainInline: document.getElementById('plain').style.getPropertyValue('visibility') })`);
+  await session._hideEditableEverywhere('mask-test');
+  assert.deepEqual(await state(), { plain: 'hidden', shadowed: 'hidden', framed: 'hidden', plainInline: 'hidden' });
+  await session._restoreEditableEverywhere('mask-test');
+  // The original inline style is restored exactly, not just removed.
+  assert.deepEqual(await state(), { plain: 'visible', shadowed: 'visible', framed: 'visible', plainInline: 'visible' });
+  assert.ok((await session.takeScreenshot()).length > 0);
+});

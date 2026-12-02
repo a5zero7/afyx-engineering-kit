@@ -5,7 +5,8 @@ const assertions = new Set(['assertVisible', 'assertHidden', 'assertText', 'asse
   'assertUrl', 'assertCount', 'assertNoConsoleErrors', 'assertNoFailedRpc']);
 const controls = new Set(['click', 'control', 'navigate', 'history']);
 const assertionsWithoutLocator = new Set(['assertUrl', 'assertNoConsoleErrors', 'assertNoFailedRpc']);
-const sensitiveAttribute = /authorization|cookie|password|passwd|secret|token|api.?key|credential|session/i;
+// `content` is refused because <meta name="csrf-token" content="..."> carries tokens.
+const sensitiveAttribute = /authorization|cookie|password|passwd|secret|token|api.?key|credential|session|csrf|xsrf|nonce|signature|otp|^content$/i;
 
 function validate(step) {
   if (!step || !(assertions.has(step.action) || controls.has(step.action))) throw Error('BROWSER_INVALID_SCENARIO_STEP');

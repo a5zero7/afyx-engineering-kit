@@ -16,10 +16,10 @@
  * Part of AFYX Engineering Kit (AFYX-190, AFYX-105, AFYX-320).
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdtempSync, opendirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { hostname, tmpdir } from 'node:os';
+import { homedir, hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrowserLocators } from './browser/locators.mjs';
@@ -28,7 +28,7 @@ import { runControl } from './browser/controls.mjs';
 import { assertBrowser, runScenario } from './browser/scenario-runner.mjs';
 import { captureRpcFailure, installLabObservers, labMetrics, mapStackFrame, stackFrames } from './browser/diagnostics.mjs';
 import { redactSensitiveText } from './afyx-context-source.mjs';
-import { exportDownload, prepareMask, saveScreenshot } from './browser/evidence.mjs';
+import { exportDownload, hideEditable, prepareMask, restoreEditable, saveScreenshot } from './browser/evidence.mjs';
 import { snapshotPayload } from './browser/snapshot-delta.mjs';
 import { correlateBrowserEvidence } from './browser/code-correlation.mjs';
 
@@ -96,11 +96,11 @@ export class PipeTransport {
 // Chrome Binary Detection
 // =============================================================================
 
-export function findChromeBinary(platform = process.platform, env = process.env) {
-  if (env.CHROME_BIN && existsSync(env.CHROME_BIN)) {
+export function findChromeBinary(platform = process.platform, env = process.env, exists = existsSync) {
+  if (env.CHROME_BIN && exists(env.CHROME_BIN)) {
     return env.CHROME_BIN;
   }
-  if (env.CHROME_PATH && existsSync(env.CHROME_PATH)) {
+  if (env.CHROME_PATH && exists(env.CHROME_PATH)) {
     return env.CHROME_PATH;
   }
 
@@ -118,7 +118,10 @@ export function findChromeBinary(platform = process.platform, env = process.env)
         join(prefix, 'Google', 'Chrome', 'Application', 'chrome.exe'),
         join(prefix, 'Google', 'Chrome Beta', 'Application', 'chrome.exe'),
         join(prefix, 'Chromium', 'Application', 'chrome.exe'),
-        join(prefix, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+        join(prefix, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        join(prefix, 'Google', 'Chrome SxS', 'Application', 'chrome.exe'),
+        join(prefix, 'Microsoft', 'Edge Beta', 'Application', 'msedge.exe'),
+        join(prefix, 'Microsoft', 'Edge Dev', 'Application', 'msedge.exe')
       );
     }
   } else if (platform === 'darwin') {
@@ -126,7 +129,10 @@ export function findChromeBinary(platform = process.platform, env = process.env)
       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
       '/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary',
       '/Applications/Chromium.app/Contents/MacOS/Chromium',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      // Per-user installs live under ~/Applications.
+      ...['Google Chrome.app/Contents/MacOS/Google Chrome', 'Chromium.app/Contents/MacOS/Chromium',
+        'Microsoft Edge.app/Contents/MacOS/Microsoft Edge'].map((app) => join(env.HOME || homedir(), 'Applications', app))
     );
   } else {
     // Linux / POSIX
@@ -135,12 +141,16 @@ export function findChromeBinary(platform = process.platform, env = process.env)
       '/usr/bin/google-chrome-stable',
       '/usr/bin/chromium',
       '/usr/bin/chromium-browser',
-      '/snap/bin/chromium'
+      '/snap/bin/chromium',
+      '/opt/google/chrome/chrome',
+      '/usr/bin/microsoft-edge',
+      '/usr/bin/microsoft-edge-stable',
+      '/opt/microsoft/msedge/msedge'
     );
   }
 
   for (const candidate of candidates) {
-    if (existsSync(candidate)) {
+    if (exists(candidate)) {
       return candidate;
     }
   }
@@ -191,20 +201,29 @@ function scopedPath(root, target, mustExist = true) {
 /** One owned CDP session manager. Constructor options are trusted host policy,
  * never options taken from model-supplied command JSON. No attach API exists. */
 const PROFILE_RECEIPT = '.afyx-browser-owner.json';
-const PROFILE_TTL_MS = 24 * 60 * 60 * 1000;
+// Both owner PIDs must also be confirmed dead (ESRCH), so this only shields a
+// profile whose receipt is still being written; it does not need to be long.
+const PROFILE_TTL_MS = 10 * 60 * 1000;
+const MAX_TEMP_ENTRIES_SCANNED = 100_000;
+const MAX_PROFILES_PER_SWEEP = 256;
 
 function deadProfileProcess(pid) {
   if (!Number.isInteger(pid) || pid < 1 || pid > 0x7fffffff) return false;
   try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
 }
 
-function collectStaleProfiles(root) {
+export function collectStaleProfiles(root) {
   const entries = opendirSync(root);
   try {
-    for (let count = 0; count < 256; count++) {
+    // Count AFYX profiles, not every temp entry: a busy %TEMP% must not hide orphans.
+    let scanned = 0;
+    let matched = 0;
+    while (scanned < MAX_TEMP_ENTRIES_SCANNED && matched < MAX_PROFILES_PER_SWEEP) {
       const entry = entries.readSync();
       if (!entry) break;
+      scanned++;
       if (!entry.isDirectory() || !/^afyx-browser-session-[A-Za-z0-9]{6}$/.test(entry.name)) continue;
+      matched++;
       const directory = join(root, entry.name);
       try {
         const stat = lstatSync(directory);
@@ -512,7 +531,7 @@ export class AfyxBrowserSession {
       await this.send('Target.closeTarget', { targetId: target.targetId }, undefined, { internal: true }).catch(() => {});
       return;
     }
-    this.childSessions ??= new Set();
+    this.childSessions ??= new Map();
     if (this.childSessions.size >= 64) return; // Left paused: a bounded number of children may run.
     // Dedicated workers expose no Fetch domain; once attached through the owning
     // page session, their requests pause in that page's Fetch interception
@@ -537,7 +556,7 @@ export class AfyxBrowserSession {
       // Fail closed: without interception the child stays paused and can make no request.
       return;
     }
-    this.childSessions.add(sessionId);
+    this.childSessions.set(sessionId, kind);
     await this.send('Runtime.runIfWaitingForDebugger', {}, sessionId, { internal: true });
   }
   async _settleAttachments() { await Promise.all([...(this._attachments ?? [])]); }
@@ -546,6 +565,23 @@ export class AfyxBrowserSession {
       throw new Error(`BROWSER_PAGE_NOT_AVAILABLE: Session terminated due to session timeout (${this.policy.sessionTimeoutMs}ms reached)`);
     }
     const page = this.pages.get(this.selectedPage); if (!page?.ready) throw new Error('BROWSER_PAGE_NOT_AVAILABLE'); return page.sessionId;
+  }
+  // Hide editable values in the page and in every attached out-of-process iframe.
+  // Any frame that cannot be masked fails the capture closed.
+  async _hideEditableEverywhere(id) {
+    const run = async (fn, sessionId, internal) => {
+      const response = await this.send('Runtime.evaluate', { expression: '(' + fn.toString() + ')(' + JSON.stringify(id) + ')',
+        returnByValue: true, timeout: 5000 }, sessionId, { internal });
+      if (response.exceptionDetails || response.result?.value !== true) throw new Error('BROWSER_MASK_FAILED');
+    };
+    await run(hideEditable, this._page(), false);
+    for (const [sessionId, kind] of this.childSessions ?? []) if (kind === 'iframe') await run(hideEditable, sessionId, true);
+  }
+  async _restoreEditableEverywhere(id) {
+    const run = (sessionId, internal) => this.send('Runtime.evaluate', { expression: '(' + restoreEditable.toString() + ')(' + JSON.stringify(id) + ')',
+      returnByValue: true, timeout: 5000 }, sessionId, { internal }).catch(() => {});
+    await run(this._page(), false);
+    for (const [sessionId, kind] of this.childSessions ?? []) if (kind === 'iframe') await run(sessionId, true);
   }
   async _eval(expression) {
     if (this.dialog?.sessionId === this._page()) throw new Error('BROWSER_DIALOG_REQUIRES_DECISION');
@@ -641,7 +677,12 @@ export class AfyxBrowserSession {
       scopedPath: path => {
         const file = scopedPath(this.policy.uploadRoot, path);
         const stat = lstatSync(file);
+        // A hard link inside the upload root can name a file that lives outside it.
+        if (stat.isFile() && stat.nlink !== 1) throw Error('BROWSER_UPLOAD_HARDLINK_DENIED');
         if (!stat.isFile() || stat.size > 10_000_000) throw Error('BROWSER_UPLOAD_SIZE_DENIED');
+        // Chromium reads the file later; refuse if it was swapped since the check.
+        const confirmed = lstatSync(file);
+        if (confirmed.ino !== stat.ino || confirmed.dev !== stat.dev || confirmed.nlink !== 1) throw Error('BROWSER_UPLOAD_CHANGED');
         return { path: file, bytes: stat.size };
       },
       click: (target, configuration) => AfyxBrowserSession.prototype.click.call(this, target, configuration),
@@ -750,11 +791,11 @@ export class AfyxBrowserSession {
     // Mask editable values before capture; arbitrary visible page text remains
     // sensitive page data and requires the host's explicit capture decision.
     const styleId = `afyx-capture-${randomUUID()}`;
-    await this._eval(`(()=>{const s=document.createElement('style');s.id=${JSON.stringify(styleId)};s.textContent='input,textarea,[contenteditable]{visibility:hidden!important}';document.documentElement.appendChild(s);return true;})()`);
     try {
+      await this._hideEditableEverywhere(styleId);
       const response = await this.send('Page.captureScreenshot', { format, ...(format === 'jpeg' ? { quality } : {}), captureBeyondViewport: false }, this._page());
       if (!response.data || response.data.length > 4_000_000) throw new Error('BROWSER_SCREENSHOT_BUDGET_EXCEEDED'); return response.data;
-    } finally { await this._eval(`document.getElementById(${JSON.stringify(styleId)})?.remove()`); }
+    } finally { await this._restoreEditableEverywhere(styleId); }
   }
   async captureScreenshot({ path, locator, fullPage = false, maskSelectors = [], maskBoxes = [] } = {}) {
     if (!this.policy.captureEvidence) throw Error('BROWSER_SCREENSHOT_EXPORT_NOT_AUTHORIZED');
@@ -781,6 +822,7 @@ export class AfyxBrowserSession {
     const id = 'afyx-mask-' + randomUUID();
     const encoded = JSON.stringify([id, maskSelectors, maskBoxes]);
     try {
+      await this._hideEditableEverywhere(id);
       const masks = await this._eval('(' + prepareMask.toString() + ')(...' + encoded + ')');
       if (!masks) throw Error('BROWSER_MASK_FAILED');
       const { data } = await this.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: Boolean(clip), ...(clip ? { clip } : {}) }, page);
@@ -791,7 +833,21 @@ export class AfyxBrowserSession {
     } finally {
       await this._eval('document.getElementById(' + JSON.stringify(id) + ')?.remove();document.querySelectorAll('
         + JSON.stringify('[data-afyx-mask="' + id + '"]') + ').forEach(node=>node.remove());true').catch(() => {});
+      await this._restoreEditableEverywhere(id);
     }
+  }
+  // Client-generated downloads (blob:/data:) carry no network request. A blob: URL
+  // names its creating origin, which must be allowed; data: is accepted only because
+  // the caller has already tied the download to a frame of the clicked page.
+  _downloadUrlAllowed(value) {
+    const url = new URL(value);
+    if (url.protocol === 'data:') return true;
+    if (url.protocol === 'blob:') {
+      const origin = new URL(url.pathname).origin;
+      if (!this.policy.origins.includes(origin)) throw new Error('BROWSER_ORIGIN_DENIED: ORIGIN_NOT_AUTHORIZED');
+      return true;
+    }
+    return this._allowed(value);
   }
   _evidencePath(path) {
     if (typeof path !== 'string' || path.split(/[\\/]/u).includes('..') || /:/u.test(path.replace(/^[A-Za-z]:[\\/]/u, ''))) {
@@ -811,13 +867,19 @@ export class AfyxBrowserSession {
     integer(timeoutMs, 5000, 10_000);
     if (!['pdf', 'xlsx', 'csv'].includes(kind)) throw Error('BROWSER_UNSUPPORTED_DOWNLOAD_FORMAT');
     const dir = mkdtempSync(join(this.userDataDir, 'download-'));
+    // Download behavior is browser-wide, so accept only a download that starts in a
+    // frame of the page being clicked; a download from another page cannot win.
+    const frames = new Set();
+    const collect = (node) => { if (node?.frame?.id) frames.add(node.frame.id); for (const child of node?.childFrames ?? []) collect(child); };
+    collect((await this.send('Page.getFrameTree', {}, this._page())).frameTree);
     let guid, timer;
     const event = new Promise((done, fail) => {
       timer = setTimeout(() => fail(Error('BROWSER_DOWNLOAD_TIMEOUT')), timeoutMs);
       this._downloadEvent = (method, payload) => {
         if (method === 'Browser.downloadWillBegin') {
           try {
-            this._allowed(payload.url);
+            if (!frames.has(payload.frameId)) throw Error('BROWSER_UNEXPECTED_DOWNLOAD');
+            this._downloadUrlAllowed(payload.url);
             if (guid || !/^[0-9a-f-]{36}$/iu.test(payload.guid ?? '')) throw Error('BROWSER_UNEXPECTED_DOWNLOAD');
             guid = payload.guid;
           } catch (error) { fail(error); }
@@ -993,7 +1055,7 @@ export class AfyxBrowserSession {
   }
   async exportTrace(path) {
     if (!this.trace || this.trace.active) throw new Error('BROWSER_COMPLETED_TRACE_REQUIRED');
-    const file = scopedPath(this.policy.exportRoot, path, false);
+    const file = this._evidencePath(path);
     const body = JSON.stringify({ traceEvents: this.trace.events, truncated: this.trace.truncated });
     writeFileSync(file, body, { flag: 'wx', mode: 0o600 }); return { path: file, bytes: Buffer.byteLength(body) };
   }
@@ -1022,7 +1084,14 @@ export class AfyxBrowserSession {
     this.process = null;
     this.ws?.close(); this.ws = null; this.isAttached = false; this._rejectPending('BROWSER_SESSION_CLOSED');
     if (child && child.exitCode === null && child.signalCode === null) {
-      child.kill();
+      // On Windows, TerminateProcess stops only chrome.exe itself. End its whole tree
+      // while it is still alive, so the PID cannot yet belong to an unrelated process.
+      if (process.platform === 'win32' && child.pid) {
+        spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'],
+          { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+      } else {
+        child.kill();
+      }
       await Promise.race([this._processExited, delay(3000)]);
       if (child.exitCode === null && child.signalCode === null) {
         child.kill('SIGKILL');
@@ -1083,13 +1152,23 @@ Commands & Options:
 
   const inspectIdx = args.indexOf('--inspect');
   const allowedOrigins = args.flatMap((value, index) => value === '--allow-origin' ? [args[index + 1]] : []);
+  // The CLI exposes only the documented operator range; the API also accepts short test budgets.
+  const timeoutIdx = args.indexOf('--session-timeout-ms');
+  let sessionTimeoutMs;
+  if (timeoutIdx !== -1) {
+    sessionTimeoutMs = Number(args[timeoutIdx + 1]);
+    if (!Number.isSafeInteger(sessionTimeoutMs) || sessionTimeoutMs < 300000 || sessionTimeoutMs > 1800000) {
+      console.error('--session-timeout-ms must be an integer from 300000 through 1800000');
+      process.exit(2);
+    }
+  }
   if (inspectIdx !== -1 && args[inspectIdx + 1]) {
     const targetUrl = args[inspectIdx + 1];
-    const session = new AfyxBrowserSession({ headless: !args.includes('--no-headless'), allowedOrigins });
+    const session = new AfyxBrowserSession({ headless: !args.includes('--no-headless'), allowedOrigins, sessionTimeoutMs });
     try {
       console.log(`Launching isolated AFYX browser session...`);
       const info = await session.launch();
-      console.log(`Connected to ${info.browser} on port ${info.port}`);
+      console.log(`Connected to ${info.browser} over a private CDP pipe`);
       console.log(`Navigating to ${targetUrl}...`);
       await session.navigate(targetUrl);
       const inspection = await session.inspectPage();
@@ -1115,7 +1194,7 @@ Commands & Options:
     const outIdx = args.indexOf('--out');
     const outFile = outIdx !== -1 && args[outIdx + 1] ? args[outIdx + 1] : 'screenshot.png';
 
-    const session = new AfyxBrowserSession({ headless: true, allowedOrigins });
+    const session = new AfyxBrowserSession({ headless: true, allowedOrigins, sessionTimeoutMs });
     try {
       await session.launch();
       await session.navigate(targetUrl);

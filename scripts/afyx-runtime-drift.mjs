@@ -82,6 +82,19 @@ function strictMetadata(file) {
   return record;
 }
 
+function matchesPayloadManifest(runtime, expected) {
+  const manifest = join(runtime, 'integrity.sha256');
+  if (!digestPattern.test(expected ?? '') || fileDigest(manifest) !== expected) return false;
+  const installedRoot = realpathSync.native(runtime);
+  const entries = readFileSync(manifest, 'utf8').trimEnd().split(/\r?\n/u);
+  return entries.every(line => {
+    const match = /^([a-f0-9]{64})  (current\/[A-Za-z0-9._/-]+)$/u.exec(line);
+    if (!match || match[2].split('/').some(part => !part || part === '.' || part === '..')) return false;
+    const file = join(installedRoot, match[2]);
+    return existsSync(file) && realpathSync.native(file) === file && fileDigest(file) === match[1];
+  });
+}
+
 export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = root) {
   const state = (State, Detail) => ({ State, Detail });
   try {
@@ -91,6 +104,10 @@ export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = ro
       if (graphPayloadDigest(join(runtime, 'current')) !== receipt.artifact_digest) {
         return state('DRIFTED', 'Graph artifact digest differs from the installation receipt');
       }
+    }
+    if ((id === 'afyx-context' || id === 'afyx-forge') &&
+        (!existsSync(join(runtime, 'integrity.sha256')) || !matchesPayloadManifest(runtime, receipt.artifact_digest))) {
+      return state('DRIFTED', 'Runtime payload differs from the installed integrity manifest or receipt');
     }
     if (!revisionPattern.test(receipt.source_revision ?? '')) {
       return state('DRIFTED', 'Installed source_revision is missing or invalid');
