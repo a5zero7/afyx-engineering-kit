@@ -140,3 +140,88 @@ test('capture masking reaches open shadow roots and same-origin iframes, then re
   assert.deepEqual(await state(), { plain: 'visible', shadowed: 'visible', framed: 'visible', plainInline: 'visible' });
   assert.ok((await session.takeScreenshot()).length > 0);
 });
+
+test('F-01/F-08: capture masking covers closed shadow roots even when Element.prototype.matches is overridden', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end('<input id="plain" value="plain-secret" style="visibility:visible">'
+      + '<div id="closedHost"></div>'
+      + '<script>'
+      + 'const closedRoot = document.getElementById("closedHost").attachShadow({ mode: "closed" });'
+      + 'closedRoot.innerHTML = \'<input id="closedInput" value="closed-secret" style="visibility:visible">\';'
+      + 'window.__checkClosed = () => getComputedStyle(closedRoot.getElementById("closedInput")).visibility;'
+      + 'Element.prototype.matches = () => false;'
+      + '</script>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin], allowEvaluation: true });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+  const state = () => session._eval('({ plain: getComputedStyle(document.getElementById("plain")).visibility, closed: window.__checkClosed() })');
+  assert.deepEqual(await state(), { plain: 'visible', closed: 'visible' });
+  await session._hideEditableEverywhere('closed-mask');
+  assert.deepEqual(await state(), { plain: 'hidden', closed: 'hidden' });
+  await session._restoreEditableEverywhere('closed-mask');
+  assert.deepEqual(await state(), { plain: 'visible', closed: 'visible' });
+});
+
+test('F-01/F-08: 60,000-node page masks cleanly without BROWSER_MASK_FAILED', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const filler = Array.from({ length: 30_000 }, (_, i) => `<div><span>N${i}</span></div>`).join('');
+  const page = '<main>' + filler + '<input id="tail" value="secret-tail" style="visibility:visible"></main>';
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end(page);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin], allowEvaluation: true });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+  await session._hideEditableEverywhere('large-mask');
+  assert.equal(await session._eval('getComputedStyle(document.getElementById("tail")).visibility'), 'hidden');
+  await session._restoreEditableEverywhere('large-mask');
+  assert.equal(await session._eval('getComputedStyle(document.getElementById("tail")).visibility'), 'visible');
+});
+
+test('F-02/OPT-02: 50,000-node page resolves text and label locators under 2000ms and maps timeout to BROWSER_LOCATOR_TIMEOUT', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const filler = Array.from({ length: 25_000 }, (_, i) => `<div><span>Row ${i}</span></div>`).join('');
+  const page = '<main>' + filler
+    + '<form><label for="targetEmail">Billing email</label><input id="targetEmail"></form>'
+    + '<p>Final invoice total</p>'
+    + '</main>';
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end(page);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin] });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+
+  const t0 = performance.now();
+  assert.equal((await session.locate({ text: 'Final invoice total' })).tag, 'p');
+  assert.equal((await session.locate({ label: 'Billing email' })).tag, 'input');
+  const elapsedMs = performance.now() - t0;
+  assert.ok(elapsedMs < 2000, `Expected < 2000ms on 50k-node page, got ${elapsedMs.toFixed(1)}ms`);
+
+  // Verify Runtime.evaluate timeout maps distinctly to BROWSER_LOCATOR_TIMEOUT.
+  const origSend = session.send.bind(session);
+  session.send = async (method, params, sessionId, options) => {
+    if (method === 'Runtime.evaluate' && params?.expression?.includes('prefilterElements')) {
+      return { exceptionDetails: { text: 'Uncaught', exception: { description: 'Execution was terminated' } } };
+    }
+    return origSend(method, params, sessionId, options);
+  };
+  await assert.rejects(session.locate({ text: 'Final invoice total' }), /BROWSER_LOCATOR_TIMEOUT/);
+});

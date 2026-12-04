@@ -52,6 +52,19 @@ function describeElement() {
 // handles without dropping transformed text or counting hidden matches.
 function prefilterElements(kind, value, mode, limit, maxScan, describe, match) {
   const matches = match(value, mode);
+  const needleLower = normalize(value).toLowerCase();
+  const stage1Regex = mode === 'regex' ? new RegExp(value, 'iu') : null;
+  const stage1Match = input => {
+    const text = normalize(input);
+    return stage1Regex ? stage1Regex.test(text.slice(0, 512)) : text.toLowerCase().includes(needleLower);
+  };
+  const cheapLabel = element => {
+    const explicit = element.getAttribute('aria-label') ?? '';
+    const byId = (element.getAttribute('aria-labelledby') ?? '').split(/\s+/u).filter(Boolean).slice(0, 16)
+      .map(id => element.ownerDocument.getElementById(id)?.textContent?.slice(0, 512) ?? '').join(' ');
+    const labels = Array.from(element.labels ?? []).slice(0, 16).map(label => label.textContent?.slice(0, 512) ?? '');
+    return (byId || explicit || labels.join(' ')).slice(0, 512);
+  };
   const found = [];
   const root = kind === 'label' ? document.documentElement : document.body;
   if (!root) return found;
@@ -59,7 +72,12 @@ function prefilterElements(kind, value, mode, limit, maxScan, describe, match) {
   let scanned = 0;
   for (let element = kind === 'text' ? walker.nextNode() : walker.currentNode; element; element = walker.nextNode()) {
     if (++scanned > maxScan) return null;
-    if (kind === 'label' && !element.matches('input,select,textarea,button,[aria-label],[aria-labelledby]')) continue;
+    if (kind === 'label') {
+      if (!element.matches('input,select,textarea,button,[aria-label],[aria-labelledby]')) continue;
+      if (!stage1Match(cheapLabel(element))) continue;
+    } else if (!stage1Match(element.textContent)) {
+      continue;
+    }
     const info = describe.call(element);
     if (!matches(info[kind]) || (kind === 'text' && (!info.visible || info.childText.some(matches)))) continue;
     found.push(element);
@@ -98,8 +116,18 @@ export class BrowserLocators {
     this.#session._allowed(frame.url);
     const { executionContextId } = await send('Page.createIsolatedWorld', { frameId, worldName: 'afyx-locators-' + this.#id });
     const evaluate = async (expression, returnByValue = true) => {
-      const reply = await send('Runtime.evaluate', { expression, contextId: executionContextId, returnByValue, timeout: 2500 });
-      if (reply.exceptionDetails) throw Error('BROWSER_LOCATOR_CONTEXT_UNAVAILABLE');
+      let reply;
+      try {
+        reply = await send('Runtime.evaluate', { expression, contextId: executionContextId, returnByValue, timeout: 2500 });
+      } catch (error) {
+        if (/timeout|timed out/iu.test(String(error?.message ?? error))) throw Error('BROWSER_LOCATOR_TIMEOUT');
+        throw error;
+      }
+      if (reply.exceptionDetails) {
+        const detail = String(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text ?? '');
+        if (/terminated|timeout/iu.test(detail)) throw Error('BROWSER_LOCATOR_TIMEOUT');
+        throw Error('BROWSER_LOCATOR_CONTEXT_UNAVAILABLE');
+      }
       return reply.result;
     };
     const current = (await evaluate('(' + documentState + ')()')).value;
@@ -129,7 +157,7 @@ export class BrowserLocators {
     matcher(value, mode); // Validates the locator before any page work.
     await frame.send('DOM.getDocument', { depth: 0 });
     const expression = '(() => { const normalize = ' + normalize + '; return (' + prefilterElements + ')('
-      + [kind, value, mode, MAX_CANDIDATES, 50000].map(item => JSON.stringify(item)).join(',')
+      + [kind, value, mode, MAX_CANDIDATES, 100000].map(item => JSON.stringify(item)).join(',')
       + ',' + describeElement + ',' + matcher + '); })()';
     const list = await frame.evaluate(expression, false);
     if (list?.subtype === 'null') throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');

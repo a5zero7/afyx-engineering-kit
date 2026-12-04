@@ -125,3 +125,53 @@ export function restoreEditable(id) {
   window.__afyxHiddenEditable?.delete(id);
   return hidden.length;
 }
+
+const EDITABLE_NODE_NAMES = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
+function isEditableCdpNode(node) {
+  if (!node || node.nodeType !== 1 || !node.backendNodeId) return false;
+  if (EDITABLE_NODE_NAMES.has(node.nodeName)) return true;
+  const attrs = node.attributes;
+  if (!Array.isArray(attrs)) return false;
+  for (let i = 0; i < attrs.length; i += 2) {
+    if (String(attrs[i]).toLowerCase() === 'contenteditable') {
+      return String(attrs[i + 1] ?? '').toLowerCase() !== 'false';
+    }
+  }
+  return false;
+}
+
+/**
+ * Walk a CDP DOM tree (including open/closed shadowRoots and same-origin
+ * contentDocument subtrees) in Node.js and collect backendNodeIds of editable nodes.
+ */
+export function collectEditableBackendNodeIds(root, result = []) {
+  if (!root) return result;
+  const stack = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node) continue;
+    if (isEditableCdpNode(node)) result.push(node.backendNodeId);
+    if (Array.isArray(node.children)) {
+      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+    }
+    if (Array.isArray(node.shadowRoots)) {
+      for (let i = node.shadowRoots.length - 1; i >= 0; i--) stack.push(node.shadowRoots[i]);
+    }
+    if (node.contentDocument) stack.push(node.contentDocument);
+  }
+  return result;
+}
+
+export function hideEditableNode() {
+  const value = this.style.getPropertyValue('visibility');
+  const priority = this.style.getPropertyPriority('visibility');
+  this.style.setProperty('visibility', 'hidden', 'important');
+  return { value, priority };
+}
+
+export function restoreEditableNode(value, priority) {
+  if (value) this.style.setProperty('visibility', value, priority || '');
+  else this.style.removeProperty('visibility');
+  return true;
+}

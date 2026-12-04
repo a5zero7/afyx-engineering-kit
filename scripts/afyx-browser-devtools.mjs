@@ -28,7 +28,7 @@ import { runControl } from './browser/controls.mjs';
 import { assertBrowser, runScenario } from './browser/scenario-runner.mjs';
 import { captureRpcFailure, installLabObservers, labMetrics, mapStackFrame, stackFrames } from './browser/diagnostics.mjs';
 import { redactSensitiveText } from './afyx-context-source.mjs';
-import { exportDownload, hideEditable, prepareMask, restoreEditable, saveScreenshot } from './browser/evidence.mjs';
+import { collectEditableBackendNodeIds, exportDownload, hideEditableNode, prepareMask, restoreEditableNode, saveScreenshot } from './browser/evidence.mjs';
 import { snapshotPayload } from './browser/snapshot-delta.mjs';
 import { correlateBrowserEvidence } from './browser/code-correlation.mjs';
 
@@ -567,22 +567,61 @@ export class AfyxBrowserSession {
     }
     const page = this.pages.get(this.selectedPage); if (!page?.ready) throw new Error('BROWSER_PAGE_NOT_AVAILABLE'); return page.sessionId;
   }
-  // Hide editable values in the page and in every attached out-of-process iframe.
-  // Any frame that cannot be masked fails the capture closed.
+  // Hide editable values across main document, open/closed shadow roots, same-origin
+  // iframes, and attached child frame sessions via CDP DOM.getDocument({ pierce: true }).
+  // Any target that cannot be resolved or masked fails the capture closed.
   async _hideEditableEverywhere(id) {
-    const run = async (fn, sessionId, internal) => {
-      const response = await this.send('Runtime.evaluate', { expression: '(' + fn.toString() + ')(' + JSON.stringify(id) + ')',
-        returnByValue: true, timeout: 5000 }, sessionId, { internal });
-      if (response.exceptionDetails || response.result?.value !== true) throw new Error('BROWSER_MASK_FAILED');
-    };
-    await run(hideEditable, this._page(), false);
-    for (const [sessionId, kind] of this.childSessions ?? []) if (kind === 'iframe') await run(hideEditable, sessionId, true);
+    this._hiddenEditable ??= new Map();
+    const recorded = [];
+    this._hiddenEditable.set(id, recorded);
+    const sessions = [{ sessionId: this._page(), internal: false }];
+    for (const [sessionId, kind] of this.childSessions ?? []) {
+      if (kind === 'iframe') sessions.push({ sessionId, internal: true });
+    }
+    try {
+      await Promise.all(sessions.map(async ({ sessionId, internal }) => {
+        const doc = await this.send('DOM.getDocument', { depth: -1, pierce: true }, sessionId, { internal });
+        const backendIds = collectEditableBackendNodeIds(doc?.root);
+        await Promise.all(backendIds.map(async (backendNodeId) => {
+          const resolved = await this.send('DOM.resolveNode', { backendNodeId }, sessionId, { internal });
+          const objectId = resolved?.object?.objectId;
+          if (!objectId) throw new Error('BROWSER_MASK_FAILED');
+          const reply = await this.send('Runtime.callFunctionOn', {
+            objectId,
+            functionDeclaration: hideEditableNode.toString(),
+            returnByValue: true,
+          }, sessionId, { internal });
+          if (reply.exceptionDetails || !reply.result?.value) {
+            await this.send('Runtime.releaseObject', { objectId }, sessionId, { internal }).catch(() => {});
+            throw new Error('BROWSER_MASK_FAILED');
+          }
+          recorded.push({
+            sessionId,
+            internal,
+            objectId,
+            value: reply.result.value.value,
+            priority: reply.result.value.priority,
+          });
+        }));
+      }));
+    } catch {
+      await this._restoreEditableEverywhere(id);
+      throw new Error('BROWSER_MASK_FAILED');
+    }
   }
   async _restoreEditableEverywhere(id) {
-    const run = (sessionId, internal) => this.send('Runtime.evaluate', { expression: '(' + restoreEditable.toString() + ')(' + JSON.stringify(id) + ')',
-      returnByValue: true, timeout: 5000 }, sessionId, { internal }).catch(() => {});
-    await run(this._page(), false);
-    for (const [sessionId, kind] of this.childSessions ?? []) if (kind === 'iframe') await run(sessionId, true);
+    const recorded = this._hiddenEditable?.get(id);
+    if (!recorded) return;
+    this._hiddenEditable.delete(id);
+    await Promise.all(recorded.map(async ({ sessionId, internal, objectId, value, priority }) => {
+      await this.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: restoreEditableNode.toString(),
+        arguments: [{ value: value ?? '' }, { value: priority ?? '' }],
+        returnByValue: true,
+      }, sessionId, { internal }).catch(() => {});
+      await this.send('Runtime.releaseObject', { objectId }, sessionId, { internal }).catch(() => {});
+    }));
   }
   async _eval(expression) {
     if (this.dialog?.sessionId === this._page()) throw new Error('BROWSER_DIALOG_REQUIRES_DECISION');
