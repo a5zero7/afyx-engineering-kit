@@ -52,11 +52,14 @@ function describeElement() {
 // handles without dropping transformed text or counting hidden matches.
 function prefilterElements(kind, value, mode, limit, maxScan, stopAfter, describe, match) {
   const matches = match(value, mode);
-  const needleLower = normalize(value).toLowerCase();
-  const stage1Regex = mode === 'regex' ? new RegExp(value, 'iu') : null;
+  const stripWsLower = s => String(s ?? '').replace(/\s+/gu, '').toLowerCase();
+  const needleStripped = stripWsLower(value);
+  const stage1Pattern = mode === 'regex' ? value.replace(/^\^|\$$/gu, '').replace(/\s+/gu, '') : '';
+  const stage1Regex = mode === 'regex' && stage1Pattern ? new RegExp(stage1Pattern, 'iu') : null;
   const stage1Match = input => {
-    const text = normalize(input);
-    return stage1Regex ? stage1Regex.test(text.slice(0, 512)) : text.toLowerCase().includes(needleLower);
+    const compact = stripWsLower(input);
+    if (mode === 'regex') return stage1Regex ? stage1Regex.test(compact) : true;
+    return compact.includes(needleStripped);
   };
   const cheapLabel = element => {
     const explicit = element.getAttribute('aria-label') ?? '';
@@ -160,7 +163,7 @@ export class BrowserLocators {
       + [kind, value, mode, MAX_CANDIDATES, 100000, stopAfter].map(item => JSON.stringify(item)).join(',')
       + ',' + describeElement + ',' + matcher + '); })()';
     const list = await frame.evaluate(expression, false);
-    if (list?.subtype === 'null') throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
+    if (list?.subtype === 'null') throw Error('BROWSER_LOCATOR_SCAN_LIMIT');
     if (!list?.objectId) return [];
     const handles = [];
     try {
@@ -215,6 +218,7 @@ export class BrowserLocators {
     const [key] = keys;
     const frame = await this.#frame(frameScope);
     let candidates;
+    let truncated = false;
     if (key === 'snapshotRef') {
       const previous = this.#snapshot;
       const backendNodeId = previous?.refs.get(locator.snapshotRef);
@@ -235,12 +239,14 @@ export class BrowserLocators {
         : MAX_CANDIDATES + 1;
       const ids = key === 'css' ? await this.#query(frame, this.#selector(locator.css))
         : await this.#prefiltered(frame, key, locator[key], mode, stopAfter);
+      truncated = key !== 'css' && stopAfter === 2 && ids.length >= 2;
       candidates = ids.map(nodeId => ({ nodeId }));
     }
     if (all) return { frame, targets: candidates };
     if (locator.index === undefined && locator.strict !== false && candidates.length > 1) {
       const summaries = await Promise.all(candidates.slice(0, 5).map(async target => ({ tag: (await this.describe(frame, target)).tag })));
-      throw Error('AMBIGUOUS_LOCATOR: ' + candidates.length + ' matches ' + JSON.stringify(summaries));
+      const countLabel = truncated ? '>=2' : String(candidates.length);
+      throw Error('AMBIGUOUS_LOCATOR: ' + countLabel + ' matches ' + JSON.stringify(summaries));
     }
     const target = candidates[locator.index ?? 0];
     if (!target) throw Error('ELEMENT_NOT_FOUND');

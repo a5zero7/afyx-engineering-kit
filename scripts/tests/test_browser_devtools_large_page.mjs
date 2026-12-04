@@ -225,3 +225,58 @@ test('F-02/OPT-02: 50,000-node page resolves text and label locators under 2000m
   };
   await assert.rejects(session.locate({ text: 'Final invoice total' }), /BROWSER_LOCATOR_TIMEOUT/);
 });
+
+test('AFYX-398: 600-input masking uses <= 10 agent commands and restore failure throws BROWSER_MASK_FAILED', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const inputs = Array.from({ length: 600 }, (_, i) => `<input id="in-${i}" value="secret-${i}">`).join('');
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end('<form>' + inputs + '</form>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin], allowEvaluation: true });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+  const beforeCommands = session.commandCount;
+  const screenshot = await session.takeScreenshot();
+  assert.ok(screenshot.length > 0);
+  const deltaCommands = session.commandCount - beforeCommands;
+  assert.ok(deltaCommands <= 10, `Expected <= 10 agent commands for 600 inputs, got ${deltaCommands}`);
+  assert.equal(await session._eval('getComputedStyle(document.getElementById("in-599")).visibility'), 'visible');
+
+  // Verify restore failure fails closed with BROWSER_MASK_FAILED.
+  await session._hideEditableEverywhere('restore-fail');
+  const origSend = session.send.bind(session);
+  session.send = async (method, params, sessionId, options) => {
+    if (method === 'Runtime.callFunctionOn' && params?.functionDeclaration?.includes('restoreEditableNode')) {
+      return { exceptionDetails: { text: 'Injected restore failure' } };
+    }
+    return origSend(method, params, sessionId, options);
+  };
+  await assert.rejects(session._restoreEditableEverywhere('restore-fail'), /BROWSER_MASK_FAILED/);
+});
+
+test('AFYX-398: stage-1 prefilter superset matches split spans/anchors and reports >=2 matches when truncated', { timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  const server = createServer((request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end('<main>'
+      + '<div id="split"><span>Hello</span> <span>World</span></div>'
+      + '<div id="tight"><span>Alpha</span><span>Beta</span></div>'
+      + '<button class="dup">Save item</button><button class="dup">Save item</button><button class="dup">Save item</button>'
+      + '</main>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const session = new AfyxBrowserSession({ chromePath: browser, allowedOrigins: [origin] });
+  t.after(async () => { try { await session.close(); } finally { server.close(); } });
+  await session.launch();
+  await session.navigate(origin);
+  assert.equal((await session.locate({ text: 'Hello World', match: 'exact' })).tag, 'div');
+  assert.equal((await session.locate({ text: '^Hello World$', match: 'regex' })).tag, 'div');
+  await assert.rejects(session.locate({ text: 'Save item' }), /AMBIGUOUS_LOCATOR: >=2 matches/);
+});

@@ -580,15 +580,15 @@ export class AfyxBrowserSession {
     this._hiddenEditable ??= new Map();
     const recorded = [];
     this._hiddenEditable.set(id, recorded);
-    const sessions = [{ sessionId: this._page(), internal: false }];
+    const sessions = [{ sessionId: this._page(), internal: true }];
     for (const [sessionId, kind] of this.childSessions ?? []) {
       if (kind === 'iframe') sessions.push({ sessionId, internal: true });
     }
     try {
-      await Promise.all(sessions.map(async ({ sessionId, internal }) => {
+      const sessionResults = await Promise.allSettled(sessions.map(async ({ sessionId, internal }) => {
         const doc = await this.send('DOM.getDocument', { depth: -1, pierce: true }, sessionId, { internal });
         const backendIds = collectEditableBackendNodeIds(doc?.root);
-        await Promise.all(backendIds.map(async (backendNodeId) => {
+        const nodeResults = await Promise.allSettled(backendIds.map(async (backendNodeId) => {
           const resolved = await this.send('DOM.resolveNode', { backendNodeId }, sessionId, { internal });
           const objectId = resolved?.object?.objectId;
           if (!objectId) throw new Error('BROWSER_MASK_FAILED');
@@ -609,9 +609,11 @@ export class AfyxBrowserSession {
             priority: reply.result.value.priority,
           });
         }));
+        if (nodeResults.some(result => result.status === 'rejected')) throw new Error('BROWSER_MASK_FAILED');
       }));
+      if (sessionResults.some(result => result.status === 'rejected')) throw new Error('BROWSER_MASK_FAILED');
     } catch {
-      await this._restoreEditableEverywhere(id);
+      await this._restoreEditableEverywhere(id).catch(() => {});
       throw new Error('BROWSER_MASK_FAILED');
     }
   }
@@ -619,15 +621,20 @@ export class AfyxBrowserSession {
     const recorded = this._hiddenEditable?.get(id);
     if (!recorded) return;
     this._hiddenEditable.delete(id);
-    await Promise.all(recorded.map(async ({ sessionId, internal, objectId, value, priority }) => {
-      await this.send('Runtime.callFunctionOn', {
-        objectId,
-        functionDeclaration: restoreEditableNode.toString(),
-        arguments: [{ value: value ?? '' }, { value: priority ?? '' }],
-        returnByValue: true,
-      }, sessionId, { internal }).catch(() => {});
-      await this.send('Runtime.releaseObject', { objectId }, sessionId, { internal }).catch(() => {});
+    const results = await Promise.allSettled(recorded.map(async ({ sessionId, internal, objectId, value, priority }) => {
+      try {
+        const reply = await this.send('Runtime.callFunctionOn', {
+          objectId,
+          functionDeclaration: restoreEditableNode.toString(),
+          arguments: [{ value: value ?? '' }, { value: priority ?? '' }],
+          returnByValue: true,
+        }, sessionId, { internal });
+        if (reply?.exceptionDetails) throw new Error('BROWSER_MASK_FAILED');
+      } finally {
+        await this.send('Runtime.releaseObject', { objectId }, sessionId, { internal }).catch(() => {});
+      }
     }));
+    if (results.some(result => result.status === 'rejected')) throw new Error('BROWSER_MASK_FAILED');
   }
   async _eval(expression) {
     if (this.dialog?.sessionId === this._page()) throw new Error('BROWSER_DIALOG_REQUIRES_DECISION');
