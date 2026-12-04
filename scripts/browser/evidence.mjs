@@ -87,45 +87,6 @@ export function prepareMask(id, selectors, boxes) {
   }
 }
 
-/**
- * Hide every editable value before a capture: document, open shadow roots, and
- * same-origin iframes. Inline styles apply across shadow boundaries, unlike an
- * injected stylesheet. Runs in the page; restoreEditable() undoes it by id.
- */
-export function hideEditable(id) {
-  const selector = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
-  const hidden = [];
-  (window.__afyxHiddenEditable ??= new Map()).set(id, hidden);
-  const queue = [document];
-  let visited = 0;
-  for (let index = 0; index < queue.length; index++) {
-    const root = queue[index];
-    const all = root.querySelectorAll('*');
-    for (const node of all) {
-      if (++visited > 50_000) return false;
-      if (node.matches(selector)) {
-        hidden.push([node, node.style.getPropertyValue('visibility'), node.style.getPropertyPriority('visibility')]);
-        node.style.setProperty('visibility', 'hidden', 'important');
-      }
-      if (node.shadowRoot) queue.push(node.shadowRoot);
-      if (node.tagName === 'IFRAME' || node.tagName === 'FRAME') {
-        try { if (node.contentDocument) queue.push(node.contentDocument); } catch { /* cross-origin: its own target */ }
-      }
-    }
-  }
-  return true;
-}
-
-export function restoreEditable(id) {
-  const hidden = window.__afyxHiddenEditable?.get(id) ?? [];
-  for (const [node, value, priority] of hidden) {
-    if (value) node.style.setProperty('visibility', value, priority);
-    else node.style.removeProperty('visibility');
-  }
-  window.__afyxHiddenEditable?.delete(id);
-  return hidden.length;
-}
-
 const EDITABLE_NODE_NAMES = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 function isEditableCdpNode(node) {

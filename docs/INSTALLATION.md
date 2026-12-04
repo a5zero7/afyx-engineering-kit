@@ -614,6 +614,8 @@ capabilities are reported separately. For Graph MCP, distinguish:
 - `MCP_CONFIGURED`: configuration exists but live reachability was not proved.
 - `MCP_REACHABLE`: initialize and tools/list handshake succeeded.
 - `MCP_BLOCKED` / `MCP_HANDSHAKE_FAILED`: inspect the reported path/process error.
+- `BROWSER_MASK_FAILED`: screenshot editable-node masking or restore failed closed.
+- `BROWSER_LOCATOR_SCAN_LIMIT` / `BROWSER_LOCATOR_CANDIDATE_LIMIT` / `BROWSER_LOCATOR_TIMEOUT` / `AMBIGUOUS_LOCATOR`: browser locator scan cap (100,000), candidate cap (250), isolated-world timeout, or strict multi-match (`>=2 matches` when truncated).
 
 Doctor is read-only and does not repair or synchronize Graph. Its lightweight
 index diagnosis is not a substitute for `afyx-graph status` or a database query.

@@ -47,3 +47,11 @@ Gate source, security, lifecycle, Context, MCP installed, source ownership, resi
 Browser membuat profil pada canonical temporary parent; alias sistem seperti macOS /var menuju /private/var tidak lagi menghasilkan ownership mismatch saat cleanup. Guard terhadap perubahan profil menjadi symlink tetap aktif. Converter memeriksa symlink dari file sampai root workspace trusted (termasuk root), kemudian canonical containment dan identitas handle; alias di atas root yang diotorisasi host tidak menjadi alasan menolak dokumen yang sah. Root symlink dan symlink descendant tetap ditolak. Tes HTTP browser juga selalu menutup server fixture bila cleanup gagal, tanpa menyembunyikan exception asli.
 
 Bukti real Codex lengkap berasal dari kandidat 4e5997b sebelum dua koreksi alias ini. API MCP dan fungsi engineering tetap sama; perubahan mekanik path/cleanup berikutnya diuji langsung dan melalui CI source final. Jangan mengklaim bahwa sesi agent lama menggunakan SHA final yang berbeda.
+
+## Browser DevTools Error Codes
+
+- `BROWSER_MASK_FAILED`: masking atau pemulihan elemen editable sebelum/sesudah screenshot gagal (fail-closed; tidak mengembalikan capture parsial).
+- `BROWSER_LOCATOR_SCAN_LIMIT`: pemindaian prefilter locator tahap-1 melampaui batas `100.000` elemen.
+- `BROWSER_LOCATOR_CANDIDATE_LIMIT`: jumlah kandidat locator melampaui batas `250` elemen.
+- `BROWSER_LOCATOR_TIMEOUT`: evaluasi locator di isolated world melampaui batas waktu.
+- `AMBIGUOUS_LOCATOR`: locator strict menemukan lebih dari satu kecocokan (melaporkan `>=2 matches` bila dihentikan lebih awal pada `stopAfter = 2`).

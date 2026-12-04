@@ -1,7 +1,7 @@
 /** Claude Desktop configuration paths and owned MCP registration. */
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -186,11 +186,19 @@ export function claudeDesktopRunning({ platform = process.platform, procRoot = '
     }
     if (platform === 'linux') {
       if (!isDirectory(procRoot)) return null;
+      const isDesktopPath = value =>
+        /(?:^|\/)(?:claude-desktop|AnthropicClaude)(?:\/|$|\.AppImage)/i.test(value)
+        || /\/Claude\.app\/Contents\/MacOS\/Claude/i.test(value)
+        || /\/claude-desktop\/.*app\.asar/i.test(value);
       for (const entry of readdirSync(procRoot)) {
         if (!/^\d+$/.test(entry)) continue;
         try {
-          const comm = readFileSync(join(procRoot, entry, 'comm'), 'utf8').trim();
-          if (/^claude(?:-desktop)?$/i.test(comm)) return true;
+          try {
+            const exe = readlinkSync(join(procRoot, entry, 'exe'));
+            if (isDesktopPath(exe)) return true;
+          } catch { /* exe may be unreadable or absent in fixtures */ }
+          const cmdline = readFileSync(join(procRoot, entry, 'cmdline'), 'utf8');
+          if (cmdline.split('\0').some(arg => arg && isDesktopPath(arg))) return true;
         } catch { /* process may exit concurrently */ }
       }
       return false;

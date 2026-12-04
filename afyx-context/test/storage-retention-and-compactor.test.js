@@ -157,3 +157,26 @@ test('F-06: ContextStore#persist returns skippedExpiredDigests atomically and en
     rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+test('AFYX-400: engine re-checks budgetChars after expanding skippedExpiredDigests and falls back to safe-budget-fallback', () => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'afyx-afyx400-budget-'));
+  try {
+    const longText = 'B'.repeat(200);
+    const engine = new AfyxContextEngine({
+      stateDir, ownerId: 'owner-1', sessionId: 'sess-afyx400-budget',
+    });
+    engine.store.persist = () => ({ persisted: [], skippedExpiredDigests: [sha256(longText)] });
+    const out = engine.reduce({
+      segments: [
+        { id: 'b1', provenance: { source: 'test' }, content: longText },
+        { id: 'b2', provenance: { source: 'test' }, content: longText },
+      ],
+      budgetChars: 350,
+      benefitAware: false,
+    });
+    assert.equal(out.mode, 'passthrough');
+    assert.equal(out.reason, 'safe-budget-fallback');
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});

@@ -270,6 +270,26 @@ export class AfyxContextEngine {
 
       const rawContext = normalized.map(originalLine).join('\n\n');
       const renderedContext = rendered.join('\n\n');
+      if (renderedContext.length > budgetChars) {
+        const out = passthrough(normalized, 'safe-budget-fallback', { includeItemContent: !benefitAware });
+        if (tracing) {
+          const origBytes = Buffer.byteLength(out.renderedContext, 'utf8');
+          const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
+          const dur = performance.now() - startMs;
+          recordInvocationTrace({
+            component: 'afyx-context',
+            operation: 'reduce',
+            status: 'success',
+            durationMs: dur,
+            inputBytes: origBytes,
+            outputBytes: origBytes,
+            payloadBytes: payBytes,
+            cache: 'bypass',
+            aceCost: { retrievedBytes: 0, originalBytes: origBytes, renderedBytes: origBytes, savedBytes: 0, durationMs: dur },
+          });
+        }
+        return out;
+      }
       const out = {
         contract: 'ace.result/v1',
         mode: 'optimized',

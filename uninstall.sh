@@ -216,7 +216,9 @@ if "$remove_provider_configuration"; then
       provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || {
         if "$uninstall_all"; then
           provider_removal_blocked=true
-          printf 'PARTIAL: provider removal blocked/partial; continuing core runtime and unblocked provider cleanup.\n' >&2
+          blocked_detail="$(printf '%s' "$provider_json" | node -e "const fs=require('fs');const s=fs.readFileSync(0,'utf8').trim();try{const d=JSON.parse(s);const list=Array.isArray(d.providers)?d.providers:[d];console.log(list.filter(p=>p&&p.status&&p.status!=='REMOVED'&&p.status!=='NOT_FOUND').map(p=>[p.provider,p.status,p.reason||p.detail].filter(Boolean).join(':')).join('; ')||s);}catch{console.log(s);}" 2>/dev/null || true)"
+          blocked_provider_details="${blocked_provider_details:+$blocked_provider_details; }${blocked_detail:-provider removal blocked}"
+          printf 'PARTIAL: provider removal blocked/partial (%s); continuing core runtime and unblocked provider cleanup.\n' "${blocked_detail:-see stderr}" >&2
         else
           printf 'Provider removal failed: %s\n' "$provider_json" >&2
           exit 1
@@ -225,11 +227,13 @@ if "$remove_provider_configuration"; then
       if [[ ",$effective_provider_list," == *,claude-desktop,* ]]; then
         desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
         desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
-        node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply || {
+        desktop_wf_json="$(node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply)" || {
           rc=$?
           if "$uninstall_all"; then
             provider_removal_blocked=true
-            printf 'PARTIAL: Claude Desktop workflow removal blocked; continuing core runtime cleanup.\n' >&2
+            wf_detail="$(printf '%s' "$desktop_wf_json" | node -e "const fs=require('fs');const s=fs.readFileSync(0,'utf8').trim();try{const d=JSON.parse(s);const list=Array.isArray(d.providers)?d.providers:[d];console.log(list.map(p=>[p.provider,p.status,p.reason||p.detail].filter(Boolean).join(':')).join('; ')||s);}catch{console.log(s);}" 2>/dev/null || true)"
+            blocked_provider_details="${blocked_provider_details:+$blocked_provider_details; }${wf_detail:-claude-desktop workflow blocked}"
+            printf 'PARTIAL: Claude Desktop workflow removal blocked (%s); continuing core runtime cleanup.\n' "${wf_detail:-see stderr}" >&2
           else
             exit "$rc"
           fi
@@ -327,6 +331,6 @@ fi
 
 printf 'ACE user state, project indexes, external software, and Codex configuration were not changed.\n'
 if "$codex_removal_blocked" || "$provider_removal_blocked"; then
-  printf 'PARTIAL: some provider entries were blocked (e.g. Codex CLI unavailable or Claude Desktop running); independent cleanup completed.\n' >&2
+  printf 'PARTIAL: some provider entries were blocked (%s); independent cleanup completed.\n' "${blocked_provider_details:-e.g. Codex CLI unavailable or Claude Desktop running}" >&2
   exit 1
 fi

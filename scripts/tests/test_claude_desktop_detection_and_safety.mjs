@@ -129,12 +129,13 @@ test('F-03: compareVersions strips +build metadata and ranks stable releases abo
   assert.ok(compareVersions('2.1.0-1', '2.1.0-beta') < 0);
 });
 
-test('F-05: claudeDesktopRunning inspects /proc/[pid]/comm on Linux and unknown running state fails closed with detail', async (t) => {
+test('F-05: claudeDesktopRunning inspects /proc/[pid]/exe and cmdline on Linux and unknown running state fails closed with detail', async (t) => {
   const { root, env } = sandbox(t);
   const procDir = join(root, 'proc');
-  file(join(procDir, '101', 'comm'), 'bash\n');
+  file(join(procDir, '101', 'comm'), 'claude\n');
+  file(join(procDir, '101', 'cmdline'), '/usr/local/bin/claude\0--version\0');
   assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: procDir }), false);
-  file(join(procDir, '202', 'comm'), 'claude-desktop\n');
+  file(join(procDir, '202', 'cmdline'), '/opt/claude-desktop/claude-desktop\0');
   assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: procDir }), true);
   assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: join(root, 'missing-proc') }), null);
 
@@ -157,4 +158,17 @@ test('F-04: uninstall.ps1 and uninstall.sh continue core cleanup when -All/--all
   assert.match(ps1, /if \(\$codexRemovalBlocked -or \$providerRemovalBlocked\)/);
   assert.match(sh, /provider_removal_blocked=true/);
   assert.match(sh, /if "\$codex_removal_blocked" \|\| "\$provider_removal_blocked"/);
+});
+
+test('AFYX-400: root .ps1 scripts containing non-ASCII bytes preserve UTF-8 BOM', () => {
+  for (const name of ['install.ps1', 'uninstall.ps1', 'update.ps1', 'verify.ps1']) {
+    const bytes = readFileSync(new URL(`../../${name}`, import.meta.url));
+    const hasNonAscii = bytes.some((b) => b > 127);
+    if (hasNonAscii) {
+      assert.ok(
+        bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf,
+        `${name} contains non-ASCII bytes and must have UTF-8 BOM`,
+      );
+    }
+  }
 });
