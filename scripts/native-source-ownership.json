@@ -1556,7 +1556,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "57cfdeda0999f0d7432beb6a9d977841f58d652323abfc078e7c1f2be59a4cd9",
+      "reviewedSha256": "b5e7656e89558b7644256657e356e64f43fabf0041dea6879ed8ef36366e00d7",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -2973,7 +2973,7 @@
     {
       "path": "scripts/afyx-lifecycle-probe.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d35f1575dc7fffd606b485f0bd22852ee0201877fd922f3929bbefccc98721ab",
+      "reviewedSha256": "950d5ad7dfb2330e79c621610c0df4016e82006aa664f483aaebd7fcd5f605f4",
       "evidence": "AFYX-397 OPT-03/OPT-06: unified read-only lifecycle probe consolidating inventory, Host Bridge, drift, and routing."
     },
     {
@@ -3327,13 +3327,13 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c13fe4da88f3bdaf2e46a8a40aee96519a638bc475c6df64b053caff84ce4187",
+      "reviewedSha256": "b1b6480ee9426a9667d62c3e286cdf112fa9545cb992a07301620a87e9923795",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0b762cbfa4664ea5a2845b97b1816600b642dd491ee2e7f61cffd01cedfb9cd6",
+      "reviewedSha256": "426d7c9cf144c7e147a7461838d19e48c6a2c7d690ae65a6bd32c66ad7924641",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3351,7 +3351,7 @@
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0b142895683b55a8b700e279cc338d2f1d42032e489c99af75406809335cc22e",
+      "reviewedSha256": "214afe0406a2d7de1c72f82669d80a4e66633c66f914a59d6cd81dc1e9ef5f15",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {

@@ -59,7 +59,13 @@ for (const shell of windows ? ['powershell.exe', 'pwsh.exe'] : ['bash']) {
       if (scenario === 'modified-skill') writeFileSync(skill, readFileSync(skill, 'utf8') + '\nUser-owned change must remain.\n');
       const beforeSkill = readFileSync(skill);
       const result = invoke('verify', { reportJson: true });
-      const contract = decodeContract(`${result.stdout}\n${result.stderr}`, 'AfyxVerification/v1');
+      const output = `${result.stdout}\n${result.stderr}`;
+      let contract;
+      try {
+        contract = decodeContract(output, 'AfyxVerification/v1');
+      } catch (error) {
+        assert.fail(`${error.message}\n${output}`);
+      }
       const host = contract.rows.find((row) => /^Claude Code (host|provider)$/.test(row.name));
       const hostFailure = scenario === 'missing-host' || scenario === 'broken-cli-with-extension';
       assert.equal(host.state, hostFailure ? 'FAIL' : 'OK', JSON.stringify(contract.rows));

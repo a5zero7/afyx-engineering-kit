@@ -178,10 +178,9 @@ for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}
   done
 done
 codex_removal_blocked=false
+provider_removal_blocked=false
 if "$remove_provider_configuration"; then
   effective_providers=()
-  codex_removal_blocked=false
-  provider_removal_blocked=false
   codex_config_file="$codex_home/config.toml"
   IFS=',' read -r -a requested_providers <<< "$provider_list"
   for prov in "${requested_providers[@]}"; do
@@ -226,7 +225,7 @@ if "$remove_provider_configuration"; then
       if [[ ",$effective_provider_list," == *,claude-desktop,* ]]; then
         desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
         desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
-        if ! node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply; then
+        node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply || {
           rc=$?
           if "$uninstall_all"; then
             provider_removal_blocked=true
@@ -234,7 +233,7 @@ if "$remove_provider_configuration"; then
           else
             exit "$rc"
           fi
-        fi
+        }
         if "$uninstall_all"; then
           node "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$desktop_bridge_root" --uninstall || exit $?
         fi

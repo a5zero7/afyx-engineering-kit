@@ -476,8 +476,10 @@ if ($Provider.Count -and $node -and -not $SkipProviderConfiguration) {
     if ($providerExplicit -and ('claude' -in $Provider) -and $ProviderScope -eq 'global') {
         $probeArgs += @('--claude-home', $ClaudeHome)
     }
-    $probeJson = (& $node.Source @probeArgs 2>$null) -join ''
-    try { $unifiedProbeResult = $probeJson | ConvertFrom-AfyxJson -Depth 20 }
+    try {
+        $probeJson = (& $node.Source @probeArgs 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0) { $unifiedProbeResult = $probeJson | ConvertFrom-AfyxJson -Depth 20 }
+    }
     catch { $unifiedProbeResult = $null }
     $bridge = if ($unifiedProbeResult) { $unifiedProbeResult.hostBridge } else { $null }
     $bridgeJson = if ($bridge) { ConvertTo-Json -InputObject $bridge -Depth 10 -Compress } else { '' }

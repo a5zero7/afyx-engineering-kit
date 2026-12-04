@@ -53,7 +53,7 @@ export async function runUnifiedLifecycleProbe(opts = {}) {
     if (target) runtimeDrift[id] = observeRuntimeDrift(id, target, '', undefined, gitCache);
   }
   const claudeRouting = opts.claudeHome
-    ? runGlobalRouting({ operation: 'verify', providers: ['claude'], claudeHome: opts.claudeHome })
+    ? runGlobalRouting({ operation: 'verify', providers: ['claude'], roots: { claudeHome: opts.claudeHome } })
     : null;
   let workflowVerify = null;
   if (opts.providers?.length && hostBridge?.status === 'READY' && opts.node) {

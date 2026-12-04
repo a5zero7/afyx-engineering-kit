@@ -135,6 +135,8 @@ if ($RemoveUsageTracker) {
 
 $graphRoot = $componentContext.GraphRoot
 $codexRemovalBlocked = $false
+$providerRemovalBlocked = $false
+$providerBlockedDetail = @()
 if ($RemoveProviderConfiguration) {
     $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
     $codexHost = Get-AfyxCodexHost
@@ -171,8 +173,6 @@ if ($RemoveProviderConfiguration) {
             $codexRemovalBlocked = $true
         }
     }
-    $providerRemovalBlocked = $false
-    $providerBlockedDetail = @()
     if ($effectiveRemoveProviders.Count) {
         $arguments = @((Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'), '--providers', ($effectiveRemoveProviders -join ','), '--scope', $ProviderScope,
             '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome, '--codex-home', $codexHome, '--node', $nodeCommand.Source,

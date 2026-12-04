@@ -53,5 +53,5 @@ export const SERVER_INSTRUCTIONS_NO_ROOT_INDEX = `# Afyx Graph — available (pe
 
 SQLite knowledge graph (30+ languages). \`afyx_graph_explore\` returns current line-numbered source, call paths, and blast radius in one call; \`afyx_graph_inventory\` lists exact supported declarations.
 
-No \`.afyx-graph/\` exists at the server root, so pass \`projectPath\` to any indexed project (nearest \`.afyx-graph/\` at/above that path is resolved live). Do not present ranked/capped results as exhaustive; use built-in tools for unindexed projects (user decides \`afyx-graph init\`).
+No \`.afyx-graph/\` exists at the server root, so pass \`projectPath\` to any indexed project (nearest \`.afyx-graph/\` at/above that path is resolved live). Do not present ranked/capped results as exhaustive; use direct source inspection for unindexed projects (user decides \`afyx-graph init\`).
 `;
