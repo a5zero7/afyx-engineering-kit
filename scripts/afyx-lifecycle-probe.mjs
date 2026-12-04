@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Afyx
 // Unified read-only lifecycle probe consolidating provider inventory, Host Bridge
 // integrity, 4-component runtime drift, global CLAUDE.md routing, and MCP verify.
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runGlobalRouting } from './afyx-global-routing.mjs';
 import { verifyHostBridge } from './afyx-host-bridge-lifecycle.mjs';
@@ -14,7 +16,11 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const next = () => {
-      if (i + 1 >= argv.length) throw new Error(`Missing value for ${flag}`);
+      if (i + 1 >= argv.length) {
+        const err = new Error(`Missing value for ${flag}`);
+        err.exitCode = 2;
+        throw err;
+      }
       return argv[++i];
     };
     if (flag === '--json') opts.json = true;
@@ -34,6 +40,24 @@ function parseArgs(argv) {
     else if (flag === '--claude') opts.claude = next();
     else if (flag === '--claude-extension') opts.claudeExtension = true;
     else if (flag === '--claude-config-dir') opts.claudeConfigDir = next();
+    else {
+      const err = new Error(`Unknown flag: ${flag}`);
+      err.exitCode = 2;
+      throw err;
+    }
+  }
+  const baseInstallRoot = opts.installRoot || process.env.AFYX_INSTALL_ROOT || join(homedir(), '.afyx');
+  if (!opts.installRoot && existsSync(baseInstallRoot)) opts.installRoot = baseInstallRoot;
+  for (const [key, dirName] of [
+    ['graphRoot', 'afyx-graph'],
+    ['contextRoot', 'afyx-context'],
+    ['forgeRoot', 'afyx-forge'],
+    ['hostBridgeRoot', 'host-bridge'],
+  ]) {
+    if (!opts[key]) {
+      const candidate = join(baseInstallRoot, dirName);
+      if (existsSync(candidate)) opts[key] = candidate;
+    }
   }
   return opts;
 }
@@ -69,7 +93,7 @@ export async function runUnifiedLifecycleProbe(opts = {}) {
       mode: 'workflow',
       tool: 'afyx_workflow',
       installRoot: opts.installRoot,
-      authorize: ['afyx-graph', 'afyx-context'],
+      authorize: 'afyx-graph,afyx-context',
       codex: opts.codex,
       claude: opts.claude,
       claudeExtension: opts.claudeExtension || Boolean(claudeHost.extensionPresent || claudeHost.desktopCodeConfigured),
@@ -81,10 +105,11 @@ export async function runUnifiedLifecycleProbe(opts = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  runUnifiedLifecycleProbe(parseArgs(process.argv.slice(2)))
+  Promise.resolve()
+    .then(() => runUnifiedLifecycleProbe(parseArgs(process.argv.slice(2))))
     .then(result => { console.log(JSON.stringify(result)); })
     .catch(error => {
       console.error(error instanceof Error ? error.message : String(error));
-      process.exitCode = 1;
+      process.exitCode = error?.exitCode ?? 1;
     });
 }

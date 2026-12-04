@@ -320,7 +320,7 @@ if [[ ",$provider_list," == *,claude-desktop,* && "$AFYX_STATE" == HEALTHY ]] &&
   if bridge_result="$(node "$PACKAGE_ROOT/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$desktop_bridge_root")" &&
     [[ "$bridge_result" == *'"status":"READY"'* ]] &&
     desk_result="$(node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --verify)" &&
-    [[ "$desk_result" == *'"status":"CONFIGURED_RESTART_REQUIRED"'* ]]; then
+    [[ "$desk_result" == *'"status":"READY"'* || "$desk_result" == *'"status":"CONFIGURED_RESTART_REQUIRED"'* ]]; then
     result OK 'Claude Desktop workflow MCP' 'Configuration and independent MCP handshake verified'
   else
     result FAIL 'Claude Desktop workflow MCP' 'Configuration or independent MCP handshake could not be verified'

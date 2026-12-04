@@ -42,9 +42,12 @@ function launchArgs(options, provider) {
     if (options.scope === 'workspace' && options.workspaceRoot) {
       args.push('--project-root', canonicalPath(options.workspaceRoot));
     }
+    const authorize = Array.isArray(options.authorize)
+      ? options.authorize.map(String).filter(Boolean).join(',')
+      : (options.authorize || 'afyx-graph,afyx-context');
     args.push(
       '--provider', provider,
-      '--authorize', options.authorize || 'afyx-graph,afyx-context',
+      '--authorize', authorize,
     );
     return args;
   }
