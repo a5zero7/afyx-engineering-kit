@@ -1,5 +1,14 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.4.1 — Hardening Audit #6 dan Optimasi (`AFYX-395`–`AFYX-397`)
+
+| Gerbang | Bukti dan syarat |
+|---|---|
+| AFYX-395 | Masking CDP `pierce: true` untuk closed shadow root & halaman 60.000 node serta prefilter locator dua tahap 50.000 node lulus regresi browser. |
+| AFYX-396 | Perbaikan SemVer, partial uninstall `-All`/`--all`, deteksi `/proc/[0-9]*/comm` Linux Claude Desktop, pengembalian atomik `skippedExpiredDigests` ACE, dan backpressure pipe `64 MiB` lulus regresi terarah. |
+| AFYX-397 | Pengurangan round-trip CDP `locate()`, probe lifecycle terpadu (`afyx-lifecycle-probe.mjs`), dan pemadatan token MCP Graph (`<= 10.240 bytes`) lulus regresi penuh dan benchmark. |
+| Distribusi | Kandidat `1.4.1` memerlukan `DEV_CI`, `MAIN_CI`, dan `TAG_CI` pada SHA yang sama, verifikasi provenance npm, paritas byte 3-arah, serta lifecycle publik sebelum pembaruan instalasi harian. |
+
 ## V1.4.0 — Browser DevTools dan Audit #5
 
 | Gerbang | Bukti dan syarat |

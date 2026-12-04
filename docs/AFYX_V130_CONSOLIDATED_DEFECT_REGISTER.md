@@ -1,5 +1,15 @@
 # AFYX V1.3.0 — Consolidated Defect Register (N1–N15 & Related Stabilization)
 
+## Audit #6 — Kandidat V1.4.1 (2026-12-04)
+
+| Tiket | Disposisi | Bukti |
+|---|---|---|
+| AFYX-395 | Masking CDP `pierce: true` untuk closed shadow root & 60k node; prefilter locator dua tahap 50k node + `BROWSER_LOCATOR_TIMEOUT` | Regresi browser `test_browser_*.mjs` (`46/46`). |
+| AFYX-396 | Urutan prerelease SemVer, partial uninstall continuation, deteksi Claude Desktop Linux `/proc`, ACE `skippedExpiredDigests` atomik, dan backpressure pipe `64 MiB` | Regresi Claude/Desktop, ACE, dan Browser security. |
+| AFYX-397 | Optimasi round-trip CDP `locate()`, unified lifecycle probe (`afyx-lifecycle-probe.mjs`), dan pemadatan skema/instruksi MCP | Benchmark terukur + regresi penuh `5.977` Vitest & `5/5` gerbang wajib. |
+
+Ketiga tiket tercatat `Done` (`397/397`). Status distribusi `1.4.1` mengikuti receipt rilis.
+
 ## Audit #5 — Kandidat V1.4.0
 
 | Tiket | Disposisi | Bukti |

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1] - 2026-12-04
+
+- **AFYX-395:** Memperkuat masking capture berbasis CDP `DOM.getDocument({ depth: -1, pierce: true })` untuk menjangkau closed shadow root dan node editable pada halaman 60.000+ node secara kebal terhadap override `Element.prototype.matches`, serta menambahkan prefilter locator dua tahap untuk halaman 50.000 node dengan pemetaan `BROWSER_LOCATOR_TIMEOUT`.
+- **AFYX-396:** Memperbaiki urutan prerelease dan build metadata SemVer pada `compareVersions`, melanjutkan pembersihan runtime inti dan provider tak terblokir saat uninstall `-All`/`--all` berstatus `PARTIAL`, menambahkan deteksi proses Claude Desktop Linux melalui `/proc/[0-9]*/comm` dengan peringatan `running state unverified; quit Claude Desktop first`, mengembalikan `skippedExpiredDigests` secara atomik pada ACE, serta menegakkan batas backpressure pipe `64 MiB` dan anggaran perintah internal `200.000`.
+- **AFYX-397:** Mengoptimalkan round-trip CDP `locate()`, mengonsolidasikan probe lifecycle dan drift lintas skrip melalui `scripts/afyx-lifecycle-probe.mjs --json`, serta memadatkan instruksi dan katalog skema MCP Graph menjadi `<= 10.240 bytes` dan detail `afyx_browser` ke `afyx_capabilities`.
+- Versi Graph standalone tetap `1.2.1`.
+
 ## [1.4.0] - 2026-12-02
 
 - **AFYX-387:** Menambahkan pengujian browser native berbasis CDP dengan locator semantik, pemeriksaan actionability, skenario deklaratif, diagnostik, trace sintetis, ekspor bukti, dan korelasi ke kode.
