@@ -248,7 +248,24 @@ export class AfyxContextEngine {
       }
 
       if (eligibleToPersist.length > 0) {
-        this.store.persist(eligibleToPersist);
+        const { skippedExpiredDigests = [] } = this.store.persist(eligibleToPersist) ?? {};
+        if (skippedExpiredDigests.length > 0) {
+          const skippedSet = new Set(skippedExpiredDigests);
+          for (let i = 0; i < items.length; i++) {
+            if (items[i].disposition === 'reference' && skippedSet.has(items[i].digest)) {
+              const original = originalLine(normalized[i]);
+              rendered[i] = original;
+              items[i] = {
+                id: normalized[i].id,
+                classification: normalized[i].classification,
+                disposition: 'original',
+                digest: items[i].digest,
+                provenance: normalized[i].provenance,
+                ...(benefitAware ? {} : { content: normalized[i].content }),
+              };
+            }
+          }
+        }
       }
 
       const rawContext = normalized.map(originalLine).join('\n\n');

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ContextStore, readCollectionStatus, sha256 } from '../src/storage.js';
+import { AfyxContextEngine } from '../src/engine.js';
 import { CliCompactor } from '../src/cli-compactor.js';
 
 test('B3: absolute expiry, no-op persistence, and shared bounded collection use an injected clock', () => {
@@ -109,6 +110,49 @@ test('a future GC timestamp (clock moved backwards) does not suppress collection
     now = 1000; // The clock moved backwards far beyond the GC interval.
     store.persist([{ id: 't', classification: 'NORMAL', provenance: {}, content: 'after-skew-content-1234567890' }]);
     assert.equal(readCollectionStatus(stateDir).timestampMs, 1000, 'collection must run instead of waiting for time 5040');
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('F-06: ContextStore#persist returns skippedExpiredDigests atomically and engine re-renders skipped items as raw text', () => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'afyx-f06-atomic-'));
+  try {
+    let now = 1000;
+    const store = new ContextStore({
+      stateDir, ownerId: 'owner-1', sessionId: 'sess-f06',
+      contentTtlMs: 200, maxLifetimeMs: 300, gcMinIntervalMs: 40, clock: () => now,
+    });
+    const text = 'atomic-expiry-segment-0123456789-abcdefghijklmnopqrstuvwxyz-repeated-payload';
+    const digest = sha256(text);
+    const first = store.persist([{ id: 's1', classification: 'NORMAL', provenance: { source: 'test' }, content: text }]);
+    assert.deepEqual(first, { persisted: [digest], skippedExpiredDigests: [] });
+
+    // Advance clock past maxLifetimeMs (1000 + 300 = 1300) without calling collectExpired yet.
+    now = 1300;
+    const second = store.persist([{ id: 's1', classification: 'NORMAL', provenance: { source: 'test' }, content: text }]);
+    assert.deepEqual(second, { persisted: [], skippedExpiredDigests: [digest] });
+
+    // Engine reduce() must re-render any digest skipped inside persist() as raw text instead of a dead reference.
+    const engine = new AfyxContextEngine({
+      stateDir, ownerId: 'owner-1', sessionId: 'sess-f06-eng',
+      contentTtlMs: 200, maxLifetimeMs: 300, gcMinIntervalMs: 40, clock: () => now,
+    });
+    const origPersist = engine.store.persist.bind(engine.store);
+    engine.store.persist = (segs) => {
+      const res = origPersist(segs);
+      return { persisted: [], skippedExpiredDigests: [sha256(text)] };
+    };
+    const out = engine.reduce({
+      segments: [
+        { id: 'a1', provenance: { source: 'test' }, content: text },
+        { id: 'a2', provenance: { source: 'test' }, content: text },
+      ],
+      budgetChars: 140,
+      benefitAware: false,
+    });
+    assert.equal(out.items.every(item => item.disposition === 'original' && !item.reference), true);
+    assert.ok(out.renderedContext.includes(text));
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
   }

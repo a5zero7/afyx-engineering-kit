@@ -389,6 +389,8 @@ export class ContextStore {
     const now = this.clock();
     const expires = now + this.contentTtlMs;
     const pending = [];
+    const persisted = [];
+    const skippedExpiredDigests = new Set();
     for (const segment of segments) {
       if (!canPersistSegment(segment)) continue;
       const { content } = segment;
@@ -399,7 +401,11 @@ export class ContextStore {
       if (firstSeenAt[digest] !== initial || expiresAt[digest] !== expiry) changed = true;
       firstSeenAt[digest] = initial;
       expiresAt[digest] = expiry;
-      if (expiry <= now) continue;
+      if (expiry <= now) {
+        skippedExpiredDigests.add(digest);
+        continue;
+      }
+      persisted.push(digest);
       const observation = {
         id: segment.id,
         classification: segment.classification,
@@ -417,7 +423,7 @@ export class ContextStore {
       records[digest] = observations;
       pending.push({ content, digest, target: path.join(this.contentDir, `${digest}.txt`) });
     }
-    if (!changed && pending.length === 0) return;
+    if (!changed && pending.length === 0) return { persisted, skippedExpiredDigests: [...skippedExpiredDigests] };
     if (known.size > MAX_SESSION_CONTENT) {
       throw new AceError('RESOURCE_LIMIT', `session exceeds the ${MAX_SESSION_CONTENT} content limit`);
     }
@@ -436,6 +442,7 @@ export class ContextStore {
     }
     for (const { content, target } of missing) atomicText(target, content);
     if (changed) atomicJson(this.sessionPath, nextSession, MAX_SESSION_METADATA_BYTES);
+    return { persisted, skippedExpiredDigests: [...skippedExpiredDigests] };
   }
 
   collectExpired({ maxDeletes = 64 } = {}) {

@@ -171,6 +171,8 @@ if ($RemoveProviderConfiguration) {
             $codexRemovalBlocked = $true
         }
     }
+    $providerRemovalBlocked = $false
+    $providerBlockedDetail = @()
     if ($effectiveRemoveProviders.Count) {
         $arguments = @((Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'), '--providers', ($effectiveRemoveProviders -join ','), '--scope', $ProviderScope,
             '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome, '--codex-home', $codexHome, '--node', $nodeCommand.Source,
@@ -185,7 +187,15 @@ if ($RemoveProviderConfiguration) {
             $providerJson = (& $nodeCommand.Source @arguments) -join ''
             $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20
             Write-Host "Provider removal: $($providerResult.status)"
-            if ($LASTEXITCODE -ne 0 -or $providerResult.status -eq 'BLOCKED') { throw "Provider removal failed: $providerJson" }
+            if ($LASTEXITCODE -ne 0 -or $providerResult.status -in @('BLOCKED', 'PARTIAL')) {
+                if ($All) {
+                    $providerRemovalBlocked = $true
+                    $providerBlockedDetail += "provider=$($providerResult.status)"
+                    Write-Warning "PARTIAL: provider removal blocked/partial ($($providerResult.status)); continuing core runtime and unblocked provider cleanup."
+                } else {
+                    throw "Provider removal failed: $providerJson"
+                }
+            }
         }
     }
 
@@ -208,7 +218,15 @@ if ($RemoveProviderConfiguration) {
         if (-not $WhatIfPreference) {
             $wfJson = (& $nodeCommand.Source @wfArguments) -join ''
             $wfResult = $wfJson | ConvertFrom-AfyxJson -Depth 20
-            if ($LASTEXITCODE -ne 0 -or $wfResult.status -eq 'BLOCKED') { throw "Host bridge provider removal failed: $wfJson" }
+            if ($LASTEXITCODE -ne 0 -or $wfResult.status -in @('BLOCKED', 'PARTIAL')) {
+                if ($All) {
+                    $providerRemovalBlocked = $true
+                    $providerBlockedDetail += "workflow=$($wfResult.status)"
+                    Write-Warning "PARTIAL: host bridge provider removal blocked/partial ($($wfResult.status)); continuing core runtime cleanup."
+                } else {
+                    throw "Host bridge provider removal failed: $wfJson"
+                }
+            }
         }
     }
     if (-not $All -and $codexRemovalBlocked -and $effectiveRemoveProviders.Count -eq 0) {
@@ -286,6 +304,9 @@ if ($preservedDirs.Count -gt 0) {
     Write-Host 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups'
 }
 Write-Host 'ACE user state, project indexes, external software, and unrelated Codex configuration were not changed.'
-if ($codexRemovalBlocked) {
-    throw "PARTIAL: Codex MCP removal requires a native Codex CLI because AFYX entries remain in $codexConfigFile; independent cleanup completed."
+if ($codexRemovalBlocked -or $providerRemovalBlocked) {
+    $reasons = @()
+    if ($codexRemovalBlocked) { $reasons += "Codex MCP removal requires a native Codex CLI because AFYX entries remain in $codexConfigFile" }
+    if ($providerRemovalBlocked) { $reasons += "Some provider entries were blocked ($($providerBlockedDetail -join ', '))" }
+    throw "PARTIAL: $($reasons -join '; '); independent cleanup completed."
 }

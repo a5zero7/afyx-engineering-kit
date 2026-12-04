@@ -40,6 +40,7 @@ import { correlateBrowserEvidence } from './browser/code-correlation.mjs';
 // port exists for other local processes to discover, and Chromium exits when the
 // pipe closes, so a killed host never leaves an attachable browser behind.
 const MAX_CDP_MESSAGE_BYTES = 128 * 1024 * 1024;
+const MAX_PIPE_BACKPRESSURE_BYTES = 64 * 1024 * 1024;
 const MAX_INTERNAL_COMMANDS = 200_000;
 
 export class PipeTransport {
@@ -82,7 +83,12 @@ export class PipeTransport {
 
   send(text) {
     if (!this.#open) throw new Error('BROWSER_CDP_DISCONNECTED');
-    this.out.write(`${text}\0`);
+    const payload = `${text}\0`;
+    if ((this.out.writableLength ?? 0) + Buffer.byteLength(payload, 'utf8') > MAX_PIPE_BACKPRESSURE_BYTES) {
+      this.close();
+      throw new Error('BROWSER_PIPE_BACKPRESSURE_EXCEEDED');
+    }
+    this.out.write(payload);
   }
 
   close() {

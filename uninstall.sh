@@ -181,6 +181,7 @@ codex_removal_blocked=false
 if "$remove_provider_configuration"; then
   effective_providers=()
   codex_removal_blocked=false
+  provider_removal_blocked=false
   codex_config_file="$codex_home/config.toml"
   IFS=',' read -r -a requested_providers <<< "$provider_list"
   for prov in "${requested_providers[@]}"; do
@@ -213,11 +214,27 @@ if "$remove_provider_configuration"; then
     [[ -n "$claude_config_dir" ]] && provider_args+=(--claude-config-dir "$claude_config_dir")
     if "$dry_run"; then printf 'Dry-run: would remove only Afyx-owned provider MCP entries at %s scope.\n' "$provider_scope"
     else
-      provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || { printf 'Provider removal failed: %s\n' "$provider_json" >&2; exit 1; }
+      provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || {
+        if "$uninstall_all"; then
+          provider_removal_blocked=true
+          printf 'PARTIAL: provider removal blocked/partial; continuing core runtime and unblocked provider cleanup.\n' >&2
+        else
+          printf 'Provider removal failed: %s\n' "$provider_json" >&2
+          exit 1
+        fi
+      }
       if [[ ",$effective_provider_list," == *,claude-desktop,* ]]; then
         desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
         desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
-        node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply || exit $?
+        if ! node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply; then
+          rc=$?
+          if "$uninstall_all"; then
+            provider_removal_blocked=true
+            printf 'PARTIAL: Claude Desktop workflow removal blocked; continuing core runtime cleanup.\n' >&2
+          else
+            exit "$rc"
+          fi
+        fi
         if "$uninstall_all"; then
           node "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$desktop_bridge_root" --uninstall || exit $?
         fi
@@ -310,7 +327,7 @@ if [[ ",$provider_list," == *,claude,* && "$provider_scope" == global ]] && "$re
 fi
 
 printf 'ACE user state, project indexes, external software, and Codex configuration were not changed.\n'
-if "$codex_removal_blocked"; then
-  printf 'PARTIAL: Codex MCP removal requires the native Codex CLI because AFYX entries remain in %s; independent cleanup completed.\n' "$codex_config_file" >&2
+if "$codex_removal_blocked" || "$provider_removal_blocked"; then
+  printf 'PARTIAL: some provider entries were blocked (e.g. Codex CLI unavailable or Claude Desktop running); independent cleanup completed.\n' >&2
   exit 1
 fi

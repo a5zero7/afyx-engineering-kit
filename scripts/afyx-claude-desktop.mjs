@@ -73,12 +73,37 @@ export function claudeDesktopConfig({ platform = process.platform, env = process
   return join(rooted(env.XDG_CONFIG_HOME || join(base, '.config')), 'Claude', configName);
 }
 
-/** Compare dotted numeric versions; non-numeric parts compare as 0. */
+/** Compare SemVer strings: strip +build metadata, compare numeric core, rank stable above prerelease. */
 export function compareVersions(left, right) {
-  const parts = value => String(value).split(/[.+-]/).map(part => Number.parseInt(part, 10) || 0);
-  const a = parts(left), b = parts(right);
-  for (let index = 0; index < Math.max(a.length, b.length); index++) {
-    if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) - (b[index] ?? 0);
+  const parse = value => {
+    const withoutBuild = String(value).split('+', 1)[0];
+    const dash = withoutBuild.indexOf('-');
+    const coreStr = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
+    const preStr = dash === -1 ? '' : withoutBuild.slice(dash + 1);
+    const core = coreStr.split('.').map(part => Number.parseInt(part, 10) || 0);
+    const pre = preStr ? preStr.split('.').filter(Boolean) : [];
+    return { core, pre };
+  };
+  const a = parse(left), b = parse(right);
+  for (let index = 0; index < Math.max(a.core.length, b.core.length); index++) {
+    if ((a.core[index] ?? 0) !== (b.core[index] ?? 0)) return (a.core[index] ?? 0) - (b.core[index] ?? 0);
+  }
+  if (a.pre.length === 0 && b.pre.length === 0) return 0;
+  if (a.pre.length === 0) return 1;
+  if (b.pre.length === 0) return -1;
+  for (let index = 0; index < Math.max(a.pre.length, b.pre.length); index++) {
+    if (index >= a.pre.length) return -1;
+    if (index >= b.pre.length) return 1;
+    const pa = a.pre[index], pb = b.pre[index];
+    const na = /^\d+$/.test(pa), nb = /^\d+$/.test(pb);
+    if (na && nb) {
+      const diff = Number(pa) - Number(pb);
+      if (diff !== 0) return diff;
+    } else if (na !== nb) {
+      return na ? -1 : 1;
+    } else if (pa !== pb) {
+      return pa < pb ? -1 : 1;
+    }
   }
   return 0;
 }
@@ -145,7 +170,7 @@ export function claudeDesktopCodeCli({ platform = process.platform, env = proces
  * Whether the Claude Desktop app is running (true/false), or null when it cannot be
  * determined. The Desktop executable is told apart from the Claude Code CLI by path.
  */
-export function claudeDesktopRunning({ platform = process.platform } = {}) {
+export function claudeDesktopRunning({ platform = process.platform, procRoot = '/proc' } = {}) {
   try {
     if (platform === 'win32') {
       const query = "Get-CimInstance Win32_Process -Filter \"Name='claude.exe'\" | ForEach-Object { $_.ExecutablePath }";
@@ -158,6 +183,17 @@ export function claudeDesktopRunning({ platform = process.platform } = {}) {
       const result = spawnSync('ps', ['-axo', 'comm='], { encoding: 'utf8', timeout: 5_000, maxBuffer: 4 * 1024 * 1024 });
       if (result.status !== 0 || result.error) return null;
       return result.stdout.split('\n').some(line => line.trim().endsWith('/Claude.app/Contents/MacOS/Claude'));
+    }
+    if (platform === 'linux') {
+      if (!isDirectory(procRoot)) return null;
+      for (const entry of readdirSync(procRoot)) {
+        if (!/^\d+$/.test(entry)) continue;
+        try {
+          const comm = readFileSync(join(procRoot, entry, 'comm'), 'utf8').trim();
+          if (/^claude(?:-desktop)?$/i.test(comm)) return true;
+        } catch { /* process may exit concurrently */ }
+      }
+      return false;
     }
   } catch { /* fall through */ }
   return null;
@@ -243,10 +279,16 @@ export async function integrateClaudeDesktop(options) {
     // Claude Desktop rewrites its configuration from memory, so a change made while it
     // runs can be silently discarded. Refuse to mutate until it has fully quit.
     if (options.apply && (uninstall || !inSync)) {
-      const running = options.desktopRunning ?? claudeDesktopRunning({ platform: options.desktopHost?.platform });
+      const running = Object.hasOwn(options, 'desktopRunning') && options.desktopRunning !== undefined
+        ? options.desktopRunning
+        : claudeDesktopRunning({ platform: options.desktopHost?.platform });
       if (running === true) {
         return { ...blocked('CLAUDE_DESKTOP_RUNNING'),
           detail: 'Quit Claude Desktop completely (including the tray or menu-bar icon), then run this step again.' };
+      }
+      if (running === null) {
+        return { ...blocked('CLAUDE_DESKTOP_RUNNING'),
+          detail: 'running state unverified; quit Claude Desktop first' };
       }
     }
     if (options.operation === 'verify' || (options.apply && !uninstall)) {

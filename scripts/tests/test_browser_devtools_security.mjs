@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { AfyxBrowserSession, findChromeBinary } from '../afyx-browser-devtools.mjs';
+import { AfyxBrowserSession, PipeTransport, findChromeBinary } from '../afyx-browser-devtools.mjs';
 import { createOptionalCapabilityHost } from '../afyx-optional-capabilities.mjs';
 
 test('BD-18 and BD-20: discovery is lazy and overriding host settings is refused', async () => {
@@ -45,4 +45,24 @@ test('BD-19 and BD-21: unauthorized origin, bounded output, timeout and crash cl
   for (let i = 0; i < 80 && existsSync(crashProfile); i++) await delay(50);
   assert.equal(existsSync(crashProfile), false);
   assert.match(crashed.budgetDiagnostics.closureReason, /PROCESS_EXIT|CDP_DISCONNECTED/);
+});
+
+test('F-07: PipeTransport enforces 64 MiB backpressure cap and session enforces 200,000 internal command budget', async () => {
+  const { EventEmitter } = await import('node:events');
+  const writable = Object.assign(new EventEmitter(), {
+    writableLength: 64 * 1024 * 1024,
+    ended: false,
+    write() { return true; },
+    end() { this.ended = true; },
+  });
+  const readable = new EventEmitter();
+  const pipe = new PipeTransport(writable, readable);
+  assert.throws(() => pipe.send('{"id":1}'), /BROWSER_PIPE_BACKPRESSURE_EXCEEDED/);
+  assert.equal(pipe.readyState, 3);
+  assert.equal(writable.ended, true);
+
+  const session = new AfyxBrowserSession();
+  session.ws = { readyState: 1, send() {} };
+  session.internalCommandCount = 200_000;
+  await assert.rejects(session.send('Fetch.continueRequest', {}, undefined, { internal: true }), /BROWSER_INTERNAL_BUDGET_EXHAUSTED/);
 });

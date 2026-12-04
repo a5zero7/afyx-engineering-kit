@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import {
-  claudeDesktopCodeCli, claudeDesktopConfig, claudeDesktopInstallations, compareVersions, inspectClaudeDesktop,
+  claudeDesktopCodeCli, claudeDesktopConfig, claudeDesktopInstallations, claudeDesktopRunning, compareVersions, inspectClaudeDesktop,
   integrateClaudeDesktop,
 } from '../afyx-claude-desktop.mjs';
 import { reconcileDesktopSkills } from '../afyx-desktop-skills.mjs';
@@ -119,4 +119,43 @@ test('Desktop skill archive verification fails when nothing is recorded or an ar
   file(join(sourceRoot, 'demo-skill', 'SKILL.md'), '---\nname: demo-skill\ndescription: Demo skill.\n---\n\nVersion two.\n');
   assert.throws(() => reconcileDesktopSkills({ installRoot, operation: 'verify', ids: ['demo-skill'], sourceRoot }), /Stale Claude Desktop skill archive/);
   assert.ok(existsSync(join(installRoot, 'desktop-skills', 'demo-skill.zip')));
+});
+
+test('F-03: compareVersions strips +build metadata and ranks stable releases above prereleases', () => {
+  assert.ok(compareVersions('2.1.0-beta.1', '2.1.0') < 0);
+  assert.ok(compareVersions('2.1.0', '2.1.0-beta.1') > 0);
+  assert.equal(compareVersions('2.1.0+build1', '2.1.0'), 0);
+  assert.ok(compareVersions('2.1.0-alpha.1', '2.1.0-alpha.2') < 0);
+  assert.ok(compareVersions('2.1.0-1', '2.1.0-beta') < 0);
+});
+
+test('F-05: claudeDesktopRunning inspects /proc/[pid]/comm on Linux and unknown running state fails closed with detail', async (t) => {
+  const { root, env } = sandbox(t);
+  const procDir = join(root, 'proc');
+  file(join(procDir, '101', 'comm'), 'bash\n');
+  assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: procDir }), false);
+  file(join(procDir, '202', 'comm'), 'claude-desktop\n');
+  assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: procDir }), true);
+  assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: join(root, 'missing-proc') }), null);
+
+  const config = claudeDesktopConfig({ home: root, env, platform: process.platform });
+  file(config, JSON.stringify({ mcpServers: {} }));
+  const entry = join(root, 'runtime', 'afyx-graph.js');
+  file(entry, '');
+  const result = await integrateClaudeDesktop({
+    desktopHost: { home: root, env }, server: 'afyx_graph', node: process.execPath, entry,
+    apply: true, operation: 'apply', desktopRunning: null,
+  });
+  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.reason, 'CLAUDE_DESKTOP_RUNNING');
+  assert.equal(result.detail, 'running state unverified; quit Claude Desktop first');
+});
+
+test('F-04: uninstall.ps1 and uninstall.sh continue core cleanup when -All/--all hits a blocked provider and exit PARTIAL', () => {
+  const ps1 = readFileSync(new URL('../../uninstall.ps1', import.meta.url), 'utf8');
+  const sh = readFileSync(new URL('../../uninstall.sh', import.meta.url), 'utf8');
+  assert.match(ps1, /\$providerRemovalBlocked\s*=\s*\$true/);
+  assert.match(ps1, /if \(\$codexRemovalBlocked -or \$providerRemovalBlocked\)/);
+  assert.match(sh, /provider_removal_blocked=true/);
+  assert.match(sh, /if "\$codex_removal_blocked" \|\| "\$provider_removal_blocked"/);
 });
