@@ -30,9 +30,9 @@ $claudeVsCode = $false
 $claudeProbeNode = Get-Command node -ErrorAction SilentlyContinue
 if ($claudeProbeNode) {
     try {
-        $claudeHostJson = (& $claudeProbeNode.Source (Join-Path $PSScriptRoot 'scripts\afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
-        if ($LASTEXITCODE -eq 0 -and $claudeHostJson) {
-            $claudeHostObj = $claudeHostJson | ConvertFrom-Json -ErrorAction Stop
+        $probeRaw = (& $claudeProbeNode.Source (Join-Path $PSScriptRoot 'scripts\afyx-lifecycle-probe.mjs') '--json' 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0 -and $probeRaw) {
+            $claudeHostObj = ($probeRaw | ConvertFrom-Json -ErrorAction Stop).claudeHost
             $claudeVsCode = [bool]($claudeHostObj.extensionPresent -or $claudeHostObj.desktopCodeConfigured)
             if ($claudeHostObj.cliPath) { $claudeCommand = [pscustomobject]@{ Source = [string]$claudeHostObj.cliPath } }
         }
@@ -457,36 +457,40 @@ if (-not $usagePresent) {
     Write-Result 'INFO' 'Codex Usage Hook trust' 'verify with /hooks'
 }
 
+$unifiedProbeResult = $null
 if ($Provider.Count -and $node -and -not $SkipProviderConfiguration) {
     $workflowProviders = @($Provider | Where-Object {
         ($_ -eq 'antigravity') -or
         ($_ -in @('claude', 'claude-desktop')) -or
         ($_ -eq 'codex' -and $ProviderScope -eq 'global')
     })
-    $bridgeLifecycle = Join-Path $PSScriptRoot 'scripts\afyx-host-bridge-lifecycle.mjs'
-    $bridgeJson = (& $node.Source $bridgeLifecycle '--runtime-root' $HostBridgeRuntimeRoot 2>$null) -join ''
-    try { $bridge = $bridgeJson | ConvertFrom-AfyxJson -Depth 10 }
-    catch { $bridge = $null }
+    $probeArgs = @((Join-Path $PSScriptRoot 'scripts\afyx-lifecycle-probe.mjs'), '--json', '--host-bridge-root', $HostBridgeRuntimeRoot)
+    if ($workflowProviders.Count) {
+        $probeArgs += @('--providers', ($workflowProviders -join ','), '--scope', $ProviderScope, '--workspace-root', $WorkspaceRoot,
+            '--gemini-home', $GeminiHome, '--codex-home', $codexHome, '--node', $node.Source, '--install-root', $AfyxInstallRoot)
+        if ($codex) { $probeArgs += @('--codex', $codex.Source) }
+        if ($claude) { $probeArgs += @('--claude', $claude.Source) }
+        elseif ($claudeVsCode) { $probeArgs += @('--claude-extension') }
+        if ($ClaudeConfigDir) { $probeArgs += @('--claude-config-dir', $ClaudeConfigDir) }
+    }
+    if ($providerExplicit -and ('claude' -in $Provider) -and $ProviderScope -eq 'global') {
+        $probeArgs += @('--claude-home', $ClaudeHome)
+    }
+    $probeJson = (& $node.Source @probeArgs 2>$null) -join ''
+    try { $unifiedProbeResult = $probeJson | ConvertFrom-AfyxJson -Depth 20 }
+    catch { $unifiedProbeResult = $null }
+    $bridge = if ($unifiedProbeResult) { $unifiedProbeResult.hostBridge } else { $null }
+    $bridgeJson = if ($bridge) { ConvertTo-Json -InputObject $bridge -Depth 10 -Compress } else { '' }
     if ($bridge -and $bridge.status -eq 'READY') {
         Write-Result 'OK' 'Afyx Universal Host Bridge' "$($bridge.sourceRevision); integrity verified"
         # Integrity proves the bundle is intact; drift shows whether it is older than this kit.
-        $bridgeDrift = (& $node.Source (Join-Path $PSScriptRoot 'scripts\afyx-runtime-drift.mjs') observe afyx-host-bridge $HostBridgeRuntimeRoot 2>$null) -join ''
-        if ($LASTEXITCODE -eq 0 -and $bridgeDrift -like 'DRIFTED*') {
-            Write-Result 'WARN' 'Afyx Universal Host Bridge drift' "$(($bridgeDrift -split [char]9, 2)[-1]); run install or update to refresh"
+        $bridgeDriftObj = if ($unifiedProbeResult.runtimeDrift) { $unifiedProbeResult.runtimeDrift.'afyx-host-bridge' } else { $null }
+        if ($bridgeDriftObj -and $bridgeDriftObj.State -eq 'DRIFTED') {
+            Write-Result 'WARN' 'Afyx Universal Host Bridge drift' "$($bridgeDriftObj.Detail); run install or update to refresh"
         }
         if ($workflowProviders.Count) {
-            $providerArgs = @((Join-Path $PSScriptRoot 'scripts\afyx-provider-integration.mjs'), '--providers', ($workflowProviders -join ','),
-                '--scope', $ProviderScope, '--workspace-root', $WorkspaceRoot, '--gemini-home', $GeminiHome,
-                '--codex-home', $codexHome, '--node', $node.Source, '--entry', $bridge.entry,
-                '--server', 'afyx_workflow', '--mode', 'workflow', '--tool', 'afyx_workflow',
-                '--install-root', $AfyxInstallRoot, '--authorize', 'afyx-graph,afyx-context', '--verify')
-            if ($codex) { $providerArgs += @('--codex', $codex.Source) }
-            if ($claude) { $providerArgs += @('--claude', $claude.Source) }
-            elseif ($claudeVsCode) { $providerArgs += @('--claude-extension') }
-            if ($ClaudeConfigDir) { $providerArgs += @('--claude-config-dir', $ClaudeConfigDir) }
-            $providerJson = (& $node.Source @providerArgs 2>$null) -join ''
-            try { $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20 }
-            catch { $providerResult = $null }
+            $providerResult = $unifiedProbeResult.workflowVerify
+            $providerJson = if ($providerResult) { ConvertTo-Json -InputObject $providerResult -Depth 20 -Compress } else { '' }
             if (-not $providerResult -or $providerResult.status -eq 'BLOCKED') {
                 $isDesired = if ($controlPlan) { 'afyx-host-bridge' -in $controlPlan.DesiredComponents } else { $true }
                 if ($isDesired) {
@@ -520,10 +524,13 @@ function Write-VerificationContract {
 }
 if (-not $SkipProviderConfiguration -and $providerExplicit) {
     if ('claude' -in $Provider -and $ProviderScope -eq 'global') {
-        $routing = (& node (Join-Path $PSScriptRoot 'scripts\afyx-global-routing.mjs') --providers claude --claude-home $ClaudeHome --verify) -join ''
         try {
-            $routingResult = $routing | ConvertFrom-Json -ErrorAction Stop
-            if ($LASTEXITCODE -ne 0 -or $routingResult.providers[0].status -ne 'IN_SYNC') { throw 'Managed block unavailable or drifted' }
+            $routingResult = if ($unifiedProbeResult -and $unifiedProbeResult.claudeRouting) {
+                $unifiedProbeResult.claudeRouting
+            } else {
+                ((& node (Join-Path $PSScriptRoot 'scripts\afyx-global-routing.mjs') --providers claude --claude-home $ClaudeHome --verify) -join '') | ConvertFrom-Json -ErrorAction Stop
+            }
+            if (-not $routingResult -or $routingResult.providers[0].status -ne 'IN_SYNC') { throw 'Managed block unavailable or drifted' }
             Write-Result 'OK' 'Claude Code instructions' 'Managed CLAUDE.md block matches'
         } catch { Write-Result 'FAIL' 'Claude Code instructions' 'Managed CLAUDE.md block unavailable or drifted'; $coreFailure = $true }
     }

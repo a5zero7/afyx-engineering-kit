@@ -56,7 +56,7 @@ case "$provider_scope" in global|workspace) ;; *) printf 'Unknown provider scope
 old_ifs=$IFS; IFS=','
 claude_extension=false
 if command -v node >/dev/null 2>&1; then
-  claude_host_json="$(node "$PACKAGE_ROOT/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+  claude_host_json="$(node "$PACKAGE_ROOT/scripts/afyx-lifecycle-probe.mjs" --json 2>/dev/null || true)"
   [[ "$claude_host_json" != *'"configurationSupported":true'* ]] || claude_extension=true
 fi
 if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi

@@ -887,15 +887,10 @@ export async function runProviderLifecycle(options) {
     };
   }
   if (options.apply) return runTransactionalLifecycle(options, selection);
-  const results = [];
-  for (const item of selection) {
-    if (item.failure) {
-      results.push(item.failure);
-      continue;
-    }
-    const operation = options.uninstall ? 'uninstall' : options.verify ? 'verify' : options.apply ? 'apply' : 'plan';
-    results.push(await item.adapter[operation](options));
-  }
+  const operation = options.uninstall ? 'uninstall' : options.verify ? 'verify' : 'plan';
+  const results = await Promise.all(selection.map(async (item) => (
+    item.failure ? item.failure : item.adapter[operation](options)
+  )));
   return {
     providers: results,
     status: aggregateStatus(results, Boolean(options.uninstall)),

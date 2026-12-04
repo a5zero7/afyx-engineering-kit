@@ -19,24 +19,27 @@ const paths = {
 const revisionPattern = /^[0-9a-f]{40}$/;
 const digestPattern = /^[0-9a-f]{64}$/;
 
-function git(repo, args) {
+function git(repo, args, cache = null) {
+  const key = cache ? repo + '\0' + args.join('\0') : null;
+  if (key && cache.has(key)) return cache.get(key);
   const result = spawnSync('git', ['-C', repo, ...args], {
     encoding: 'utf8', timeout: 10_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
   });
   if (result.error || result.status !== 0) throw new Error('Git could not resolve component source identity');
+  if (key) cache.set(key, result.stdout);
   return result.stdout;
 }
 
-export function componentSource(id, repo = root, commit = 'HEAD') {
+export function componentSource(id, repo = root, commit = 'HEAD', cache = null) {
   const scope = paths[id];
   if (!scope || (commit !== 'HEAD' && !revisionPattern.test(commit))) throw new Error('Invalid component source selector');
-  const revision = git(repo, ['log', '-1', '--format=%H', commit, '--', ...scope]).trim();
+  const revision = git(repo, ['log', '-1', '--format=%H', commit, '--', ...scope], cache).trim();
   if (!revisionPattern.test(revision)) throw new Error('Component source revision is unavailable');
   if (commit !== 'HEAD') return { revision, dirtyDigest: null };
-  const status = git(repo, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...scope]);
+  const status = git(repo, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...scope], cache);
   if (!status) return { revision, dirtyDigest: null };
-  const tracked = git(repo, ['diff', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD', '--', ...scope]);
-  const untracked = git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...scope]).split('\0').filter(Boolean);
+  const tracked = git(repo, ['diff', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD', '--', ...scope], cache);
+  const untracked = git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...scope], cache).split('\0').filter(Boolean);
   const hash = createHash('sha256').update(tracked);
   for (const path of untracked.sort()) {
     const full = join(repo, path);
@@ -95,7 +98,7 @@ function matchesPayloadManifest(runtime, expected) {
   });
 }
 
-export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = root) {
+export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = root, cache = null) {
   const state = (State, Detail) => ({ State, Detail });
   try {
     const receipt = strictMetadata(join(runtime, 'metadata.json'));
@@ -119,7 +122,7 @@ export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = ro
       }
       return state('HEALTHY', 'Packaged runtime source revision matches');
     }
-    const desired = componentSource(id, repo);
+    const desired = componentSource(id, repo, 'HEAD', cache);
     if (desired.dirtyDigest) {
       if (receipt.component_revision === desired.revision && receipt.component_dirty_digest === desired.dirtyDigest) {
         return state('HEALTHY', 'Installed local artifact matches the approved dirty component source');
@@ -129,7 +132,7 @@ export function observeRuntimeDrift(id, runtime, expectedRelease = '', repo = ro
     if (receipt.component_dirty_digest) return state('DRIFTED', 'Installed artifact came from dirty component source');
     let recorded;
     try {
-      recorded = componentSource(id, repo, receipt.source_revision).revision;
+      recorded = componentSource(id, repo, receipt.source_revision, cache).revision;
     } catch {
       return state('DRIFTED', 'Installed source revision is unavailable in this checkout');
     }

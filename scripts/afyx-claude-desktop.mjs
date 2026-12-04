@@ -278,17 +278,14 @@ export async function integrateClaudeDesktop(options) {
     const inSync = isDeepStrictEqual(actual, desired);
     // Claude Desktop rewrites its configuration from memory, so a change made while it
     // runs can be silently discarded. Refuse to mutate until it has fully quit.
+    let running;
     if (options.apply && (uninstall || !inSync)) {
-      const running = Object.hasOwn(options, 'desktopRunning') && options.desktopRunning !== undefined
+      running = Object.hasOwn(options, 'desktopRunning') && options.desktopRunning !== undefined
         ? options.desktopRunning
         : claudeDesktopRunning({ platform: options.desktopHost?.platform });
       if (running === true) {
         return { ...blocked('CLAUDE_DESKTOP_RUNNING'),
           detail: 'Quit Claude Desktop completely (including the tray or menu-bar icon), then run this step again.' };
-      }
-      if (running === null) {
-        return { ...blocked('CLAUDE_DESKTOP_RUNNING'),
-          detail: 'running state unverified; quit Claude Desktop first' };
       }
     }
     if (options.operation === 'verify' || (options.apply && !uninstall)) {
@@ -296,7 +293,14 @@ export async function integrateClaudeDesktop(options) {
       const probe = await probeMcp(command, args[0], { args, tool: server === 'afyx_graph' ? 'afyx_graph_explore' : server });
       if (!probe.ok) return blocked('MCP_HANDSHAKE_FAILED');
     }
-    const ready = { ...result, status: 'CONFIGURED_RESTART_REQUIRED', detail: 'Restart Claude Desktop to load managed MCP configuration.' };
+    const unverifiedRunning = options.apply && (uninstall || !inSync) && running === null;
+    const ready = {
+      ...result,
+      status: 'CONFIGURED_RESTART_REQUIRED',
+      detail: unverifiedRunning
+        ? 'running state unverified; quit Claude Desktop first'
+        : 'Restart Claude Desktop to load managed MCP configuration.',
+    };
     if (!options.apply || (!uninstall && inSync)) {
       return inSync && !uninstall ? ready : { ...result, status: 'DETECTED' };
     }

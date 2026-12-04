@@ -54,8 +54,7 @@ export interface ToolResult {
 
 const projectPathProperty: PropertySchema = {
   type: 'string',
-  description:
-    "Absolute path selecting an indexed project. Omission uses the server's resolved project root.",
+  description: 'Indexed project absolute path (defaults to server root).',
 };
 
 const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
@@ -93,73 +92,39 @@ function readOnlyTool(
 export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
   readOnlyTool(
     'afyx_graph_search',
-    "Locate indexed symbols matching a supplied name. The response contains a bounded set of ranked locations rather than every source occurrence. Request source and relationships with afyx_graph_explore; use afyx_graph_inventory for supported exhaustive declaration listings.",
+    'Find ranked indexed symbols by name (bounded; use afyx_graph_explore for source/context, afyx_graph_inventory for exhaustive listings).',
     {
-      query: {
-        type: 'string',
-        description: "Name fragment used to rank indexed symbols; for example, session or UserService.",
-      },
+      query: { type: 'string', description: 'Symbol name fragment.' },
       kind: {
         type: 'string',
-        description: "Return only symbols of this indexed node category.",
+        description: 'Filter by node category.',
         enum: ['function', 'method', 'class', 'interface', 'type', 'variable', 'route', 'component'],
       },
-      limit: {
-        type: 'number',
-        description: "Response location cap: 10 by default, at most 100. The response identifies additional ranked matches.",
-        default: 10,
-      },
+      limit: { type: 'number', description: 'Max matches (default 10, max 100).', default: 10 },
       projectPath: projectPathProperty,
     },
     ['query'],
   ),
   readOnlyTool(
     'afyx_graph_inventory',
-    "Enumerate indexed class assignments for an exact assignment key and string value. Pagination and completeness are explicit in the result. Facts outside this indexed assignment model require direct source inspection.",
+    'Enumerate indexed class assignments for an exact key/value with explicit pagination and completeness.',
     {
-      declaration: {
-        type: 'string',
-        description: "Class assignment key to match exactly, such as _inherit or _name.",
-      },
-      value: {
-        type: 'string',
-        description: "String value to match exactly, such as sale.order.",
-      },
-      path: {
-        type: 'string',
-        description: "Optional repository-relative subtree containing the declarations.",
-      },
-      offset: {
-        type: 'number',
-        description: "Number of matching declarations to omit before this page; starts at 0.",
-        default: 0,
-      },
-      limit: {
-        type: 'number',
-        description: "Page capacity: 100 by default, at most 200. A partial page is identified as incomplete.",
-        default: 100,
-      },
+      declaration: { type: 'string', description: 'Assignment key (e.g. _inherit, _name).' },
+      value: { type: 'string', description: 'Exact string value (e.g. sale.order).' },
+      path: { type: 'string', description: 'Optional repo-relative subtree.' },
+      offset: { type: 'number', description: 'Pagination offset (default 0).', default: 0 },
+      limit: { type: 'number', description: 'Page size (default 100, max 200).', default: 100 },
       projectPath: projectPathProperty,
     },
     ['declaration', 'value'],
   ),
   readOnlyTool(
     'afyx_graph_callers',
-    "List indexed incoming call relationships for a selected definition. A file selector resolves names shared by several definitions. The response limit bounds the displayed relationships.",
+    'List bounded incoming call relationships for a symbol.',
     {
-      symbol: {
-        type: 'string',
-        description: "Indexed definition name whose incoming calls should be inspected.",
-      },
-      file: {
-        type: 'string',
-        description: "Repository path or path suffix selecting the intended definition when names overlap.",
-      },
-      limit: {
-        type: 'number',
-        description: "Upper bound on displayed incoming callers; defaults to 20.",
-        default: 20,
-      },
+      symbol: { type: 'string', description: 'Target definition name.' },
+      file: { type: 'string', description: 'Repo path/suffix to disambiguate.' },
+      limit: { type: 'number', description: 'Max callers (default 20).', default: 20 },
       peerProjectPaths: {
         type: 'array',
         items: { type: 'string' },
@@ -175,42 +140,22 @@ export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
   ),
   readOnlyTool(
     'afyx_graph_callees',
-    "Follow indexed outgoing call relationships from a selected definition. Supply a file selector when several definitions share the requested name.",
+    'List bounded outgoing call relationships from a symbol.',
     {
-      symbol: {
-        type: 'string',
-        description: "Indexed definition name whose outgoing calls should be inspected.",
-      },
-      file: {
-        type: 'string',
-        description: "Repository path or suffix selecting one of the matching definitions.",
-      },
-      limit: {
-        type: 'number',
-        description: "Upper bound on displayed outgoing callees; defaults to 20.",
-        default: 20,
-      },
+      symbol: { type: 'string', description: 'Target definition name.' },
+      file: { type: 'string', description: 'Repo path/suffix to disambiguate.' },
+      limit: { type: 'number', description: 'Max callees (default 20).', default: 20 },
       projectPath: projectPathProperty,
     },
     ['symbol'],
   ),
   readOnlyTool(
     'afyx_graph_impact',
-    "Trace dependency reach from a symbol when reviewing a proposed change. File selection identifies the definition, and depth bounds traversal. Interpret heuristic relationships using the evidence returned with them.",
+    'Trace bounded dependency reach from a symbol.',
     {
-      symbol: {
-        type: 'string',
-        description: "Starting definition for dependency impact traversal.",
-      },
-      file: {
-        type: 'string',
-        description: "Path or suffix identifying the starting definition when its name is ambiguous.",
-      },
-      depth: {
-        type: 'number',
-        description: "Traversal distance in relationship levels; defaults to 2.",
-        default: 2,
-      },
+      symbol: { type: 'string', description: 'Starting definition name.' },
+      file: { type: 'string', description: 'Repo path/suffix to disambiguate.' },
+      depth: { type: 'number', description: 'Traversal depth (default 2).', default: 2 },
       peerProjectPaths: {
         type: 'array',
         items: { type: 'string' },
@@ -226,55 +171,25 @@ export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
   ),
   readOnlyTool(
     'afyx_graph_node',
-    "Read current source by file or inspect named definitions. A file without symbol returns numbered source lines and dependent-file context; offset and limit select a window of up to 2000 lines. Symbol requests return declaration details and relationships, including multiple matching definitions unless file or line narrows the request. includeCode enables symbol source; symbolsOnly selects a structural file overview. Use afyx_graph_explore for questions spanning several symbols.",
+    'Read numbered file source (up to 2000 lines) or inspect a named definition.',
     {
-      symbol: {
-        type: 'string',
-        description: "Definition name to inspect. Leave unset when requesting source through file alone.",
-      },
-      includeCode: {
-        type: 'boolean',
-        description: "Include source text with a symbol result; defaults to false. File requests include source unless symbolsOnly is enabled.",
-        default: false,
-      },
-      file: {
-        type: 'string',
-        description: "Repository file path or basename. Without symbol this selects file reading; with symbol it selects a definition in that file.",
-      },
-      offset: {
-        type: 'number',
-        description: "First requested source line, using 1-based numbering. File requests begin at line 1 when omitted.",
-      },
-      limit: {
-        type: 'number',
-        description: "Maximum source lines in a file request. Omission selects the file subject to the 2000-line response bound.",
-      },
-      symbolsOnly: {
-        type: 'boolean',
-        description: "Return the selected file's indexed symbol outline and dependents instead of source text; defaults to false.",
-        default: false,
-      },
-      line: {
-        type: 'number',
-        description: "Source line used with a symbol request to select a nearby definition.",
-      },
+      symbol: { type: 'string', description: 'Definition name (omit to read file).' },
+      includeCode: { type: 'boolean', description: 'Include source for symbol queries (default false).', default: false },
+      file: { type: 'string', description: 'Repo file path or basename.' },
+      offset: { type: 'number', description: '1-based start line for file reads.' },
+      limit: { type: 'number', description: 'Max lines for file reads (<=2000).' },
+      symbolsOnly: { type: 'boolean', description: 'Return symbol outline and dependents only (default false).', default: false },
+      line: { type: 'number', description: 'Source line to disambiguate symbol.' },
       projectPath: projectPathProperty,
     },
     [],
   ),
   readOnlyTool(
     'afyx_graph_explore',
-    "Gather relevant source excerpts and indexed relationships for a question about code structure, execution flow, or change impact. Ranking chooses what fits the response budget, so the result cannot establish exhaustive counts. Use inventory for supported assignment enumerations and direct source for facts outside index coverage.",
+    'Gather current line-numbered source, call paths, and blast radius for a code question or symbols/files (ranked/capped; not exhaustive).',
     {
-      query: {
-        type: 'string',
-        description: "Names, paths, code terms, or a question describing the area to investigate. Include participating symbols for a flow investigation. Exact assignment enumeration belongs in afyx_graph_inventory.",
-      },
-      maxFiles: {
-        type: 'number',
-        description: "Source-file capacity for this response; defaults to 12.",
-        default: 12,
-      },
+      query: { type: 'string', description: 'Question, symbol names, or file paths.' },
+      maxFiles: { type: 'number', description: 'Max source files (default 12).', default: 12 },
       projectPath: projectPathProperty,
     },
     ['query'],
@@ -282,38 +197,23 @@ export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
   ),
   readOnlyTool(
     'afyx_graph_status',
-    "Inspect the selected project's index counts and readiness when diagnosing indexing or query problems.",
-    {
-      projectPath: projectPathProperty,
-    },
+    'Inspect index counts and readiness.',
+    { projectPath: projectPathProperty },
   ),
   readOnlyTool(
     'afyx_graph_files',
-    "Browse indexed repository paths with optional filtering, language and symbol metadata, and selectable grouping. Filesystem tools remain authoritative for paths absent from the index.",
+    'Browse indexed repository paths (filesystem tools remain authoritative for unindexed paths).',
     {
-      path: {
-        type: 'string',
-        description: "Repository-relative directory restricting the returned file paths. Omission searches the indexed repository.",
-      },
-      pattern: {
-        type: 'string',
-        description: "Glob restriction for file paths, such as *.tsx or **/*.test.ts.",
-      },
+      path: { type: 'string', description: 'Repo-relative directory filter.' },
+      pattern: { type: 'string', description: 'Path glob filter.' },
       format: {
         type: 'string',
-        description: "Presentation style: tree for hierarchy, flat for a list, or grouped for language groups. Defaults to tree.",
+        description: 'Output style (default tree).',
         enum: ['tree', 'flat', 'grouped'],
         default: 'tree',
       },
-      includeMetadata: {
-        type: 'boolean',
-        description: "Attach indexed language and symbol-count information; defaults to true.",
-        default: true,
-      },
-      maxDepth: {
-        type: 'number',
-        description: "Directory depth bound for the displayed tree. Omission leaves depth unrestricted.",
-      },
+      includeMetadata: { type: 'boolean', description: 'Attach language and symbol counts (default true).', default: true },
+      maxDepth: { type: 'number', description: 'Max tree depth.' },
       projectPath: projectPathProperty,
     },
   ),

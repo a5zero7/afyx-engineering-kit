@@ -150,10 +150,10 @@ $antigravityExtension = [bool](Get-ChildItem -Path (Join-Path $(if ($env:USERPRO
 $claudeVersion = Get-ToolVersion 'claude' @('--version')
 $claudeHostInfo = $null
 $nodeForClaude = Get-Command node -ErrorAction SilentlyContinue
-if ($nodeForClaude -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'afyx-provider-inventory.mjs') -PathType Leaf)) {
+if ($nodeForClaude -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'afyx-lifecycle-probe.mjs') -PathType Leaf)) {
     try {
-        $claudeRaw = (& $nodeForClaude.Source (Join-Path $PSScriptRoot 'afyx-provider-inventory.mjs') '--claude-host' 2>$null) -join ''
-        if ($LASTEXITCODE -eq 0 -and $claudeRaw) { $claudeHostInfo = $claudeRaw | ConvertFrom-Json -ErrorAction Stop }
+        $claudeRaw = (& $nodeForClaude.Source (Join-Path $PSScriptRoot 'afyx-lifecycle-probe.mjs') '--json' 2>$null) -join ''
+        if ($LASTEXITCODE -eq 0 -and $claudeRaw) { $claudeHostInfo = ($claudeRaw | ConvertFrom-Json -ErrorAction Stop).claudeHost }
     } catch { $claudeHostInfo = $null }
 }
 $claudeExtension = if ($claudeHostInfo) { [bool]$claudeHostInfo.extensionPresent } else { [bool](Get-ChildItem -Path (Join-Path $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }) '.vscode\extensions\anthropic.claude-code-*') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1) }

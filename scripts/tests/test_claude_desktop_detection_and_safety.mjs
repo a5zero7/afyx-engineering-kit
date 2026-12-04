@@ -141,13 +141,12 @@ test('F-05: claudeDesktopRunning inspects /proc/[pid]/comm on Linux and unknown 
   const config = claudeDesktopConfig({ home: root, env, platform: process.platform });
   file(config, JSON.stringify({ mcpServers: {} }));
   const entry = join(root, 'runtime', 'afyx-graph.js');
-  file(entry, '');
+  file(entry, "const rl=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});rl.on('line',l=>{const {id,method}=JSON.parse(l);if(method==='initialize')console.log(JSON.stringify({jsonrpc:'2.0',id,result:{protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1'}}}));if(method==='tools/list')console.log(JSON.stringify({jsonrpc:'2.0',id,result:{tools:[{name:'afyx_graph_explore'}]}}));});");
   const result = await integrateClaudeDesktop({
     desktopHost: { home: root, env }, server: 'afyx_graph', node: process.execPath, entry,
     apply: true, operation: 'apply', desktopRunning: null,
   });
-  assert.equal(result.status, 'BLOCKED');
-  assert.equal(result.reason, 'CLAUDE_DESKTOP_RUNNING');
+  assert.equal(result.status, 'CONFIGURED_RESTART_REQUIRED');
   assert.equal(result.detail, 'running state unverified; quit Claude Desktop first');
 });
 

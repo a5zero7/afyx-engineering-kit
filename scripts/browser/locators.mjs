@@ -50,7 +50,7 @@ function describeElement() {
 
 // Run the same text and label matching logic in the isolated world to bound CDP
 // handles without dropping transformed text or counting hidden matches.
-function prefilterElements(kind, value, mode, limit, maxScan, describe, match) {
+function prefilterElements(kind, value, mode, limit, maxScan, stopAfter, describe, match) {
   const matches = match(value, mode);
   const needleLower = normalize(value).toLowerCase();
   const stage1Regex = mode === 'regex' ? new RegExp(value, 'iu') : null;
@@ -81,7 +81,7 @@ function prefilterElements(kind, value, mode, limit, maxScan, describe, match) {
     const info = describe.call(element);
     if (!matches(info[kind]) || (kind === 'text' && (!info.visible || info.childText.some(matches)))) continue;
     found.push(element);
-    if (found.length > limit) break;
+    if (found.length >= stopAfter) break;
   }
   return found;
 }
@@ -153,11 +153,11 @@ export class BrowserLocators {
   }
 
   // Map the isolated-world prefilter result to DOM node ids, releasing every handle.
-  async #prefiltered(frame, kind, value, mode) {
+  async #prefiltered(frame, kind, value, mode, stopAfter = MAX_CANDIDATES + 1) {
     matcher(value, mode); // Validates the locator before any page work.
     await frame.send('DOM.getDocument', { depth: 0 });
     const expression = '(() => { const normalize = ' + normalize + '; return (' + prefilterElements + ')('
-      + [kind, value, mode, MAX_CANDIDATES, 100000].map(item => JSON.stringify(item)).join(',')
+      + [kind, value, mode, MAX_CANDIDATES, 100000, stopAfter].map(item => JSON.stringify(item)).join(',')
       + ',' + describeElement + ',' + matcher + '); })()';
     const list = await frame.evaluate(expression, false);
     if (list?.subtype === 'null') throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
@@ -230,18 +230,12 @@ export class BrowserLocators {
       if (candidates.length > MAX_CANDIDATES) throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
     } else {
       const mode = locator.match ?? (key === 'label' ? 'exact' : 'substring');
+      const stopAfter = (!all && locator.index === undefined && locator.strict !== false)
+        ? 2
+        : MAX_CANDIDATES + 1;
       const ids = key === 'css' ? await this.#query(frame, this.#selector(locator.css))
-        : await this.#prefiltered(frame, key, locator[key], mode);
+        : await this.#prefiltered(frame, key, locator[key], mode, stopAfter);
       candidates = ids.map(nodeId => ({ nodeId }));
-      if (key !== 'css') {
-        const matches = matcher(locator[key], locator.match ?? (key === 'label' ? 'exact' : 'substring'));
-        const matching = [];
-        for (const target of candidates) {
-          const info = await this.describe(frame, target);
-          if (matches(info[key]) && (key !== 'text' || (info.visible && !info.childText.some(matches)))) matching.push(target);
-        }
-        candidates = matching;
-      }
     }
     if (all) return { frame, targets: candidates };
     if (locator.index === undefined && locator.strict !== false && candidates.length > 1) {

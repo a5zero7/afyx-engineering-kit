@@ -128,8 +128,8 @@ for extension in "$HOME"/.vscode/extensions/google.google-antigravity-* "$HOME"/
 claude_version="$(tool_version claude --version || true)"
 claude_extension=false
 claude_state='CLAUDE_HOST_NOT_FOUND'
-if command -v node >/dev/null 2>&1 && [[ -f "$script_dir/afyx-provider-inventory.mjs" ]]; then
-  claude_host_json="$(node "$script_dir/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+if command -v node >/dev/null 2>&1 && [[ -f "$script_dir/afyx-lifecycle-probe.mjs" ]]; then
+  claude_host_json="$(node "$script_dir/afyx-lifecycle-probe.mjs" --json 2>/dev/null || true)"
   if [[ "$claude_host_json" == *'"extensionPresent":true'* ]]; then claude_extension=true; fi
   parsed_state="$(printf '%s' "$claude_host_json" | grep -Eo '"state":"[A-Z0-9_]+"' | head -n 1 | sed -E 's/^"state":"//; s/"$//')"
   [[ -n "$parsed_state" ]] && claude_state="$parsed_state"
