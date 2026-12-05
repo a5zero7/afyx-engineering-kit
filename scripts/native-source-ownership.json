@@ -2805,7 +2805,7 @@
     {
       "path": "scripts/afyx-claude-desktop.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e1912d59adec02a4ce008bec3a82d35b5da102f79fd2ee1c3be9d5849bf5a74f",
+      "reviewedSha256": "27462fffd84ebda504c8fa07ba07479b770e6d21baed72d7b3e7e8fd1590296c",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {

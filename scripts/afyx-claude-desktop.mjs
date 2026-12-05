@@ -187,9 +187,11 @@ export function claudeDesktopRunning({ platform = process.platform, procRoot = '
     if (platform === 'linux') {
       if (!isDirectory(procRoot)) return null;
       const isDesktopPath = value =>
-        /(?:^|\/)(?:claude-desktop|AnthropicClaude)(?:\/|$|\.AppImage)/i.test(value)
-        || /\/Claude\.app\/Contents\/MacOS\/Claude/i.test(value)
-        || /\/claude-desktop\/.*app\.asar/i.test(value);
+        value.startsWith('/') && (
+          /\/(?:claude-desktop|AnthropicClaude)(?:\/|$|\.AppImage)/i.test(value)
+          || /\/Claude\.app\/Contents\/MacOS\/Claude/i.test(value)
+          || /\/claude-desktop\/.*app\.asar/i.test(value)
+        );
       for (const entry of readdirSync(procRoot)) {
         if (!/^\d+$/.test(entry)) continue;
         try {
@@ -198,7 +200,7 @@ export function claudeDesktopRunning({ platform = process.platform, procRoot = '
             if (isDesktopPath(exe)) return true;
           } catch { /* exe may be unreadable or absent in fixtures */ }
           const cmdline = readFileSync(join(procRoot, entry, 'cmdline'), 'utf8');
-          if (cmdline.split('\0').some(arg => arg && isDesktopPath(arg))) return true;
+          if (cmdline.split('\0').slice(0, 2).some(arg => arg && isDesktopPath(arg))) return true;
         } catch { /* process may exit concurrently */ }
       }
       return false;

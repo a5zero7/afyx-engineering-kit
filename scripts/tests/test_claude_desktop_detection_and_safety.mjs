@@ -134,6 +134,7 @@ test('F-05: claudeDesktopRunning inspects /proc/[pid]/exe and cmdline on Linux a
   const procDir = join(root, 'proc');
   file(join(procDir, '101', 'comm'), 'claude\n');
   file(join(procDir, '101', 'cmdline'), '/usr/local/bin/claude\0--version\0');
+  file(join(procDir, '102', 'cmdline'), '/usr/bin/node\0/tmp/afyx-provider-integration.mjs\0--providers\0claude-desktop\0');
   assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: procDir }), false);
   file(join(procDir, '202', 'cmdline'), '/opt/claude-desktop/claude-desktop\0');
   assert.equal(claudeDesktopRunning({ platform: 'linux', procRoot: procDir }), true);
