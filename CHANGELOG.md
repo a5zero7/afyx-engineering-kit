@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2] - 2026-12-05
+
+- **AFYX-398:** Menjalankan masking elemen editable `_hideEditableEverywhere`/`_restoreEditableEverywhere` dengan `internal: true` dan `Promise.allSettled` (`<= 10` perintah agen untuk 600 input, fail-closed `BROWSER_MASK_FAILED` saat restore gagal), menjadikan `prefilterElements` tahap-1 sebagai superset sejati `innerText` tahap-2 (hapus whitespace, lowercase, hapus anchor `^`/`$`), memisahkan batas scan 100k ke `BROWSER_LOCATOR_SCAN_LIMIT`, serta melaporkan `>=2 matches` saat terpotong pada `stopAfter = 2`.
+- **AFYX-399:** Menormalkan opsi `authorize` (array menjadi string comma-separated) di `afyx-lifecycle-probe.mjs` dan `afyx-provider-integration.mjs`, menambahkan root bawaan otomatis dari `AFYX_INSTALL_ROOT`/`~/.afyx` serta exit code `2` untuk flag tidak dikenal pada `parseArgs`, dan menyelaraskan verifikasi `afyx_workflow` di `verify.sh`.
+- **AFYX-400:** Memulihkan UTF-8 BOM pada `uninstall.ps1`, mengeraskan deteksi proses Claude Desktop Linux melalui `/proc/<pid>/exe` dan `/proc/<pid>/cmdline`, memeriksa ulang `budgetChars` ACE setelah ekspansi `skippedExpiredDigests`, menyertakan detail provider terblokir pada output `PARTIAL` di `uninstall.sh`, menghapus ekspor tidak terpakai dari `scripts/browser/evidence.mjs`, dan mendokumentasikan kode error baru.
+- Versi Graph standalone tetap `1.2.1`.
+
 ## [1.4.1] - 2026-12-04
 
 - **AFYX-395:** Memperkuat masking capture berbasis CDP `DOM.getDocument({ depth: -1, pierce: true })` untuk menjangkau closed shadow root dan node editable pada halaman 60.000+ node secara kebal terhadap override `Element.prototype.matches`, serta menambahkan prefilter locator dua tahap untuk halaman 50.000 node dengan pemetaan `BROWSER_LOCATOR_TIMEOUT`.

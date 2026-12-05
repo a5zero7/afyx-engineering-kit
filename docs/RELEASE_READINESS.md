@@ -1,5 +1,14 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.4.2 — Perbaikan Lifecycle Probe, Masking Batch, Locator, & P2 (`AFYX-398`–`AFYX-400`)
+
+| Gerbang | Bukti dan syarat |
+|---|---|
+| AFYX-398 | Masking batch internal (`internal: true`, `<= 10` perintah agen untuk 600 input, `Promise.allSettled`, fail-closed `BROWSER_MASK_FAILED`) dan prefilter superset tahap-1 (`BROWSER_LOCATOR_SCAN_LIMIT`, `>=2 matches`) lulus regresi `test_browser_*.mjs` (48/48). |
+| AFYX-399 | Normalisasi `authorize`, root bawaan `AFYX_INSTALL_ROOT`, exit code `2` untuk flag tidak dikenal, serta penyelarasan `afyx_workflow` pada `verify.sh` lulus `test_lifecycle_probe.mjs`. |
+| AFYX-400 | Pemulihan UTF-8 BOM `uninstall.ps1`, deteksi Linux `/proc/<pid>/exe` + `/proc/<pid>/cmdline`, pemeriksaan ulang `budgetChars` ACE pasca-`skippedExpiredDigests`, detail `PARTIAL` `uninstall.sh`, pembersihan `evidence.mjs`, dan pembaruan dokumen kontrak lulus seluruh regresi dan gerbang wajib. |
+| Distribusi | Kandidat `1.4.2` memerlukan `DEV_CI`, `MAIN_CI`, dan `TAG_CI` pada SHA yang sama, provenance npm, paritas byte 3-arah, serta smoke publik terisolasi sebelum pembaruan instalasi harian. |
+
 ## V1.4.1 — Hardening Audit #6 dan Optimasi (`AFYX-395`–`AFYX-397`)
 
 | Gerbang | Bukti dan syarat |
