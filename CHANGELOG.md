@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0] - 2026-12-08
+
+- **AFYX-408 (`AFYX-409`–`AFYX-413`) — Adaptive Intelligence & Universal Usage Intelligence:**
+  - **AIEO Execution & Retrieval (`AFYX-410`):** Menambahkan eksekusi batch hop-0 terbatas pada kapabilitas baca yang aman (`NON_BATCHABLE_CAPABILITIES` & mutasi tetap berurutan dengan isolasi kegagalan parsial), penggabungan rentang baris `MassiveContextNavigator` (1x open/read, batas byte ketat), serta pemadatan diagnostik `CliCompactor` bebas ANSI/CR/noise JSON dengan perlindungan head+tail dan `ROOT_CAUSE`.
+  - **Memory Trust Boundary & Policy (`AFYX-411`):** Memperketat `AfyxEngineeringMemory.promoteLearning()` agar memverifikasi pengikatan konten kandidat (`candidateContentHash`/`candidateKey`), `WorkLedger` proyek kanonik (menutup celah tumpang-tindih `ledgerId`/`affectedFiles`/`key` saja serta memeriksa root lintas proyek pada `workspace.root`), penegakan `hostTrust` khusus opsi host tepercaya di `afyx-capability-orchestrator.mjs`, dan aktivasi `forge-advice` advisori berbasis fase (A8 tetap diblokir).
+  - **Universal Afyx Usage Intelligence (`AFYX-412`, `AFYX-413`):** Mengonsolidasikan `afyx-usage-intelligence` dengan artefak netral (`install-afyx-usage-intelligence.ps1`, `afyx-usage-doctor.ps1`, `afyx-usage-pricing.json`, `AFYX_USAGE_DEBUG`, `docs/AFYX_USAGE_INTELLIGENCE.md`), dukungan lintas provider (`codex`, `claude`, `antigravity` dengan pelaporan `NOT_AVAILABLE` jujur), atribusi outcome tugas melalui `afyx-context/src/usage.js`, dan kompatibilitas mundur `codex-usage-tracking` tanpa double-counting.
+- Versi Graph standalone tetap `1.2.1` dan versi komponen `Afyx Usage Intelligence` tetap `1.0.0`.
+
 ## [1.5.0] - 2026-12-07
 
 - **AFYX-401 (`AFYX-402`–`AFYX-407`):** Meluncurkan AFYX Adaptive Engineering System (AES) secara terkonsolidasi sebagai kapabilitas baru yang tetap kompatibel mundur:

@@ -29,6 +29,14 @@ function importContextModule(fileName) {
   return import(`../afyx-context/src/${fileName}`);
 }
 
+const NON_BATCHABLE_CAPABILITIES = new Set([
+  'afyx-work-ledger',
+  'afyx-engineering-memory',
+  'afyx-native-execution',
+  'afyx-usage-intelligence',
+  'codex-usage-tracking',
+]);
+
 import {
   PRODUCT_INVENTORY,
 } from './afyx-modular-integration.mjs';
@@ -184,6 +192,10 @@ function isSameComponent(id1, id2) {
 }
 
 function pickCandidate(canonicalId, aliasId, discovery, modularRuntimePlan) {
+  const canonicalAvail = discovery?.capabilities?.[canonicalId]?.available === true;
+  const aliasAvail = discovery?.capabilities?.[aliasId]?.available === true;
+  if (canonicalAvail && !aliasAvail) return canonicalId;
+  if (aliasAvail && !canonicalAvail) return aliasId;
   const canonicalInstalled = discovery?.capabilities?.[canonicalId]?.installed === true;
   const aliasInstalled = discovery?.capabilities?.[aliasId]?.installed === true;
   if (aliasInstalled && !canonicalInstalled) return aliasId;
@@ -203,6 +215,7 @@ function providerAllows(componentId, capability, provider, providerPermissions, 
   if (!providerMeta) return false;
   const declaredProviders = metadata?.providers;
   if (declaredProviders && !declaredProviders.includes(provider)) return false;
+  if (componentId === 'codex-usage-tracking' && provider !== 'codex') return false;
   if (componentId === 'afyx-forge') {
     return providerPermissions?.[componentId] === true;
   }
@@ -660,7 +673,8 @@ export function resolveAfyxCapabilityRoute(options = {}) {
     // Context is a downstream dependent capability of Graph evidence.
     // Do not schedule Context in initial requests; it will be scheduled dynamically
     // only when the actual Graph result is eligible (>20KB) and available.
-    if (componentId === 'afyx-context' && classification.relational && classification.contextOptimization) {
+    if (componentId === 'afyx-context' && classification.relational && classification.contextOptimization &&
+        !['afyx-work-ledger', 'afyx-engineering-memory', 'afyx-impact-simulator', 'afyx-env-preflight', 'afyx-db-inspector'].includes(task.capability)) {
       continue;
     }
     requests.push(makeRequest({ task, componentId, discovery, budgets, reason }));
@@ -796,12 +810,19 @@ function getBuiltinLazyAdapter(componentId, capability) {
           nav = new MassiveContextNavigator(canonicalWorkspace);
           navigatorCache.set(canonicalWorkspace, nav);
         }
-        const query = req.payload?.query || (typeof req.payload === 'string' ? req.payload : 'context');
         const opts = typeof req.payload === 'object' && req.payload ? { ...req.payload } : {};
-        nav.indexWorkspace({ includeDirs: opts.includeDirs });
         if (Number.isSafeInteger(req.budgetLimits?.maxContextBytes)) {
           opts.maxContextBytes = Math.min(opts.maxContextBytes || req.budgetLimits.maxContextBytes, req.budgetLimits.maxContextBytes);
         }
+        if (Array.isArray(opts.ranges) || Array.isArray(opts.files)) {
+          const rangeReqs = Array.isArray(opts.files)
+            ? opts.files
+            : opts.ranges.map((item) => (typeof item === 'string' ? { path: item } : item));
+          const out = nav.retrieveLineRanges(rangeReqs, opts);
+          return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
+        }
+        const query = req.payload?.query || (typeof req.payload === 'string' ? req.payload : 'context');
+        nav.indexWorkspace({ includeDirs: opts.includeDirs });
         const out = nav.retrieveContext(query, opts);
         return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
@@ -843,9 +864,18 @@ function getBuiltinLazyAdapter(componentId, capability) {
         const { AfyxEngineeringMemory } = await importContextModule('memory.js');
         const memory = new AfyxEngineeringMemory({ projectRoot: workspace });
         const payload = typeof req.payload === 'object' && req.payload ? req.payload : {};
+        const trustedHostAuth = req.hostTrust?.trustedVerifier === true ? { trustedVerifier: true } : { untrustedCaller: true };
         if (payload.action === 'record') {
-          const item = memory.record(payload);
+          const item = memory.record(payload, trustedHostAuth);
           return { status: 'SUCCESS', output: { action: 'record', item }, evidence: [item] };
+        }
+        if (payload.action === 'recordLearning') {
+          const item = memory.recordLearning(payload, trustedHostAuth);
+          return { status: 'SUCCESS', output: { action: 'recordLearning', item }, evidence: [item] };
+        }
+        if (payload.action === 'promoteLearning') {
+          const item = memory.promoteLearning(payload.key, { ...(payload.proof || {}), projectRoot: payload.proof?.projectRoot ?? workspace }, trustedHostAuth);
+          return { status: 'SUCCESS', output: { action: 'promoteLearning', item }, evidence: [item] };
         }
         const items = memory.retrieve({
           query: payload.query || (typeof req.payload === 'string' ? req.payload : req.intent || ''),
@@ -853,12 +883,16 @@ function getBuiltinLazyAdapter(componentId, capability) {
           symbols: payload.symbols ?? [],
           limit: payload.limit ?? 5,
           verifyFreshness: payload.verifyFreshness !== false,
+          verifiedOnly: payload.action === 'retrieveVerified' || payload.verifiedOnly === true,
+          excludeConflicts: payload.excludeConflicts === true,
+          sourceRevision: payload.sourceRevision ?? null,
         });
-        return { status: 'SUCCESS', output: { action: 'retrieve', items, formatted: memory.formatForContext(items) }, evidence: items };
+        return { status: 'SUCCESS', output: { action: payload.action === 'retrieveVerified' ? 'retrieveVerified' : 'retrieve', items, formatted: memory.formatForContext(items) }, evidence: items };
       }
       return null;
     };
   }
+  if (componentId === 'codex-usage-tracking' && provider !== 'codex') return false;
   if (componentId === 'afyx-forge') {
     return async (req) => {
       const workspace = req.workspaceIdentity || process.cwd();
@@ -876,7 +910,40 @@ function getBuiltinLazyAdapter(componentId, capability) {
         const out = validator.validate(relPath, typeof req.payload === 'object' ? req.payload : {});
         return { status: 'SUCCESS', output: out, evidence: [out] };
       }
+      if (cap === 'forge-advice' || req.taskType === 'forge-advice') {
+        const { evaluatePhaseCompactionPolicy, recommendFailurePolicy } = await import('../afyx-forge/src/policy.js');
+        const p = typeof req.payload === 'object' && req.payload ? req.payload : {};
+        const compactionAdvice = evaluatePhaseCompactionPolicy({
+          phase: p.phase ?? 'implement',
+          contextBytes: p.contextBytes ?? 0,
+          maxContextBytes: p.maxContextBytes ?? req.budgetLimits?.maxContextBytes ?? 65536,
+          hasCriticalDiagnostics: p.hasCriticalDiagnostics === true,
+          recoverable: p.recoverable !== false,
+        });
+        const failureAdvice = p.failureState ? recommendFailurePolicy(p.failureState) : null;
+        const out = { advisoryOnly: true, compactionAdvice, ...(failureAdvice ? { failureAdvice } : {}) };
+        return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
+      }
       return null;
+    };
+  }
+  if (componentId === 'afyx-usage-intelligence' || componentId === 'codex-usage-tracking') {
+    return async (req) => {
+      const cap = req.capability || capability;
+      const { createUsageAnalytics } = await importContextModule('usage.js');
+      const p = typeof req.payload === 'object' && req.payload ? req.payload : {};
+      const analytics = createUsageAnalytics();
+      if (p.taskOutcome) analytics.recordTaskOutcome(p.taskOutcome);
+      const outcomeList = Array.isArray(p.taskOutcomes) ? p.taskOutcomes : (Array.isArray(p.tasks) ? p.tasks : []);
+      for (const item of outcomeList) analytics.recordTaskOutcome(item);
+      const summary = analytics.summarizeTasks();
+      const out = {
+        componentId,
+        provider: req.candidateProviders?.[0] || 'unknown',
+        mode: 'PASSIVE_OBSERVABILITY_ONLY',
+        taskSummary: summary,
+      };
+      return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
     };
   }
   return null;
@@ -953,6 +1020,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
   let envelopeBytes = 0;
   let duplicateInvocationsAvoided = 0;
   let toolCalls = 0;
+  let batchDispatches = 0;
   let contextBudgetExceeded = false;
   const invokedTools = [], loadedTools = [], details = new Map();
   const justified = new Set(route.requests.map((request) => request.targetComponentId));
@@ -986,61 +1054,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     });
   }
 
-  while (queue.length > 0) {
-    let request = queue.shift();
-    if (route.classification.peerImpact && request.targetComponentId === 'afyx-forge') {
-      const sourceResult = results.findLast(item => item.status === 'EXECUTED' &&
-        item.output?.producer && (
-          (item.componentId === 'afyx-context' && item.output.contract === 'AfyxContractEvidenceDigest/v1') ||
-          (item.componentId === 'afyx-graph' && item.output.contract === 'AfyxCrossRepoContractImpact/v1')));
-      request = Object.freeze({ ...request, sourceResult: sourceResult ?? null });
-    }
-    const key = dedupeKey(request);
-    if (seen.has(key)) {
-      duplicateInvocationsAvoided += 1;
-      results.push(nonExecutedResult(request, 'SUPPRESSED', 'DUPLICATE_REQUEST'));
-      continue;
-    }
-    seen.add(key);
-
-    if (request.hopCount > route.budgets.maxHops) {
-      results.push(nonExecutedResult(request, 'BLOCKED', 'HOP_BUDGET_EXHAUSTED'));
-      continue;
-    }
-    if (toolCalls >= route.budgets.maxToolCalls) {
-      results.push(nonExecutedResult(request, 'BLOCKED', 'TOOL_CALL_BUDGET_EXHAUSTED'));
-      continue;
-    }
-    if (performance.now() - startedAt >= route.budgets.maxExecutionMs) {
-      results.push(nonExecutedResult(request, 'BLOCKED', 'EXECUTION_TIME_BUDGET_EXHAUSTED'));
-      continue;
-    }
-    const remainingContextBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
-    if (remainingContextBytes <= 0) {
-      results.push(nonExecutedResult(request, 'BLOCKED', 'CONTEXT_BUDGET_EXHAUSTED'));
-      contextBudgetExceeded = true;
-      break;
-    }
-    const discovered = activeDiscovery.capabilities[request.targetComponentId];
-    const isUniversalSubcap = UNIVERSAL_CAPABILITIES.includes(request.capability) &&
-      UNIVERSAL_CAPABILITY_HOSTS[request.capability] === request.targetComponentId;
-    if (!discovered?.available || (!isUniversalSubcap && discovered.capability !== request.capability)) {
-      results.push(nonExecutedResult(request, 'BLOCKED', 'CAPABILITY_NOT_AVAILABLE'));
-      continue;
-    }
-    let adapter = isUniversalSubcap
-      ? (adapters[request.capability] ?? getBuiltinLazyAdapter(request.targetComponentId, request.capability))
-      : (adapters[request.targetComponentId] ??
-        (ALIAS_MAP[request.targetComponentId] ? adapters[ALIAS_MAP[request.targetComponentId]] : undefined) ??
-        adapters[request.capability]);
-    if (typeof adapter !== 'function') {
-      adapter = getBuiltinLazyAdapter(request.targetComponentId, request.capability);
-    }
-    if (typeof adapter !== 'function') {
-      results.push(nonExecutedResult(request, 'DEGRADED', 'ADAPTER_NOT_PROVIDED'));
-      continue;
-    }
-
+  const invokeSingleRequest = async (request, adapter) => {
     const invocationStartedAt = performance.now();
     let result;
     let timeout;
@@ -1068,7 +1082,6 @@ export async function executeAfyxCapabilityRoute(options = {}) {
           const bytes = Buffer.byteLength(encoded);
           if (schemaBytes + contextBytes + bytes > route.budgets.maxContextBytes) throw new Error('SCHEMA_CONTEXT_BUDGET_EXHAUSTED');
           schemaBytes += bytes;
-          // Snapshot host data; adapter mutations cannot affect another request.
           details.set(request.targetComponentId, JSON.parse(encoded));
           loadedTools.push(request.targetComponentId);
           capabilityDetails = details.get(request.targetComponentId);
@@ -1077,11 +1090,18 @@ export async function executeAfyxCapabilityRoute(options = {}) {
         toolCalls += 1;
         adapterStarted = true;
         invokedTools.push(request.targetComponentId);
-        // Synchronous subprocess adapters must receive the remaining deadline;
-        // an AbortController timer cannot interrupt spawnSync on the event loop.
-        const remainingMs = Math.max(1, Math.floor(route.budgets.maxExecutionMs - (performance.now() - startedAt)));
+        const remainingMsInner = Math.max(1, Math.floor(route.budgets.maxExecutionMs - (performance.now() - startedAt)));
         const remBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
-        return adapter({ ...request, budgetLimits: { ...request.budgetLimits, maxExecutionMs: remainingMs, maxContextBytes: remBytes } }, { signal: controller.signal, capabilityDetails });
+        const trustedHost = options.trustedCapabilities?.[request.targetComponentId]?.trustedVerifier === true ||
+          options.hostMetadata?.trustedVerifier === true;
+        return adapter(
+          {
+            ...request,
+            hostTrust: trustedHost ? { trustedVerifier: true } : undefined,
+            budgetLimits: { ...request.budgetLimits, maxExecutionMs: remainingMsInner, maxContextBytes: remBytes },
+          },
+          { signal: controller.signal, capabilityDetails },
+        );
       };
       const invokePromise = invoke().finally(() => { invokeSettled = true; });
       invokePromise.catch(() => {});
@@ -1102,6 +1122,128 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     } finally {
       clearTimeout(timeout);
     }
+    return result;
+  };
+
+  const resolveExecutableAdapter = (request) => {
+    const discovered = activeDiscovery.capabilities[request.targetComponentId];
+    const isUniversalSubcap = UNIVERSAL_CAPABILITIES.includes(request.capability) &&
+      UNIVERSAL_CAPABILITY_HOSTS[request.capability] === request.targetComponentId;
+    if (!discovered?.available || (!isUniversalSubcap && discovered.capability !== request.capability)) {
+      return { blockedReason: 'CAPABILITY_NOT_AVAILABLE', adapter: null };
+    }
+    let adapter = isUniversalSubcap
+      ? (adapters[request.capability] ?? getBuiltinLazyAdapter(request.targetComponentId, request.capability))
+      : (adapters[request.targetComponentId] ??
+        (ALIAS_MAP[request.targetComponentId] ? adapters[ALIAS_MAP[request.targetComponentId]] : undefined) ??
+        adapters[request.capability]);
+    if (typeof adapter !== 'function') {
+      adapter = getBuiltinLazyAdapter(request.targetComponentId, request.capability);
+    }
+    if (typeof adapter !== 'function') {
+      return { degradedReason: 'ADAPTER_NOT_PROVIDED', adapter: null };
+    }
+    return { adapter };
+  };
+
+  while (queue.length > 0) {
+    // Bounded concurrent dispatch for independent hop-0 capabilities (AIEO-01A)
+    const remainingBudgetNow = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+    const remainingToolBudget = route.budgets.maxToolCalls - toolCalls;
+    const batchEligible = options.batchExecution !== false &&
+      queue.length >= 2 &&
+      !route.classification.peerImpact &&
+      typeof options.loadCapabilityDetails !== 'function' &&
+      remainingToolBudget >= 2 &&
+      remainingBudgetNow >= 2048 &&
+      performance.now() - startedAt < route.budgets.maxExecutionMs;
+
+    const preparedBatch = [];
+    if (batchEligible) {
+      const batchTargets = new Set();
+      let hasGraphInBatch = false;
+      const maxBatchSize = Math.min(3, remainingToolBudget, queue.length);
+      for (let i = 0; i < queue.length && preparedBatch.length < maxBatchSize; i++) {
+        const cand = queue[i];
+        const key = dedupeKey(cand);
+        if (cand.hopCount !== 0 || cand.hopCount > route.budgets.maxHops || seen.has(key) || cand.dependsOn) break;
+        if (cand.effect === 'mutation' || NON_BATCHABLE_CAPABILITIES.has(cand.capability) || NON_BATCHABLE_CAPABILITIES.has(cand.targetComponentId)) break;
+        if (batchTargets.has(cand.targetComponentId)) break;
+        if (hasGraphInBatch && cand.targetComponentId === 'afyx-context') break;
+        const resolved = resolveExecutableAdapter(cand);
+        if (!resolved.adapter) break;
+        if (cand.targetComponentId === 'afyx-graph') hasGraphInBatch = true;
+        batchTargets.add(cand.targetComponentId);
+        seen.add(key);
+        preparedBatch.push({ request: cand, adapter: resolved.adapter });
+      }
+      if (preparedBatch.length >= 2) {
+        queue.splice(0, preparedBatch.length);
+        batchDispatches += 1;
+      } else {
+        // Restore seen key if fewer than 2 items qualified for concurrent batch
+        for (const item of preparedBatch) seen.delete(dedupeKey(item.request));
+        preparedBatch.length = 0;
+      }
+    }
+
+    let executedBatch = null;
+    if (preparedBatch.length >= 2) {
+      executedBatch = await Promise.all(
+        preparedBatch.map(async ({ request, adapter }) => ({
+          request,
+          result: await invokeSingleRequest(request, adapter),
+        })),
+      );
+    } else {
+      let request = queue.shift();
+      if (route.classification.peerImpact && request.targetComponentId === 'afyx-forge') {
+        const sourceResult = results.findLast(item => item.status === 'EXECUTED' &&
+          item.output?.producer && (
+            (item.componentId === 'afyx-context' && item.output.contract === 'AfyxContractEvidenceDigest/v1') ||
+            (item.componentId === 'afyx-graph' && item.output.contract === 'AfyxCrossRepoContractImpact/v1')));
+        request = Object.freeze({ ...request, sourceResult: sourceResult ?? null });
+      }
+      const key = dedupeKey(request);
+      if (seen.has(key)) {
+        duplicateInvocationsAvoided += 1;
+        results.push(nonExecutedResult(request, 'SUPPRESSED', 'DUPLICATE_REQUEST'));
+        continue;
+      }
+      seen.add(key);
+
+      if (request.hopCount > route.budgets.maxHops) {
+        results.push(nonExecutedResult(request, 'BLOCKED', 'HOP_BUDGET_EXHAUSTED'));
+        continue;
+      }
+      if (toolCalls >= route.budgets.maxToolCalls) {
+        results.push(nonExecutedResult(request, 'BLOCKED', 'TOOL_CALL_BUDGET_EXHAUSTED'));
+        continue;
+      }
+      if (performance.now() - startedAt >= route.budgets.maxExecutionMs) {
+        results.push(nonExecutedResult(request, 'BLOCKED', 'EXECUTION_TIME_BUDGET_EXHAUSTED'));
+        continue;
+      }
+      const remainingContextBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+      if (remainingContextBytes <= 0) {
+        results.push(nonExecutedResult(request, 'BLOCKED', 'CONTEXT_BUDGET_EXHAUSTED'));
+        contextBudgetExceeded = true;
+        break;
+      }
+      const resolved = resolveExecutableAdapter(request);
+      if (resolved.blockedReason) {
+        results.push(nonExecutedResult(request, 'BLOCKED', resolved.blockedReason));
+        continue;
+      }
+      if (resolved.degradedReason) {
+        results.push(nonExecutedResult(request, 'DEGRADED', resolved.degradedReason));
+        continue;
+      }
+      executedBatch = [{ request, result: await invokeSingleRequest(request, resolved.adapter) }];
+    }
+
+    let stopDueToBudget = false;
+    for (const { request, result } of executedBatch) {
     let finalResult = result;
     const remainingEnvelopeBudget = Math.max(0, route.budgets.maxContextBytes - envelopeBytes - schemaBytes);
     let resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(finalResult), 'utf8');
@@ -1197,6 +1339,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     }
     if (contextBytes + schemaBytes > route.budgets.maxContextBytes || envelopeBytes + schemaBytes >= route.budgets.maxContextBytes && contextBudgetExceeded) {
       contextBudgetExceeded = true;
+      stopDueToBudget = true;
       break;
     }
 
@@ -1311,6 +1454,8 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       if (forgeIndex < 0) queue.push(nextRequest);
       else queue.splice(forgeIndex, 0, nextRequest);
     }
+    }
+    if (stopDueToBudget) break;
   }
 
   const executedCapabilities = results.filter((result) => result.executionStatus === 'EXECUTED').length;
@@ -1330,6 +1475,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       selectedCapabilities: route.requests.length,
       executedCapabilities,
       toolCalls,
+      batchDispatches,
       contextBytes,
       envelopeBytes,
       contextBudgetExceeded,

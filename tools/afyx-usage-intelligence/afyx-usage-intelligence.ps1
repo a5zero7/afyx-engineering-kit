@@ -5,18 +5,23 @@ param(
     [switch]$Json,
     [switch]$CollectLocalProviders,
     [string]$ClaudeProjectsRoot,
-    [string]$GeminiSessionRoot
+    [string]$GeminiSessionRoot,
+    [string]$StateDir = '',
+    [string]$PricingPath = '',
+    [string]$TaskOutcomesPath = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$Providers = @($Providers | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 $modulePath = Join-Path $PSScriptRoot 'AfyxUsageIntelligence.psm1'
 Import-Module $modulePath -Force -ErrorAction Stop | Out-Null
 
 $report = Get-AfyxUniversalUsageReport -Providers $Providers -IncludeEstimates:$IncludeEstimates `
-    -CollectLocalProviders:$CollectLocalProviders -ClaudeProjectsRoot $ClaudeProjectsRoot -GeminiSessionRoot $GeminiSessionRoot
+    -CollectLocalProviders:$CollectLocalProviders -ClaudeProjectsRoot $ClaudeProjectsRoot -GeminiSessionRoot $GeminiSessionRoot `
+    -StateDir $StateDir -PricingPath $PricingPath -TaskOutcomesPath $TaskOutcomesPath
 
 if ($Json) {
     $report | ConvertTo-Json -Depth 8

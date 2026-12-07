@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadExpertGuidance } from './afyx-expert-guidance.mjs';
 
 export const AFYX_HOST_ADAPTERS_CONTRACT = 'AfyxHostAdapters/v1';
@@ -713,6 +713,53 @@ export function createInstalledHostAdapters({
         evidence: [
           { kind: 'telemetry-mode', value: 'PASSIVE_NON_BLOCKING' },
           { kind: 'telemetry-tool', value: 'TOOL_PRESENT' },
+        ],
+        followUpRequests: [],
+      };
+    },
+
+    /**
+     * Universal provider-agnostic host adapter for Afyx Usage Intelligence.
+     */
+    'afyx-usage-intelligence': async (request) => {
+      const provider = request.candidateProviders?.[0] || 'unknown';
+      const usageCandidatePaths = [
+        join(resolvedInstallRoot, 'context', 'current', 'src', 'usage.js'),
+        fileURLToPath(new URL('./afyx-context/src/usage.js', import.meta.url)),
+        fileURLToPath(new URL('../afyx-context/src/usage.js', import.meta.url)),
+      ];
+      const usageModulePath = usageCandidatePaths.find((candidate) => existsSync(candidate)) ?? null;
+      let taskSummary = { status: 'NOT_MEASURED' };
+      const payload = request.payload && typeof request.payload === 'object' ? request.payload : {};
+      if (usageModulePath && (payload.taskOutcome || Array.isArray(payload.taskOutcomes))) {
+        const { createUsageAnalytics } = await import(pathToFileURL(usageModulePath).href);
+        const analytics = createUsageAnalytics();
+        if (payload.taskOutcome) analytics.recordTaskOutcome(payload.taskOutcome);
+        if (Array.isArray(payload.taskOutcomes)) {
+          for (const item of payload.taskOutcomes) analytics.recordTaskOutcome(item);
+        }
+        taskSummary = analytics.summarizeTasks();
+      }
+      const codexToolReady = provider === 'codex' && Boolean(codexToolFile && existsSync(codexToolFile));
+      const telemetryStatus = provider === 'codex'
+        ? (codexToolReady ? 'PASSIVE_OBSERVABILITY_ONLY' : 'TOOL_NOT_INSTALLED')
+        : 'NOT_AVAILABLE';
+      return {
+        status: 'SUCCESS',
+        output: {
+          contract: 'afyx-usage/v1',
+          component: 'afyx-usage-intelligence',
+          provider,
+          telemetryRecorded: false,
+          telemetryStatus,
+          toolAvailable: codexToolReady,
+          mode: 'PASSIVE_OBSERVABILITY_ONLY',
+          taskAttribution: taskSummary,
+        },
+        contextBytes: 96,
+        evidence: [
+          { kind: 'telemetry-mode', value: 'PASSIVE_NON_BLOCKING' },
+          { kind: 'provider-coverage', value: `${provider}:${telemetryStatus}` },
         ],
         followUpRequests: [],
       };

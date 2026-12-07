@@ -19,7 +19,7 @@
     {
       "path": "afyx-context/src/cli-compactor.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "02cd7bda7d705afe620a7a1aaa598808f35e99674c1543ef378167a184ec0775",
+      "reviewedSha256": "19a7c813d6362e4d0d4b4a3fab37284b86192bea5101a229be54d6d465f36bf2",
       "evidence": "Pure Node.js terminal output compactor with fail-closed secure private spill directories, true chunk streaming to disk, honest truncation flags, and spill recovery (AFYX-329)."
     },
     {
@@ -127,13 +127,13 @@
     {
       "path": "afyx-context/src/massive-context.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b396a0b4c41ffb8f9aa453a44129ffb22956301b1b75ab89ce9bef013792eaca",
+      "reviewedSha256": "cb854564c46bfaab66acb2d6e1d09ec6ce9b03632006fa0e91a5c1347d2d113b",
       "evidence": "Out-of-core massive context navigator with byte-accurate line offset tracking across CRLF/LF and multibyte UTF-8 boundaries, coarse metadata indexing, and path containment (AFYX-329)."
     },
     {
       "path": "afyx-context/src/memory.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9bc44f8aee4cb43dbeacefa6cc2853af2483ed08f17f9aa16d29dc80548fe8ae",
+      "reviewedSha256": "42d00a899270ee38f483a9d2d318e09fedc442e75bbc3a4e497b0c5de2cb7c43",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -169,7 +169,7 @@
     {
       "path": "afyx-context/src/usage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b1b33b913e67c1aca5d99c0a1ecefbde7c8f3f8f9da8e9840182689623369e19",
+      "reviewedSha256": "536ec19cce7449a61763b7485fff06f79362b3d08b807b7b36796f2384f521ba",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -235,7 +235,7 @@
     {
       "path": "afyx-forge/src/policy.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "15d9b15b3047f2bec9da6d3c4b8cfa90e3803a19d4333608cc1a04647682bf28",
+      "reviewedSha256": "a26f4e2234936c8fb244fff44f93f224b72d2153b98766f95c8c67b18128559f",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -2769,25 +2769,25 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "bd194eb2aeaca997bcaa4e74b04d6aa1dd5947c66944d86357382e7e5dba1d4e",
+      "reviewedSha256": "263a23b2d5b1a07ad9a1053b42d558a36440476d28318e0407111b646f1c0d88",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "384e9946dc8fe8b37a9003213bacc48be39ce59e5b1f4180b71e92a7d7fa8456",
+      "reviewedSha256": "385936bb079ffe53983662c513da5f9466779a5d6ffbf5a2ae3627a1d665d473",
       "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362)."
     },
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6e606e521e08f7eb57811d97c91825815903b583b303c3524ec34d79fe3f4bac",
+      "reviewedSha256": "c79cece505fd1bdcd9395573c84b7c233fbd7b0f7b42699ed71e2d7e98b6bc1d",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "13b065d25de8c1e6724c195ec699ec94bb45f954b9c1e8141a3c2f0e9ffc5c5b",
+      "reviewedSha256": "c950d23706e8675379eef80ee5033603985c5504ae4bfca06eef86a6ed1caa7f",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -2799,7 +2799,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4873df337b06b99151de096e36c06d541ddb8a72ac022f287d9f02ce138e8057",
+      "reviewedSha256": "9a1efb4476472f73f38548e23c4569d30131bac5d5c3974c3277cc97026ecb7e",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {
@@ -2919,7 +2919,7 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7e25c454c2edc4d4a38497e4472f21d47c70b8c77396a95753b0d5997889d404",
+      "reviewedSha256": "cc3b10fabbd326ee91ef073039c44d5cf1aa805bc3daa632d682de318d91b072",
       "evidence": "MB16 AFYX-283: reviewed bounded Engineering Expert selection, lexical domain hints, and host ceiling consumption; no external logic imported."
     },
     {
@@ -3003,7 +3003,7 @@
     {
       "path": "scripts/afyx-modular-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "58577affb5ff94f69ceef235038bf0718ffb8947864153a37098a6d92689b03e",
+      "reviewedSha256": "3a485d2bcecbb0e59a0a5ae2d27c2974f563d03b05683ab9dd09dea754be8825",
       "evidence": "Universal modular runtime with complete authority matrix for 8 universal native tools across codex, antigravity, and claude (AFYX-329)."
     },
     {
@@ -3165,7 +3165,7 @@
     {
       "path": "scripts/components.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2919bb806173814a65c10b0c283982fa63c7b23c968055cce0dacd58e5ea791a",
+      "reviewedSha256": "1cdc98a08e10be781a76d285c0c90d085dcf54dd3f69eead4a85e1c93e7de504",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -3315,49 +3315,49 @@
     {
       "path": "tools/afyx-usage-intelligence/AfyxUsageIntelligence.psm1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2e46f3d16e032e7bc1c2794cc59fbdbeb9b76496220aff55ba8ac6c67249afc1",
+      "reviewedSha256": "cadf45a85181640d377d305cf0b8f06ba1f71cfe513057aaf62bd4b0e9069149",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "tools/afyx-usage-intelligence/CodexUsage.psm1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c1f40a9b195b6fe4fea5fec3cd657c6c7796a33d621796c40433fcbcf9ec238f",
+      "reviewedSha256": "ca7f22155c18f5ab972ee5ea4cdf9633a0b72b66118f09163e76db5db0d9b206",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c7d58015d60b9622ae36f37e4d58b35589e4ce1e6feb4a45147409ffd74ce434",
+      "reviewedSha256": "06274a2fc39a72a95c792063db3d5fa829c17c524c99a2dc454623f322821a51",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ddcef4c1f8f4d677ca2f3e7ac5c7c714e08655a2b005dfd3ca0e2ee042a64f13",
+      "reviewedSha256": "9188f438ea70df852aceddb6be4ca218b23930b4c683790bb93c76bd29672cae",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8a9b25a0d546bfb7c6ce41be95d073430cfaddbb8ed86d8e50f8e9dc8459990a",
+      "reviewedSha256": "bf6aa4f3c5a7396062f3c3729c81082b34a5d029152902dd46969a1e864a0f2d",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "879ce6974e0dd2f474a43ca05bc86531e80375fc3ac4032bc5f0cadb8dc79aff",
+      "reviewedSha256": "e7d94be313033d524ebc7cd4e5e417dcde9ab395f297d4ae01450761afcddd5a",
       "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository."
     },
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "09c7e2a4eaac94205ae605f7c33076aa410612913a72ab35dc8e446ba0c08ee0",
+      "reviewedSha256": "bd0114c584b60296aadad463ca6b93e76bfb16f061e92a198e1bbbd993c76dd2",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "80cbd305b1c2b2524388f74c0f47350467ec64d2ae387fc7b6304b66cd11a403",
+      "reviewedSha256": "f5fe159d4c3059a5a0cf66a1738d397e87d62061fb9df1b7a5931d380fb2ba35",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     }
   ]

@@ -1,5 +1,7 @@
 # Afyx Codex Usage Tracking
 
+> **Catatan Konsolidasi (`afyx-usage-intelligence`):** Kemampuan lintas provider dan utilitas netral (`afyx-usage-intelligence.ps1`, `afyx-usage-doctor.ps1`, `afyx-usage-pricing.json`, `afyx-usage-latest.json`, `install-afyx-usage-intelligence.ps1`, serta env `AFYX_USAGE_DEBUG`) didokumentasikan pada [docs/AFYX_USAGE_INTELLIGENCE.md](AFYX_USAGE_INTELLIGENCE.md). Dokumen ini mempertahankan spesifikasi teknis jalur kompatibilitas Codex (`codex-usage-tracking`).
+
 **Windows-only optional local telemetry tool.** It is registered in the Kit as
 `codex-usage-tracking`, selected by the `full` preset on Windows, or by an
 explicit supported installation option. It is not a required dependency for

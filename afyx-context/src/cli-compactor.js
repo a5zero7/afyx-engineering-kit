@@ -83,41 +83,115 @@ function truncateUtf8Bytes(text, maxBytes) {
   return text.slice(0, end);
 }
 
+function sliceTailUtf8Bytes(text, maxBytes) {
+  if (maxBytes <= 0) return '';
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  let start = Math.max(0, text.length - maxBytes);
+  while (start < text.length && Buffer.byteLength(text.slice(start), 'utf8') > maxBytes) {
+    start += Math.max(1, Math.floor((Buffer.byteLength(text.slice(start), 'utf8') - maxBytes) / 3));
+  }
+  if (start > 0 && start < text.length && text.charCodeAt(start) >= 0xdc00 && text.charCodeAt(start) <= 0xdfff) {
+    start += 1;
+  }
+  return text.slice(start);
+}
+
+function normalizeTerminalControl(text) {
+  if (!text) return '';
+  const noEsc = String(text)
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b[@-Z\\-_]/g, '');
+  if (!noEsc.includes('\r')) return noEsc;
+  return noEsc
+    .split('\n')
+    .map((segment) => {
+      if (!segment.includes('\r')) return segment;
+      const parts = segment.split('\r');
+      for (let i = parts.length - 1; i >= 0; i--) {
+        if (parts[i].length > 0) return parts[i];
+      }
+      return '';
+    })
+    .join('\n');
+}
+
+function isBenignZeroErrorLine(line) {
+  if (!/\b0\s+(?:errors?|failures?|failed|warnings?|issues?)\b/i.test(line)) return false;
+  const cleaned = line.replace(/\b0\s+(?:errors?|failures?|failed|warnings?|issues?)\b/gi, '');
+  return !/\b(?:error|fail(?:ed|ure)?|exception|fatal|panic)\b/i.test(cleaned);
+}
+
+function isStructuredInfoNoiseLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return false;
+  if (/"(?:statusCode|status)"\s*:\s*5\d\d/.test(trimmed)) return false;
+  if (/"level"\s*:\s*(?:10|20|30|"(?:trace|debug|info)")\b/i.test(trimmed)
+    && !/"(?:error|err|exception|fatal|panic|stack)"\s*:/i.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
 function createFailureCollector(maxBytes) {
-  const lines = [];
-  let usedBytes = 0;
+  const head = [];
+  const tail = [];
+  const headBudget = Math.max(128, Math.floor(maxBytes * 0.35));
+  const tailBudget = Math.max(128, maxBytes - headBudget - 96);
+  let headBytes = 0;
+  let tailBytes = 0;
   let omittedLines = 0;
+  let totalSeen = 0;
+  let headFull = false;
+
   return {
-    get count() { return lines.length; },
-    get totalSeen() { return lines.length + omittedLines; },
+    get count() { return head.length + tail.length; },
+    get totalSeen() { return totalSeen; },
     get truncated() { return omittedLines > 0; },
     push(line) {
       const text = String(line ?? '');
-      if (usedBytes >= maxBytes) {
+      totalSeen += 1;
+      if (!headFull) {
+        const sep = head.length > 0 ? 1 : 0;
+        const needed = sep + Buffer.byteLength(text, 'utf8');
+        if (headBytes + needed <= headBudget) {
+          head.push(text);
+          headBytes += needed;
+          return;
+        }
+        headFull = true;
+      }
+      const lineBytes = Buffer.byteLength(text, 'utf8');
+      if (lineBytes > tailBudget) {
         omittedLines += 1;
+        const clipped = sliceTailUtf8Bytes(text, tailBudget);
+        if (clipped) {
+          tail.length = 0;
+          tail.push(clipped);
+          tailBytes = Buffer.byteLength(clipped, 'utf8');
+        }
         return;
       }
-      const sep = lines.length > 0 ? 1 : 0;
-      const needed = sep + Buffer.byteLength(text, 'utf8');
-      if (usedBytes + needed <= maxBytes) {
-        lines.push(text);
-        usedBytes += needed;
-      } else {
-        const remaining = maxBytes - usedBytes - sep;
-        const clipped = truncateUtf8Bytes(text, remaining);
-        if (clipped) {
-          lines.push(clipped);
-          usedBytes += sep + Buffer.byteLength(clipped, 'utf8');
-        }
+      tail.push(text);
+      tailBytes += (tail.length > 1 ? 1 : 0) + lineBytes;
+      while (tail.length > 1 && tailBytes > tailBudget) {
+        const removed = tail.shift();
+        tailBytes -= Buffer.byteLength(removed, 'utf8') + 1;
         omittedLines += 1;
       }
     },
     join() {
-      if (lines.length === 0) return '';
-      const body = lines.join('\n');
-      return omittedLines > 0
-        ? `${body}\n... [${omittedLines} failure line(s) truncated/omitted within ${maxBytes}-byte diagnostic budget]`
-        : body;
+      if (head.length === 0 && tail.length === 0) return '';
+      if (tail.length === 0 && omittedLines === 0) return head.join('\n');
+      if (omittedLines === 0 && headBytes + tailBytes + 1 <= maxBytes) {
+        return [...head, ...tail].join('\n');
+      }
+      const marker = `... [${omittedLines} failure line(s) truncated/omitted within ${maxBytes}-byte diagnostic budget (head+tail preserved)] ...`;
+      const parts = [];
+      if (head.length) parts.push(head.join('\n'));
+      parts.push(marker);
+      if (tail.length) parts.push(tail.join('\n'));
+      return parts.join('\n');
     },
   };
 }
@@ -140,18 +214,20 @@ export class CliCompactor {
   }
 
   _boundCompactedBody(body, spillFilePath) {
-    if (Buffer.byteLength(body, 'utf8') <= this.maxCompactedBytes) {
+    const markerBytes = Buffer.byteLength(`${COMPACTED_OUTPUT_MARKER}\n\n`, 'utf8');
+    const footerBytes = spillFilePath ? Buffer.byteLength(`\n\n[Raw output spilled to: ${spillFilePath}]`, 'utf8') : 0;
+    const effectiveMax = Math.max(256, this.maxCompactedBytes - markerBytes - footerBytes);
+    if (Buffer.byteLength(body, 'utf8') <= effectiveMax) {
       return { text: body, outputBounded: false };
     }
     const notice = spillFilePath
       ? `\n\n... [Compacted output bounded to ${this.maxCompactedBytes} bytes; inspect verified spill for full diagnostics] ...\n\n`
       : `\n\n... [Compacted output bounded to ${this.maxCompactedBytes} bytes; raw spill unavailable] ...\n\n`;
-    const budget = Math.max(256, this.maxCompactedBytes - Buffer.byteLength(notice, 'utf8'));
-    const headLen = Math.floor(budget * 0.6);
-    const tailLen = Math.max(128, budget - headLen);
-    const head = Buffer.from(body, 'utf8').subarray(0, headLen).toString('utf8');
-    const buf = Buffer.from(body, 'utf8');
-    const tail = buf.subarray(Math.max(0, buf.length - tailLen)).toString('utf8');
+    const budget = Math.max(128, effectiveMax - Buffer.byteLength(notice, 'utf8'));
+    const headLen = Math.floor(budget * 0.45);
+    const tailLen = Math.max(64, budget - headLen);
+    const head = truncateUtf8Bytes(body, headLen);
+    const tail = sliceTailUtf8Bytes(body, tailLen);
     return { text: `${head}${notice}${tail}`, outputBounded: true };
   }
 
@@ -279,24 +355,25 @@ export class CliCompactor {
     let compactedBody = '';
     let failuresPreserved = 0;
 
-    if (command.includes('vitest') || rawOutput.includes('RUN  v') || rawOutput.includes('Test Files')) {
-      const res = this._compactVitest(rawOutput);
+    const cleanOutput = normalizeTerminalControl(rawOutput);
+    if (command.includes('vitest') || cleanOutput.includes('RUN  v') || cleanOutput.includes('Test Files')) {
+      const res = this._compactVitest(cleanOutput);
       compactedBody = res.text;
       failuresPreserved = res.failuresCount;
-    } else if (command.includes('node --test') || rawOutput.includes('\u2139 pass') || rawOutput.includes('\u2139 fail')) {
-      const res = this._compactNodeTest(rawOutput);
+    } else if (command.includes('node --test') || cleanOutput.includes('\u2139 pass') || cleanOutput.includes('\u2139 fail')) {
+      const res = this._compactNodeTest(cleanOutput);
       compactedBody = res.text;
       failuresPreserved = res.failuresCount;
-    } else if (command.includes('pytest') || rawOutput.includes('==== test session starts ====')) {
-      const res = this._compactPytest(rawOutput);
+    } else if (command.includes('pytest') || cleanOutput.includes('==== test session starts ====')) {
+      const res = this._compactPytest(cleanOutput);
       compactedBody = res.text;
       failuresPreserved = res.failuresCount;
     } else if (command.includes('git diff') || command.includes('git log') || command.includes('git status')) {
-      const res = this._compactGit(rawOutput);
+      const res = this._compactGit(cleanOutput);
       compactedBody = res.text;
       failuresPreserved = 0;
     } else {
-      const res = this._compactGeneric(rawOutput);
+      const res = this._compactGeneric(cleanOutput);
       compactedBody = res.text;
       failuresPreserved = res.failuresCount;
     }
@@ -730,29 +807,47 @@ export class CliCompactor {
   }
 
   _compactGeneric(output) {
-    const lines = output.split(/\r?\n/);
-    if (lines.length <= 50) {
+    const rawLines = output.split(/\r?\n/);
+    const lines = rawLines.filter((l) => !isStructuredInfoNoiseLine(l));
+    const filteredNoise = rawLines.length - lines.length;
+    if (lines.length <= 50 && filteredNoise === 0) {
       return { text: output, failuresCount: 0 };
     }
 
-    const errors = [];
+    const failureCollector = createFailureCollector(Math.max(256, Math.floor(this.maxCompactedBytes * 0.65)));
+    let errorCount = 0;
+    let inErrorTrace = false;
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (/error|fail|exception|fatal|panic/i.test(l)) {
-        errors.push({ lineIndex: i + 1, text: l });
+      if (!isBenignZeroErrorLine(l) && /error|fail(?:ed|ures?)?|exception|fatal|panic/i.test(l)) {
+        errorCount += 1;
+        inErrorTrace = true;
+        failureCollector.push(`[L${i + 1}] ${l}`);
+      } else if (inErrorTrace && /^\s+at\s+/.test(l)) {
+        failureCollector.push(`  ${l.trim()}`);
+      } else {
+        inErrorTrace = false;
       }
     }
 
-    const firstLines = lines.slice(0, 15).join('\n');
-    const lastLines = lines.slice(-15).join('\n');
+    const firstCount = failureCollector.count > 0 ? 2 : 10;
+    const lastCount = failureCollector.count > 0 ? 2 : 10;
+    const firstLines = lines.slice(0, firstCount).join('\n');
+    const lastLines = lines.slice(-lastCount).join('\n');
+    const compactedCount = Math.max(0, lines.length - (firstCount + lastCount));
+    const noiseNote = filteredNoise > 0 ? `; ${filteredNoise} info/debug JSON lines filtered` : '';
 
-    let body = `${firstLines}\n\n... [${lines.length - 30} lines compacted] ...\n\n${lastLines}`;
-    if (errors.length > 0) {
-      // Keep failure lines available even without raw recovery.
-      const displayErrors = errors.map((e) => `[L${e.lineIndex}] ${e.text}`).join('\n');
-      body += `\n\n[Preserved Error Lines (${errors.length})]:\n${displayErrors}`;
+    if (failureCollector.count > 0) {
+      const failureSection = `[Preserved Failure Diagnostics (${errorCount}${failureCollector.truncated ? ', head+tail bounded' : ''})]:\n${failureCollector.join()}`;
+      const contextSection = lines.length <= 4
+        ? lines.join('\n')
+        : `${firstLines}\n... [${compactedCount} lines compacted${noiseNote}] ...\n${lastLines}`;
+      return { text: `${failureSection}\n\n${contextSection}`, failuresCount: errorCount };
     }
 
-    return { text: body, failuresCount: errors.length };
+    const body = lines.length <= 20
+      ? lines.join('\n')
+      : `${firstLines}\n\n... [${compactedCount} lines compacted${noiseNote}] ...\n\n${lastLines}`;
+    return { text: body, failuresCount: errorCount };
   }
 }

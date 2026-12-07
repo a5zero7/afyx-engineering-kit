@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.5.0.** Bounded release scope. Check the Git tag and
+**Kit version 1.6.0.** Bounded release scope. Check the Git tag and
 npm registry for publication status. The Kit tarball includes Windows
 PowerShell scripts and a Graph command launcher. Verify its source
 revision and SHA-256 before running it.
@@ -77,9 +77,9 @@ capability is selected only when relevant, healthy, and authorized.
 ### Platform services and supporting utilities
 
 The cross-platform **installer, updater, verifier, doctor, and capability router**
-are shared Kit infrastructure, **not separate products**. Optional Windows
-[Afyx Codex Usage Tracking](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/CODEX_USAGE_TRACKER.md) is a seventh registered
-observability utility, not one of the six primary engineering products.
+are shared Kit infrastructure, **not separate products**. Optional
+[Afyx Usage Intelligence](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_USAGE_INTELLIGENCE.md) (termasuk alias kompatibilitas Windows
+[Afyx Codex Usage Tracking](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/CODEX_USAGE_TRACKER.md)) adalah utilitas observabilitas terdaftar ketujuh, bukan salah satu dari enam produk rekayasa utama.
 
 The [component registry](scripts/components.json) is authoritative for
 installable IDs, presets, supported platforms, and ownership. Consult the
@@ -87,7 +87,7 @@ installable IDs, presets, supported platforms, and ownership. Consult the
 
 ## Kit and component versions
 
-The Kit version is `1.5.0`. Independent component versions
+The Kit version is `1.6.0`. Independent component versions
 track their individual CLI and contract compatibility. The Kit version tracks
 distribution and installer releases, so a component can retain its version
 while the Kit evolves. Check the release notes for distribution status.

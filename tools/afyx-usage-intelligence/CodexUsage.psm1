@@ -503,7 +503,9 @@ function Invoke-AfyxUsagePresentation {
     }
 
     if (-not $LatestUsagePath) {
-        $LatestUsagePath = Join-Path $CodexHome 'tools\codex-usage-latest.json'
+        $neutralLatest = Join-Path $CodexHome 'tools\afyx-usage-latest.json'
+        $legacyLatest = Join-Path $CodexHome 'tools\codex-usage-latest.json'
+        $LatestUsagePath = if (Test-Path -LiteralPath $neutralLatest -PathType Leaf) { $neutralLatest } else { $legacyLatest }
     }
 
     # 2. Quiet handling of missing files

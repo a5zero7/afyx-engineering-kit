@@ -2,7 +2,7 @@
 param(
     [string]$CodexHome = $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }),
     [string]$SessionRoot,
-    [string]$PricingPath = (Join-Path $PSScriptRoot 'codex-usage-pricing.json'),
+    [string]$PricingPath = $(if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'afyx-usage-pricing.json') -PathType Leaf) { Join-Path $PSScriptRoot 'afyx-usage-pricing.json' } else { Join-Path $PSScriptRoot 'codex-usage-pricing.json' }),
     [string]$LatestUsagePath,
     [ValidateRange(100, 60000)] [int]$PollMilliseconds = 750,
     [ValidateRange(0, 100)] [int]$ReplayLatestCompletedTurns = 0,

@@ -1,4 +1,4 @@
-﻿[CmdletBinding(SupportsShouldProcess)]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$SkillsRoot = (Join-Path $env:USERPROFILE '.agents\skills'),
     [Alias('Component')][string[]]$SelectedComponent = @(),
@@ -39,7 +39,7 @@ if ($All -and -not $PSBoundParameters.ContainsKey('Provider')) {
 if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 
-Write-Host 'Afyx Engineering Kit v1.5.0 — Windows uninstaller (PowerShell)'
+Write-Host 'Afyx Engineering Kit v1.6.0 — Windows uninstaller (PowerShell)'
 if ($All) {
     $RemoveProviderConfiguration = $true
     $RemoveUsageTracker = $true

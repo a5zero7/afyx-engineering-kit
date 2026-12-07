@@ -14,4 +14,4 @@ pwsh -NoProfile -File tools/afyx-usage-intelligence/afyx-usage-intelligence.ps1 
 
 Use the Kit installer or uninstaller for ownership-aware lifecycle operations.
 Hook or watcher activation requires the relevant host configuration. See the
-[installation and usage guide](../../docs/CODEX_USAGE_TRACKER.md).
+[installation and usage guide](../../docs/AFYX_USAGE_INTELLIGENCE.md) (legacy alias: [Codex guide](../../docs/CODEX_USAGE_TRACKER.md)).

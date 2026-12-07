@@ -24,6 +24,7 @@ export function createUsageAnalytics({ enabled = true, maxEvents = 10_000 } = {}
   if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 100_000) fail('USAGE_INVALID_LIMIT');
   const records = new Map();
   const modes = new Map();
+  const taskOutcomes = new Map();
   let duplicates = 0, dropped = 0;
   function record(event) {
     if (!enabled) return { status: 'DISABLED' };
@@ -87,5 +88,100 @@ export function createUsageAnalytics({ enabled = true, maxEvents = 10_000 } = {}
       totals, costKind: totals.costUsd === null ? 'unknown' : 'reported', duplicates, droppedEvents: dropped, anomalies,
       sources: [...new Set(selected.map((event) => event.source))] };
   }
-  return Object.freeze({ record, summarize, clear: () => { records.clear(); modes.clear(); duplicates = 0; dropped = 0; } });
+  function recordTaskOutcome(task = {}) {
+    if (!enabled) return { status: 'DISABLED' };
+    if (!identity(task.taskId) || !['COMPLETED', 'FAILED', 'BLOCKED'].includes(task.status)) fail('USAGE_INVALID_TASK');
+    const attemptCount = task.attemptCount ?? 1;
+    const retryCount = task.retryCount ?? Math.max(0, attemptCount - 1);
+    const reworkCount = task.reworkCount ?? 0;
+    const toolCalls = task.toolCalls ?? 0;
+    const outputBytes = task.outputBytes ?? 0;
+    const wallClockMs = task.wallClockMs ?? 0;
+    for (const n of [attemptCount, retryCount, reworkCount, toolCalls, outputBytes]) {
+      if (!Number.isSafeInteger(n) || n < 0) fail('USAGE_INVALID_COUNT');
+    }
+    if (attemptCount < 1 || !Number.isFinite(wallClockMs) || wallClockMs < 0) fail('USAGE_INVALID_COUNT');
+    const inputTokens = task.inputTokens ?? null;
+    const outputTokens = task.outputTokens ?? null;
+    const cachedInputTokens = task.cachedInputTokens ?? null;
+    const costUsd = task.costUsd ?? null;
+    for (const tok of [inputTokens, outputTokens, cachedInputTokens]) {
+      if (tok !== null && (!Number.isSafeInteger(tok) || tok < 0)) fail('USAGE_INVALID_COUNT');
+    }
+    if (costUsd !== null && (!Number.isFinite(costUsd) || costUsd < 0)) fail('USAGE_INVALID_COUNT');
+    const totalTokens = inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null;
+    const entry = Object.freeze({
+      taskId: task.taskId,
+      status: task.status,
+      attemptCount,
+      retryCount,
+      reworkCount,
+      firstAttemptSuccess: task.status === 'COMPLETED' && attemptCount === 1 && retryCount === 0,
+      wallClockMs,
+      toolCalls,
+      outputBytes,
+      inputTokens,
+      outputTokens,
+      cachedInputTokens,
+      totalTokens,
+      costUsd,
+      attributionCoverage: totalTokens !== null ? 'MEASURED' : 'NOT_MEASURED',
+    });
+    if (taskOutcomes.size >= maxEvents && !taskOutcomes.has(entry.taskId)) {
+      taskOutcomes.delete(taskOutcomes.keys().next().value);
+    }
+    taskOutcomes.set(entry.taskId, entry);
+    return { status: 'RECORDED', task: entry };
+  }
+  function summarizeTasks() {
+    if (!enabled) return { contract: USAGE_CONTRACT, status: 'DISABLED', tasksTotal: 0 };
+    const list = [...taskOutcomes.values()];
+    const n = list.length;
+    if (n === 0) {
+      return {
+        contract: USAGE_CONTRACT, status: 'NOT_MEASURED', tasksTotal: 0,
+        completedTasks: 0, failedTasks: 0, blockedTasks: 0,
+        completionRate: null, firstAttemptSuccessRate: null,
+        totalRetries: 0, totalRework: 0, avgRetriesPerTask: null, avgReworkPerTask: null,
+        avgWallClockMs: null, avgToolCallsPerTask: null, totalOutputBytes: 0,
+        bytesPerCompletedTask: null, tokensPerCompletedTask: null, costPerCompletedTaskUsd: null,
+        measurementHonesty: 'NOT_MEASURED',
+      };
+    }
+    const completed = list.filter((t) => t.status === 'COMPLETED');
+    const failed = list.filter((t) => t.status === 'FAILED');
+    const blocked = list.filter((t) => t.status === 'BLOCKED');
+    const firstAttemptHits = list.filter((t) => t.firstAttemptSuccess).length;
+    const totalRetries = list.reduce((a, b) => a + b.retryCount, 0);
+    const totalRework = list.reduce((a, b) => a + b.reworkCount, 0);
+    const totalWall = list.reduce((a, b) => a + b.wallClockMs, 0);
+    const totalTools = list.reduce((a, b) => a + b.toolCalls, 0);
+    const totalBytes = list.reduce((a, b) => a + b.outputBytes, 0);
+    const allTokensKnown = completed.length > 0 && completed.every((t) => t.totalTokens !== null);
+    const allCostsKnown = completed.length > 0 && completed.every((t) => t.costUsd !== null);
+    const completedTokens = allTokensKnown ? completed.reduce((a, b) => a + b.totalTokens, 0) : null;
+    const completedCost = allCostsKnown ? completed.reduce((a, b) => a + b.costUsd, 0) : null;
+    return {
+      contract: USAGE_CONTRACT,
+      status: 'OK',
+      tasksTotal: n,
+      completedTasks: completed.length,
+      failedTasks: failed.length,
+      blockedTasks: blocked.length,
+      completionRate: +(completed.length / n).toFixed(4),
+      firstAttemptSuccessRate: +(firstAttemptHits / n).toFixed(4),
+      totalRetries,
+      totalRework,
+      avgRetriesPerTask: +(totalRetries / n).toFixed(4),
+      avgReworkPerTask: +(totalRework / n).toFixed(4),
+      avgWallClockMs: +(totalWall / n).toFixed(2),
+      avgToolCallsPerTask: +(totalTools / n).toFixed(2),
+      totalOutputBytes: totalBytes,
+      bytesPerCompletedTask: completed.length ? Math.round(totalBytes / completed.length) : null,
+      tokensPerCompletedTask: completedTokens !== null ? Math.round(completedTokens / completed.length) : null,
+      costPerCompletedTaskUsd: completedCost !== null ? +(completedCost / completed.length).toFixed(6) : null,
+      measurementHonesty: allTokensKnown ? 'OBSERVED_TOKENS' : 'PARTIAL_OR_NOT_MEASURED',
+    };
+  }
+  return Object.freeze({ record, summarize, recordTaskOutcome, summarizeTasks, clear: () => { records.clear(); modes.clear(); taskOutcomes.clear(); duplicates = 0; dropped = 0; } });
 }

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$CodexHome = $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }),
-    [string]$PricingPath = (Join-Path $PSScriptRoot 'codex-usage-pricing.json'),
+    [string]$PricingPath = $(if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'afyx-usage-pricing.json') -PathType Leaf) { Join-Path $PSScriptRoot 'afyx-usage-pricing.json' } else { Join-Path $PSScriptRoot 'codex-usage-pricing.json' }),
     [string]$DebugLogPath,
     [ValidateRange(0, 10)] [int]$RetryCount = 3,
     [ValidateRange(0, 1000)] [int]$RetryMilliseconds = 150
@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
-$debugEnabled = [string]$env:AFYX_CODEX_USAGE_DEBUG -match '^(?i:1|true|yes|on)$'
+$debugEnabled = ([string]$env:AFYX_USAGE_DEBUG -match '^(?i:1|true|yes|on)$') -or ([string]$env:AFYX_CODEX_USAGE_DEBUG -match '^(?i:1|true|yes|on)$')
 if (-not $DebugLogPath) { $DebugLogPath = Join-Path $CodexHome 'tools\logs\codex-usage-debug.log' }
 $debugContext = [ordered]@{ hook_event = $null; session_id = $null; turn_id = $null }
 $lastStage = 'HOOK_NOT_OBSERVED'

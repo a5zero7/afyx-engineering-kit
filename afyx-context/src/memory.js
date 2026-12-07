@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { StateCoordinator } from './coordination.js';
+import { WorkLedger } from './work-ledger.js';
 export const MEMORY_CONTRACT_VERSION = 'afyx-memory-v1';
 export const DEFAULT_MAX_ITEMS = 100;
 export const MEMORY_DIR_NAME = '.afyx-context';
@@ -135,10 +136,27 @@ export class AfyxEngineeringMemory {
     }
     return { fresh: true, reason: 'SOURCE_MATCH' };
   }
-  record({ key, category, content, tags = [], source = 'manual', sensitive: isSensitive = false, invariant = false, supersede = false, allowSupersedeTrusted = false, trusted = false, sourceFiles = [], sourceDigest = null }) {
+  record({ key, category, content, tags = [], source = 'manual', sensitive: isSensitive = false, invariant = false, supersede = false, allowSupersedeTrusted = false, trusted = false, sourceFiles = [], sourceDigest = null, sourceRevision = null, ledgerId = null, promotionStatus = null, verificationRef = null, promoteVerified = false } = {}, hostOptions = {}) {
     if (!this.enabled) return null;
     if (typeof key !== 'string' || !key.trim() || typeof content !== 'string' || !content.trim()) throw new Error('Memory item requires non-empty "key" and "content" strings.');
     if (!this.allowSensitive && isSensitive) fail('MEMORY_SENSITIVE_CONTENT');
+    const untrustedCaller = Boolean(hostOptions && hostOptions.untrustedCaller === true);
+    if (untrustedCaller && (trusted === true || invariant === true || promoteVerified === true || promotionStatus === 'VERIFIED')) {
+      fail('MEMORY_UNTRUSTED_ESCALATION');
+    }
+    const wantsVerified = promoteVerified === true || promotionStatus === 'VERIFIED';
+    const hasTrustedHost = !untrustedCaller && hostOptions && typeof hostOptions === 'object' && hostOptions.trustedVerifier === true;
+    const hasProof = hasTrustedHost && (
+      (hostOptions.receipt && hostOptions.ledgerRecord && WorkLedger.inspectReceipt(hostOptions.receipt, hostOptions.ledgerRecord).verifiedAcceptance === true) ||
+      (typeof hostOptions.verificationProof === 'string' && hostOptions.verificationProof.trim().length > 0)
+    );
+    if (wantsVerified && !hasProof) fail('MEMORY_UNVERIFIED_PROMOTION');
+    const resolvedPromotion = wantsVerified && hasProof
+      ? 'VERIFIED'
+      : (promotionStatus === 'CANDIDATE' ? 'CANDIDATE' : 'RECORDED');
+    const resolvedVerificationRef = resolvedPromotion === 'VERIFIED'
+      ? (verificationRef || hostOptions.receipt?.receiptHash || hostOptions.verificationProof)
+      : null;
     const cleanFiles = Array.isArray(sourceFiles) ? sourceFiles.map((f) => String(f).trim()).filter(Boolean) : [];
     let computedSourceDigest = typeof sourceDigest === 'string' && sourceDigest ? sourceDigest : null;
     if (!computedSourceDigest && cleanFiles.length) {
@@ -151,6 +169,7 @@ export class AfyxEngineeringMemory {
       }
       if (allPresent) computedSourceDigest = hash.digest('hex');
     }
+    const targetRevision = typeof sourceRevision === 'string' && sourceRevision.trim() ? sourceRevision.trim() : null;
     const entry = {
       id: randomUUID(),
       key: key.trim(),
@@ -162,6 +181,11 @@ export class AfyxEngineeringMemory {
       invariant: invariant === true,
       trusted: trusted === true,
       status: 'ACTIVE',
+      promotionStatus: resolvedPromotion,
+      projectScope: this.projectRoot,
+      ...(typeof ledgerId === 'string' && ledgerId.trim() ? { ledgerId: ledgerId.trim() } : {}),
+      ...(resolvedVerificationRef ? { verificationRef: resolvedVerificationRef } : {}),
+      ...(targetRevision ? { sourceRevision: targetRevision } : {}),
       ...(cleanFiles.length ? { sourceFiles: cleanFiles } : {}),
       ...(computedSourceDigest ? { sourceDigest: computedSourceDigest } : {}),
       createdAt: this.now(),
@@ -205,14 +229,110 @@ export class AfyxEngineeringMemory {
       return structuredClone(entry);
     });
   }
-  retrieve({ query = '', category = null, symbols = [], limit = 5, includeSuperseded = false, verifyFreshness = false } = {}) {
+  recordLearning(params = {}, hostOptions = {}) {
+    if (!this.enabled) return null;
+    if (params.autoIngestTranscript === true) fail('MEMORY_TRANSCRIPT_INGESTION_BLOCKED');
+    const hasTrusted = Boolean(hostOptions && hostOptions.trustedVerifier === true && (hostOptions.receipt || hostOptions.verificationProof));
+    if (params.promoteVerified === true && !hasTrusted) fail('MEMORY_UNVERIFIED_PROMOTION');
+    return this.record({
+      ...params,
+      promotionStatus: params.promoteVerified === true ? 'VERIFIED' : 'CANDIDATE',
+      promoteVerified: params.promoteVerified === true,
+    }, hostOptions);
+  }
+  promoteLearning(key, proof = {}, hostOptions = {}) {
+    if (!this.enabled) return null;
+    if (typeof key !== 'string' || !key.trim()) throw new Error('promoteLearning requires a non-empty key.');
+    const hasTrusted = Boolean(hostOptions && hostOptions.trustedVerifier === true && hostOptions.untrustedCaller !== true);
+    const validLedgerProof = Boolean(
+      proof?.receipt && proof?.ledgerRecord &&
+      WorkLedger.inspectReceipt(proof.receipt, proof.ledgerRecord).verifiedAcceptance === true,
+    );
+    const validStringProof = typeof proof?.verificationProof === 'string' && proof.verificationProof.trim().length > 0;
+    if (!hasTrusted || (!validLedgerProof && !validStringProof)) fail('MEMORY_UNVERIFIED_PROMOTION');
+
+    const rootsToCheck = [
+      proof.projectRoot,
+      proof.ledgerRecord?.projectRoot,
+      proof.ledgerRecord?.workspace?.root,
+    ].filter((r) => typeof r === 'string' && r.trim().length > 0);
+    for (const rawRoot of rootsToCheck) {
+      let canonProofRoot = resolve(String(rawRoot));
+      try { if (fs.existsSync(canonProofRoot)) canonProofRoot = fs.realpathSync(canonProofRoot); } catch { fail('MEMORY_CROSS_PROJECT_PROOF'); }
+      if (canonProofRoot !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
+    }
+
+    return this.mutate((items) => {
+      const target = items.find((item) => item.key === key.trim() && (item.status ?? 'ACTIVE') === 'ACTIVE');
+      if (!target) fail('MEMORY_ITEM_NOT_FOUND');
+      if (target.status === 'CONFLICT') fail('MEMORY_CONFLICT_UNRESOLVED');
+      if (target.projectScope && target.projectScope !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
+      if (!this.checkFreshness(target).fresh) fail('MEMORY_STALE_SOURCE');
+      if (proof.candidateKey && proof.candidateKey !== target.key) fail('MEMORY_UNRELATED_RECEIPT');
+      if (proof.candidateContentHash && proof.candidateContentHash !== target.contentHash) fail('MEMORY_UNRELATED_RECEIPT');
+      if (target.sourceRevision && proof.sourceRevision && target.sourceRevision !== proof.sourceRevision) {
+        fail('MEMORY_UNRELATED_RECEIPT');
+      }
+
+      let hasKnowledgeBinding = false;
+      if (validLedgerProof) {
+        const rec = proof.ledgerRecord;
+        if (target.ledgerId && rec.ledgerId !== target.ledgerId) fail('MEMORY_UNRELATED_RECEIPT');
+
+        const normalizePath = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '');
+        const targetFiles = Array.isArray(target.sourceFiles) ? target.sourceFiles.map(normalizePath) : [];
+        const ledgerFiles = Array.isArray(rec.affectedFiles)
+          ? rec.affectedFiles.map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean).map(normalizePath)
+          : [];
+        if (targetFiles.length > 0 && !targetFiles.every((f) => ledgerFiles.includes(f))) {
+          fail('MEMORY_UNRELATED_RECEIPT');
+        }
+
+        const boundDetails = [];
+        for (const ev of (Array.isArray(rec.evidence) ? rec.evidence : [])) {
+          if (ev?.detail && typeof ev.detail === 'object') boundDetails.push(ev.detail);
+        }
+        const explicitHashes = boundDetails.map((d) => d.candidateContentHash).filter(Boolean);
+        const explicitKeys = boundDetails.map((d) => d.candidateKey).filter(Boolean);
+        if (explicitHashes.length > 0 && !explicitHashes.includes(target.contentHash)) fail('MEMORY_UNRELATED_RECEIPT');
+        if (explicitKeys.length > 0 && !explicitKeys.includes(target.key)) fail('MEMORY_UNRELATED_RECEIPT');
+
+        const ledgerEmbedsTargetHash = explicitHashes.includes(target.contentHash) ||
+          JSON.stringify(rec.evidence || []).includes(target.contentHash) ||
+          JSON.stringify(rec.decisions || []).includes(target.contentHash);
+        const proofHasExactHash = proof.candidateContentHash === target.contentHash;
+        if (!proofHasExactHash && !ledgerEmbedsTargetHash) {
+          fail('MEMORY_UNRELATED_RECEIPT');
+        }
+        hasKnowledgeBinding = true;
+      } else if (validStringProof) {
+        if (proof.candidateContentHash !== target.contentHash || proof.candidateKey !== target.key) {
+          fail('MEMORY_UNRELATED_RECEIPT');
+        }
+        hasKnowledgeBinding = true;
+      }
+
+      if (!hasKnowledgeBinding) fail('MEMORY_UNRELATED_RECEIPT');
+      target.promotionStatus = 'VERIFIED';
+      target.verificationRef = proof.receipt?.receiptHash || proof.verificationProof;
+      if (proof.ledgerRecord?.ledgerId) target.verifiedByLedger = proof.ledgerRecord.ledgerId;
+      target.verifiedAt = this.now();
+      target.updatedAt = this.now();
+      return structuredClone(target);
+    });
+  }
+  retrieve({ query = '', category = null, symbols = [], limit = 5, includeSuperseded = false, verifyFreshness = false, verifiedOnly = false, excludeConflicts = false, sourceRevision = null } = {}) {
     if (!this.enabled) return [];
     this.load();
     const tokens = String(query).toLowerCase().split(/[\s,._\-/]+/).filter((token) => token.length > 2);
     const names = Array.isArray(symbols) ? symbols.map((symbol) => String(symbol).toLowerCase()) : [];
     const catWeights = { constraint: 1.4, architecture: 1.3, decision: 1.25, convention: 1.15, pattern: 1.1, fact: 1.0 };
     return this.items
-      .filter((item) => (!category || item.category === category) && (includeSuperseded || (item.status ?? 'ACTIVE') !== 'SUPERSEDED'))
+      .filter((item) => (!category || item.category === category)
+        && (includeSuperseded || (item.status ?? 'ACTIVE') !== 'SUPERSEDED')
+        && (!excludeConflicts || (item.status ?? 'ACTIVE') !== 'CONFLICT')
+        && (!sourceRevision || !item.sourceRevision || item.sourceRevision === sourceRevision)
+        && (!verifiedOnly || item.promotionStatus === 'VERIFIED'))
       .map((item) => {
         if (verifyFreshness) {
           const f = this.checkFreshness(item);
@@ -231,7 +351,9 @@ export class AfyxEngineeringMemory {
           if (tf > 0) score += (2.2 * tf) / (tf + 1.2);
         }
         if (score > 0 || (!tokens.length && !names.length)) {
-          score = score * (catWeights[item.category] ?? 1.0) + (item.invariant ? 2 : 0);
+          const promoBoost = item.promotionStatus === 'VERIFIED' ? 1.5 : 0;
+          const conflictScale = item.status === 'CONFLICT' ? 0.5 : 1.0;
+          score = (score * (catWeights[item.category] ?? 1.0) + (item.invariant ? 2 : 0) + promoBoost) * conflictScale;
         }
         return { item, score, stale: false };
       })

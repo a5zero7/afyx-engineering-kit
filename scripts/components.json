@@ -279,7 +279,7 @@
       "version_source": "metadata.json#product_version",
       "version_required": "true",
       "providers": "codex;antigravity;claude",
-      "required_files": "CodexUsage.psm1;codex-usage-stop.ps1;codex-usage-watch.ps1;codex-usage-doctor.ps1;codex-usage-pricing.json;codex-usage-present.ps1;AfyxUsageIntelligence.psm1"
+      "required_files": "CodexUsage.psm1;codex-usage-stop.ps1;codex-usage-watch.ps1;codex-usage-doctor.ps1;codex-usage-pricing.json;codex-usage-present.ps1;AfyxUsageIntelligence.psm1;afyx-usage-doctor.ps1;afyx-usage-pricing.json;afyx-usage-intelligence.ps1;metadata.json"
     }
   ]
 }

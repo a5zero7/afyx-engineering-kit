@@ -1,5 +1,13 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.6.0 — AIEO & Konsolidasi Universal Usage Intelligence (`AFYX-408`–`AFYX-413`)
+
+| Gerbang | Bukti dan syarat |
+|---|---|
+| `AIEO` (A1–A5) | Eksekusi batch terkendali pada hop-0 yang aman (`NON_BATCHABLE_CAPABILITIES` & mutasi dikecualikan), penggabungan rentang baris terpadu dengan `1` open/read, pemadatan diagnostik `CliCompactor` bebas ANSI/noise dengan head+tail/`ROOT_CAUSE`, pengikatan trust boundary kriptografis `AfyxEngineeringMemory.promoteLearning()` + `WorkLedger` lintas proyek (tumpang-tindih `ledgerId`/`affectedFiles`/`key` semata ditolak), serta aktivasi adapter terpadu di `afyx-capability-orchestrator.mjs`. |
+| Konsolidasi `afyx-usage-intelligence` | Kemampuan netral lintas provider (`codex`, `claude`, `antigravity` eksplisit `NOT_AVAILABLE`), artefak netral (`install-afyx-usage-intelligence.ps1`, `afyx-usage-doctor.ps1`, `afyx-usage-pricing.json`, `afyx-usage-latest.json`, `AFYX_USAGE_DEBUG`), alias kompatibilitas mundur Codex tetap aktif tanpa penghitungan ganda, serta korelasi outcome tugas lokal via `afyx-context/src/usage.js`. |
+| Versi & Deferral | Rilis minor kompatibel **`1.6.0`** di atas baseline `v1.5.0` (`5a89af06`). Evaluasi model langsung (A/B/C), penerimaan host manusia eksternal, Forge otonom (A8), Expert Preview, B7 `INCONCLUSIVE`, Graph `1.2.1`, dan EXE standalone tetap ditunda. |
+
 ## V1.5.0 — AFYX Adaptive Engineering System & Final Assurance (`AFYX-401`–`AFYX-407`)
 
 | Gerbang | Bukti dan syarat |

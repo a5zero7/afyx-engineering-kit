@@ -1,4 +1,4 @@
-﻿[CmdletBinding(SupportsShouldProcess)]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$SkillsRoot = (Join-Path $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }) '.agents\skills'),
     [switch]$SkipSelfUpdate,
@@ -33,7 +33,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Write-Host 'Afyx Engineering Kit v1.5.0 — Windows updater (PowerShell)'
+Write-Host 'Afyx Engineering Kit v1.6.0 — Windows updater (PowerShell)'
 $installer = Join-Path $PSScriptRoot 'install.ps1'
 $root = $PSScriptRoot
 if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $ProviderScope -eq 'workspace' -and 'antigravity' -in $Provider) {

@@ -615,4 +615,184 @@ export class MassiveContextNavigator {
       }
     }
   }
+
+  /**
+   * Retrieves targeted discontinuous line ranges across multiple files in a single pass,
+   * performing once-per-call disk reads per unique file, coalescing overlapping/adjacent
+   * ranges, and enforcing strict path containment and UTF-8 byte limits.
+   *
+   * @param {Array<{path: string, ranges?: Array<[number, number]>}>} requests
+   * @param {object} [options]
+   * @param {number} [options.maxContextBytes=16384]
+   * @param {number} [options.mergeGap=1]
+   * @param {number} [options.maxFileBytes=2097152]
+   * @returns {object}
+   */
+  retrieveLineRanges(requests, options = {}) {
+    if (!Array.isArray(requests) || requests.length === 0) {
+      throw new TypeError('requests must be a non-empty array.');
+    }
+    const maxBytes = Number.isSafeInteger(options.maxContextBytes) && options.maxContextBytes > 0
+      ? options.maxContextBytes
+      : 16384;
+    const mergeGap = Number.isSafeInteger(options.mergeGap) && options.mergeGap >= 0 ? options.mergeGap : 1;
+    const maxFileBytes = Number.isSafeInteger(options.maxFileBytes) && options.maxFileBytes > 0
+      ? options.maxFileBytes
+      : 2 * 1024 * 1024;
+    const boundedRequests = requests.slice(0, 30);
+
+    // Group & coalesce requested ranges by logical path so each file is read at most once
+    const grouped = new Map();
+    for (const item of boundedRequests) {
+      if (!item || typeof item.path !== 'string' || !item.path.trim()) continue;
+      const key = item.path.trim();
+      if (!grouped.has(key)) grouped.set(key, []);
+      const list = Array.isArray(item.ranges) ? item.ranges : [];
+      for (const r of list) {
+        if (!Array.isArray(r) || r.length < 2) continue;
+        const s = Math.max(1, Math.floor(Number(r[0]) || 1));
+        const e = Math.max(s, Math.floor(Number(r[1]) || s));
+        grouped.get(key).push([s, e]);
+      }
+    }
+
+    const slices = [];
+    const errors = [];
+    let fileReadCount = 0;
+    let usedBytes = 0;
+    let truncated = false;
+
+    const sliceUtf8 = (text, budget) => {
+      if (budget <= 0) return '';
+      if (Buffer.byteLength(text, 'utf8') <= budget) return text;
+      let end = Math.min(text.length, budget);
+      while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > budget) {
+        end -= Math.max(1, Math.floor((Buffer.byteLength(text.slice(0, end), 'utf8') - budget) / 3));
+      }
+      if (end > 0 && end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) {
+        end -= 1;
+      }
+      return text.slice(0, end);
+    };
+
+    for (const [relPath, rawRanges] of grouped.entries()) {
+      if (usedBytes >= maxBytes) {
+        truncated = true;
+        break;
+      }
+      let canonical;
+      try {
+        const containmentOpts = { expectFile: true, mustExist: true };
+        const logicalCandidate = assertPathContained(resolve(this.logicalRoot, relPath), this.logicalRoot, containmentOpts);
+        canonical = assertPathContained(logicalCandidate, this.workspaceRoot, containmentOpts);
+      } catch (err) {
+        errors.push({ path: relPath, reason: err?.code || 'PATH_NOT_CONTAINED' });
+        continue;
+      }
+
+      let rawBuf;
+      let fd = null;
+      try {
+        fd = openSync(canonical, 'r');
+        const st = fstatSync(fd);
+        if (!st.isFile()) {
+          errors.push({ path: relPath, reason: 'NOT_A_FILE' });
+          continue;
+        }
+        if (st.size > maxFileBytes) {
+          errors.push({ path: relPath, reason: 'FILE_TOO_LARGE', sizeBytes: st.size });
+          continue;
+        }
+        rawBuf = Buffer.alloc(st.size);
+        let offset = 0;
+        while (offset < st.size) {
+          const read = readSync(fd, rawBuf, offset, st.size - offset, offset);
+          if (read <= 0) break;
+          offset += read;
+        }
+        fileReadCount += 1;
+      } catch {
+        errors.push({ path: relPath, reason: 'READ_FAILED' });
+        continue;
+      } finally {
+        if (fd !== null) {
+          try { closeSync(fd); } catch { /* ignore */ }
+        }
+      }
+
+      if (rawBuf.includes(0)) {
+        errors.push({ path: relPath, reason: 'BINARY_FILE_UNSUPPORTED' });
+        continue;
+      }
+
+      const lines = rawBuf.toString('utf8').split(/\r?\n/);
+      const totalLines = lines.length;
+      const targetRanges = rawRanges.length > 0 ? rawRanges : [[1, Math.min(totalLines, 50)]];
+      const clamped = targetRanges
+        .map(([s, e]) => [Math.min(Math.max(1, s), totalLines), Math.min(Math.max(1, e), totalLines)])
+        .filter(([s, e]) => s <= e)
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+
+      const merged = [];
+      for (const [s, e] of clamped) {
+        if (!merged.length || s > merged[merged.length - 1][1] + mergeGap) {
+          merged.push([s, e]);
+        } else {
+          merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+        }
+      }
+
+      const fileSha = sha256(rawBuf);
+      for (const [startLine, endLine] of merged) {
+        if (usedBytes >= maxBytes) {
+          truncated = true;
+          break;
+        }
+        const header = `--- ${relPath} L${startLine}-L${endLine} (of ${totalLines}) ---`;
+        const numbered = [];
+        for (let ln = startLine; ln <= endLine; ln++) {
+          numbered.push(`${ln}: ${lines[ln - 1]}`);
+        }
+        const block = `${header}\n${numbered.join('\n')}`;
+        const remaining = maxBytes - usedBytes;
+        const blockBytes = Buffer.byteLength(block, 'utf8');
+        let contentText = block;
+        let sliceTruncated = false;
+        if (blockBytes > remaining) {
+          if (remaining < Buffer.byteLength(header, 'utf8') + 16) {
+            truncated = true;
+            break;
+          }
+          contentText = sliceUtf8(block, remaining);
+          sliceTruncated = true;
+          truncated = true;
+        }
+        const actualBytes = Buffer.byteLength(contentText, 'utf8');
+        usedBytes += actualBytes;
+        slices.push({
+          path: relPath,
+          startLine,
+          endLine,
+          totalLines,
+          bytes: actualBytes,
+          truncated: sliceTruncated,
+          fileSha256: fileSha,
+          content: contentText,
+        });
+      }
+    }
+
+    return {
+      contract: MASSIVE_CONTEXT_CONTRACT,
+      mode: 'MULTI_RANGE_SLICE',
+      filesRequested: grouped.size,
+      fileReadCount,
+      slicesCount: slices.length,
+      totalBytesReturned: usedBytes,
+      withinBudget: usedBytes <= maxBytes,
+      truncated,
+      slices,
+      errors,
+    };
+  }
 }
