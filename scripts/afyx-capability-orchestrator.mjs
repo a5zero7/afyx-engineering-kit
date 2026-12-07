@@ -18,6 +18,8 @@
  * - Budget enforcement: bounded execution time, hops, tool calls, and context bytes
  */
 
+import { existsSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 import {
@@ -54,6 +56,7 @@ export const UNIVERSAL_CAPABILITY_HOSTS = Object.freeze({
   'afyx-env-preflight': 'afyx-context',
   'afyx-cli-compactor': 'afyx-context',
   'afyx-massive-context': 'afyx-context',
+  'afyx-engineering-memory': 'afyx-context',
 });
 
 export const AFYX_UNIVERSAL_INTEROP_CONTRACT = 'AfyxUniversalInterop/v1';
@@ -325,6 +328,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     (Array.isArray(hostMetadata.domains) && new Set(hostMetadata.domains).size > 1));
   const fastPathPatterns = [
     /\b(?:simple\s+edit|straightforward\s+edit|single\s+file\s+edit)\b/i,
+    /\b(?:edit\s+sederhana|ubah\s+file\s+diketahui|perbaikan\s+kecil|format\s+kode)\b/i,
     /\b(?:simple\s+formatting|code\s+format|reformat|prettier|lint\s+fix)\b/i,
     /\b(?:config\s+lookup|configuration\s+lookup|read\s+config|inspect\s+setting)\b/i,
     /\b(?:trivial\s+code\s+explanation|explain\s+this\s+function|what\s+does\s+this\s+do)\b/i,
@@ -340,10 +344,10 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     task.project?.isOdoo === true || task.explicitOdooEvidence === true || taskType.startsWith('odoo-') || /\bodoo\b/.test(intentText)));
   const graphRelationshipTask = ['callers', 'caller-analysis', 'impact', 'symbol-impact'].includes(taskType);
   const relational = graphRelationshipTask || task.needsRelationalEvidence === true ||
-    ['impact-analysis', 'cross-asset', 'relationship-analysis'].includes(taskType) ||
-    /\b(dependency|relationship|blast radius|call graph|impact analysis)\b/.test(intentText);
+    ['impact-analysis', 'cross-asset', 'relationship-analysis', 'cross-module-refactor'].includes(taskType) ||
+    /\b(dependency|relationship|blast radius|call graph|impact analysis|cross-module|refaktor|lintas modul|ketergantungan|dampak perubahan|pemanggil)\b/.test(intentText);
   const dbInspection = taskType === 'db-inspection' || task.needsDbInspection === true ||
-    task.capability === 'afyx-db-inspector' || /\b(sqlite|database inspection|inspect database|schema inspection)\b/i.test(intentText);
+    task.capability === 'afyx-db-inspector' || /\b(sqlite|database inspection|inspect database|schema inspection|inspeksi database|skema database)\b/i.test(intentText);
   const cliCompaction = taskType === 'cli-compaction' || task.needsCliCompaction === true ||
     task.capability === 'afyx-cli-compactor' || /\b(compact cli|cli compaction|compress output|terminal compaction)\b/i.test(intentText);
   const massiveContext = taskType === 'massive-context' || task.needsMassiveContext === true ||
@@ -358,8 +362,10 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     task.capability === 'afyx-impact-simulator' || /\b(impact simulation|simulate impact|blast radius simulation)\b/i.test(intentText);
   const envPreflight = taskType === 'env-preflight' || task.needsEnvPreflight === true ||
     task.capability === 'afyx-env-preflight' || /\b(env preflight|environment preflight|prerequisite check)\b/i.test(intentText);
+  const engineeringMemory = taskType === 'engineering-memory' || task.needsEngineeringMemory === true ||
+    task.capability === 'afyx-engineering-memory' || /\b(engineering memory|project memory|recall decision|memori proyek)\b/i.test(intentText);
 
-  const hasUniversalContext = dbInspection || cliCompaction || massiveContext || workLedger || impactSimulation || envPreflight;
+  const hasUniversalContext = dbInspection || cliCompaction || massiveContext || workLedger || impactSimulation || envPreflight || engineeringMemory;
   const hasUniversalForge = contractValidation || migrationPlanning;
 
   const peerImpact = graphRelationshipTask && Array.isArray(task.payload?.peerProjectPaths);
@@ -375,24 +381,34 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const usageAnalytics = taskType === 'usage-analytics';
   const github = taskType !== 'cli-automation' && (taskType === 'github-operation' || domain === 'github');
   const nativeExecution = taskType === 'cli-automation' || domain === 'local-cli';
-  const securityAudit = taskType === 'security-audit';
+  const securityAudit = taskType === 'security-audit' || task.needsSecurityAudit === true ||
+    /\b(security\s+audit|vulnerability\s+scan|audit\s+keamanan|celah\s+keamanan)\b/i.test(intentText);
+  const highRiskIntent = securityAudit || migrationPlanning || dbInspection ||
+    String(task.risk ?? '').toLowerCase() === 'high' ||
+    /\b(authentication|authorization|credential|secret|encryption|sql\s+injection|otorisasi|kredensial|enkripsi)\b/i.test(intentText);
+  const riskLevel = highRiskIntent ? 'HIGH' : (relational || architecture || contractValidation || forgeAdvice ? 'MEDIUM' : 'LOW');
   const manualSelection = Array.isArray(task.manualSelection) ? task.manualSelection.filter((id) => typeof id === 'string').slice(0, 4) : [];
   const frontendFile = /\.(?:css|scss|html|jsx|tsx|vue|svelte)$/i.test(
     String(task.filePath ?? hostMetadata.file?.path ?? '')
   );
   const ui = domain === 'ui' || taskType === 'ui-review' ||
-    (!domain && !specifiedType && frontendFile && /\b(?:accessibility|responsive|frontend|design system|ui|ux|layout)\b/.test(intentText));
+    (!domain && !specifiedType && frontendFile && /\b(?:accessibility|responsive|frontend|design system|ui|ux|layout|antarmuka|tampilan|aksesibilitas|responsif|tata letak)\b/.test(intentText));
   const customCapability = task.needsCustomCapability ?? task.customCapability ?? null;
   const customComponentId = task.customComponentId ?? null;
   const explicitSharedNeed = task.needsRelationalEvidence === true || task.needsContextOptimization === true || hasUniversalContext;
   const explicitCapabilityType = ui || graphRelationshipTask || taskType.startsWith('odoo-') || specializedType || securityAudit || architecture ||
     ['large-context', 'usage-telemetry', 'usage-analytics', 'impact-analysis', 'cross-asset', 'relationship-analysis', 'db-inspection', 'cli-compaction', 'massive-context', 'contract-validation', 'migration-planning', 'work-ledger', 'impact-simulation', 'env-preflight'].includes(taskType);
   const explicitTelemetry = task.needsTelemetry === true || task.telemetry === true || task.trackUsage === true;
-  const directSource = directSourceCandidate && !securityAudit && !ui && !explicitSharedNeed && !explicitCapabilityType && !manualSelection.length &&
+  // Risk and required evidence override triviality when necessary.
+  const directSource = directSourceCandidate && riskLevel !== 'HIGH' && !relational && !securityAudit && !ui && !explicitSharedNeed && !explicitCapabilityType && !manualSelection.length &&
     !forgeAdvice && !forgeAutonomous && !explicitTelemetry && !customCapability && !customComponentId && !hasUniversalContext && !hasUniversalForge;
+  const executionDepth = directSource ? 'DIRECT' : ((riskLevel === 'HIGH' || architecture || (relational && contextOptimization) || forgeAdvice) ? 'DEEP' : 'FOCUSED');
 
   return Object.freeze({
     directSource,
+    executionDepth,
+    riskLevel,
+    dbInspection,
     odoo,
     relational,
     peerImpact,
@@ -472,21 +488,25 @@ function selectionCandidates(task, classification, modularRuntimePlan, discovery
     }
   }
 
-  // 2. Supporting Modules (Max 2 Supporting Modules: Graph, Forge, Context)
-  const supporting = [];
+  // 2. Supporting Modules (Max 2 Supporting Modules, ranked by availability & relevance)
+  const supportingScored = [];
   if (classification.relational && (!exclusiveDomain || classification.peerImpact || task.needsRelationalEvidence === true)) {
-    supporting.push('afyx-graph');
+    const avail = discovery?.capabilities?.['afyx-graph']?.available ? 100 : 0;
+    supportingScored.push({ id: 'afyx-graph', score: avail + (classification.peerImpact ? 30 : 20) });
   }
   if (classification.forgeAdvice && !classification.forgeAutonomous) {
-    supporting.push('afyx-forge');
+    const avail = discovery?.capabilities?.['afyx-forge']?.available ? 100 : 0;
+    supportingScored.push({ id: 'afyx-forge', score: avail + (classification.riskLevel === 'HIGH' ? 25 : 10) });
   }
   if (classification.contextOptimization) {
-    supporting.push('afyx-context');
+    const avail = discovery?.capabilities?.['afyx-context']?.available ? 100 : 0;
+    supportingScored.push({ id: 'afyx-context', score: avail + (task.capability ? 28 : 15) });
   }
+  supportingScored.sort((a, b) => b.score - a.score);
 
   // Bounded supporting budget: at most 2 supporting modules per turn
-  for (const suppId of supporting.slice(0, 2)) {
-    selectedByPlanner.add(suppId);
+  for (const supp of supportingScored.slice(0, 2)) {
+    selectedByPlanner.add(supp.id);
   }
 
   // 3. Passive Telemetry (Infrastructure, not counted against active reasoning budget)
@@ -729,6 +749,16 @@ function nonExecutedResult(request, status, reason) {
   });
 }
 
+const navigatorCache = new Map();
+function compactEvidenceRef(capability, out) {
+  return [{
+    kind: 'capability-output-ref',
+    capability,
+    contract: out?.contract ?? null,
+    status: out?.status ?? out?.verificationState ?? null,
+  }];
+}
+
 function getBuiltinLazyAdapter(componentId, capability) {
   if (componentId === 'afyx-context') {
     return async (req) => {
@@ -740,30 +770,54 @@ function getBuiltinLazyAdapter(componentId, capability) {
         const relPath = req.payload?.path || req.payload?.file || (typeof req.payload === 'string' ? req.payload : 'data.sqlite');
         const out = inspector.inspectDataset(relPath, req.payload?.options || {});
         const isSuccess = out && (out.status === 'SCHEMA_INSPECTED' || out.status === 'INSPECTED' || out.status === 'HEADER_ONLY_FALLBACK');
-        return { status: isSuccess ? 'SUCCESS' : 'FAILED', output: out, evidence: [out] };
+        return { status: isSuccess ? 'SUCCESS' : 'FAILED', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-cli-compactor' || req.taskType === 'cli-compaction') {
         const { CliCompactor } = await import('../afyx-context/src/cli-compactor.js');
         const compactor = new CliCompactor();
         const raw = typeof req.payload === 'string' ? req.payload : (req.payload?.raw || req.payload?.output || '');
         const out = compactor.compact(raw, typeof req.payload === 'object' ? req.payload : {});
-        return { status: 'SUCCESS', output: out, evidence: [out] };
+        return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-massive-context' || req.taskType === 'massive-context') {
         const { MassiveContextNavigator } = await import('../afyx-context/src/massive-context.js');
-        const nav = new MassiveContextNavigator(workspace);
-        nav.indexWorkspace();
+        let canonicalWorkspace = resolve(workspace);
+        try { if (existsSync(canonicalWorkspace)) canonicalWorkspace = realpathSync.native(canonicalWorkspace); } catch { /* fallback to resolved */ }
+        let nav = navigatorCache.get(canonicalWorkspace);
+        if (!nav) {
+          if (navigatorCache.size >= 8) navigatorCache.delete(navigatorCache.keys().next().value);
+          nav = new MassiveContextNavigator(canonicalWorkspace);
+          navigatorCache.set(canonicalWorkspace, nav);
+        }
         const query = req.payload?.query || (typeof req.payload === 'string' ? req.payload : 'context');
-        const out = nav.retrieveContext(query, typeof req.payload === 'object' ? req.payload : {});
-        return { status: 'SUCCESS', output: out, evidence: [out] };
+        const opts = typeof req.payload === 'object' && req.payload ? { ...req.payload } : {};
+        nav.indexWorkspace({ includeDirs: opts.includeDirs });
+        if (Number.isSafeInteger(req.budgetLimits?.maxContextBytes)) {
+          opts.maxContextBytes = Math.min(opts.maxContextBytes || req.budgetLimits.maxContextBytes, req.budgetLimits.maxContextBytes);
+        }
+        const out = nav.retrieveContext(query, opts);
+        return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-work-ledger' || req.taskType === 'work-ledger') {
         const { WorkLedger } = await import('../afyx-context/src/work-ledger.js');
         const ledger = new WorkLedger(workspace);
-        const record = ledger.recordEntry(typeof req.payload === 'object' ? req.payload : { ledgerId: req.taskId, taskObjective: req.intent });
+        const payload = typeof req.payload === 'object' && req.payload ? req.payload : { ledgerId: req.taskId, taskObjective: req.intent };
+        if (payload.failureCheck && payload.ledgerId) {
+          const retryCheck = ledger.shouldRetryFailure(payload.ledgerId, payload.failureCheck);
+          if (!retryCheck.allow) {
+            return { status: 'FAILED', reason: 'ANTI_LOOP_IDENTICAL_FAILURE', output: retryCheck, evidence: compactEvidenceRef(cap, retryCheck) };
+          }
+        }
+        if (payload.action === 'resume' && payload.ledgerId) {
+          const resume = ledger.getResumeState(payload.ledgerId);
+          const applicability = ledger.verifyEvidenceApplicability(payload.ledgerId);
+          const out = { resume, applicability };
+          return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
+        }
+        const record = ledger.recordEntry(payload);
         const receipt = ledger.createReceipt(record.ledgerId);
         const out = { ...record, receipt };
-        return { status: 'SUCCESS', output: out, evidence: [out] };
+        return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-impact-simulator' || req.taskType === 'impact-simulation') {
         const { ImpactSimulator } = await import('../afyx-context/src/impact-simulator.js');
@@ -777,6 +831,23 @@ function getBuiltinLazyAdapter(componentId, capability) {
         const preflight = new EnvPreflight(workspace);
         const out = await preflight.runPreflight(typeof req.payload === 'object' ? req.payload : {});
         return { status: 'SUCCESS', output: out, evidence: [out] };
+      }
+      if (cap === 'afyx-engineering-memory' || req.taskType === 'engineering-memory') {
+        const { AfyxEngineeringMemory } = await import('../afyx-context/src/memory.js');
+        const memory = new AfyxEngineeringMemory({ projectRoot: workspace });
+        const payload = typeof req.payload === 'object' && req.payload ? req.payload : {};
+        if (payload.action === 'record') {
+          const item = memory.record(payload);
+          return { status: 'SUCCESS', output: { action: 'record', item }, evidence: [item] };
+        }
+        const items = memory.retrieve({
+          query: payload.query || (typeof req.payload === 'string' ? req.payload : req.intent || ''),
+          category: payload.category ?? null,
+          symbols: payload.symbols ?? [],
+          limit: payload.limit ?? 5,
+          verifyFreshness: payload.verifyFreshness !== false,
+        });
+        return { status: 'SUCCESS', output: { action: 'retrieve', items, formatted: memory.formatForContext(items) }, evidence: items };
       }
       return null;
     };
@@ -934,6 +1005,12 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       results.push(nonExecutedResult(request, 'BLOCKED', 'EXECUTION_TIME_BUDGET_EXHAUSTED'));
       continue;
     }
+    const remainingContextBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+    if (remainingContextBytes <= 0) {
+      results.push(nonExecutedResult(request, 'BLOCKED', 'CONTEXT_BUDGET_EXHAUSTED'));
+      contextBudgetExceeded = true;
+      break;
+    }
     const discovered = activeDiscovery.capabilities[request.targetComponentId];
     const isUniversalSubcap = UNIVERSAL_CAPABILITIES.includes(request.capability) &&
       UNIVERSAL_CAPABILITY_HOSTS[request.capability] === request.targetComponentId;
@@ -941,9 +1018,11 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       results.push(nonExecutedResult(request, 'BLOCKED', 'CAPABILITY_NOT_AVAILABLE'));
       continue;
     }
-    let adapter = adapters[request.targetComponentId] ??
-      (ALIAS_MAP[request.targetComponentId] ? adapters[ALIAS_MAP[request.targetComponentId]] : undefined) ??
-      adapters[request.capability];
+    let adapter = isUniversalSubcap
+      ? (adapters[request.capability] ?? getBuiltinLazyAdapter(request.targetComponentId, request.capability))
+      : (adapters[request.targetComponentId] ??
+        (ALIAS_MAP[request.targetComponentId] ? adapters[ALIAS_MAP[request.targetComponentId]] : undefined) ??
+        adapters[request.capability]);
     if (typeof adapter !== 'function') {
       adapter = getBuiltinLazyAdapter(request.targetComponentId, request.capability);
     }
@@ -956,6 +1035,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     let result;
     let timeout;
     let adapterStarted = false;
+    let invokeSettled = false;
     const controller = new AbortController();
     try {
       const remainingMs = Math.max(1, route.budgets.maxExecutionMs - (performance.now() - startedAt));
@@ -990,27 +1070,41 @@ export async function executeAfyxCapabilityRoute(options = {}) {
         // Synchronous subprocess adapters must receive the remaining deadline;
         // an AbortController timer cannot interrupt spawnSync on the event loop.
         const remainingMs = Math.max(1, Math.floor(route.budgets.maxExecutionMs - (performance.now() - startedAt)));
-        return adapter({ ...request, budgetLimits: { ...request.budgetLimits, maxExecutionMs: remainingMs } }, { signal: controller.signal, capabilityDetails });
+        const remBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+        return adapter({ ...request, budgetLimits: { ...request.budgetLimits, maxExecutionMs: remainingMs, maxContextBytes: remBytes } }, { signal: controller.signal, capabilityDetails });
       };
+      const invokePromise = invoke().finally(() => { invokeSettled = true; });
+      invokePromise.catch(() => {});
       result = normalizedAdapterResult(
         request,
-        await Promise.race([invoke(), timeoutPromise]),
+        await Promise.race([invokePromise, timeoutPromise]),
         performance.now() - invocationStartedAt,
         validTargetIds,
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      result = adapterStarted ? failedExecutionResult(request, reason, performance.now() - invocationStartedAt)
-        : Object.freeze({ ...nonExecutedResult(request, 'FAILED', reason), durationMs: performance.now() - invocationStartedAt });
+      const base = adapterStarted ? failedExecutionResult(request, reason, performance.now() - invocationStartedAt)
+        : { ...nonExecutedResult(request, 'FAILED', reason), durationMs: performance.now() - invocationStartedAt };
+      const cancellationTruth = controller.signal.aborted
+        ? (invokeSettled ? 'ABORTED_AND_SETTLED' : 'TIMEOUT_SIGNAL_SENT_UNSETTLED')
+        : 'NONE';
+      result = Object.freeze(controller.signal.aborted ? { ...base, cancellationTruth } : base);
     } finally {
       clearTimeout(timeout);
     }
-    results.push(result);
-    contextBytes += result.contextBytes;
-    if (contextBytes + schemaBytes > route.budgets.maxContextBytes) {
+    const envelopeBytes = Buffer.byteLength(JSON.stringify(result), 'utf8');
+    const accountedBytes = Math.max(result.contextBytes, envelopeBytes);
+    if (contextBytes + schemaBytes + accountedBytes > route.budgets.maxContextBytes) {
+      results.push(Object.freeze({
+        ...nonExecutedResult(request, 'BLOCKED', 'CONTEXT_BUDGET_EXHAUSTED'),
+        durationMs: result.durationMs,
+        reportedContextBytes: accountedBytes,
+      }));
       contextBudgetExceeded = true;
       break;
     }
+    results.push(result);
+    contextBytes += accountedBytes;
 
     // Process bidirectional follow-up capability requests and dynamic Graph->Context handoff
     const isGraphResult = request.targetComponentId === 'afyx-graph';

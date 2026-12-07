@@ -10,6 +10,7 @@ export const UNIVERSAL_CAPABILITIES = Object.freeze([
   'afyx-env-preflight',
   'afyx-cli-compactor',
   'afyx-massive-context',
+  'afyx-engineering-memory',
 ]);
 const OWNERS = new Set(['AFYX', 'EXTERNAL']);
 function invalid(message) {
