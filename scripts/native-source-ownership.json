@@ -175,7 +175,7 @@
     {
       "path": "afyx-context/src/work-ledger.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5c1aa628df82d61b09c0141afd7c6ddbaaafc0cabe77631405aebaf56fa02d14",
+      "reviewedSha256": "adc123e625956f7ffa5c65b2072c08f7a1743e0022e908cdb0ee1286c1628f32",
       "evidence": "Universal AFYX task, decision, and evidence work ledger with deterministic receipt generation."
     },
     {

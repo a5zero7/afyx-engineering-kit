@@ -57,8 +57,12 @@ export class WorkLedger {
   }
 
   _getLedgerPath(ledgerId) {
-    const safePrefix = String(ledgerId).replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 48) || 'entry';
-    return join(this.ledgerDir, `ledger_${safePrefix}_${sha256(String(ledgerId)).slice(0, 16)}.json`);
+    const id = String(ledgerId);
+    if (/^[a-zA-Z0-9_\-]{1,64}$/.test(id)) {
+      return join(this.ledgerDir, `ledger_${id}.json`);
+    }
+    const safePrefix = id.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 48) || 'entry';
+    return join(this.ledgerDir, `ledger_${safePrefix}_${sha256(id).slice(0, 16)}.json`);
   }
 
   _getLegacyLedgerPath(ledgerId) {
