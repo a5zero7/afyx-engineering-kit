@@ -2799,7 +2799,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "97e75684828ae89ceffe6652cbe2e1686c3996bec4fcaae3209ea88a2d55af95",
+      "reviewedSha256": "4873df337b06b99151de096e36c06d541ddb8a72ac022f287d9f02ce138e8057",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {
@@ -2931,7 +2931,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "bb765a46c05f29f8a00129f4907874c1406a3e7669d7774160b9ae3392c318b8",
+      "reviewedSha256": "ab97d7254ed733499375e3085f53c03d7a356bb160cca020ee9e3a66d4c4115c",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed single-tool capability discovery metadata, informative JSON-RPC -32601 tool-name hints without path disclosure, and bounded --browser-session-timeout-ms CLI validation."
     },
     {

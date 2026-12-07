@@ -943,6 +943,8 @@ export async function executeAfyxCapabilityRoute(options = {}) {
   const adapters = options.adapters ?? {};
   const queue = [...route.requests];
   const results = [];
+  const runtimeDiagnostics = [];
+  const runtimeDegradations = [];
   const seen = new Set();
   const scheduledComponents = new Set(route.requests.map((request) => request.targetComponentId));
   const validTargetIds = new Set(Object.keys(route.discovery.capabilities));
@@ -1101,25 +1103,99 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       clearTimeout(timeout);
     }
     let finalResult = result;
+    const remainingEnvelopeBudget = Math.max(0, route.budgets.maxContextBytes - envelopeBytes - schemaBytes);
     let resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(finalResult), 'utf8');
-    const remainingBudget = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
-    if (finalResult.status === 'EXECUTED' && finalResult.output !== null && finalResult.output !== undefined && resultEnvelopeBytes > remainingBudget) {
-      const overhead = Buffer.byteLength(JSON.stringify({ ...finalResult, output: null }), 'utf8');
-      const allowedOutputBytes = Math.max(0, remainingBudget - overhead);
-      if (allowedOutputBytes >= 64) {
+    if (resultEnvelopeBytes > remainingEnvelopeBudget) {
+      const hadOutput = finalResult.output !== null && finalResult.output !== undefined;
+      let fitted = false;
+      if (finalResult.status === 'EXECUTED' && hadOutput) {
         const rawOut = typeof finalResult.output === 'string' ? finalResult.output : JSON.stringify(finalResult.output);
-        const clipped = Buffer.from(rawOut, 'utf8').subarray(0, Math.max(0, allowedOutputBytes - 48)).toString('utf8');
-        finalResult = Object.freeze({ ...finalResult, output: Object.freeze({ truncated: true, reason: 'CONTEXT_BUDGET_EXHAUSTED', preview: clipped }) });
-      } else {
-        finalResult = Object.freeze({ ...finalResult, output: null, reason: finalResult.reason || 'CONTEXT_BUDGET_EXHAUSTED' });
+        const chars = Array.from(rawOut);
+        const buildTruncated = (preview) => Object.freeze({
+          ...finalResult,
+          output: Object.freeze({ truncated: true, reason: 'CONTEXT_BUDGET_EXHAUSTED', preview }),
+        });
+        const emptyTruncated = buildTruncated('');
+        if (Buffer.byteLength(JSON.stringify(emptyTruncated), 'utf8') <= remainingEnvelopeBudget) {
+          let lo = 0;
+          let hi = chars.length;
+          let best = emptyTruncated;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const candidate = buildTruncated(chars.slice(0, mid).join(''));
+            if (Buffer.byteLength(JSON.stringify(candidate), 'utf8') <= remainingEnvelopeBudget) {
+              best = candidate;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          finalResult = best;
+          fitted = true;
+        }
+      }
+      if (!fitted) {
+        const nullOut = Object.freeze({
+          ...finalResult,
+          output: null,
+          reason: finalResult.reason || 'CONTEXT_BUDGET_EXHAUSTED',
+        });
+        if (Buffer.byteLength(JSON.stringify(nullOut), 'utf8') <= remainingEnvelopeBudget) {
+          finalResult = nullOut;
+          fitted = true;
+        } else {
+          const compactNull = Object.freeze({
+            contract: finalResult.contract,
+            taskId: finalResult.taskId,
+            capability: finalResult.capability,
+            componentId: finalResult.componentId,
+            status: finalResult.status === 'EXECUTED' ? 'BLOCKED' : finalResult.status,
+            executionStatus: finalResult.executionStatus === 'EXECUTED' ? 'FAILED' : finalResult.executionStatus,
+            reason: finalResult.reason || 'CONTEXT_BUDGET_EXHAUSTED',
+            output: null,
+            evidence: Object.freeze([]),
+            provenance: Object.freeze({
+              observationSource: finalResult.provenance?.observationSource || 'ORCHESTRATOR_DECISION',
+              budgetTrimmed: true,
+            }),
+            durationMs: finalResult.durationMs,
+            contextBytes: 0,
+            followUpRequests: Object.freeze([]),
+          });
+          if (Buffer.byteLength(JSON.stringify(compactNull), 'utf8') <= remainingEnvelopeBudget) {
+            finalResult = compactNull;
+            fitted = true;
+          } else if (hadOutput) {
+            finalResult = compactNull;
+          }
+        }
       }
       resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(finalResult), 'utf8');
       contextBudgetExceeded = true;
+      if (!fitted && resultEnvelopeBytes > remainingEnvelopeBudget) {
+        runtimeDiagnostics.push(Object.freeze({
+          code: 'RESULT_ENVELOPE_EXCEEDS_MINIMUM_BUDGET',
+          componentId: finalResult.componentId,
+          capability: finalResult.capability,
+          resultEnvelopeBytes,
+          remainingEnvelopeBudget,
+        }));
+      }
     }
-    envelopeBytes += resultEnvelopeBytes;
-    results.push(finalResult);
-    contextBytes += finalResult.contextBytes;
-    if (contextBytes + schemaBytes > route.budgets.maxContextBytes) {
+    const canAppendWithinEnvelope = resultEnvelopeBytes <= remainingEnvelopeBudget || (finalResult.output === null && results.length === 0 && !runtimeDiagnostics.some((d) => d.code === 'RESULT_ENVELOPE_EXCEEDS_MINIMUM_BUDGET' && result.output !== null));
+    if (canAppendWithinEnvelope) {
+      envelopeBytes += resultEnvelopeBytes;
+      results.push(finalResult);
+      contextBytes += finalResult.contextBytes;
+    } else {
+      runtimeDegradations.push(Object.freeze({
+        componentId: finalResult.componentId,
+        capability: finalResult.capability,
+        reason: 'CONTEXT_BUDGET_EXHAUSTED',
+        fallback: 'RESULT_OMITTED_OVER_BUDGET',
+      }));
+    }
+    if (contextBytes + schemaBytes > route.budgets.maxContextBytes || envelopeBytes + schemaBytes >= route.budgets.maxContextBytes && contextBudgetExceeded) {
       contextBudgetExceeded = true;
       break;
     }
@@ -1242,6 +1318,8 @@ export async function executeAfyxCapabilityRoute(options = {}) {
   const degraded = contextBudgetExceeded || route.status === 'DEGRADED' || results.some((result) => ['DEGRADED', 'BLOCKED'].includes(result.status));
   return Object.freeze({
     ...route,
+    diagnostics: Object.freeze([...route.diagnostics, ...runtimeDiagnostics]),
+    degradations: Object.freeze([...route.degradations, ...runtimeDegradations]),
     discovery: activeDiscovery,
     domainAuthorities: Object.freeze(activeOwners),
     status: failed ? 'FAILED' : (degraded ? 'DEGRADED' : 'READY'),

@@ -211,3 +211,52 @@ test('B01/C02/C03: MassiveContextNavigator enforces maxBytes on first segment an
   assert.equal(staleRes.segmentsCount, 0);
   assert.ok(staleRes.staleRejected >= 1);
 });
+
+test('F01: long-path Unicode envelope and extreme minimum budget fail truthfully within serialized byte limits', async (t) => {
+  const ws = mkdtempSync(join(tmpdir(), 'afyx-f01-long-path-unicode-'));
+  t.after(() => rmSync(ws, { recursive: true, force: true }));
+
+  // 1. Long workspace path + multi-byte UTF-8 + escaped quotes still bounded <= 512 bytes
+  const resLong = await executeAfyxCapabilityRoute({
+    task: {
+      id: 't-f01-unicode-long-task-identifier',
+      taskType: 'impact-analysis',
+      needsRelationalEvidence: true,
+      workspaceIdentity: `${ws}\\nested\\${'segment_'.repeat(12)}`,
+    },
+    provider: 'codex',
+    componentStates: HEALTHY('afyx-graph'),
+    budgetLimits: { maxContextBytes: 512, maxExecutionMs: 2000 },
+    adapters: {
+      'afyx-graph': async () => ({
+        status: 'SUCCESS',
+        output: '🚀"escaped"\\' + 'é'.repeat(400),
+        contextBytes: 900,
+      }),
+    },
+  });
+  assert.equal(resLong.metrics.contextBudgetExceeded, true);
+  assert.ok(resLong.metrics.envelopeBytes <= 512, `Expected <= 512 bytes, got ${resLong.metrics.envelopeBytes}`);
+  if (typeof resLong.results[0]?.output?.preview === 'string') {
+    assert.equal(resLong.results[0].output.preview.includes('\uFFFD'), false);
+  }
+
+  // 2. Extreme small budget (< minimum metadata) never appends oversized result as bounded success
+  const resTiny = await executeAfyxCapabilityRoute({
+    task: {
+      id: 't-f01-tiny',
+      taskType: 'impact-analysis',
+      needsRelationalEvidence: true,
+      workspaceIdentity: ws,
+    },
+    provider: 'codex',
+    componentStates: HEALTHY('afyx-graph'),
+    budgetLimits: { maxContextBytes: 64, maxExecutionMs: 2000 },
+    adapters: {
+      'afyx-graph': async () => ({ status: 'SUCCESS', output: 'payload', contextBytes: 128 }),
+    },
+  });
+  assert.equal(resTiny.metrics.contextBudgetExceeded, true);
+  assert.ok(resTiny.metrics.envelopeBytes <= 64, `Expected <= 64 bytes, got ${resTiny.metrics.envelopeBytes}`);
+  assert.ok(resTiny.diagnostics.some((d) => d.code === 'RESULT_ENVELOPE_EXCEEDS_MINIMUM_BUDGET'));
+});

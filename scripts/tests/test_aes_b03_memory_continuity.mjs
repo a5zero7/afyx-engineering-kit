@@ -174,8 +174,10 @@ test('R02: orchestrator workflow enforces WorkLedger anti-loop, resume, explicit
 });
 
 async function callInstalledHostBridge(entry, args, rpcRequests, cwd = process.cwd()) {
+  const childEnv = { ...process.env };
+  delete childEnv.AFYX_PROJECT_ROOT;
   return await new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(process.execPath, [entry, ...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [entry, ...args], { cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     const responses = new Map();
     let buf = '';
     child.stdout.on('data', (chunk) => {
@@ -240,6 +242,19 @@ test('R02: installed Host Bridge MCP executes WorkLedger anti-loop, resume, Memo
     { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { action: 'resume', ledgerId: 'MCP-1' } } } } },
   ], installRoot);
   assert.ok(resNoProject[1].error, `expected fail-closed error when project context missing, got: ${JSON.stringify(resNoProject[1])}`);
+  assert.match(resNoProject[1].error.message, /PROJECT_CONTEXT_REQUIRED/);
+
+  // 0a-alias. Physical alias of installRoot (realpathSync vs lexical) must also fail closed
+  const { realpathSync } = await import('node:fs');
+  const canonicalInstallRoot = realpathSync(installRoot);
+  const resAliasInstall = await callInstalledHostBridge(entry, [
+    'serve', '--mcp', '--install-root', installRoot, '--provider', 'codex', '--authorize', 'afyx-context',
+  ], [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'r02', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { action: 'resume', ledgerId: 'MCP-1' } } } } },
+  ], canonicalInstallRoot);
+  assert.ok(resAliasInstall[1].error);
+  assert.match(resAliasInstall[1].error.message, /PROJECT_CONTEXT_REQUIRED/);
 
   // 0b. Explicit authorization denial when afyx-context is not authorized
   const resUnauth = await callInstalledHostBridge(entry, [

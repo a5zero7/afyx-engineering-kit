@@ -105,20 +105,30 @@ function parseFileUri(uri) {
   }
 }
 
-function normalizePathForComparison(value) {
+function canonicalizeExistingPath(value) {
   const resolved = resolve(value);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  if (!existsSync(resolved)) return resolved;
+  try {
+    return typeof realpathSync.native === 'function' ? realpathSync.native(resolved) : realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function normalizePathForComparison(value) {
+  const canonical = canonicalizeExistingPath(value);
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
 }
 
 function isWithinPath(parent, child) {
-  const rel = relative(resolve(parent), resolve(child));
+  const rel = relative(normalizePathForComparison(parent), normalizePathForComparison(child));
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
 function isUnscopedHostDirectory(candidate, installRoot = null) {
-  const resolved = resolve(candidate);
-  const norm = normalizePathForComparison(resolved);
-  if (dirname(resolved) === resolved) return true;
+  const canonical = canonicalizeExistingPath(candidate);
+  const norm = normalizePathForComparison(canonical);
+  if (dirname(canonical) === canonical) return true;
   const blocked = [homedir(), tmpdir()];
   if (process.platform === 'win32') {
     const winDir = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
@@ -131,8 +141,8 @@ function isUnscopedHostDirectory(candidate, installRoot = null) {
   // A directory that contains the home directory (a drive root or the users directory)
   // spans other profiles and credential stores; it is never a project scope.
   const home = homedir();
-  if (home && normalizePathForComparison(home) !== norm && isWithinPath(resolved, home)) return true;
-  if (installRoot && isWithinPath(installRoot, resolved)) return true;
+  if (home && normalizePathForComparison(home) !== norm && isWithinPath(canonical, home)) return true;
+  if (installRoot && isWithinPath(installRoot, canonical)) return true;
   return false;
 }
 
@@ -145,8 +155,19 @@ export function resolveMcpProjectRoot({
 } = {}) {
   if (pinnedProjectRoot) {
     const resolved = resolve(pinnedProjectRoot);
-    if (!existsSync(resolved) || !lstatSync(resolved).isDirectory()) {
+    let stat;
+    try {
+      stat = lstatSync(resolved);
+    } catch {
       throw new Error(`PROJECT_CONTEXT_REQUIRED: Pinned project root does not exist or is not a directory: ${resolved}`);
+    }
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw new Error(`PROJECT_CONTEXT_REQUIRED: Pinned project root does not exist or is not a directory: ${resolved}`);
+    }
+    try {
+      realpathSync(resolved);
+    } catch {
+      throw new Error(`PROJECT_CONTEXT_REQUIRED: Pinned project root cannot be canonicalized safely: ${resolved}`);
     }
     return resolved;
   }
@@ -161,7 +182,12 @@ export function resolveMcpProjectRoot({
     if (!existsSync(resolved)) continue;
     let stat;
     try { stat = lstatSync(resolved); } catch { continue; }
-    if (!stat.isDirectory()) continue;
+    if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+    try {
+      realpathSync(resolved);
+    } catch {
+      continue;
+    }
     // Client- and environment-provided roots get the same scope check as cwd:
     // a filesystem-root client URI, a home directory, or a root AFYX_PROJECT_ROOT must never
     // become the boundary for document, browser, or workflow capabilities.
