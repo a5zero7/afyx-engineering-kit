@@ -408,8 +408,9 @@ References are owner/session-bound, and retrieval verifies the stored digest.
 ## Lifecycle and safety
 
 The canonical Full preset in `scripts/components.json` selects Efficient Coding,
-Odoo Engineering, Engineering Expert, Graph, Context, Forge, and Codex Usage
-Tracking (the last component remains platform/provider-specific). Kit package
+Odoo Engineering, Graph, Context, Forge, and Codex Usage Tracking (the last
+component remains platform/provider-specific); Engineering Expert and UI Architect
+remain opt-in custom selections. Kit package versions and individual component
 versions and individual component versions follow their respective release contracts.
 
 Source self-update uses only the updater's own Git checkout. Packaged/npm sources

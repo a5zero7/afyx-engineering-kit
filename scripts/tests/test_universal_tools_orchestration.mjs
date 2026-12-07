@@ -40,7 +40,7 @@ function makeStates(availableIds = ['afyx-efficient-coding', 'afyx-context', 'af
 // 1. Universal Capability Registry & Host Mapping Truth
 // ---------------------------------------------------------------------------
 test('universal capabilities are registered and mapped to authoritative host components', () => {
-  assert.equal(UNIVERSAL_CAPABILITIES.length, 8);
+  assert.equal(UNIVERSAL_CAPABILITIES.length, 9);
   for (const cap of UNIVERSAL_CAPABILITIES) {
     const host = UNIVERSAL_CAPABILITY_HOSTS[cap];
     assert.ok(host === 'afyx-context' || host === 'afyx-forge', `Invalid host for ${cap}: ${host}`);

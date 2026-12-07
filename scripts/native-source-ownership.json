@@ -127,13 +127,13 @@
     {
       "path": "afyx-context/src/massive-context.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c5a860ef28b5f8f9578f2c0226c108af8813cda55b09867c272b200e5f3a273d",
+      "reviewedSha256": "b396a0b4c41ffb8f9aa453a44129ffb22956301b1b75ab89ce9bef013792eaca",
       "evidence": "Out-of-core massive context navigator with byte-accurate line offset tracking across CRLF/LF and multibyte UTF-8 boundaries, coarse metadata indexing, and path containment (AFYX-329)."
     },
     {
       "path": "afyx-context/src/memory.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "48f2b52f0999e49842201ceaf9c13d3cd144f51f4bff5fbc11e3e1c4ae7f00de",
+      "reviewedSha256": "9bc44f8aee4cb43dbeacefa6cc2853af2483ed08f17f9aa16d29dc80548fe8ae",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -175,7 +175,7 @@
     {
       "path": "afyx-context/src/work-ledger.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "53218ae0fc574bb76b83bec64af46dabea2fec8ee8b4c2081fb57140d8d4e7d1",
+      "reviewedSha256": "5c1aa628df82d61b09c0141afd7c6ddbaaafc0cabe77631405aebaf56fa02d14",
       "evidence": "Universal AFYX task, decision, and evidence work ledger with deterministic receipt generation."
     },
     {
@@ -2799,7 +2799,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7f40c2368d9afdb0ebf4bfbfb07e008a5f2170e01e2e0a5dfde436704cb4d691",
+      "reviewedSha256": "d36c6e11e2bb494497cda51c241f97b531198f9482e385bcfd2fb381cd13dcb3",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {
@@ -3087,7 +3087,7 @@
     {
       "path": "scripts/afyx-tool-family-routing.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7e74abd8e951c1f4b65589279c81d9f975ebb2c14dd7d063561eba562d18c4ee",
+      "reviewedSha256": "f894983cefe55a6fb02e87dce543b0d5ebf7a2d552801887750122b2cd6796e8",
       "evidence": "Tool family routing with exported universal capability constants and adaptive routing policies (AFYX-329)."
     },
     {
