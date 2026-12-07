@@ -2799,7 +2799,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d36c6e11e2bb494497cda51c241f97b531198f9482e385bcfd2fb381cd13dcb3",
+      "reviewedSha256": "33171c67c41abac0d3e9b0ff2ad47f1b1eec4cd3488a423525128dfe3c6bdf23",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {

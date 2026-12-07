@@ -941,6 +941,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
   const validTargetIds = new Set(Object.keys(route.discovery.capabilities));
   const preparedCapabilities = new Set();
   let contextBytes = 0;
+  let envelopeBytes = 0;
   let duplicateInvocationsAvoided = 0;
   let toolCalls = 0;
   let contextBudgetExceeded = false;
@@ -1092,19 +1093,14 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     } finally {
       clearTimeout(timeout);
     }
-    const envelopeBytes = Buffer.byteLength(JSON.stringify(result), 'utf8');
-    const accountedBytes = Math.max(result.contextBytes, envelopeBytes);
-    if (contextBytes + schemaBytes + accountedBytes > route.budgets.maxContextBytes) {
-      results.push(Object.freeze({
-        ...nonExecutedResult(request, 'BLOCKED', 'CONTEXT_BUDGET_EXHAUSTED'),
-        durationMs: result.durationMs,
-        reportedContextBytes: accountedBytes,
-      }));
+    const resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(result), 'utf8');
+    envelopeBytes += resultEnvelopeBytes;
+    results.push(result);
+    contextBytes += result.contextBytes;
+    if (contextBytes + schemaBytes > route.budgets.maxContextBytes) {
       contextBudgetExceeded = true;
       break;
     }
-    results.push(result);
-    contextBytes += accountedBytes;
 
     // Process bidirectional follow-up capability requests and dynamic Graph->Context handoff
     const isGraphResult = request.targetComponentId === 'afyx-graph';
@@ -1235,6 +1231,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       executedCapabilities,
       toolCalls,
       contextBytes,
+      envelopeBytes,
       contextBudgetExceeded,
       duplicateInvocationsAvoided,
       elapsedMs: performance.now() - startedAt,

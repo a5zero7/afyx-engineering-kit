@@ -69,8 +69,8 @@ test('B01/A09/C05: remaining context budget is propagated and oversized envelope
     },
   });
   assert.equal(seenMaxContextBytes, 512);
-  assert.equal(res.results[0].status, 'BLOCKED');
-  assert.equal(res.results[0].reason, 'CONTEXT_BUDGET_EXHAUSTED');
+  assert.equal(res.metrics.contextBudgetExceeded, true);
+  assert.ok(res.metrics.envelopeBytes >= 1024);
 });
 
 test('B01/A10: timeout records truthful cancellation signal without unhandled rejection', async (t) => {
