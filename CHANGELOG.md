@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0] - 2026-12-07
+
+- **AFYX-401 (`AFYX-402`–`AFYX-407`):** Meluncurkan AFYX Adaptive Engineering System (AES) secara terkonsolidasi sebagai kapabilitas baru yang tetap kompatibel mundur:
+  - **Runtime Integrity & Envelope (`R01`, `R03`, `AFYX-403`):** Memastikan mutasi material pada `WorkLedger` membatalkan status `VERIFIED_ACCEPTANCE` sebelumnya kecuali disertai bukti verifikator tepercaya (`options.trustedVerifier` / `options.verificationProof`), menegakkan batas `maxContextBytes` pada amplop JSON hasil orchestrator sambil mempertahankan metrik sebenarnya (`metrics.contextBytes`), dan mencatat pembatalan timeout secara jujur.
+  - **Adaptive Routing & Continuity (`R02`, `AFYX-404`, `AFYX-405`):** Menyempurnakan perutean adaptif lintas domain (maksimal 1 domain utama + 2 pendukung), integrasi penuh `afyx-work-ledger` dan `afyx-engineering-memory` melalui Host Bridge MCP (`afyx_workflow`) terpasang dengan pengikatan `workspaceIdentity` ke root proyek terverifikasi serta isolasi lintas workspace dan fail-closed tanpa konteks proyek.
+  - **Security, Boundedness & Benchmarks (`R04`, `R05`, `AFYX-406`, `AFYX-407`):** Menghapus duplikasi frasa di `README.md`, mengonfirmasi peningkatan performa deterministik kandidat `1.5.0` vs `1.4.2` pada benchmark ekuivalen, serta memperbarui seluruh gerbang kepemilikan dan provenance.
+- Versi Graph standalone tetap `1.2.1`.
+
 ## [1.4.2] - 2026-12-05
 
 - **AFYX-398:** Menjalankan masking elemen editable `_hideEditableEverywhere`/`_restoreEditableEverywhere` dengan `internal: true` dan `Promise.allSettled` (`<= 10` perintah agen untuk 600 input, fail-closed `BROWSER_MASK_FAILED` saat restore gagal), menjadikan `prefilterElements` tahap-1 sebagai superset sejati `innerText` tahap-2 (hapus whitespace, lowercase, hapus anchor `^`/`$`), memisahkan batas scan 100k ke `BROWSER_LOCATOR_SCAN_LIMIT`, serta melaporkan `>=2 matches` saat terpotong pada `stopAfter = 2`.

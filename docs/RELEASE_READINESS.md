@@ -1,5 +1,13 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## V1.5.0 — AFYX Adaptive Engineering System & Final Assurance (`AFYX-401`–`AFYX-407`)
+
+| Gerbang | Bukti dan syarat |
+|---|---|
+| `AFYX-402`–`AFYX-407` & `R01`–`R05` | `R01` invalidasi mutasi material `WorkLedger`, `R02` eksekusi Host Bridge MCP terpasang (`afyx-work-ledger` & `afyx-engineering-memory`, isolasi lintas proyek, fail-closed tanpa konteks proyek, pembundelan `afyx-context/src/*`), `R03` penegakan batas amplop JSON `maxContextBytes`, `R04` benchmark deterministik `1.4.2` vs `1.5.0`, dan `R05` pembersihan `README.md` lulus seluruh uji `test_aes_*.mjs` dan `afyx-context` (`114/114`). |
+| Kompatibilitas | Rilis minor `1.5.0` mempertahankan kompatibilitas mundur CLI, preset (`minimal`, `recommended`, `custom`, `full`), serta antarmuka `afyx_workflow` dan `afyx_capabilities`. |
+| Distribusi | Kandidat `1.5.0` memerlukan `DEV_CI` (`8/8`), `MAIN_CI` (`5/5`), dan `TAG_CI` (`4/4`) pada SHA yang sama, provenance npm, paritas byte 3-arah, smoke publik terisolasi, serta pembaruan instalasi harian Owner. |
+
 ## V1.4.2 — Perbaikan Lifecycle Probe, Masking Batch, Locator, & P2 (`AFYX-398`–`AFYX-400`)
 
 | Gerbang | Bukti dan syarat |

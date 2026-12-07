@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { AfyxEngineeringMemory } from '../../afyx-context/src/memory.js';
 import { WorkLedger } from '../../afyx-context/src/work-ledger.js';
 import { executeAfyxCapabilityRoute } from '../afyx-capability-orchestrator.mjs';
+import { installHostBridge } from '../afyx-host-bridge-lifecycle.mjs';
 
 test('B03/A04: afyx-engineering-memory dispatches through orchestrator', async (t) => {
   const ws = mkdtempSync(join(tmpdir(), 'afyx-b03-a04-'));
@@ -169,4 +171,121 @@ test('R02: orchestrator workflow enforces WorkLedger anti-loop, resume, explicit
     componentStates: { 'afyx-context': { installed: true, enabled: false, healthy: true, compatible: true, authorized: true } },
   });
   assert.notEqual(offRes.executionStatus, 'EXECUTED');
+});
+
+async function callInstalledHostBridge(entry, args, rpcRequests, cwd = process.cwd()) {
+  return await new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(process.execPath, [entry, ...args], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const responses = new Map();
+    let buf = '';
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      for (const line of buf.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.id !== undefined) responses.set(msg.id, msg);
+        } catch { /* partial line */ }
+      }
+      if (rpcRequests.every((r) => responses.has(r.id))) {
+        child.kill();
+        resolvePromise(rpcRequests.map((r) => responses.get(r.id)));
+      }
+    });
+    child.on('error', rejectPromise);
+    setTimeout(() => { child.kill(); rejectPromise(new Error('Host Bridge MCP timeout')); }, 15_000).unref();
+    for (const req of rpcRequests) child.stdin.write(JSON.stringify(req) + '\n');
+  });
+}
+
+test('R02: installed Host Bridge MCP executes WorkLedger anti-loop, resume, Memory, isolation, auth, and fail-closed missing-project', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-r02-mcp-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const installRoot = join(root, 'install');
+  const bridgeRoot = join(installRoot, 'host-bridge');
+  const wsA = join(root, 'ws-a');
+  const wsB = join(root, 'ws-b');
+  const { mkdirSync } = await import('node:fs');
+  for (const rel of [
+    'current/dist',
+    'current/contracts',
+    'current/bin',
+  ]) mkdirSync(join(installRoot, 'context', rel), { recursive: true });
+  mkdirSync(wsA, { recursive: true });
+  mkdirSync(wsB, { recursive: true });
+  // Stage all required afyx-context runtime files per components.json so installed Host Bridge discovers afyx-context as HEALTHY
+  writeFileSync(join(installRoot, 'context', 'metadata.json'), JSON.stringify({
+    product_name: 'Afyx Context Engine',
+    product_version: '0.1.0',
+    source_revision: 'r02-rev',
+  }));
+  writeFileSync(join(installRoot, 'context', 'integrity.sha256'), '');
+  writeFileSync(join(installRoot, 'context', 'current', 'identity.json'), '{}');
+  writeFileSync(join(installRoot, 'context', 'current', 'package.json'), '{}');
+  writeFileSync(join(installRoot, 'context', 'current', 'afyx-context.json'), '{}');
+  writeFileSync(join(installRoot, 'context', 'current', 'dist', 'cli.js'), '');
+  writeFileSync(join(installRoot, 'context', 'current', 'dist', 'index.js'), '');
+  writeFileSync(join(installRoot, 'context', 'current', 'contracts', 'integration-v1.schema.json'), '{}');
+  writeFileSync(join(installRoot, 'context', 'current', 'bin', 'afyx-context.cmd'), '');
+  writeFileSync(join(installRoot, 'context', 'current', 'bin', 'afyx-context'), '');
+
+  installHostBridge({ sourceRoot: resolve(import.meta.dirname, '..'), runtimeRoot: bridgeRoot });
+  const entry = join(bridgeRoot, 'current', 'afyx-host-bridge.mjs');
+
+  // 0a. Fail-closed when project context is missing (cwd=installRoot is excluded)
+  const resNoProject = await callInstalledHostBridge(entry, [
+    'serve', '--mcp', '--install-root', installRoot, '--provider', 'codex', '--authorize', 'afyx-context',
+  ], [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'r02', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { action: 'resume', ledgerId: 'MCP-1' } } } } },
+  ], installRoot);
+  assert.ok(resNoProject[1].error, `expected fail-closed error when project context missing, got: ${JSON.stringify(resNoProject[1])}`);
+
+  // 0b. Explicit authorization denial when afyx-context is not authorized
+  const resUnauth = await callInstalledHostBridge(entry, [
+    'serve', '--mcp', '--install-root', installRoot, '--project-root', wsA, '--provider', 'codex', '--authorize', 'none',
+  ], [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'r02', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { action: 'resume', ledgerId: 'MCP-1' } } } } },
+  ]);
+  const unauthOut = JSON.parse(resUnauth[1].result.content[0].text);
+  assert.notEqual(unauthOut.executionStatus, 'EXECUTED');
+  assert.equal(unauthOut.results?.length ?? 0, 0);
+
+  // Process 1 on wsA: record ledger failure + engineering memory note
+  const res1 = await callInstalledHostBridge(entry, [
+    'serve', '--mcp', '--install-root', installRoot, '--project-root', wsA, '--provider', 'codex', '--authorize', 'afyx-context',
+  ], [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'r02', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { ledgerId: 'MCP-1', taskObjective: 'Build', outstandingRequirements: ['step-2'], failure: { operation: 'compile', normalizedError: 'E_SYNTAX', sourceDigest: 's1', envIdentity: 'node', retryable: false } } } } } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'engineering-memory', capability: 'afyx-engineering-memory', payload: { action: 'record', key: 'proj-a-key', category: 'decision', content: 'Project A isolated note' } } } } },
+  ]);
+  assert.ok(!res1[1].error && !res1[2].error, JSON.stringify(res1));
+
+  // Process 2 on wsA: verify anti-loop blocks identical failure + resume recovers step-2 + memory retrieves note
+  const res2 = await callInstalledHostBridge(entry, [
+    'serve', '--mcp', '--install-root', installRoot, '--project-root', wsA, '--provider', 'codex', '--authorize', 'afyx-context',
+  ], [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'r02', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { ledgerId: 'MCP-1', taskObjective: 'Build', failureCheck: { operation: 'compile', normalizedError: 'E_SYNTAX', sourceDigest: 's1', envIdentity: 'node', retryable: false } } } } } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'work-ledger', capability: 'afyx-work-ledger', payload: { action: 'resume', ledgerId: 'MCP-1' } } } } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'engineering-memory', capability: 'afyx-engineering-memory', payload: { action: 'retrieve', query: 'Project A' } } } } },
+  ]);
+  const antiLoopOut = JSON.parse(res2[1].result.content[0].text);
+  const resumeOut = JSON.parse(res2[2].result.content[0].text);
+  const memOut = JSON.parse(res2[3].result.content[0].text);
+  assert.ok(antiLoopOut.results?.length > 0, JSON.stringify(antiLoopOut));
+  assert.equal(antiLoopOut.results[0].reason, 'ANTI_LOOP_IDENTICAL_FAILURE');
+  assert.deepEqual(resumeOut.results[0].output.resume.outstandingRequirements, ['step-2']);
+  assert.equal(memOut.results[0].output.items.length, 1);
+
+  // Process 3 on wsB: cross-project isolation ensures wsA memory is absent
+  const res3 = await callInstalledHostBridge(entry, [
+    'serve', '--mcp', '--install-root', installRoot, '--project-root', wsB, '--provider', 'codex', '--authorize', 'afyx-context',
+  ], [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'r02', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'afyx_workflow', arguments: { task: { taskType: 'engineering-memory', capability: 'afyx-engineering-memory', payload: { action: 'retrieve', query: 'Project A' } } } } },
+  ]);
+  const memB = JSON.parse(res3[1].result.content[0].text);
+  assert.equal(memB.results[0].output.items.length, 0);
 });

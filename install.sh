@@ -159,7 +159,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v1.4.2 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v1.5.0 — Linux/macOS installer (Bash)\n'
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -850,7 +850,7 @@ if ! "$skip_provider_configuration" && ! "$dry_run"; then
   fi
 fi
 
-printf '\nInstallation Summary (v1.4.2)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
+printf '\nInstallation Summary (v1.5.0)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
 if [[ "$context_result" != skipped && "$context_result" != NOT_INSTALLED ]]; then
   printf '[NOT PROBED] Capability: afyx-work-ledger (local task ledger and integrity receipts)\n'

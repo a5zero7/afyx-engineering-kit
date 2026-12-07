@@ -65,8 +65,12 @@ export async function invokeHostWorkflow({
   const resolvedInstallRoot = installRoot ? resolve(installRoot) : null;
   const permissions = providerPermissions ?? authorizations;
 
+  const scopedTask = parsedTask && typeof parsedTask === 'object' && !Array.isArray(parsedTask)
+    ? { ...parsedTask, workspaceIdentity: resolvedProjectRoot }
+    : parsedTask;
+
   const workflowResult = await runInstalledAfyxWorkflow({
-    task: parsedTask,
+    task: scopedTask,
     projectRoot: resolvedProjectRoot,
     installRoot: resolvedInstallRoot,
     provider,

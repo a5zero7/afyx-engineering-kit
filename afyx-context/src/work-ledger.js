@@ -159,6 +159,31 @@ export class WorkLedger {
       }
     }
 
+    const completedRequirements = Array.isArray(params.completedRequirements)
+      ? [...new Set([...(existing?.completedRequirements || []), ...params.completedRequirements.map((r) => sanitizeText(String(r)))])]
+      : (existing?.completedRequirements || []);
+    const completedSet = new Set(completedRequirements);
+    const rawOutstanding = Array.isArray(params.outstandingRequirements)
+      ? params.outstandingRequirements.map((r) => sanitizeText(String(r)))
+      : (existing?.outstandingRequirements || []);
+    const outstandingRequirements = [...new Set(rawOutstanding)].filter((r) => !completedSet.has(r));
+
+    const nextObjective = sanitizeText(params.taskObjective);
+    const nextScope = sanitizeText(params.scope || 'universal');
+    const nextFiles = affectedFilesHashes.length > 0 ? affectedFilesHashes : (existing?.affectedFiles || []);
+    const nextGitCommit = params.gitCommit || existing?.gitCommit || null;
+    const nextJiraIssue = params.jiraIssue || existing?.jiraIssue || null;
+    const materialChange = Boolean(existing) && (
+      nextObjective !== existing.taskObjective ||
+      nextScope !== existing.scope ||
+      JSON.stringify(nextFiles) !== JSON.stringify(existing.affectedFiles || []) ||
+      combinedDecisions.length !== (existing.decisions?.length || 0) ||
+      combinedEvidence.length !== (existing.evidence?.length || 0) ||
+      nextGitCommit !== (existing.gitCommit || null) ||
+      nextJiraIssue !== (existing.jiraIssue || null) ||
+      outstandingRequirements.some((r) => !(existing.outstandingRequirements || []).includes(r))
+    );
+
     const requestedState = params.verificationState;
     const isUntrustedCaller = params.trustBoundary === 'untrusted' || params.untrustedCaller === true;
     // Trusted verification authority must come from trusted host options, never from caller-controlled params.
@@ -170,10 +195,15 @@ export class WorkLedger {
     let claimedVerificationState = existing?.claimedVerificationState || null;
     let evidenceTier = existing?.evidenceTier || 'CLAIMED';
 
-    if (requestedState === 'VERIFIED') {
+    if (materialChange && !hasTrustedProof && existing?.verificationState === 'VERIFIED') {
+      // Material caller-controlled mutations invalidate prior verified acceptance unless revalidated by a trusted verifier.
+      verificationState = requestedState === 'FAILED' ? 'FAILED' : 'PENDING';
+      evidenceTier = combinedEvidence.length > 0 ? 'OBSERVED' : 'CLAIMED';
+      if (requestedState === 'VERIFIED') claimedVerificationState = 'VERIFIED';
+    } else if (requestedState === 'VERIFIED') {
       if (isUntrustedCaller || combinedEvidence.length === 0) {
         claimedVerificationState = 'VERIFIED';
-        verificationState = existing?.verificationState === 'VERIFIED' ? 'VERIFIED' : 'PENDING';
+        verificationState = existing?.verificationState === 'VERIFIED' && !materialChange ? 'VERIFIED' : 'PENDING';
         evidenceTier = existing?.evidenceTier || 'CLAIMED';
       } else {
         verificationState = 'VERIFIED';
@@ -185,15 +215,6 @@ export class WorkLedger {
     } else if (combinedEvidence.length > 0 && evidenceTier === 'CLAIMED') {
       evidenceTier = 'OBSERVED';
     }
-
-    const completedRequirements = Array.isArray(params.completedRequirements)
-      ? [...new Set([...(existing?.completedRequirements || []), ...params.completedRequirements.map((r) => sanitizeText(String(r)))])]
-      : (existing?.completedRequirements || []);
-    const completedSet = new Set(completedRequirements);
-    const rawOutstanding = Array.isArray(params.outstandingRequirements)
-      ? params.outstandingRequirements.map((r) => sanitizeText(String(r)))
-      : (existing?.outstandingRequirements || []);
-    const outstandingRequirements = [...new Set(rawOutstanding)].filter((r) => !completedSet.has(r));
 
     const failedApproaches = existing?.failedApproaches ? [...existing.failedApproaches] : [];
     if (params.failure && typeof params.failure === 'object') {
@@ -402,14 +423,17 @@ export class WorkLedger {
     if (!ledger) return null;
     const outstanding = Array.isArray(ledger.outstandingRequirements) ? ledger.outstandingRequirements : [];
     const completed = Array.isArray(ledger.completedRequirements) ? ledger.completedRequirements : [];
+    const verifiedAcceptance = ledger.verificationState === 'VERIFIED' && ledger.evidenceTier === 'VERIFIED_ACCEPTANCE';
     return {
       ledgerId: ledger.ledgerId,
       verificationState: ledger.verificationState,
+      evidenceTier: ledger.evidenceTier || 'CLAIMED',
+      verifiedAcceptance,
       completedRequirements: completed,
       outstandingRequirements: outstanding,
       checkpoint: ledger.checkpoint ?? null,
       failedApproaches: ledger.failedApproaches || [],
-      resumable: outstanding.length > 0 || ledger.verificationState !== 'VERIFIED',
+      resumable: outstanding.length > 0 || !verifiedAcceptance,
     };
   }
 

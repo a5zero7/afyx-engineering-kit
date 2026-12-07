@@ -70,7 +70,8 @@ test('B01/A09/C05: remaining context budget is propagated and oversized envelope
   });
   assert.equal(seenMaxContextBytes, 512);
   assert.equal(res.metrics.contextBudgetExceeded, true);
-  assert.ok(res.metrics.envelopeBytes >= 1024);
+  assert.ok(res.metrics.envelopeBytes <= 512, `Expected bounded envelope <= 512 bytes, got ${res.metrics.envelopeBytes}`);
+  assert.ok(res.results[0].output === null || res.results[0].output?.truncated === true);
 });
 
 test('B01/A10: timeout records truthful cancellation signal without unhandled rejection', async (t) => {
@@ -151,6 +152,38 @@ test('B01/B01..B05: WorkLedger idempotency, untrusted VERIFIED rejection, receip
     evidence: [{ type: 'test', summary: 'passed' }],
   }, { trustedVerifier: true });
   assert.equal(WorkLedger.inspectReceipt(ledger.createReceipt('trusted-1'), trusted).verifiedAcceptance, true);
+  assert.equal(ledger.getResumeState('trusted-1').resumable, false);
+
+  // R01: idempotent non-material update preserves VERIFIED_ACCEPTANCE
+  const idempotent = ledger.recordEntry({
+    ledgerId: 'trusted-1',
+    taskObjective: 'Trusted run',
+    evidence: [{ type: 'test', summary: 'passed' }],
+  });
+  assert.equal(idempotent.evidenceTier, 'VERIFIED_ACCEPTANCE');
+
+  // R01: material caller-controlled mutation invalidates prior VERIFIED_ACCEPTANCE unless revalidated
+  const mutated = ledger.recordEntry({
+    ledgerId: 'trusted-1',
+    taskObjective: 'Mutated objective without trusted revalidation',
+    verificationState: 'VERIFIED',
+    evidence: [{ type: 'test', summary: 'passed' }],
+  });
+  assert.equal(mutated.verificationState, 'PENDING');
+  assert.equal(mutated.evidenceTier, 'OBSERVED');
+  assert.equal(WorkLedger.inspectReceipt(ledger.createReceipt('trusted-1'), mutated).verifiedAcceptance, false);
+  assert.equal(ledger.getResumeState('trusted-1').resumable, true);
+
+  // R01: trusted revalidation establishes new VERIFIED_ACCEPTANCE
+  const revalidated = ledger.recordEntry({
+    ledgerId: 'trusted-1',
+    taskObjective: 'Mutated objective without trusted revalidation',
+    verificationState: 'VERIFIED',
+    evidence: [{ type: 'test', summary: 'passed' }],
+  }, { trustedVerifier: true });
+  assert.equal(revalidated.verificationState, 'VERIFIED');
+  assert.equal(revalidated.evidenceTier, 'VERIFIED_ACCEPTANCE');
+  assert.equal(WorkLedger.inspectReceipt(ledger.createReceipt('trusted-1'), revalidated).verifiedAcceptance, true);
 
   // Tampering taskObjective on ledger invalidates provenanceBound
   const tamperedLedger = { ...observed, taskObjective: 'Altered objective' };

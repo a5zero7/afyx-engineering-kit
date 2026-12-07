@@ -21,6 +21,13 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
+
+function importContextModule(fileName) {
+  const installedUrl = new URL(`./afyx-context/src/${fileName}`, import.meta.url);
+  if (existsSync(fileURLToPath(installedUrl))) return import(installedUrl.href);
+  return import(`../afyx-context/src/${fileName}`);
+}
 
 import {
   PRODUCT_INVENTORY,
@@ -765,7 +772,7 @@ function getBuiltinLazyAdapter(componentId, capability) {
       const workspace = req.workspaceIdentity || process.cwd();
       const cap = req.capability || capability;
       if (cap === 'afyx-db-inspector' || req.taskType === 'db-inspection') {
-        const { DbInspector } = await import('../afyx-context/src/db-inspector.js');
+        const { DbInspector } = await importContextModule('db-inspector.js');
         const inspector = new DbInspector(workspace);
         const relPath = req.payload?.path || req.payload?.file || (typeof req.payload === 'string' ? req.payload : 'data.sqlite');
         const out = inspector.inspectDataset(relPath, req.payload?.options || {});
@@ -773,14 +780,14 @@ function getBuiltinLazyAdapter(componentId, capability) {
         return { status: isSuccess ? 'SUCCESS' : 'FAILED', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-cli-compactor' || req.taskType === 'cli-compaction') {
-        const { CliCompactor } = await import('../afyx-context/src/cli-compactor.js');
+        const { CliCompactor } = await importContextModule('cli-compactor.js');
         const compactor = new CliCompactor();
         const raw = typeof req.payload === 'string' ? req.payload : (req.payload?.raw || req.payload?.output || '');
         const out = compactor.compact(raw, typeof req.payload === 'object' ? req.payload : {});
         return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-massive-context' || req.taskType === 'massive-context') {
-        const { MassiveContextNavigator } = await import('../afyx-context/src/massive-context.js');
+        const { MassiveContextNavigator } = await importContextModule('massive-context.js');
         let canonicalWorkspace = resolve(workspace);
         try { if (existsSync(canonicalWorkspace)) canonicalWorkspace = realpathSync.native(canonicalWorkspace); } catch { /* fallback to resolved */ }
         let nav = navigatorCache.get(canonicalWorkspace);
@@ -799,7 +806,7 @@ function getBuiltinLazyAdapter(componentId, capability) {
         return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-work-ledger' || req.taskType === 'work-ledger') {
-        const { WorkLedger } = await import('../afyx-context/src/work-ledger.js');
+        const { WorkLedger } = await importContextModule('work-ledger.js');
         const ledger = new WorkLedger(workspace);
         const payload = typeof req.payload === 'object' && req.payload ? req.payload : { ledgerId: req.taskId, taskObjective: req.intent };
         if (payload.failureCheck && payload.ledgerId) {
@@ -820,20 +827,20 @@ function getBuiltinLazyAdapter(componentId, capability) {
         return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-impact-simulator' || req.taskType === 'impact-simulation') {
-        const { ImpactSimulator } = await import('../afyx-context/src/impact-simulator.js');
+        const { ImpactSimulator } = await importContextModule('impact-simulator.js');
         const sim = new ImpactSimulator(workspace);
         const targetPath = req.payload?.targetPath || req.payload?.file || (typeof req.payload === 'string' ? req.payload : 'index.js');
         const out = sim.simulate(targetPath, typeof req.payload === 'object' ? req.payload : {});
         return { status: 'SUCCESS', output: out, evidence: [out] };
       }
       if (cap === 'afyx-env-preflight' || req.taskType === 'env-preflight') {
-        const { EnvPreflight } = await import('../afyx-context/src/env-preflight.js');
+        const { EnvPreflight } = await importContextModule('env-preflight.js');
         const preflight = new EnvPreflight(workspace);
         const out = await preflight.runPreflight(typeof req.payload === 'object' ? req.payload : {});
         return { status: 'SUCCESS', output: out, evidence: [out] };
       }
       if (cap === 'afyx-engineering-memory' || req.taskType === 'engineering-memory') {
-        const { AfyxEngineeringMemory } = await import('../afyx-context/src/memory.js');
+        const { AfyxEngineeringMemory } = await importContextModule('memory.js');
         const memory = new AfyxEngineeringMemory({ projectRoot: workspace });
         const payload = typeof req.payload === 'object' && req.payload ? req.payload : {};
         if (payload.action === 'record') {
@@ -1093,10 +1100,25 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     } finally {
       clearTimeout(timeout);
     }
-    const resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(result), 'utf8');
+    let finalResult = result;
+    let resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(finalResult), 'utf8');
+    const remainingBudget = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+    if (finalResult.status === 'EXECUTED' && finalResult.output !== null && finalResult.output !== undefined && resultEnvelopeBytes > remainingBudget) {
+      const overhead = Buffer.byteLength(JSON.stringify({ ...finalResult, output: null }), 'utf8');
+      const allowedOutputBytes = Math.max(0, remainingBudget - overhead);
+      if (allowedOutputBytes >= 64) {
+        const rawOut = typeof finalResult.output === 'string' ? finalResult.output : JSON.stringify(finalResult.output);
+        const clipped = Buffer.from(rawOut, 'utf8').subarray(0, Math.max(0, allowedOutputBytes - 48)).toString('utf8');
+        finalResult = Object.freeze({ ...finalResult, output: Object.freeze({ truncated: true, reason: 'CONTEXT_BUDGET_EXHAUSTED', preview: clipped }) });
+      } else {
+        finalResult = Object.freeze({ ...finalResult, output: null, reason: finalResult.reason || 'CONTEXT_BUDGET_EXHAUSTED' });
+      }
+      resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(finalResult), 'utf8');
+      contextBudgetExceeded = true;
+    }
     envelopeBytes += resultEnvelopeBytes;
-    results.push(result);
-    contextBytes += result.contextBytes;
+    results.push(finalResult);
+    contextBytes += finalResult.contextBytes;
     if (contextBytes + schemaBytes > route.budgets.maxContextBytes) {
       contextBudgetExceeded = true;
       break;

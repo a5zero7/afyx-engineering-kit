@@ -40,9 +40,19 @@ const LEGACY_HOST_BRIDGE_FILES = Object.freeze([
 const CONTEXT_FILES = Object.freeze([
   'afyx-context/package.json',
   'afyx-context/src/artifact-lineage.js',
+  'afyx-context/src/cli-compactor.js',
+  'afyx-context/src/coordination.js',
+  'afyx-context/src/db-inspector.js',
+  'afyx-context/src/env-preflight.js',
+  'afyx-context/src/errors.js',
+  'afyx-context/src/impact-simulator.js',
   'afyx-context/src/massive-context.js',
+  'afyx-context/src/memory.js',
   'afyx-context/src/path-containment.js',
   'afyx-context/src/privacy.js',
+  'afyx-context/src/storage.js',
+  'afyx-context/src/temp-artifacts.js',
+  'afyx-context/src/work-ledger.js',
 ]);
 
 const V2_HOST_BRIDGE_FILES = Object.freeze([
