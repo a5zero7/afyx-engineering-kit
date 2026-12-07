@@ -185,8 +185,12 @@ class ComponentContractTests(unittest.TestCase):
             "codex-usage-pricing.json",
             "codex-usage-present.ps1",
             "AfyxUsageIntelligence.psm1",
+            "afyx-usage-doctor.ps1",
+            "afyx-usage-pricing.json",
+            "afyx-usage-intelligence.ps1",
         ):
             write(tools / name, "x")
+        write(tools / "metadata.json", '{"product_name": "Afyx Usage Intelligence", "product_version": "1.0.0"}\n')
         self.assert_state("afyx-usage-intelligence", "HEALTHY")
         for shell, states in self.shells().items():
             self.assertEqual(states["afyx-usage-intelligence"], ("HEALTHY", "1.0.0"), shell)
