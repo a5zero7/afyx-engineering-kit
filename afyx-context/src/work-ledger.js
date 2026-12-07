@@ -57,7 +57,12 @@ export class WorkLedger {
   }
 
   _getLedgerPath(ledgerId) {
-    const safeId = ledgerId.replace(/[^a-zA-Z0-9_\-]/g, '_');
+    const safePrefix = String(ledgerId).replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 48) || 'entry';
+    return join(this.ledgerDir, `ledger_${safePrefix}_${sha256(String(ledgerId)).slice(0, 16)}.json`);
+  }
+
+  _getLegacyLedgerPath(ledgerId) {
+    const safeId = String(ledgerId).replace(/[^a-zA-Z0-9_\-]/g, '_');
     return join(this.ledgerDir, `ledger_${safeId}.json`);
   }
 
@@ -76,7 +81,7 @@ export class WorkLedger {
    * @param {string} [params.jiraIssue] Optional Jira issue key
    * @returns {object} Updated ledger record
    */
-  recordEntry(params) {
+  recordEntry(params, options = {}) {
     if (!params || !params.ledgerId || !params.taskObjective) {
       throw new TypeError('ledgerId and taskObjective are required.');
     }
@@ -84,10 +89,10 @@ export class WorkLedger {
     this._ensureDir();
     const stateDir = realpathSync(this.ledgerDir);
     const lock = new StateCoordinator({ stateDir, ownerHash: sha256(stateDir) });
-    return lock.withLock(() => this._recordEntry(params));
+    return lock.withLock(() => this._recordEntry(params, options));
   }
 
-  _recordEntry(params) {
+  _recordEntry(params, options = {}) {
     const filePath = this._getLedgerPath(params.ledgerId);
     const existing = this.getLedger(params.ledgerId);
 
@@ -126,16 +131,90 @@ export class WorkLedger {
       }
     }
 
-    // Merge evidence idempotently
+    // Merge evidence idempotently using deterministic content digest
     const combinedEvidence = existing?.evidence ? [...existing.evidence] : [];
+    const seenEvidenceDigests = new Set(combinedEvidence.map((e) => (
+      e.evidenceDigest || sha256(JSON.stringify({ type: e.type || 'observation', summary: e.summary || '', detail: e.detail ?? '' }))
+    )));
     if (Array.isArray(params.evidence)) {
       for (const ev of params.evidence) {
+        const type = ev.type || 'observation';
         const summary = sanitizeText(ev.summary || String(ev));
-        combinedEvidence.push({
-          type: ev.type || 'observation',
-          summary,
-          detail: typeof ev.detail === 'object' ? ev.detail : sanitizeText(String(ev.detail || '')),
-          timestamp: ev.timestamp || now,
+        const detail = typeof ev.detail === 'object' ? ev.detail : sanitizeText(String(ev.detail || ''));
+        const evidenceDigest = sha256(JSON.stringify({ type, summary, detail }));
+        if (!seenEvidenceDigests.has(evidenceDigest)) {
+          seenEvidenceDigests.add(evidenceDigest);
+          combinedEvidence.push({
+            type,
+            summary,
+            detail,
+            evidenceDigest,
+            timestamp: ev.timestamp || now,
+          });
+        }
+      }
+    }
+
+    const requestedState = params.verificationState;
+    const isUntrustedCaller = params.trustBoundary === 'untrusted' || params.untrustedCaller === true;
+    // Trusted verification authority must come from trusted host options, never from caller-controlled params.
+    const hasTrustedProof = Boolean(
+      options?.trustedVerifier === true ||
+      (options?.verificationProof && typeof options.verificationProof === 'object' && options.verificationProof.authority)
+    );
+    let verificationState = existing?.verificationState || 'PENDING';
+    let claimedVerificationState = existing?.claimedVerificationState || null;
+    let evidenceTier = existing?.evidenceTier || 'CLAIMED';
+
+    if (requestedState === 'VERIFIED') {
+      if (isUntrustedCaller || combinedEvidence.length === 0) {
+        claimedVerificationState = 'VERIFIED';
+        verificationState = existing?.verificationState === 'VERIFIED' ? 'VERIFIED' : 'PENDING';
+        evidenceTier = existing?.evidenceTier || 'CLAIMED';
+      } else {
+        verificationState = 'VERIFIED';
+        evidenceTier = hasTrustedProof ? 'VERIFIED_ACCEPTANCE' : 'OBSERVED';
+      }
+    } else if (requestedState === 'PENDING' || requestedState === 'FAILED') {
+      verificationState = requestedState;
+      evidenceTier = combinedEvidence.length > 0 ? 'OBSERVED' : 'CLAIMED';
+    } else if (combinedEvidence.length > 0 && evidenceTier === 'CLAIMED') {
+      evidenceTier = 'OBSERVED';
+    }
+
+    const completedRequirements = Array.isArray(params.completedRequirements)
+      ? [...new Set([...(existing?.completedRequirements || []), ...params.completedRequirements.map((r) => sanitizeText(String(r)))])]
+      : (existing?.completedRequirements || []);
+    const completedSet = new Set(completedRequirements);
+    const rawOutstanding = Array.isArray(params.outstandingRequirements)
+      ? params.outstandingRequirements.map((r) => sanitizeText(String(r)))
+      : (existing?.outstandingRequirements || []);
+    const outstandingRequirements = [...new Set(rawOutstanding)].filter((r) => !completedSet.has(r));
+
+    const failedApproaches = existing?.failedApproaches ? [...existing.failedApproaches] : [];
+    if (params.failure && typeof params.failure === 'object') {
+      const f = params.failure;
+      const normalizedError = sanitizeText(String(f.normalizedError || f.error || 'UNKNOWN_ERROR'));
+      const operation = sanitizeText(String(f.operation || 'unknown'));
+      const sourceDigest = String(f.sourceDigest || '');
+      const envIdentity = String(f.envIdentity || '');
+      const retryable = f.retryable === true;
+      const fingerprint = sha256(JSON.stringify({ ledgerId: params.ledgerId, operation, normalizedError, sourceDigest, envIdentity }));
+      const existingFail = failedApproaches.find((item) => item.fingerprint === fingerprint);
+      if (existingFail) {
+        existingFail.count = (existingFail.count || 1) + 1;
+        existingFail.lastSeenAt = now;
+      } else {
+        failedApproaches.push({
+          fingerprint,
+          operation,
+          normalizedError,
+          sourceDigest,
+          envIdentity,
+          retryable,
+          count: 1,
+          firstSeenAt: now,
+          lastSeenAt: now,
         });
       }
     }
@@ -149,10 +228,16 @@ export class WorkLedger {
       },
       taskObjective: sanitizeText(params.taskObjective),
       scope: sanitizeText(params.scope || 'universal'),
-      verificationState: params.verificationState || existing?.verificationState || 'PENDING',
+      verificationState,
+      ...(claimedVerificationState ? { claimedVerificationState } : {}),
+      evidenceTier,
       decisions: combinedDecisions,
       affectedFiles: affectedFilesHashes.length > 0 ? affectedFilesHashes : (existing?.affectedFiles || []),
       evidence: combinedEvidence,
+      completedRequirements,
+      outstandingRequirements,
+      checkpoint: params.checkpoint !== undefined ? params.checkpoint : (existing?.checkpoint || null),
+      failedApproaches,
       gitCommit: params.gitCommit || existing?.gitCommit || null,
       jiraIssue: params.jiraIssue || existing?.jiraIssue || null,
       createdAt: existing?.createdAt || now,
@@ -171,11 +256,21 @@ export class WorkLedger {
    * @returns {object|null}
    */
   getLedger(ledgerId) {
-    const filePath = this._getLedgerPath(ledgerId);
+    let filePath = this._getLedgerPath(ledgerId);
     let stat;
     try { stat = lstatSync(filePath); } catch (error) {
-      if (error.code === 'ENOENT') return null;
-      throw error;
+      if (error.code === 'ENOENT') {
+        const legacyPath = this._getLegacyLedgerPath(ledgerId);
+        try {
+          stat = lstatSync(legacyPath);
+          filePath = legacyPath;
+        } catch (legacyError) {
+          if (legacyError.code === 'ENOENT') return null;
+          throw legacyError;
+        }
+      } else {
+        throw error;
+      }
     }
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > 16 * 1024 * 1024) {
       throw new Error('LEDGER_FILE_UNSAFE');
@@ -185,6 +280,7 @@ export class WorkLedger {
         !Array.isArray(record.decisions) || !Array.isArray(record.affectedFiles)) {
       throw new Error('LEDGER_CORRUPTED');
     }
+    if (record.ledgerId !== ledgerId) return null;
     return record;
   }
 
@@ -200,10 +296,19 @@ export class WorkLedger {
       throw new Error(`Ledger entry '${ledgerId}' does not exist.`);
     }
 
+    const decisionsDigest = sha256(JSON.stringify(ledger.decisions));
+    const evidenceDigest = sha256(JSON.stringify(ledger.evidence));
     const payload = JSON.stringify({
       ledgerId: ledger.ledgerId,
       workspace: ledger.workspace,
+      taskObjective: ledger.taskObjective,
+      scope: ledger.scope,
       verificationState: ledger.verificationState,
+      evidenceTier: ledger.evidenceTier || 'OBSERVED',
+      decisionsDigest,
+      evidenceDigest,
+      decisionsCount: ledger.decisions.length,
+      evidenceCount: ledger.evidence.length,
       affectedFiles: ledger.affectedFiles,
       gitCommit: ledger.gitCommit,
       jiraIssue: ledger.jiraIssue,
@@ -214,10 +319,13 @@ export class WorkLedger {
 
     return {
       contract: WORK_LEDGER_RECEIPT_CONTRACT,
-      receiptId: `rcpt_${ledger.ledgerId}_${receiptHash.slice(0, 16)}`,
+      receiptId: `rcpt_${ledger.ledgerId.replace(/[^a-zA-Z0-9_\-]/g, '_')}_${receiptHash.slice(0, 16)}`,
       ledgerId: ledger.ledgerId,
       verificationState: ledger.verificationState,
+      evidenceTier: ledger.evidenceTier || 'OBSERVED',
       filesCount: ledger.affectedFiles.length,
+      decisionsCount: ledger.decisions.length,
+      evidenceCount: ledger.evidence.length,
       receiptHash,
       issuedAt: new Date().toISOString(),
       provenancePayload: payload,
@@ -225,14 +333,107 @@ export class WorkLedger {
   }
 
   /**
-   * Validates a receipt against its provenance payload.
+   * Inspects receipt integrity separately from ledger provenance and acceptance truth.
    *
    * @param {object} receipt
+   * @param {object|null} [ledger=null]
+   * @returns {object}
+   */
+  static inspectReceipt(receipt, ledger = null) {
+    if (!receipt || typeof receipt.provenancePayload !== 'string' || typeof receipt.receiptHash !== 'string') {
+      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'INVALID' };
+    }
+    if (sha256(receipt.provenancePayload) !== receipt.receiptHash) {
+      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'DIGEST_MISMATCH' };
+    }
+    let payload;
+    try { payload = JSON.parse(receipt.provenancePayload); } catch {
+      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'MALFORMED_PAYLOAD' };
+    }
+    const fieldsMatch = Boolean(
+      payload &&
+      payload.ledgerId === receipt.ledgerId &&
+      payload.verificationState === receipt.verificationState &&
+      Array.isArray(payload.affectedFiles) &&
+      payload.affectedFiles.length === receipt.filesCount
+    );
+    if (!fieldsMatch) {
+      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'FIELD_MISMATCH' };
+    }
+    let provenanceBound = false;
+    if (ledger) {
+      provenanceBound = (
+        payload.ledgerId === ledger.ledgerId &&
+        payload.taskObjective === ledger.taskObjective &&
+        payload.scope === ledger.scope &&
+        payload.decisionsDigest === sha256(JSON.stringify(ledger.decisions)) &&
+        payload.evidenceDigest === sha256(JSON.stringify(ledger.evidence))
+      );
+    }
+    const verifiedAcceptance = provenanceBound && payload.verificationState === 'VERIFIED' && payload.evidenceTier === 'VERIFIED_ACCEPTANCE';
+    return {
+      integrityValid: true,
+      provenanceBound,
+      verifiedAcceptance,
+      classification: verifiedAcceptance ? 'VERIFIED_ACCEPTANCE' : (provenanceBound ? 'OBSERVED_LEDGER_BOUND' : 'DIGEST_SELF_CONSISTENT_ONLY'),
+    };
+  }
+
+  /**
+   * Validates a receipt against its provenance payload (and optional ledger).
+   *
+   * @param {object} receipt
+   * @param {object|null} [ledger=null]
    * @returns {boolean}
    */
-  static verifyReceipt(receipt) {
-    if (!receipt || !receipt.provenancePayload || !receipt.receiptHash) return false;
-    const computed = sha256(receipt.provenancePayload);
-    return computed === receipt.receiptHash;
+  static verifyReceipt(receipt, ledger = null) {
+    const inspection = WorkLedger.inspectReceipt(receipt, ledger);
+    if (!inspection.integrityValid) return false;
+    return ledger ? inspection.provenanceBound : true;
+  }
+
+  /** Returns cross-session resume state for a ledger entry. */
+  getResumeState(ledgerId) {
+    const ledger = this.getLedger(ledgerId);
+    if (!ledger) return null;
+    const outstanding = Array.isArray(ledger.outstandingRequirements) ? ledger.outstandingRequirements : [];
+    const completed = Array.isArray(ledger.completedRequirements) ? ledger.completedRequirements : [];
+    return {
+      ledgerId: ledger.ledgerId,
+      verificationState: ledger.verificationState,
+      completedRequirements: completed,
+      outstandingRequirements: outstanding,
+      checkpoint: ledger.checkpoint ?? null,
+      failedApproaches: ledger.failedApproaches || [],
+      resumable: outstanding.length > 0 || ledger.verificationState !== 'VERIFIED',
+    };
+  }
+
+  /** Checks whether recorded file evidence is still applicable against current disk files. */
+  verifyEvidenceApplicability(ledgerId) {
+    const ledger = this.getLedger(ledgerId);
+    if (!ledger) return { applicable: false, reason: 'LEDGER_NOT_FOUND', changedFiles: [] };
+    const changedFiles = [];
+    for (const file of ledger.affectedFiles || []) {
+      const target = checkPathContainment(file.path, this.workspaceRoot, { mustExist: true, expectFile: true });
+      if (!target.contained) {
+        changedFiles.push(file.path);
+        continue;
+      }
+      const current = hashFileContent(target.canonicalPath);
+      if (current.sha256 !== file.sha256) changedFiles.push(file.path);
+    }
+    return { applicable: changedFiles.length === 0, reason: changedFiles.length === 0 ? 'EVIDENCE_CURRENT' : 'SOURCE_CHANGED', changedFiles };
+  }
+
+  /** Anti-loop policy: blocks identical non-retryable failures when conditions have not changed. */
+  shouldRetryFailure(ledgerId, { operation = 'unknown', normalizedError = 'UNKNOWN_ERROR', sourceDigest = '', envIdentity = '', retryable = false } = {}) {
+    if (retryable === true) return { allow: true, reason: 'TRANSIENT_RETRYABLE' };
+    const ledger = this.getLedger(ledgerId);
+    if (!ledger || !Array.isArray(ledger.failedApproaches)) return { allow: true, reason: 'NO_PRIOR_FAILURE' };
+    const fingerprint = sha256(JSON.stringify({ ledgerId, operation, normalizedError, sourceDigest, envIdentity }));
+    const hit = ledger.failedApproaches.find((f) => f.fingerprint === fingerprint);
+    if (hit) return { allow: false, reason: 'IDENTICAL_FAILURE_NO_CHANGE', fingerprint, count: hit.count };
+    return { allow: true, reason: 'CONDITIONS_CHANGED', fingerprint };
   }
 }

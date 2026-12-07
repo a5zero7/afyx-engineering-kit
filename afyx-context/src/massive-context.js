@@ -309,6 +309,8 @@ export class MassiveContextNavigator {
     // Stage 2: Fine Retrieval within strict Byte/Token Budget via Byte-Offset Reads
     const selectedSegments = [];
     let accumulatedBytes = 0;
+    let staleRejected = 0;
+    let truncated = false;
     const visitedContentHashes = new Set(); // Deduplication
 
     for (const cand of scoredSegments) {
@@ -316,12 +318,37 @@ export class MassiveContextNavigator {
       if (visitedContentHashes.has(cand.sha256)) continue;
 
       const fullPath = resolve(this.workspaceRoot, cand.relPath);
-      // Byte-offset streaming read - reads only the requested slice
-      const text = this._readSlice(fullPath, cand.startByte, cand.endByte);
-      const sliceBytes = Buffer.byteLength(text, 'utf8');
+      const fileEntry = this.index.get(cand.relPath);
+      let currentStat;
+      try { currentStat = statSync(fullPath); } catch { staleRejected++; continue; }
+      if (fileEntry && (currentStat.mtimeMs !== fileEntry.mtimeMs || currentStat.size !== fileEntry.size)) {
+        staleRejected++;
+        continue;
+      }
 
-      if (accumulatedBytes + sliceBytes > maxBytes && selectedSegments.length > 0) {
-        continue; // Exceeds budget, try smaller candidate or stop
+      // Byte-offset streaming read - reads only the requested slice
+      let text = this._readSlice(fullPath, cand.startByte, cand.endByte);
+      let sliceBytes = Buffer.byteLength(text, 'utf8');
+
+      if (accumulatedBytes + sliceBytes > maxBytes) {
+        if (selectedSegments.length === 0 && maxBytes > 0) {
+          // Enforce strict budget even on the first oversized segment while preserving query match region
+          const rawBuf = Buffer.from(text, 'utf8');
+          const hasTailMatch = queryTerms.some((term) => {
+            const idx = text.toLowerCase().indexOf(term);
+            return idx >= 0 && Buffer.byteLength(text.slice(0, idx + term.length), 'utf8') > maxBytes;
+          });
+          let start = hasTailMatch ? Math.max(0, rawBuf.length - maxBytes) : 0;
+          while (start < rawBuf.length && (rawBuf[start] & 0xC0) === 0x80) start++;
+          let end = Math.min(rawBuf.length, start + maxBytes);
+          while (end > start && end < rawBuf.length && (rawBuf[end] & 0xC0) === 0x80) end--;
+          text = rawBuf.subarray(start, end).toString('utf8');
+          sliceBytes = Buffer.byteLength(text, 'utf8');
+          truncated = true;
+        } else {
+          truncated = true;
+          continue; // Exceeds budget, try smaller candidate or stop
+        }
       }
 
       visitedContentHashes.add(cand.sha256);
@@ -335,6 +362,7 @@ export class MassiveContextNavigator {
         heading: cand.heading,
         score: cand.score,
         bytes: sliceBytes,
+        sha256: cand.sha256,
         content: text,
       });
 
@@ -353,6 +381,8 @@ export class MassiveContextNavigator {
       estimatedTokens,
       budgetBytes: maxBytes,
       withinBudget: accumulatedBytes <= maxBytes,
+      truncated,
+      staleRejected,
       durationMs: Date.now() - startTime,
       segments: selectedSegments,
     };

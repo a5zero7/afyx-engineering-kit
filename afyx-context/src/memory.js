@@ -53,7 +53,11 @@ export class AfyxEngineeringMemory {
     return item;
   }
   retained(items) {
-    return items.filter((item) => !this.ttlMs || this.now() - item.updatedAt < this.ttlMs).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, this.maxItems);
+    const valid = items.filter((item) => !this.ttlMs || item.invariant === true || this.now() - item.updatedAt < this.ttlMs);
+    const invariants = valid.filter((item) => item.invariant === true).sort((a, b) => b.updatedAt - a.updatedAt);
+    const regular = valid.filter((item) => item.invariant !== true).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (invariants.length >= this.maxItems) return invariants.slice(0, this.maxItems);
+    return [...invariants, ...regular.slice(0, this.maxItems - invariants.length)];
   }
   readStore() {
     this.assertPath();
@@ -107,33 +111,134 @@ export class AfyxEngineeringMemory {
     const snapshot = structuredClone(this.items);
     this.mutate((items) => items.splice(0, items.length, ...snapshot), this.diskHash);
   }
-  record({ key, category, content, tags = [], source = 'manual', sensitive: isSensitive = false }) {
+  checkFreshness(item, workspaceRoot = this.projectRoot) {
+    const files = Array.isArray(item?.sourceFiles) ? item.sourceFiles : [];
+    if (!files.length && !item?.sourceDigest) return { fresh: true, reason: 'NO_SOURCE_BINDING' };
+    for (const rel of files) {
+      const target = resolve(workspaceRoot, String(rel));
+      if (!inside(workspaceRoot, target) || !fs.existsSync(target)) {
+        return { fresh: false, reason: 'SOURCE_MISSING', file: rel };
+      }
+    }
+    if (item.sourceDigest && files.length) {
+      const hash = createHash('sha256');
+      for (const rel of [...files].sort()) {
+        const target = resolve(workspaceRoot, String(rel));
+        hash.update(rel);
+        hash.update('\0');
+        hash.update(fs.readFileSync(target));
+        hash.update('\0');
+      }
+      if (hash.digest('hex') !== item.sourceDigest) {
+        return { fresh: false, reason: 'SOURCE_MODIFIED' };
+      }
+    }
+    return { fresh: true, reason: 'SOURCE_MATCH' };
+  }
+  record({ key, category, content, tags = [], source = 'manual', sensitive: isSensitive = false, invariant = false, supersede = false, allowSupersedeTrusted = false, trusted = false, sourceFiles = [], sourceDigest = null }) {
     if (!this.enabled) return null;
     if (typeof key !== 'string' || !key.trim() || typeof content !== 'string' || !content.trim()) throw new Error('Memory item requires non-empty "key" and "content" strings.');
     if (!this.allowSensitive && isSensitive) fail('MEMORY_SENSITIVE_CONTENT');
-    const entry = { key: key.trim(), category: MEMORY_CATEGORIES.includes(category) ? category : 'fact', content: content.trim(), contentHash: hashText(content), tags: Array.isArray(tags) ? [...new Set(tags.map((tag) => String(tag).trim()).filter(Boolean))] : [], source: String(source).trim(), createdAt: this.now(), updatedAt: this.now(), accessCount: 1 };
+    const cleanFiles = Array.isArray(sourceFiles) ? sourceFiles.map((f) => String(f).trim()).filter(Boolean) : [];
+    let computedSourceDigest = typeof sourceDigest === 'string' && sourceDigest ? sourceDigest : null;
+    if (!computedSourceDigest && cleanFiles.length) {
+      const hash = createHash('sha256');
+      let allPresent = true;
+      for (const rel of [...cleanFiles].sort()) {
+        const target = resolve(this.projectRoot, rel);
+        if (!inside(this.projectRoot, target) || !fs.existsSync(target)) { allPresent = false; break; }
+        hash.update(rel); hash.update('\0'); hash.update(fs.readFileSync(target)); hash.update('\0');
+      }
+      if (allPresent) computedSourceDigest = hash.digest('hex');
+    }
+    const entry = {
+      id: randomUUID(),
+      key: key.trim(),
+      category: MEMORY_CATEGORIES.includes(category) ? category : 'fact',
+      content: content.trim(),
+      contentHash: hashText(content),
+      tags: Array.isArray(tags) ? [...new Set(tags.map((tag) => String(tag).trim()).filter(Boolean))] : [],
+      source: String(source).trim(),
+      invariant: invariant === true,
+      trusted: trusted === true,
+      status: 'ACTIVE',
+      ...(cleanFiles.length ? { sourceFiles: cleanFiles } : {}),
+      ...(computedSourceDigest ? { sourceDigest: computedSourceDigest } : {}),
+      createdAt: this.now(),
+      updatedAt: this.now(),
+      accessCount: 1,
+    };
     this.validateItem(entry);
     return this.mutate((items) => {
-      const index = items.findIndex((item) => item.key === entry.key || (item.contentHash === entry.contentHash && item.category === entry.category));
-      if (index >= 0) { entry.createdAt = items[index].createdAt; entry.accessCount = (items[index].accessCount || 0) + 1; items[index] = entry; }
-      else items.unshift(entry);
+      const activeByKeyIdx = items.findIndex((item) => item.key === entry.key && (item.status ?? 'ACTIVE') === 'ACTIVE');
+      if (activeByKeyIdx >= 0) {
+        const existing = items[activeByKeyIdx];
+        if (existing.contentHash === entry.contentHash) {
+          existing.updatedAt = entry.updatedAt;
+          existing.accessCount = (existing.accessCount || 0) + 1;
+          if (entry.invariant) existing.invariant = true;
+          if (entry.sourceFiles) existing.sourceFiles = entry.sourceFiles;
+          if (entry.sourceDigest) existing.sourceDigest = entry.sourceDigest;
+          return structuredClone(existing);
+        }
+        const trustedProtected = (existing.trusted || existing.invariant) && !allowSupersedeTrusted;
+        if (supersede && !trustedProtected) {
+          existing.status = 'SUPERSEDED';
+          existing.supersededBy = entry.id || entry.contentHash;
+          existing.supersededAt = entry.updatedAt;
+          entry.supersedes = existing.id || existing.contentHash;
+          items.unshift(entry);
+          return structuredClone(entry);
+        }
+        entry.status = 'CONFLICT';
+        entry.conflictsWith = existing.id || existing.key;
+        items.unshift(entry);
+        return structuredClone(entry);
+      }
+      const dupIdx = items.findIndex((item) => item.contentHash === entry.contentHash && item.category === entry.category && (item.status ?? 'ACTIVE') === 'ACTIVE');
+      if (dupIdx >= 0) {
+        items[dupIdx].updatedAt = entry.updatedAt;
+        items[dupIdx].accessCount = (items[dupIdx].accessCount || 0) + 1;
+        return structuredClone(items[dupIdx]);
+      }
+      items.unshift(entry);
       return structuredClone(entry);
     });
   }
-  retrieve({ query = '', category = null, symbols = [], limit = 5 } = {}) {
+  retrieve({ query = '', category = null, symbols = [], limit = 5, includeSuperseded = false, verifyFreshness = false } = {}) {
     if (!this.enabled) return [];
     this.load();
     const tokens = String(query).toLowerCase().split(/[\s,._\-/]+/).filter((token) => token.length > 2);
     const names = Array.isArray(symbols) ? symbols.map((symbol) => String(symbol).toLowerCase()) : [];
-    return this.items.filter((item) => !category || item.category === category).map((item) => {
-      let score = 0;
-      const key = item.key.toLowerCase(), content = item.content.toLowerCase(), tags = item.tags.map((tag) => tag.toLowerCase());
-      for (const symbol of names) { if (key.includes(symbol)) score += 10; if (tags.includes(symbol)) score += 8; if (content.includes(symbol)) score += 4; }
-      for (const token of tokens) { if (key.includes(token)) score += 5; if (tags.includes(token)) score += 3; if (content.includes(token)) score += 1; }
-      return { item, score };
-    }).filter((entry) => (!tokens.length && !names.length) || entry.score > 0)
+    const catWeights = { constraint: 1.4, architecture: 1.3, decision: 1.25, convention: 1.15, pattern: 1.1, fact: 1.0 };
+    return this.items
+      .filter((item) => (!category || item.category === category) && (includeSuperseded || (item.status ?? 'ACTIVE') !== 'SUPERSEDED'))
+      .map((item) => {
+        if (verifyFreshness) {
+          const f = this.checkFreshness(item);
+          if (!f.fresh) return { item, score: -1, stale: true };
+        }
+        let score = 0;
+        const key = item.key.toLowerCase(), content = item.content.toLowerCase(), tags = item.tags.map((tag) => tag.toLowerCase());
+        for (const symbol of names) { if (key.includes(symbol)) score += 10; if (tags.includes(symbol)) score += 8; if (content.includes(symbol)) score += 4; }
+        for (const token of tokens) {
+          if (key.includes(token)) score += 5;
+          if (tags.includes(token)) score += 3;
+          // BM25-inspired term-frequency saturation on content
+          let tf = 0;
+          let pos = content.indexOf(token);
+          while (pos !== -1) { tf++; pos = content.indexOf(token, pos + token.length); }
+          if (tf > 0) score += (2.2 * tf) / (tf + 1.2);
+        }
+        if (score > 0 || (!tokens.length && !names.length)) {
+          score = score * (catWeights[item.category] ?? 1.0) + (item.invariant ? 2 : 0);
+        }
+        return { item, score, stale: false };
+      })
+      .filter((entry) => !entry.stale && ((!tokens.length && !names.length) || entry.score > 0))
       .sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt)
-      .slice(0, Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, this.maxItems) : 5).map(({ item }) => structuredClone(item));
+      .slice(0, Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, this.maxItems) : 5)
+      .map(({ item }) => structuredClone(item));
   }
   remove(key) {
     if (!this.enabled) return false;
