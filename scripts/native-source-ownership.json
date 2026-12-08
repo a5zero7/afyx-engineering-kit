@@ -2769,7 +2769,7 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "20ce5a9aed619a99511b2568edec8424a03d52c4476857d69e7ac57d3c2e2525",
+      "reviewedSha256": "722289c7d2bb9c32a302082c4c6a911fbe33796206a0106ef4bbe352ae8bfe2a",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -3219,7 +3219,7 @@
     {
       "path": "scripts/lib/afyx-components.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8cf48f0352f47c0aaac349e7a68cdec017d83315a154fa6e26814f1eeeb6f3cc",
+      "reviewedSha256": "38ed24d7154508ca2c160d702a8088d55a21f57905733ae93b12cf2060151209",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -3285,7 +3285,7 @@
     {
       "path": "scripts/validate-components.py",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e947df03d6c0e99bb56d66a61175e43d667f87e06dd8d1bab42f20bde05955d4",
+      "reviewedSha256": "90e3c3ed2043c3c8dbe27d0c0b6e0d167cd083fed1bf1b751218e0dffd16355a",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
