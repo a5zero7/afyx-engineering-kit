@@ -167,7 +167,7 @@ Commands:
   uninstall     Safely remove AFYX-managed components and provider entries
   clean         Remove inactive, verified AFYX temporary artifacts
 
-Universal Native Capabilities:
+Universal Native Capabilities (library / Host Bridge APIs — not CLI subcommands):
   afyx-work-ledger             Cryptographic task ledger and execution receipts
   afyx-migration-planner       Multi-tier migration and rollback planning
   afyx-impact-simulator        Deterministic change blast radius simulation
@@ -179,7 +179,7 @@ Universal Native Capabilities:
 
 Options:
   --preset <name>                 Component preset (minimal, recommended, full, custom)
-                                  Recommended leaves Graph MCP opt-in.
+                                  minimal=1, recommended=5 universal, full=8 all components.
   --ui <auto|tui|plain>           Installer terminal interface (install only)
   --provider <names>              Target AI provider host(s) (codex, antigravity, claude, claude-desktop)
   --provider-scope <scope>        Integration scope (global for Codex/Antigravity MCP; global or workspace for Claude Code MCP)

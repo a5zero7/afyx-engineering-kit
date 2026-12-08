@@ -636,10 +636,17 @@ export class MassiveContextNavigator {
       ? options.maxContextBytes
       : 16384;
     const mergeGap = Number.isSafeInteger(options.mergeGap) && options.mergeGap >= 0 ? options.mergeGap : 1;
+    const HARD_MAX_FILE_BYTES = 16 * 1024 * 1024;
+    const HARD_MAX_TOTAL_READ_BYTES = 32 * 1024 * 1024;
+    const MAX_SLICE_REQUESTS = 30;
     const maxFileBytes = Number.isSafeInteger(options.maxFileBytes) && options.maxFileBytes > 0
-      ? options.maxFileBytes
+      ? Math.min(options.maxFileBytes, HARD_MAX_FILE_BYTES)
       : 2 * 1024 * 1024;
-    const boundedRequests = requests.slice(0, 30);
+    const maxTotalReadBytes = Number.isSafeInteger(options.maxTotalReadBytes) && options.maxTotalReadBytes > 0
+      ? Math.min(options.maxTotalReadBytes, HARD_MAX_TOTAL_READ_BYTES)
+      : HARD_MAX_TOTAL_READ_BYTES;
+    const boundedRequests = requests.slice(0, MAX_SLICE_REQUESTS);
+    const omittedRequests = Math.max(0, requests.length - MAX_SLICE_REQUESTS);
 
     // Group & coalesce requested ranges by logical path so each file is read at most once
     const grouped = new Map();
@@ -659,8 +666,9 @@ export class MassiveContextNavigator {
     const slices = [];
     const errors = [];
     let fileReadCount = 0;
+    let totalBytesRead = 0;
     let usedBytes = 0;
-    let truncated = false;
+    let truncated = omittedRequests > 0;
 
     const sliceUtf8 = (text, budget) => {
       if (budget <= 0) return '';
@@ -699,8 +707,8 @@ export class MassiveContextNavigator {
           errors.push({ path: relPath, reason: 'NOT_A_FILE' });
           continue;
         }
-        if (st.size > maxFileBytes) {
-          errors.push({ path: relPath, reason: 'FILE_TOO_LARGE', sizeBytes: st.size });
+        if (st.size > maxFileBytes || (totalBytesRead + st.size) > maxTotalReadBytes) {
+          errors.push({ path: relPath, reason: st.size > maxFileBytes ? 'FILE_TOO_LARGE' : 'AGGREGATE_READ_BUDGET_EXCEEDED', sizeBytes: st.size });
           continue;
         }
         rawBuf = Buffer.alloc(st.size);
@@ -710,6 +718,11 @@ export class MassiveContextNavigator {
           if (read <= 0) break;
           offset += read;
         }
+        if (offset !== st.size) {
+          errors.push({ path: relPath, reason: 'FILE_MUTATED_DURING_READ', expectedBytes: st.size, readBytes: offset });
+          continue;
+        }
+        totalBytesRead += offset;
         fileReadCount += 1;
       } catch {
         errors.push({ path: relPath, reason: 'READ_FAILED' });
@@ -728,10 +741,15 @@ export class MassiveContextNavigator {
       const lines = rawBuf.toString('utf8').split(/\r?\n/);
       const totalLines = lines.length;
       const targetRanges = rawRanges.length > 0 ? rawRanges : [[1, Math.min(totalLines, 50)]];
-      const clamped = targetRanges
-        .map(([s, e]) => [Math.min(Math.max(1, s), totalLines), Math.min(Math.max(1, e), totalLines)])
-        .filter(([s, e]) => s <= e)
-        .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const clamped = [];
+      for (const [s, e] of targetRanges) {
+        if (s > totalLines || e < 1 || e < s) {
+          errors.push({ path: relPath, reason: 'RANGE_OUT_OF_BOUNDS', requested: [s, e], totalLines });
+          continue;
+        }
+        clamped.push([Math.max(1, s), Math.min(totalLines, e)]);
+      }
+      clamped.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
       const merged = [];
       for (const [s, e] of clamped) {
@@ -786,6 +804,8 @@ export class MassiveContextNavigator {
       contract: MASSIVE_CONTEXT_CONTRACT,
       mode: 'MULTI_RANGE_SLICE',
       filesRequested: grouped.size,
+      totalRequestsReceived: requests.length,
+      omittedRequests,
       fileReadCount,
       slicesCount: slices.length,
       totalBytesReturned: usedBytes,

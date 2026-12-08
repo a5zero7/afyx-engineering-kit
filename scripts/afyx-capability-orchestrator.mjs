@@ -1054,7 +1054,9 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     });
   }
 
-  const invokeSingleRequest = async (request, adapter) => {
+  let hasUnsettledExecution = false;
+
+  const invokeSingleRequest = async (request, adapter, allocatedContextBytes = null) => {
     const invocationStartedAt = performance.now();
     let result;
     let timeout;
@@ -1087,11 +1089,13 @@ export async function executeAfyxCapabilityRoute(options = {}) {
           capabilityDetails = details.get(request.targetComponentId);
         }
         if (controller.signal.aborted) throw new Error('EXECUTION_TIME_BUDGET_EXHAUSTED');
+        if (toolCalls >= route.budgets.maxToolCalls) throw new Error('TOOL_CALL_BUDGET_EXHAUSTED');
         toolCalls += 1;
         adapterStarted = true;
         invokedTools.push(request.targetComponentId);
         const remainingMsInner = Math.max(1, Math.floor(route.budgets.maxExecutionMs - (performance.now() - startedAt)));
-        const remBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+        const availableBytes = Math.max(0, route.budgets.maxContextBytes - contextBytes - schemaBytes);
+        const remBytes = allocatedContextBytes !== null ? Math.min(availableBytes, allocatedContextBytes) : availableBytes;
         const trustedHost = options.trustedCapabilities?.[request.targetComponentId]?.trustedVerifier === true ||
           options.hostMetadata?.trustedVerifier === true;
         return adapter(
@@ -1115,10 +1119,19 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       const reason = error instanceof Error ? error.message : String(error);
       const base = adapterStarted ? failedExecutionResult(request, reason, performance.now() - invocationStartedAt)
         : { ...nonExecutedResult(request, 'FAILED', reason), durationMs: performance.now() - invocationStartedAt };
+      const unsettledExecution = controller.signal.aborted && !invokeSettled;
       const cancellationTruth = controller.signal.aborted
         ? (invokeSettled ? 'ABORTED_AND_SETTLED' : 'TIMEOUT_SIGNAL_SENT_UNSETTLED')
         : 'NONE';
-      result = Object.freeze(controller.signal.aborted ? { ...base, cancellationTruth } : base);
+      if (unsettledExecution) {
+        runtimeDiagnostics.push({
+          code: 'EXECUTION_UNSETTLED_AFTER_TIMEOUT',
+          componentId: request.targetComponentId,
+          capability: request.capability,
+        });
+      }
+      result = Object.freeze(controller.signal.aborted ? { ...base, cancellationTruth, unsettledExecution } : base);
+      if (unsettledExecution) hasUnsettledExecution = true;
     } finally {
       clearTimeout(timeout);
     }
@@ -1189,10 +1202,11 @@ export async function executeAfyxCapabilityRoute(options = {}) {
 
     let executedBatch = null;
     if (preparedBatch.length >= 2) {
+      const perItemContextBudget = Math.max(256, Math.floor(remainingBudgetNow / preparedBatch.length));
       executedBatch = await Promise.all(
         preparedBatch.map(async ({ request, adapter }) => ({
           request,
-          result: await invokeSingleRequest(request, adapter),
+          result: await invokeSingleRequest(request, adapter, perItemContextBudget),
         })),
       );
     } else {
@@ -1212,6 +1226,10 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       }
       seen.add(key);
 
+      if (hasUnsettledExecution && (request.effect === 'mutation' || request.dependsOn || route.classification.peerImpact)) {
+        results.push(nonExecutedResult(request, 'BLOCKED', 'UNSETTLED_PRIOR_EXECUTION'));
+        continue;
+      }
       if (request.hopCount > route.budgets.maxHops) {
         results.push(nonExecutedResult(request, 'BLOCKED', 'HOP_BUDGET_EXHAUSTED'));
         continue;

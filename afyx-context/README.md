@@ -95,8 +95,7 @@ npm run test:benchmark
 
 ## Installation and activation status
 
-ACE is an optional Kit component (`afyx-context`), included in `full` and
-absent from `minimal` and `recommended`. The runtime can operate completely alone,
+ACE is an optional Kit component (`afyx-context`), included in `recommended` and `full` presets (absent from `minimal`). The runtime can operate completely alone,
 and a supported provider may discover its on-demand companion skill after an
 explicit installation. A healthy installed component being eligible for a task
 is **not** the same as ACE executing or reducing output.

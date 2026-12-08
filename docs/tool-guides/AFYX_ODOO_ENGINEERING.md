@@ -38,7 +38,7 @@ needed, without eagerly loading all eleven versions.
 ## Installation and independence
 
 - Component ID: `odoo-engineering`.
-- Available in `minimal`, `recommended` and `full` presets.
+- Available in the `full` preset or via explicit opt-in (`--preset custom --custom-component afyx-odoo-engineering`); optional for non-Odoo users. Existing v1.6.0 `recommended` installations preserve Odoo Engineering unless explicitly uninstalled.
 - No Afyx Graph, Forge, Expert or Context dependency is required to use the
   skill. Combine capabilities only for real cross-file, context, or review needs.
 - The Kit installer manages host placement; see

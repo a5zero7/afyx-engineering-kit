@@ -159,7 +159,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v1.6.0 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v1.7.0 — Linux/macOS installer (Bash)\n'
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -850,8 +850,40 @@ if ! "$skip_provider_configuration" && ! "$dry_run"; then
   fi
 fi
 
-printf '\nInstallation Summary (v1.6.0)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[SKIPPED] Afyx Usage Intelligence (Windows-only)\n' "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
+kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/package.json" | head -n 1)"
+kit_pkg_version="${kit_pkg_version:-1.7.0}"
+printf '\nInstallation Summary (v%s)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[NOT_APPLICABLE] Afyx Usage Intelligence (Windows-only)\n' "$kit_pkg_version" "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
+if [[ "$dry_run" != true && "$validate_only" != true ]]; then
+  receipt_dir="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+  mkdir -p "$receipt_dir" 2>/dev/null || true
+  if [[ -d "$receipt_dir" && ! -L "$receipt_dir" ]]; then
+    receipt_tmp="$receipt_dir/install-receipt.json.tmp.$$"
+    cat >"$receipt_tmp" <<EOF
+{
+  "schema": 1,
+  "contract": "AfyxInstallReceipt/v1",
+  "owner": "afyx",
+  "kitVersion": "$kit_pkg_version",
+  "preset": "${preset:-custom}",
+  "providers": "$provider_list",
+  "issuedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf 'unknown')",
+  "components": [
+    { "id": "afyx-efficient-coding", "status": "$efficient_result" },
+    { "id": "afyx-odoo-engineering", "status": "$odoo_result" },
+    { "id": "afyx-engineering-expert", "status": "$expert_result" },
+    { "id": "afyx-ui-architect", "status": "$ui_architect_result" },
+    { "id": "afyx-graph", "status": "$graph_result" },
+    { "id": "afyx-context", "status": "$context_result" },
+    { "id": "afyx-forge", "status": "$forge_result" },
+    { "id": "afyx-usage-intelligence", "status": "NOT_APPLICABLE", "reason": "Windows-only" }
+  ]
+}
+EOF
+    chmod 600 "$receipt_tmp" 2>/dev/null || true
+    mv -f "$receipt_tmp" "$receipt_dir/install-receipt.json" 2>/dev/null || rm -f "$receipt_tmp"
+  fi
+fi
 if [[ "$context_result" != skipped && "$context_result" != NOT_INSTALLED ]]; then
   printf '[NOT PROBED] Capability: afyx-work-ledger (local task ledger and integrity receipts)\n'
   printf '[NOT PROBED] Capability: afyx-impact-simulator (deterministic change blast radius simulation)\n'

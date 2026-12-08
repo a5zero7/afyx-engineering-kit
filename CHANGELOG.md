@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.7.0] - 2026-12-08
+
+- **AFYX-414 (`AFYX-415`–`AFYX-421`) — AIRPA Integrity, Reliability, Precision Assurance & Universal Preset Redesign:**
+  - **Redesain Preset Universal (`1 / 5 / 8`, R08):** `minimal` memilih `afyx-efficient-coding` (1); `recommended` memilih 5 komponen universal (`afyx-efficient-coding`, `afyx-graph`, `afyx-context`, `afyx-forge`, `afyx-usage-intelligence` khusus Windows) tanpa mewajibkan `afyx-odoo-engineering` untuk pengguna non-Odoo; `full` memilih seluruh 8 komponen terdaftar (menambah `afyx-engineering-expert`, `afyx-ui-architect`, `afyx-odoo-engineering`); dan upgrade dari `recommended` v1.6.0 tetap mempertahankan `afyx-odoo-engineering` yang sudah terpasang sebagai `EXTRA` kecuali dihapus eksplisit.
+  - **Trust & Knowledge Integrity (`F01`–`F05`, R02):** Pengikatan `workspaceRoot`, `affectedFilesDigest`, dan `requirementsDigest` pada `WorkLedger.createReceipt`/`inspectReceipt`; penyatuan gerbang `_verifyPromotionProof`, SHA-256 penuh peka huruf (`exactContentHash`), proteksi `trusted`/`invariant`/`VERIFIED`, serta `_readContainedSourceFile` (anti-symlink/hardlink) di `AfyxEngineeringMemory`.
+  - **Measurement & Resource/Cancellation Safety (`F06`–`F15`, `D4`, R03–R04):** Pemisahan `verificationLevel`, `BATCH_MEMORY_ONLY`, `metricCoverage`, `OBSERVED_TOKENS` vs `REPORTED_TOKENS`, serta deteksi `USAGE_TASK_CONFLICT` pada `usage.js`; pelaporan `omittedRequests` & `RANGE_OUT_OF_BOUNDS` di `MassiveContextNavigator`; pembagian anggaran batch konkuren + pemblokiran `UNSETTLED_PRIOR_EXECUTION` di `afyx-capability-orchestrator.mjs`; pelestarian diagnostik `pytest`/`TAP` di `CliCompactor`; dan retry `EPERM`/`EBUSY` Windows di `invocation-trace.js` (`R01`).
+  - **Instalasi Lintas Host, Receipt Tahan Lama & Dokumentasi (`D1`–`D3`, `D6`–`D7`, `F18`, A1, R07):** Penanganan `WORKSPACE_TRUST_REQUIRED` pada `afyx-claude-integration.mjs`, deteksi drift payload skill tanpa downgrade versi lebih tinggi, discovery `claude`/`afyx-usage-intelligence` berbasis `components.json`, persistensi `install-receipt.json` atomik di `install.ps1`/`install.sh`, pemisahan `NOT_SELECTED`/`NO_CHANGE`, klarifikasi `afyx --help`, timeout probe shell `8000 ms`, serta restrukturisasi `README.md` dan `docs/COMPONENTS.md`.
+- Versi Graph standalone tetap `1.2.1` dan versi komponen `Afyx Usage Intelligence` tetap `1.0.0`.
+
 ## [1.6.0] - 2026-12-08
 
 - **AFYX-408 (`AFYX-409`–`AFYX-413`) — Adaptive Intelligence & Universal Usage Intelligence:**

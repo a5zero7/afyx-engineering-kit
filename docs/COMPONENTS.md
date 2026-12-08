@@ -13,21 +13,45 @@ All six products are first-class parts of Afyx Engineering Kit. "Core" and
 "optional" in the [component registry](../scripts/components.json) describe
 **installation presets**, not a hierarchy of product importance.
 
-| Product | Standalone interface | Kit selection | Current boundary |
+| Product / Component | Standalone interface | Kit preset selection | Current boundary |
 |---|---|---|---|
-| [**Afyx Graph**](../afyx-graph/engine/README.md) | Node.js CLI, optional MCP and local viewer | `full` or explicit component | Technical Alpha; static code intelligence |
-| [**Afyx Forge**](../afyx-forge/README.md) | Node.js CLI/API with bounded policy and plans | `full` or explicit component | Forge Core v0.1.0, Technical Alpha; bounded assistive planner (autonomous execution not authorized) |
-| [**Afyx Efficient Coding**](tool-guides/AFYX_EFFICIENT_CODING.md) | Agent instruction skill | `minimal`, `recommended`, `full` | v1.2.2; source-backed implementation workflow |
-| [**Afyx Odoo Engineering**](tool-guides/AFYX_ODOO_ENGINEERING.md) | Version-aware agent skill | `minimal`, `recommended`, `full` | v1.2.0; references for Odoo 10–20 |
-| [**Afyx Context Engine (ACE)**](../afyx-context/README.md) | Node.js CLI/API | `full` or explicit component | v0.1.0, Technical Alpha; original-content recovery |
-| [**Afyx Engineering Expert**](../skills/afyx-engineering-expert/README.md) | Cross-disciplinary agent skill | `recommended`, `full` | v0.1.1; adaptive guidance across 13 disciplines |
+| [**Afyx Graph**](../afyx-graph/engine/README.md) (`afyx-graph`) | Node.js CLI, optional MCP and local viewer | `recommended`, `full` | `1.2.1`, Technical Alpha; static code intelligence |
+| [**Afyx Forge**](../afyx-forge/README.md) (`afyx-forge`) | Node.js CLI/API with bounded policy and plans | `recommended`, `full` | `0.1.0`, Technical Alpha; bounded assistive planner (autonomous A8 blocked) |
+| [**Afyx Context Engine (ACE)**](../afyx-context/README.md) (`afyx-context`) | Node.js CLI/API | `recommended`, `full` | `0.1.0`, Technical Alpha; original-content recovery |
+| [**Afyx Efficient Coding**](tool-guides/AFYX_EFFICIENT_CODING.md) (`afyx-efficient-coding`) | Agent instruction skill | `minimal`, `recommended`, `full` | `1.2.2`, Implemented; source-backed coding workflow |
+| [**Afyx Odoo Engineering**](tool-guides/AFYX_ODOO_ENGINEERING.md) (`afyx-odoo-engineering`) | Version-aware agent skill | `full` (or opt-in `custom`) | `1.2.0`, Implemented; references for Odoo 10–20 (optional for non-Odoo users) |
+| [**Afyx Engineering Expert**](../skills/afyx-engineering-expert/README.md) (`afyx-engineering-expert`) | Cross-disciplinary agent skill | `full` (or opt-in `custom`) | `0.1.1`, Opt-in Preview; adaptive guidance across 13 disciplines |
+| [**Afyx UI Architect**](../skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | UI/UX & accessibility agent skill | `full` (or opt-in `custom`) | `0.1.0`, Opt-in skill; explicit user/host activation |
+| [**Afyx Usage Intelligence**](AFYX_USAGE_INTELLIGENCE.md) (`afyx-usage-intelligence`) | Windows PowerShell/JSON toolset | `recommended`, `full` (Windows) | `1.0.0`, Windows-only (`NOT_APPLICABLE` on Unix); passive observability |
+
+> **Preset Selection vs. Activation:** Installing `full` (8 components) does **not** load all skills unconditionally, grant blanket MCP authorization, or enable autonomous execution. Existing `afyx-odoo-engineering` from older `recommended` installs is preserved as `EXTRA` during upgrades unless explicitly uninstalled.
+
+### Complete Product & Capability Coverage Matrix
+
+| Product / Capability | Canonical Documentation | Actual Interface | Maturity / Support | Verified Example | Status |
+|---|---|---|---|---|---|
+| Afyx Graph | [`afyx-graph/engine/README.md`](../afyx-graph/engine/README.md) | CLI (`afyx-graph`), MCP (`afyx_graph_*`), Viewer | Alpha; Win/Linux/macOS | `afyx-graph status .` | Covered |
+| Afyx Forge Core | [`afyx-forge/README.md`](../afyx-forge/README.md) | CLI (`afyx-forge`), Node API | Alpha (Assistive-only) | `afyx-forge doctor` | Covered |
+| Afyx Context Engine | [`afyx-context/README.md`](../afyx-context/README.md) | CLI (`afyx-context`), Node API | Alpha; Win/Linux/macOS | `afyx-context reduce` | Covered |
+| Afyx Efficient Coding | [`AFYX_EFFICIENT_CODING.md`](tool-guides/AFYX_EFFICIENT_CODING.md) | Agent Skill (`SKILL.md`) | Implemented; All hosts | `minimal`/`recommended`/`full` | Covered |
+| Afyx Odoo Engineering | [`AFYX_ODOO_ENGINEERING.md`](tool-guides/AFYX_ODOO_ENGINEERING.md) | Agent Skill (`SKILL.md`) | Implemented; Odoo 10–20 | `full` / `--custom-component` | Covered |
+| Afyx Engineering Expert | [`skills/afyx-engineering-expert/README.md`](../skills/afyx-engineering-expert/README.md) | Agent Skill (`SKILL.md`) | Opt-in Preview | `full` / `--custom-component` | Covered |
+| Afyx UI Architect | [`skills/afyx-ui-architect/SKILL.md`](../skills/afyx-ui-architect/SKILL.md) | Agent Skill (`SKILL.md`) | Opt-in | `full` / `--custom-component` | Covered |
+| Afyx Usage Intelligence | [`AFYX_USAGE_INTELLIGENCE.md`](AFYX_USAGE_INTELLIGENCE.md) | PowerShell / Node (`usage.js`) | Windows-only (`NOT_AVAILABLE` Antigravity native) | `afyx-usage-doctor.ps1` | Covered |
+| Work Ledger & Memory | [`afyx-context/README.md`](../afyx-context/README.md) | Node API (`work-ledger.js`, `memory.js`) | Alpha; Fail-closed trust | `WorkLedger.inspectReceipt` | Covered |
+| Massive Context & CLI Compactor | [`afyx-context/README.md`](../afyx-context/README.md) | Node API (`massive-context.js`, `cli-compactor.js`) | Alpha; Bounded streaming | `retrieveLineRanges` / `compact` | Covered |
+| Impact Simulator, DB Inspector, Env Preflight | [`AFYX_CROSS_REPO_CONTRACT_IMPACT.md`](tool-guides/AFYX_CROSS_REPO_CONTRACT_IMPACT.md) | Node API (`afyx-context`) | Alpha; Read-only contained | `npm test` in `afyx-context` | Covered |
+| Migration Planner & API Contract Validator | [`afyx-forge/README.md`](../afyx-forge/README.md) | Node API / CLI (`afyx-forge`) | Alpha; Assistive-only | `npm test` in `afyx-forge` | Covered |
+| Host Bridge & Capability Orchestrator | [`AFYX_UNIVERSAL_COMPONENT_INTEROPERABILITY.md`](AFYX_UNIVERSAL_COMPONENT_INTEROPERABILITY.md) | Node API (`scripts/`) | Implemented; Auth-gated | `executeAfyxCapabilityRoute` | Covered |
+| Engineering Assurance | [`AFYX_PHASE7_ENGINEERING_ASSURANCE.md`](AFYX_PHASE7_ENGINEERING_ASSURANCE.md) | Node API (`scripts/`) | Implemented | `test_engineering_assurance.mjs` | Covered |
+| Browser DevTools, Document Intelligence, GitHub, Execution, Security, Docs, Credential, Skill Host | [`AFYX_MB12_NATIVE_CAPABILITIES.md`](AFYX_MB12_NATIVE_CAPABILITIES.md), [`AFYX_BROWSER_CAPABILITY_MATRIX.md`](AFYX_BROWSER_CAPABILITY_MATRIX.md), [`AFYX_DOCUMENT_FORMAT_MATRIX.md`](AFYX_DOCUMENT_FORMAT_MATRIX.md), [`AFYX_NATIVE_SKILL_CREDENTIAL.md`](AFYX_NATIVE_SKILL_CREDENTIAL.md), [`AFYX_NATIVE_SKILL_HOST_ADAPTER.md`](AFYX_NATIVE_SKILL_HOST_ADAPTER.md) | Opt-in Host Bridge adapters | Opt-in; Explicit auth required | Contract & hermetic suites | Covered |
 
 ### Shared infrastructure and optional tooling
 
 | Capability | Role | Availability |
 |---|---|---|
 | Kit lifecycle and capability router | Install, update, verify, doctor, discovery, and task-scoped routing; **not a seventh engineering product** | Cross-platform entrypoints; host support varies |
-| [Afyx Codex Usage Tracking](CODEX_USAGE_TRACKER.md) | Optional observability utility; **not a seventh primary engineering product** | Windows; selected by `full` or explicit option |
+| [Afyx Usage Intelligence](AFYX_USAGE_INTELLIGENCE.md) (incl. [Codex Usage Tracker](CODEX_USAGE_TRACKER.md)) | Registered observability toolset (`#8`); **not a primary engineering product** | Windows-only (`NOT_APPLICABLE` on Unix); selected by `recommended` / `full` |
 
 ## Afyx Graph
 

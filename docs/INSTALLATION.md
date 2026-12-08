@@ -143,8 +143,9 @@ The canonical preset membership comes from
 | Preset | Desired components |
 |---|---|
 | `minimal` | `efficient-coding`, `odoo-engineering` |
-| `recommended` | `afyx-efficient-coding` and `afyx-odoo-engineering` |
-| `full` | Recommended + `afyx-graph`, `afyx-context`, `afyx-forge`, and Windows-only `codex-usage-tracking` |
+| `minimal` | `afyx-efficient-coding` (1 component) |
+| `recommended` | `afyx-efficient-coding`, `afyx-graph`, `afyx-context`, `afyx-forge`, and Windows-only `afyx-usage-intelligence` (5 universal components; Odoo optional) |
+| `full` | All 8 registered components (adds `afyx-engineering-expert`, `afyx-ui-architect`, and `afyx-odoo-engineering`; installation does not grant blanket MCP authorization or autonomous execution) |
 | `custom` | Exactly the repeated explicit component IDs |
 
 On Linux/macOS, Windows-only Usage Tracking is `NOT_APPLICABLE`, not a failed

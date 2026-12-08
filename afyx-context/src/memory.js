@@ -10,7 +10,10 @@ export const MEMORY_DIR_NAME = '.afyx-context';
 export const MEMORY_FILE_NAME = 'engineering-memory.json';
 export const MEMORY_CATEGORIES = Object.freeze(['architecture', 'decision', 'pattern', 'constraint', 'convention', 'fact']);
 const digest = (text) => createHash('sha256').update(text).digest('hex');
-const hashText = (text) => digest(String(text).trim().toLowerCase()).slice(0, 16);
+const exactContentHash = (text) => digest(String(text).trim());
+const normalizedFingerprint = (text) => digest(String(text).trim().toLowerCase()).slice(0, 16);
+const hashText = exactContentHash;
+const MAX_SOURCE_DIGEST_BYTES = 1_048_576;
 const sensitive = /-----BEGIN (?:[A-Z ]*PRIVATE KEY|OPENSSH PRIVATE KEY)-----|\bBearer\s+[\w.-]{16,}|\b(?:password|api[_-]?key|access[_-]?token|auth[_-]?token|secret)\s*[:=]\s*["']?[^\s"',;]{8,}/i;
 function fail(code) { const error = new Error(code); error.code = code; throw error; }
 function inside(root, target) { const rel = relative(root, target); return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel); }
@@ -48,8 +51,10 @@ export class AfyxEngineeringMemory {
   validateItem(item) {
     if (!item || typeof item.key !== 'string' || !item.key.trim() || typeof item.content !== 'string' || !item.content.trim()
       || !MEMORY_CATEGORIES.includes(item.category) || !Array.isArray(item.tags) || item.tags.some((tag) => typeof tag !== 'string')
-      || typeof item.source !== 'string' || !Number.isFinite(item.createdAt) || !Number.isFinite(item.updatedAt)
-      || item.contentHash !== hashText(item.content)) fail('MEMORY_INVALID_STATE');
+      || typeof item.source !== 'string' || !Number.isFinite(item.createdAt) || !Number.isFinite(item.updatedAt)) fail('MEMORY_INVALID_STATE');
+    const exact = exactContentHash(item.content);
+    const legacy = normalizedFingerprint(item.content);
+    if (item.contentHash !== exact && item.contentHash !== legacy) fail('MEMORY_INVALID_STATE');
     if (!this.allowSensitive && sensitive.test(JSON.stringify(item))) fail('MEMORY_SENSITIVE_CONTENT');
     return item;
   }
@@ -71,7 +76,17 @@ export class AfyxEngineeringMemory {
     let boundRoot;
     try { boundRoot = fs.realpathSync(parsed.projectRoot); } catch { fail('MEMORY_FOREIGN_SCOPE'); }
     if (boundRoot !== this.projectRoot) fail('MEMORY_FOREIGN_SCOPE');
-    return { items: this.retained(parsed.items.map((item) => this.validateItem(item))), hash: digest(raw) };
+    return {
+      items: this.retained(parsed.items.map((item) => {
+        const validated = this.validateItem(item);
+        const exact = exactContentHash(validated.content);
+        if (validated.contentHash !== exact) {
+          return { ...validated, contentHash: exact, normalizedHash: validated.normalizedHash || validated.contentHash };
+        }
+        return validated;
+      })),
+      hash: digest(raw),
+    };
   }
   load() {
     if (!this.enabled) return;
@@ -112,29 +127,132 @@ export class AfyxEngineeringMemory {
     const snapshot = structuredClone(this.items);
     this.mutate((items) => items.splice(0, items.length, ...snapshot), this.diskHash);
   }
+  _readContainedSourceFile(workspaceRoot, rel) {
+    let canonRoot;
+    try { canonRoot = fs.realpathSync(workspaceRoot); } catch { return { ok: false, reason: 'SOURCE_UNSAFE_PATH', file: rel }; }
+    const target = resolve(canonRoot, String(rel));
+    if (!inside(canonRoot, target) || target === canonRoot) {
+      return { ok: false, reason: 'SOURCE_UNSAFE_PATH', file: rel };
+    }
+    let cursor = canonRoot;
+    const pieces = relative(canonRoot, target).split(sep).filter(Boolean);
+    for (let i = 0; i < pieces.length; i++) {
+      cursor = join(cursor, pieces[i]);
+      let stat;
+      try { stat = fs.lstatSync(cursor); } catch { return { ok: false, reason: 'SOURCE_MISSING', file: rel }; }
+      if (stat.isSymbolicLink()) return { ok: false, reason: 'SOURCE_UNSAFE_PATH', file: rel };
+      if (i < pieces.length - 1 && !stat.isDirectory()) return { ok: false, reason: 'SOURCE_UNSAFE_PATH', file: rel };
+      if (i === pieces.length - 1 && (!stat.isFile() || stat.nlink > 1)) return { ok: false, reason: 'SOURCE_UNSAFE_PATH', file: rel };
+    }
+    let fd;
+    try {
+      fd = fs.openSync(target, 'r');
+      const st = fs.fstatSync(fd);
+      if (!st.isFile() || st.nlink > 1) return { ok: false, reason: 'SOURCE_UNSAFE_PATH', file: rel };
+      if (st.size > MAX_SOURCE_DIGEST_BYTES) return { ok: false, reason: 'SOURCE_TOO_LARGE', file: rel };
+      const buf = Buffer.alloc(st.size);
+      let off = 0;
+      while (off < st.size) {
+        const n = fs.readSync(fd, buf, off, st.size - off, off);
+        if (n <= 0) break;
+        off += n;
+      }
+      return { ok: true, buffer: off === st.size ? buf : buf.subarray(0, off) };
+    } catch {
+      return { ok: false, reason: 'SOURCE_MISSING', file: rel };
+    } finally {
+      if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* ignore */ } }
+    }
+  }
+  _computeSourceDigest(files, workspaceRoot = this.projectRoot) {
+    const hash = createHash('sha256');
+    for (const rel of [...files].sort()) {
+      const readRes = this._readContainedSourceFile(workspaceRoot, rel);
+      if (!readRes.ok) return { ok: false, reason: readRes.reason, file: rel };
+      hash.update(rel);
+      hash.update('\0');
+      hash.update(readRes.buffer);
+      hash.update('\0');
+    }
+    return { ok: true, digest: hash.digest('hex') };
+  }
   checkFreshness(item, workspaceRoot = this.projectRoot) {
     const files = Array.isArray(item?.sourceFiles) ? item.sourceFiles : [];
     if (!files.length && !item?.sourceDigest) return { fresh: true, reason: 'NO_SOURCE_BINDING' };
-    for (const rel of files) {
-      const target = resolve(workspaceRoot, String(rel));
-      if (!inside(workspaceRoot, target) || !fs.existsSync(target)) {
-        return { fresh: false, reason: 'SOURCE_MISSING', file: rel };
-      }
-    }
-    if (item.sourceDigest && files.length) {
-      const hash = createHash('sha256');
-      for (const rel of [...files].sort()) {
-        const target = resolve(workspaceRoot, String(rel));
-        hash.update(rel);
-        hash.update('\0');
-        hash.update(fs.readFileSync(target));
-        hash.update('\0');
-      }
-      if (hash.digest('hex') !== item.sourceDigest) {
+    if (files.length) {
+      const computed = this._computeSourceDigest(files, workspaceRoot);
+      if (!computed.ok) return { fresh: false, reason: computed.reason, file: computed.file };
+      if (item.sourceDigest && computed.digest !== item.sourceDigest) {
         return { fresh: false, reason: 'SOURCE_MODIFIED' };
       }
+      return { fresh: true, reason: 'SOURCE_MATCH' };
     }
-    return { fresh: true, reason: 'SOURCE_MATCH' };
+    return { fresh: false, reason: 'SOURCE_MISSING' };
+  }
+  _verifyPromotionProof({ key, contentHash, sourceFiles = [], sourceRevision = null, ledgerId = null, hostOptions = {}, proof = {} } = {}) {
+    const untrustedCaller = Boolean(hostOptions && hostOptions.untrustedCaller === true);
+    const hasTrusted = Boolean(hostOptions && hostOptions.trustedVerifier === true && !untrustedCaller);
+    if (!hasTrusted) fail('MEMORY_UNVERIFIED_PROMOTION');
+    const receipt = proof?.receipt ?? hostOptions?.receipt;
+    const ledgerRecord = proof?.ledgerRecord ?? hostOptions?.ledgerRecord;
+    const verificationProof = proof?.verificationProof ?? hostOptions?.verificationProof;
+
+    const rootsToCheck = [
+      proof?.projectRoot,
+      hostOptions?.projectRoot,
+      ledgerRecord?.projectRoot,
+      ledgerRecord?.workspace?.root,
+    ].filter((r) => typeof r === 'string' && r.trim().length > 0);
+    for (const rawRoot of rootsToCheck) {
+      let canonProofRoot = resolve(String(rawRoot));
+      try { if (fs.existsSync(canonProofRoot)) canonProofRoot = fs.realpathSync(canonProofRoot); } catch { fail('MEMORY_CROSS_PROJECT_PROOF'); }
+      if (canonProofRoot !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
+    }
+
+    const validLedgerProof = Boolean(
+      receipt && ledgerRecord &&
+      WorkLedger.inspectReceipt(receipt, ledgerRecord, { expectedWorkspaceRoot: this.projectRoot }).verifiedAcceptance === true,
+    );
+    const validStringProof = typeof verificationProof === 'string' && verificationProof.trim().length > 0;
+    if (!validLedgerProof && !validStringProof) fail('MEMORY_UNVERIFIED_PROMOTION');
+
+    if (proof?.candidateKey && proof.candidateKey !== key) fail('MEMORY_UNRELATED_RECEIPT');
+    if (proof?.candidateContentHash && proof.candidateContentHash !== contentHash && proof.candidateContentHash !== normalizedFingerprint(proof?.candidateContent ?? '')) {
+      fail('MEMORY_UNRELATED_RECEIPT');
+    }
+    if (sourceRevision && proof?.sourceRevision && sourceRevision !== proof.sourceRevision) {
+      fail('MEMORY_UNRELATED_RECEIPT');
+    }
+
+    if (validLedgerProof) {
+      const rec = ledgerRecord;
+      if (ledgerId && rec.ledgerId !== ledgerId) fail('MEMORY_UNRELATED_RECEIPT');
+      const normalizePath = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '');
+      const targetFiles = Array.isArray(sourceFiles) ? sourceFiles.map(normalizePath) : [];
+      const ledgerFiles = Array.isArray(rec.affectedFiles)
+        ? rec.affectedFiles.map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean).map(normalizePath)
+        : [];
+      if (targetFiles.length > 0 && !targetFiles.every((f) => ledgerFiles.includes(f))) {
+        fail('MEMORY_UNRELATED_RECEIPT');
+      }
+      const boundDetails = [];
+      for (const ev of (Array.isArray(rec.evidence) ? rec.evidence : [])) {
+        if (ev?.detail && typeof ev.detail === 'object') boundDetails.push(ev.detail);
+      }
+      const explicitHashes = boundDetails.map((d) => d.candidateContentHash).filter(Boolean);
+      const explicitKeys = boundDetails.map((d) => d.candidateKey).filter(Boolean);
+      if (explicitHashes.length > 0 && !explicitHashes.includes(contentHash)) fail('MEMORY_UNRELATED_RECEIPT');
+      if (explicitKeys.length > 0 && !explicitKeys.includes(key)) fail('MEMORY_UNRELATED_RECEIPT');
+      const ledgerBindsTarget = explicitHashes.includes(contentHash) && (explicitKeys.length === 0 || explicitKeys.includes(key));
+      const proofHasExactMatch = proof?.candidateContentHash === contentHash && (!proof?.candidateKey || proof.candidateKey === key);
+      if (!proofHasExactMatch && !ledgerBindsTarget) fail('MEMORY_UNRELATED_RECEIPT');
+      return { verificationRef: receipt?.receiptHash || verificationProof };
+    }
+
+    if (proof?.candidateContentHash !== contentHash || proof?.candidateKey !== key) {
+      fail('MEMORY_UNRELATED_RECEIPT');
+    }
+    return { verificationRef: verificationProof.trim() };
   }
   record({ key, category, content, tags = [], source = 'manual', sensitive: isSensitive = false, invariant = false, supersede = false, allowSupersedeTrusted = false, trusted = false, sourceFiles = [], sourceDigest = null, sourceRevision = null, ledgerId = null, promotionStatus = null, verificationRef = null, promoteVerified = false } = {}, hostOptions = {}) {
     if (!this.enabled) return null;
@@ -145,37 +263,36 @@ export class AfyxEngineeringMemory {
       fail('MEMORY_UNTRUSTED_ESCALATION');
     }
     const wantsVerified = promoteVerified === true || promotionStatus === 'VERIFIED';
-    const hasTrustedHost = !untrustedCaller && hostOptions && typeof hostOptions === 'object' && hostOptions.trustedVerifier === true;
-    const hasProof = hasTrustedHost && (
-      (hostOptions.receipt && hostOptions.ledgerRecord && WorkLedger.inspectReceipt(hostOptions.receipt, hostOptions.ledgerRecord).verifiedAcceptance === true) ||
-      (typeof hostOptions.verificationProof === 'string' && hostOptions.verificationProof.trim().length > 0)
-    );
-    if (wantsVerified && !hasProof) fail('MEMORY_UNVERIFIED_PROMOTION');
-    const resolvedPromotion = wantsVerified && hasProof
-      ? 'VERIFIED'
-      : (promotionStatus === 'CANDIDATE' ? 'CANDIDATE' : 'RECORDED');
-    const resolvedVerificationRef = resolvedPromotion === 'VERIFIED'
-      ? (verificationRef || hostOptions.receipt?.receiptHash || hostOptions.verificationProof)
-      : null;
     const cleanFiles = Array.isArray(sourceFiles) ? sourceFiles.map((f) => String(f).trim()).filter(Boolean) : [];
+    const targetRevision = typeof sourceRevision === 'string' && sourceRevision.trim() ? sourceRevision.trim() : null;
+    const contentExactHash = exactContentHash(content);
+    let resolvedVerificationRef = null;
+    if (wantsVerified) {
+      const verified = this._verifyPromotionProof({
+        key: key.trim(),
+        contentHash: contentExactHash,
+        sourceFiles: cleanFiles,
+        sourceRevision: targetRevision,
+        ledgerId: typeof ledgerId === 'string' && ledgerId.trim() ? ledgerId.trim() : null,
+        hostOptions,
+        proof: hostOptions,
+      });
+      resolvedVerificationRef = verificationRef || verified.verificationRef;
+    }
+    const resolvedPromotion = wantsVerified ? 'VERIFIED' : (promotionStatus === 'CANDIDATE' ? 'CANDIDATE' : 'RECORDED');
     let computedSourceDigest = typeof sourceDigest === 'string' && sourceDigest ? sourceDigest : null;
     if (!computedSourceDigest && cleanFiles.length) {
-      const hash = createHash('sha256');
-      let allPresent = true;
-      for (const rel of [...cleanFiles].sort()) {
-        const target = resolve(this.projectRoot, rel);
-        if (!inside(this.projectRoot, target) || !fs.existsSync(target)) { allPresent = false; break; }
-        hash.update(rel); hash.update('\0'); hash.update(fs.readFileSync(target)); hash.update('\0');
-      }
-      if (allPresent) computedSourceDigest = hash.digest('hex');
+      const computed = this._computeSourceDigest(cleanFiles, this.projectRoot);
+      if (computed.ok) computedSourceDigest = computed.digest;
+      else if (computed.reason === 'SOURCE_UNSAFE_PATH') fail('MEMORY_UNSAFE_PATH');
     }
-    const targetRevision = typeof sourceRevision === 'string' && sourceRevision.trim() ? sourceRevision.trim() : null;
     const entry = {
       id: randomUUID(),
       key: key.trim(),
       category: MEMORY_CATEGORIES.includes(category) ? category : 'fact',
       content: content.trim(),
-      contentHash: hashText(content),
+      contentHash: contentExactHash,
+      normalizedHash: normalizedFingerprint(content),
       tags: Array.isArray(tags) ? [...new Set(tags.map((tag) => String(tag).trim()).filter(Boolean))] : [],
       source: String(source).trim(),
       invariant: invariant === true,
@@ -200,12 +317,17 @@ export class AfyxEngineeringMemory {
         if (existing.contentHash === entry.contentHash) {
           existing.updatedAt = entry.updatedAt;
           existing.accessCount = (existing.accessCount || 0) + 1;
-          if (entry.invariant) existing.invariant = true;
-          if (entry.sourceFiles) existing.sourceFiles = entry.sourceFiles;
-          if (entry.sourceDigest) existing.sourceDigest = entry.sourceDigest;
+          const canRebindSource = !((existing.trusted || existing.invariant || existing.promotionStatus === 'VERIFIED') && !hostOptions?.trustedVerifier);
+          if (canRebindSource) {
+            if (entry.invariant && hostOptions?.trustedVerifier === true && !untrustedCaller) existing.invariant = true;
+            if (entry.sourceFiles) existing.sourceFiles = entry.sourceFiles;
+            if (entry.sourceDigest) existing.sourceDigest = entry.sourceDigest;
+          }
           return structuredClone(existing);
         }
-        const trustedProtected = (existing.trusted || existing.invariant) && !allowSupersedeTrusted;
+        const isProtected = existing.trusted || existing.invariant || existing.promotionStatus === 'VERIFIED';
+        const trustedAuthority = Boolean(allowSupersedeTrusted && hostOptions?.trustedVerifier === true && !untrustedCaller);
+        const trustedProtected = isProtected && !trustedAuthority;
         if (supersede && !trustedProtected) {
           existing.status = 'SUPERSEDED';
           existing.supersededBy = entry.id || entry.contentHash;
@@ -243,24 +365,6 @@ export class AfyxEngineeringMemory {
   promoteLearning(key, proof = {}, hostOptions = {}) {
     if (!this.enabled) return null;
     if (typeof key !== 'string' || !key.trim()) throw new Error('promoteLearning requires a non-empty key.');
-    const hasTrusted = Boolean(hostOptions && hostOptions.trustedVerifier === true && hostOptions.untrustedCaller !== true);
-    const validLedgerProof = Boolean(
-      proof?.receipt && proof?.ledgerRecord &&
-      WorkLedger.inspectReceipt(proof.receipt, proof.ledgerRecord).verifiedAcceptance === true,
-    );
-    const validStringProof = typeof proof?.verificationProof === 'string' && proof.verificationProof.trim().length > 0;
-    if (!hasTrusted || (!validLedgerProof && !validStringProof)) fail('MEMORY_UNVERIFIED_PROMOTION');
-
-    const rootsToCheck = [
-      proof.projectRoot,
-      proof.ledgerRecord?.projectRoot,
-      proof.ledgerRecord?.workspace?.root,
-    ].filter((r) => typeof r === 'string' && r.trim().length > 0);
-    for (const rawRoot of rootsToCheck) {
-      let canonProofRoot = resolve(String(rawRoot));
-      try { if (fs.existsSync(canonProofRoot)) canonProofRoot = fs.realpathSync(canonProofRoot); } catch { fail('MEMORY_CROSS_PROJECT_PROOF'); }
-      if (canonProofRoot !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
-    }
 
     return this.mutate((items) => {
       const target = items.find((item) => item.key === key.trim() && (item.status ?? 'ACTIVE') === 'ACTIVE');
@@ -268,53 +372,19 @@ export class AfyxEngineeringMemory {
       if (target.status === 'CONFLICT') fail('MEMORY_CONFLICT_UNRESOLVED');
       if (target.projectScope && target.projectScope !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
       if (!this.checkFreshness(target).fresh) fail('MEMORY_STALE_SOURCE');
-      if (proof.candidateKey && proof.candidateKey !== target.key) fail('MEMORY_UNRELATED_RECEIPT');
-      if (proof.candidateContentHash && proof.candidateContentHash !== target.contentHash) fail('MEMORY_UNRELATED_RECEIPT');
-      if (target.sourceRevision && proof.sourceRevision && target.sourceRevision !== proof.sourceRevision) {
-        fail('MEMORY_UNRELATED_RECEIPT');
-      }
 
-      let hasKnowledgeBinding = false;
-      if (validLedgerProof) {
-        const rec = proof.ledgerRecord;
-        if (target.ledgerId && rec.ledgerId !== target.ledgerId) fail('MEMORY_UNRELATED_RECEIPT');
+      const { verificationRef } = this._verifyPromotionProof({
+        key: target.key,
+        contentHash: target.contentHash,
+        sourceFiles: target.sourceFiles || [],
+        sourceRevision: target.sourceRevision || null,
+        ledgerId: target.ledgerId || null,
+        hostOptions,
+        proof,
+      });
 
-        const normalizePath = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '');
-        const targetFiles = Array.isArray(target.sourceFiles) ? target.sourceFiles.map(normalizePath) : [];
-        const ledgerFiles = Array.isArray(rec.affectedFiles)
-          ? rec.affectedFiles.map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean).map(normalizePath)
-          : [];
-        if (targetFiles.length > 0 && !targetFiles.every((f) => ledgerFiles.includes(f))) {
-          fail('MEMORY_UNRELATED_RECEIPT');
-        }
-
-        const boundDetails = [];
-        for (const ev of (Array.isArray(rec.evidence) ? rec.evidence : [])) {
-          if (ev?.detail && typeof ev.detail === 'object') boundDetails.push(ev.detail);
-        }
-        const explicitHashes = boundDetails.map((d) => d.candidateContentHash).filter(Boolean);
-        const explicitKeys = boundDetails.map((d) => d.candidateKey).filter(Boolean);
-        if (explicitHashes.length > 0 && !explicitHashes.includes(target.contentHash)) fail('MEMORY_UNRELATED_RECEIPT');
-        if (explicitKeys.length > 0 && !explicitKeys.includes(target.key)) fail('MEMORY_UNRELATED_RECEIPT');
-
-        const ledgerEmbedsTargetHash = explicitHashes.includes(target.contentHash) ||
-          JSON.stringify(rec.evidence || []).includes(target.contentHash) ||
-          JSON.stringify(rec.decisions || []).includes(target.contentHash);
-        const proofHasExactHash = proof.candidateContentHash === target.contentHash;
-        if (!proofHasExactHash && !ledgerEmbedsTargetHash) {
-          fail('MEMORY_UNRELATED_RECEIPT');
-        }
-        hasKnowledgeBinding = true;
-      } else if (validStringProof) {
-        if (proof.candidateContentHash !== target.contentHash || proof.candidateKey !== target.key) {
-          fail('MEMORY_UNRELATED_RECEIPT');
-        }
-        hasKnowledgeBinding = true;
-      }
-
-      if (!hasKnowledgeBinding) fail('MEMORY_UNRELATED_RECEIPT');
       target.promotionStatus = 'VERIFIED';
-      target.verificationRef = proof.receipt?.receiptHash || proof.verificationProof;
+      target.verificationRef = verificationRef;
       if (proof.ledgerRecord?.ledgerId) target.verifiedByLedger = proof.ledgerRecord.ledgerId;
       target.verifiedAt = this.now();
       target.updatedAt = this.now();

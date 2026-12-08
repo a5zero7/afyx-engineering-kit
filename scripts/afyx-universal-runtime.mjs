@@ -235,7 +235,8 @@ function skillRootFor(provider, componentId, providerSkillRoots) {
   const explicit = providerSkillRoots?.[provider];
   const base = explicit ?? (provider === 'codex' ? join(homedir(), '.agents', 'skills')
     : provider === 'antigravity' ? join(homedir(), '.gemini', 'config', 'skills')
-      : provider === 'antigravity-cli' ? join(homedir(), '.gemini', 'antigravity-cli', 'skills') : null);
+      : provider === 'antigravity-cli' ? join(homedir(), '.gemini', 'antigravity-cli', 'skills')
+        : (provider === 'claude' || provider === 'claude-desktop') ? join(homedir(), '.claude', 'skills') : null);
   return base ? join(resolve(base), componentId) : null;
 }
 
@@ -487,9 +488,9 @@ export function createInstalledAfyxRuntime({
     hostAuthorizations[provider] !== false && hostAuthorizations.providers?.[provider] !== false &&
     hostAuthorizations.enabledProviders?.[provider] !== false &&
     (hostAuthorizations.mcpEnabled !== false || hostAuthorizations.cliBypassAllowed === true);
-  // Usage Tracking is a Codex/Windows toolset installed under the provider's
-  // tools root, outside the shared AFYX runtime directory.
-  const resolvedToolsRoot = provider === 'codex' && process.platform === 'win32'
+  // Usage Intelligence is installed under the shared tools root on Windows
+  // and is available to Codex, Antigravity, and Claude per components.json.
+  const resolvedToolsRoot = (provider === null || ['codex', 'antigravity', 'claude'].includes(provider)) && process.platform === 'win32'
     ? resolve(codexToolsRoot ?? join(homedir(), '.codex', 'tools')) : null;
   const known = inspectKnownComponents({
     installRoot: resolvedInstallRoot,

@@ -368,6 +368,10 @@ export class CliCompactor {
       const res = this._compactPytest(cleanOutput);
       compactedBody = res.text;
       failuresPreserved = res.failuresCount;
+    } else if (cleanOutput.includes('TAP version') || /^not ok\s+\d+/m.test(cleanOutput)) {
+      const res = this._compactTap(cleanOutput);
+      compactedBody = res.text;
+      failuresPreserved = res.failuresCount;
     } else if (command.includes('git diff') || command.includes('git log') || command.includes('git status')) {
       const res = this._compactGit(cleanOutput);
       compactedBody = res.text;
@@ -513,15 +517,23 @@ export class CliCompactor {
       } else if (command.includes('pytest') || line.includes('==== test session starts ====')) {
         if (line.includes('=== FAILURES ===') || line.includes('=== ERRORS ===')) {
           inFailureSection = true;
-        }
-        if (inFailureSection) {
-          if (line.startsWith('FAILED ') || line.includes('Error:')) failedCount++;
-          failureLines.push(line);
-        }
-        if (line.includes('=== short test summary info ===') || line.includes('passed in') || line.includes('failed in')) {
+        } else if (line.includes('=== short test summary info ===')) {
+          inFailureSection = false;
+          summaryLines.push(line);
+        } else if (/\b\d+\s+(?:failed|passed|skipped|error)\b/.test(line) && /\bin\s+[\d.]+s\b/.test(line)) {
           inFailureSection = false;
           summaryLines.push(line);
         }
+        if (inFailureSection) {
+          if (/^(?:FAILED|ERROR)\s+/.test(line) || /AssertionError|Error:/.test(line)) failedCount++;
+          failureLines.push(line);
+        } else if (/^(?:FAILED|ERROR)\s+/.test(line) || /AssertionError/.test(line)) {
+          failedCount++;
+          failureLines.push(line);
+        }
+      } else if (/^not ok\s+\d+/.test(line)) {
+        failedCount++;
+        failureLines.push(line);
       } else if (command.includes('git diff') || command.includes('git log') || command.includes('git status')) {
         if (line.startsWith('diff --git') || line.startsWith('+++ ') || line.startsWith('commit ')) {
           if (fileHeaders.length < 30) fileHeaders.push(line);
@@ -769,14 +781,17 @@ export class CliCompactor {
     for (const line of lines) {
       if (line.includes('=== FAILURES ===') || line.includes('=== ERRORS ===')) {
         inFailures = true;
-      }
-      if (inFailures) {
-        if (line.startsWith('FAILED ') || line.includes('Error:')) failedCount++;
-        failureLines.push(line);
-      }
-      if (line.includes('=== short test summary info ===') || line.includes('passed in') || line.includes('failed in')) {
+      } else if (line.includes('=== short test summary info ===') || (/\b\d+\s+(?:failed|passed|skipped|error)\b/.test(line) && /\bin\s+[\d.]+s\b/.test(line))) {
         inFailures = false;
         summaryLine += (summaryLine ? '\n' : '') + line;
+        continue;
+      }
+      if (inFailures) {
+        if (/^(?:FAILED|ERROR)\s+/.test(line) || /AssertionError|Error:/.test(line)) failedCount++;
+        failureLines.push(line);
+      } else if (/^(?:FAILED|ERROR)\s+/.test(line) || /AssertionError/.test(line)) {
+        failedCount++;
+        failureLines.push(line);
       }
     }
 
@@ -791,6 +806,27 @@ export class CliCompactor {
       parts.push(summaryLine);
     }
 
+    return { text: parts.join('\n\n') || output.slice(0, 1000), failuresCount: failedCount };
+  }
+
+  _compactTap(output) {
+    const lines = output.split(/\r?\n/);
+    const failureLines = createFailureCollector(this.maxCompactedBytes);
+    let passedCount = 0;
+    let failedCount = 0;
+    for (const line of lines) {
+      if (/^not ok\s+\d+/.test(line)) {
+        failedCount++;
+        failureLines.push(line);
+      } else if (/^ok\s+\d+/.test(line)) {
+        passedCount++;
+      } else if (failedCount > 0 && /^\s+(?:---|severity:|message:|at:|\.\.\.)/.test(line)) {
+        failureLines.push(line);
+      }
+    }
+    const parts = [];
+    if (passedCount > 0) parts.push(`ok [Compacted ${passedCount} passing TAP assertions]`);
+    if (failureLines.count > 0) parts.push(failureLines.join());
     return { text: parts.join('\n\n') || output.slice(0, 1000), failuresCount: failedCount };
   }
 

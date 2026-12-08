@@ -52,7 +52,7 @@ fields are defined by `src/index.js` and `contracts/forge-plan-v1.schema.json`.
 ## Installation and lifecycle
 
 Forge Core is registered as component ID `afyx-forge` in the Kit registry but
-**not** included in the implicit `minimal`, `recommended`, or `full` presets.
+included in `recommended` and `full` presets (absent from `minimal`), while remaining assistive-only (autonomous execution blocked by A8).
 
 On Windows, from the Kit root:
 

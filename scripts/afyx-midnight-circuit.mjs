@@ -397,7 +397,7 @@ export async function runMidnightCircuit({ input = process.stdin, output = proce
       } else provider = chosen === 'skip' ? [] : chosen === 'recommended' ? available.slice(0, 1) : [...available];
       step = 2;
     } else if (step === 2) {
-      const choices = ['recommended', 'minimal', 'full', 'custom'].map((id) => ({ id, label: `${id[0].toUpperCase()}${id.slice(1)} — ${id === 'full' ? 'all applicable components' : id === 'custom' ? 'select exact components' : id === 'recommended' ? 'core skills + Engineering Expert' : 'core engineering skills'}` }));
+      const choices = ['recommended', 'minimal', 'full', 'custom'].map((id) => ({ id, label: `${id[0].toUpperCase()}${id.slice(1)} — ${id === 'full' ? 'all 8 registered components' : id === 'custom' ? 'select exact components' : id === 'recommended' ? 'universal engineering (5 components)' : 'minimum coding guidance (Efficient Coding)'}` }));
       const chosen = await choose({ input, output, frame: (rows, _cursor, view) => frame(1, rows, ['Choose a component preset.'], '↑/↓: move  Enter: choose  Esc: back', view), options: choices, selected: choices.findIndex((x) => x.id === preset) });
       if (chosen === null) { step = 1; continue; }
       preset = chosen;

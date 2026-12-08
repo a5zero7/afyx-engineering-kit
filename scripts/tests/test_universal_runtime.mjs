@@ -392,18 +392,21 @@ test('provider-managed skill requires matching ownership marker and unchanged co
   } finally { fx.cleanup(); }
 });
 
-test('Codex Usage Tracking discovery is provider and permission scoped', () => {
+test('Usage Intelligence discovery is provider-contract and permission scoped', () => {
   const fx = fixture();
   try {
     installRegistrySkeleton(fx, 'codex-usage-tracking');
     const codex = createInstalledAfyxRuntime({ ...fx, provider: 'codex' });
     const antigravity = createInstalledAfyxRuntime({ ...fx, provider: 'antigravity' });
+    const claudeDesktop = createInstalledAfyxRuntime({ ...fx, provider: 'claude-desktop' });
     assert.equal(codex.componentStates['codex-usage-tracking'].installed, process.platform === 'win32');
+    assert.equal(antigravity.componentStates['codex-usage-tracking'].installed, process.platform === 'win32');
     if (process.platform === 'win32') {
       assert.match(codex.componentStates['codex-usage-tracking'].sourceIdentity, /^sha256:[0-9a-f]{64}$/);
     }
     assert.equal(codex.componentStates['codex-usage-tracking'].authorized, false);
-    assert.equal(antigravity.componentStates['codex-usage-tracking'].installed, false);
+    assert.equal(antigravity.componentStates['codex-usage-tracking'].authorized, false);
+    assert.equal(claudeDesktop.componentStates['codex-usage-tracking'].installed, false);
   } finally { fx.cleanup(); }
 });
 

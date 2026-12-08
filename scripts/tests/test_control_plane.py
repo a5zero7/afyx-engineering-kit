@@ -178,11 +178,11 @@ class ControlPlaneContractTests(unittest.TestCase):
         )
         self.assertEqual(
             {item["id"] for item in contract["components"] if "recommended" in item["presets"].split(";")},
-            {"afyx-efficient-coding", "afyx-odoo-engineering"},
+            {"afyx-efficient-coding", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
         )
         self.assertEqual(
             {item["id"] for item in contract["components"] if "full" in item["presets"].split(";")},
-            {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+            {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert", "afyx-ui-architect", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
         )
         self.assertEqual(by_id["afyx-usage-intelligence"]["providers"], "codex;antigravity;claude")
     def test_legacy_verify_preserves_retired_external_skill(self) -> None:
@@ -248,7 +248,7 @@ class ControlPlaneContractTests(unittest.TestCase):
                 "@exit /b 1\r\n",
                 encoding="utf-8",
             )
-            installed = self.lifecycle("install", "-Preset", "recommended", "-Offline", "-SkipGraphMcp")
+            installed = self.lifecycle("install", "-Preset", "minimal", "-Offline", "-SkipGraphMcp")
         else:
             git = self.fake_bin / "git"
             git.write_text(
@@ -257,8 +257,8 @@ class ControlPlaneContractTests(unittest.TestCase):
                 encoding="utf-8",
             )
             git.chmod(git.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-            installed = self.lifecycle("install", "--preset", "recommended", "--offline", "--skip-graph-mcp")
-        self.assertIn("v1|recommended|codex|afyx-efficient-coding,afyx-odoo-engineering", installed.stdout)
+            installed = self.lifecycle("install", "--preset", "minimal", "--offline", "--skip-graph-mcp")
+        self.assertIn("v1|minimal|codex|afyx-efficient-coding", installed.stdout)
         self.assertNotIn("prompt-master", installed.stdout.split("Desired State Plan:", 1)[-1].splitlines()[0])
         self.assertEqual(tree_digest(prompt), prompt_before)
         git_calls = git_log.read_text(encoding="utf-8") if git_log.exists() else ""
@@ -466,7 +466,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         )
         self.assertEqual(
             result.stdout.strip(),
-            "v1|full|antigravity|afyx-efficient-coding,afyx-odoo-engineering,afyx-graph,afyx-context,afyx-forge",
+            "v1|full|antigravity|afyx-efficient-coding,afyx-odoo-engineering,afyx-engineering-expert,afyx-ui-architect,afyx-graph,afyx-context,afyx-forge,afyx-usage-intelligence",
         )
 
 

@@ -23,6 +23,12 @@ function sanitizeText(value) {
   return typeof value === 'string' ? redactSensitiveText(value) : '';
 }
 
+function canonicalize(root) {
+  if (typeof root !== 'string' || !root.trim()) return null;
+  const resolved = resolve(root);
+  try { return existsSync(resolved) ? realpathSync(resolved) : resolved; } catch { return resolved; }
+}
+
 const sanitizeRecord = redactSensitiveRecord;
 
 function hashFileContent(filePath) {
@@ -323,15 +329,24 @@ export class WorkLedger {
 
     const decisionsDigest = sha256(JSON.stringify(ledger.decisions));
     const evidenceDigest = sha256(JSON.stringify(ledger.evidence));
+    const affectedFilesDigest = sha256(JSON.stringify(ledger.affectedFiles || []));
+    const requirementsDigest = sha256(JSON.stringify({
+      completed: ledger.completedRequirements || [],
+      outstanding: ledger.outstandingRequirements || [],
+    }));
+    const workspaceRoot = ledger.workspace?.root ? canonicalize(ledger.workspace.root) : this.workspaceRoot;
     const payload = JSON.stringify({
       ledgerId: ledger.ledgerId,
       workspace: ledger.workspace,
+      workspaceRoot,
       taskObjective: ledger.taskObjective,
       scope: ledger.scope,
       verificationState: ledger.verificationState,
       evidenceTier: ledger.evidenceTier || 'OBSERVED',
       decisionsDigest,
       evidenceDigest,
+      affectedFilesDigest,
+      requirementsDigest,
       decisionsCount: ledger.decisions.length,
       evidenceCount: ledger.evidence.length,
       affectedFiles: ledger.affectedFiles,
@@ -346,11 +361,13 @@ export class WorkLedger {
       contract: WORK_LEDGER_RECEIPT_CONTRACT,
       receiptId: `rcpt_${ledger.ledgerId.replace(/[^a-zA-Z0-9_\-]/g, '_')}_${receiptHash.slice(0, 16)}`,
       ledgerId: ledger.ledgerId,
+      workspaceRoot,
       verificationState: ledger.verificationState,
       evidenceTier: ledger.evidenceTier || 'OBSERVED',
       filesCount: ledger.affectedFiles.length,
       decisionsCount: ledger.decisions.length,
       evidenceCount: ledger.evidence.length,
+      affectedFilesDigest,
       receiptHash,
       issuedAt: new Date().toISOString(),
       provenancePayload: payload,
@@ -362,45 +379,78 @@ export class WorkLedger {
    *
    * @param {object} receipt
    * @param {object|null} [ledger=null]
+   * @param {object} [options={}]
    * @returns {object}
    */
-  static inspectReceipt(receipt, ledger = null) {
+  static inspectReceipt(receipt, ledger = null, options = {}) {
     if (!receipt || typeof receipt.provenancePayload !== 'string' || typeof receipt.receiptHash !== 'string') {
-      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'INVALID' };
+      return { integrityValid: false, historicalIntegrity: false, provenanceBound: false, verifiedAcceptance: false, classification: 'INVALID' };
     }
     if (sha256(receipt.provenancePayload) !== receipt.receiptHash) {
-      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'DIGEST_MISMATCH' };
+      return { integrityValid: false, historicalIntegrity: false, provenanceBound: false, verifiedAcceptance: false, classification: 'DIGEST_MISMATCH' };
     }
     let payload;
     try { payload = JSON.parse(receipt.provenancePayload); } catch {
-      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'MALFORMED_PAYLOAD' };
+      return { integrityValid: false, historicalIntegrity: false, provenanceBound: false, verifiedAcceptance: false, classification: 'MALFORMED_PAYLOAD' };
     }
     const fieldsMatch = Boolean(
       payload &&
       payload.ledgerId === receipt.ledgerId &&
       payload.verificationState === receipt.verificationState &&
       Array.isArray(payload.affectedFiles) &&
-      payload.affectedFiles.length === receipt.filesCount
+      payload.affectedFiles.length === receipt.filesCount &&
+      (!receipt.workspaceRoot || !payload.workspaceRoot || receipt.workspaceRoot === payload.workspaceRoot) &&
+      (!receipt.affectedFilesDigest || !payload.affectedFilesDigest || receipt.affectedFilesDigest === payload.affectedFilesDigest)
     );
     if (!fieldsMatch) {
-      return { integrityValid: false, provenanceBound: false, verifiedAcceptance: false, classification: 'FIELD_MISMATCH' };
+      return { integrityValid: false, historicalIntegrity: false, provenanceBound: false, verifiedAcceptance: false, classification: 'FIELD_MISMATCH' };
     }
     let provenanceBound = false;
+    let staleOrMutated = false;
     if (ledger) {
-      provenanceBound = (
+      const ledgerRoot = ledger.workspace?.root ? canonicalize(ledger.workspace.root) : null;
+      const expectedRoot = options.expectedWorkspaceRoot ? canonicalize(options.expectedWorkspaceRoot) : null;
+      const rootMatches = (!payload.workspaceRoot || !ledgerRoot || payload.workspaceRoot === ledgerRoot)
+        && (!expectedRoot || !payload.workspaceRoot || payload.workspaceRoot === expectedRoot)
+        && (!expectedRoot || !ledgerRoot || ledgerRoot === expectedRoot);
+      const filesDigestMatches = !payload.affectedFilesDigest
+        || payload.affectedFilesDigest === sha256(JSON.stringify(ledger.affectedFiles || []));
+      const reqDigestMatches = !payload.requirementsDigest
+        || payload.requirementsDigest === sha256(JSON.stringify({
+          completed: ledger.completedRequirements || [],
+          outstanding: ledger.outstandingRequirements || [],
+        }));
+      const stateMatches = payload.verificationState === ledger.verificationState
+        && payload.evidenceTier === (ledger.evidenceTier || 'OBSERVED')
+        && payload.updatedAt === ledger.updatedAt;
+      provenanceBound = Boolean(
+        rootMatches &&
+        filesDigestMatches &&
+        reqDigestMatches &&
+        stateMatches &&
         payload.ledgerId === ledger.ledgerId &&
         payload.taskObjective === ledger.taskObjective &&
         payload.scope === ledger.scope &&
         payload.decisionsDigest === sha256(JSON.stringify(ledger.decisions)) &&
         payload.evidenceDigest === sha256(JSON.stringify(ledger.evidence))
       );
+      staleOrMutated = !provenanceBound;
+    } else if (options.expectedWorkspaceRoot && payload.workspaceRoot) {
+      if (payload.workspaceRoot !== canonicalize(options.expectedWorkspaceRoot)) {
+        return { integrityValid: true, historicalIntegrity: true, provenanceBound: false, verifiedAcceptance: false, classification: 'FOREIGN_WORKSPACE' };
+      }
     }
-    const verifiedAcceptance = provenanceBound && payload.verificationState === 'VERIFIED' && payload.evidenceTier === 'VERIFIED_ACCEPTANCE';
+    const revoked = ledger?.verificationState === 'REVOKED' || payload.verificationState === 'REVOKED';
+    const verifiedAcceptance = !revoked && provenanceBound && payload.verificationState === 'VERIFIED' && payload.evidenceTier === 'VERIFIED_ACCEPTANCE';
+    const classification = revoked
+      ? 'REVOKED_ACCEPTANCE'
+      : (verifiedAcceptance ? 'VERIFIED_ACCEPTANCE' : (provenanceBound ? 'OBSERVED_LEDGER_BOUND' : (staleOrMutated ? 'STALE_OR_MUTATED' : 'DIGEST_SELF_CONSISTENT_ONLY')));
     return {
       integrityValid: true,
+      historicalIntegrity: true,
       provenanceBound,
       verifiedAcceptance,
-      classification: verifiedAcceptance ? 'VERIFIED_ACCEPTANCE' : (provenanceBound ? 'OBSERVED_LEDGER_BOUND' : 'DIGEST_SELF_CONSISTENT_ONLY'),
+      classification,
     };
   }
 

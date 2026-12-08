@@ -182,7 +182,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.6.0 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.7.0 | Midnight Circuit'
 }
 
 try {
@@ -193,9 +193,9 @@ if ($wizardMode) {
         Write-AfyxStatus -Status INFO -Name 'Afyx Forge Core' -Detail 'optional Alpha assistive planner; formal 36-cell eval waived/not run; autonomous execution not authorized' -Terminal $terminal
         Write-AfyxStatus -Status INFO -Name 'Afyx Context' -Detail 'optional to install; enabled by default when healthy; used only when needed' -Terminal $terminal
         $presetOptions = @(
-            [pscustomobject]@{ Id = 'recommended'; Label = 'Recommended'; Detail = 'Core skills + Engineering Expert. Graph MCP remains opt-in.'; Enabled = $true },
-            [pscustomobject]@{ Id = 'minimal'; Label = 'Minimal'; Detail = 'Core engineering skills'; Enabled = $true },
-            [pscustomobject]@{ Id = 'full'; Label = 'Full'; Detail = 'All six core products (Graph, Context, Forge, Skills) + Codex usage tracking (Windows)'; Enabled = $true },
+            [pscustomobject]@{ Id = 'recommended'; Label = 'Recommended'; Detail = 'Universal engineering (5 components: Efficient Coding, Graph, Context, Forge, Usage).'; Enabled = $true },
+            [pscustomobject]@{ Id = 'minimal'; Label = 'Minimum'; Detail = 'Smallest footprint (Efficient Coding only).'; Enabled = $true },
+            [pscustomobject]@{ Id = 'full'; Label = 'Full'; Detail = 'All 8 registered components (adds Expert, UI Architect, Odoo).'; Enabled = $true },
             [pscustomobject]@{ Id = 'custom'; Label = 'Custom'; Detail = 'Choose exact components'; Enabled = $true }
         )
         Show-AfyxStep -Current 2 -Terminal $terminal
@@ -727,6 +727,7 @@ if ($controlPlan) {
             elseif ($decidedAction -ne 'skip') { 'PLANNED' }
             elseif ($item.Drift -eq 'IN_SYNC') { 'NO CHANGE' }
             elseif ($item.Drift -eq 'EXTRA') { 'EXTRA' }
+            elseif ($item.Drift -eq 'ABSENT') { 'NOT_SELECTED' }
             else { 'SKIPPED' }
         $planDetail = "action=$decidedAction; desired=$($item.Desired); actual=$($item.ActualState); drift=$($item.Drift); ownership=$($item.ActualOwnership); repair=$($item.Repair)"
         if ($planStatus -eq 'EXTRA') { $planDetail += '; installed optional component is outside this desired preset and will be preserved' }
@@ -1368,6 +1369,58 @@ if ($states['Afyx Forge Core'] -eq 'HEALTHY' -or ($forgeAction -and $forgeAction
 }
 if ($wizardMode) { Show-AfyxStep -Current 5 -Terminal $terminal }
 Show-AfyxReceipt -Items $receipt -Terminal $terminal
+if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot) {
+    try {
+        if (-not (Test-Path -LiteralPath $AfyxInstallRoot)) { New-Item -ItemType Directory -Path $AfyxInstallRoot -Force | Out-Null }
+        $kitPkgVersion = try { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version } catch { '1.7.0' }
+        $receiptItems = foreach ($row in $receipt) {
+            if ([string]$row.Name -like 'Capability:*') { continue }
+            $cid = switch ($row.Name) {
+                'Afyx Efficient Coding' { 'afyx-efficient-coding' }
+                'Efficient Coding' { 'afyx-efficient-coding' }
+                'Afyx Odoo Engineering' { 'afyx-odoo-engineering' }
+                'Odoo Engineering' { 'afyx-odoo-engineering' }
+                'Afyx Engineering Expert' { 'afyx-engineering-expert' }
+                'Afyx UI Architect' { 'afyx-ui-architect' }
+                'Afyx Graph' { 'afyx-graph' }
+                'Afyx Context Engine' { 'afyx-context' }
+                'Afyx Forge Core' { 'afyx-forge' }
+                'Afyx Usage Intelligence' { 'afyx-usage-intelligence' }
+                'Usage Tracking' { 'afyx-usage-intelligence' }
+                default { [string]$row.Name }
+            }
+            $normStatus = if ([string]$row.Detail -eq 'outcome=installed') {
+                'INSTALLED'
+            } elseif ([string]$row.Detail -in @('outcome=updated', 'outcome=repaired', 'outcome=adopted')) {
+                'UPDATED'
+            } else {
+                switch ([string]$row.Status) {
+                    'NO CHANGE' { 'NO_CHANGE' }
+                    'HEALTHY' { 'NO_CHANGE' }
+                    'SKIPPED' { 'NOT_SELECTED' }
+                    default { [string]$row.Status }
+                }
+            }
+            [ordered]@{ id = $cid; status = $normStatus; detail = [string]$row.Detail }
+        }
+        $durableReceipt = [ordered]@{
+            schema = 1
+            contract = 'AfyxInstallReceipt/v1'
+            owner = 'afyx'
+            kitVersion = [string]$kitPkgVersion
+            preset = [string]$Preset
+            providers = @($Provider)
+            issuedAt = (Get-Date).ToUniversalTime().ToString('o')
+            components = @($receiptItems)
+        }
+        $receiptPath = Join-Path $AfyxInstallRoot 'install-receipt.json'
+        $receiptTmp = "$receiptPath.tmp.$PID"
+        $durableReceipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receiptTmp -Encoding utf8
+        Move-Item -LiteralPath $receiptTmp -Destination $receiptPath -Force
+    } catch {
+        # Best-effort durable receipt; never fail an already-completed installation
+    }
+}
 if ($wizardMode) {
     Write-AfyxText -Terminal $terminal -Tone Muted -Text "Verify: run '$packageRoot\verify.ps1' with preset $Preset and the same provider, scope, workspace, and runtime roots."
     Write-AfyxText -Terminal $terminal -Tone Muted -Text "Recovery: rerun this installer to repair AFYX-owned drift, or review & '$packageRoot\uninstall.ps1' -WhatIf before removal."

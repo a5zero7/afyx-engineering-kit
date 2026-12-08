@@ -169,9 +169,6 @@ function Get-AfyxControlPlan {
     $desiredIds = @(Get-AfyxDesiredComponentIds -Preset $Preset -CustomComponent $CustomComponent -Path $ContractPath)
     $desiredIds = @($desiredIds | Where-Object {
         $wantedId = $_
-        if ($wantedId -in @('codex-usage-tracking', 'afyx-usage-intelligence') -and 'codex' -notin $Provider) {
-            return $false
-        }
         $component = @($components | Where-Object { [string]$_.id -eq $wantedId })[0]
         $restrictionText = if ($component.PSObject.Properties['providers']) { [string]$component.providers } else { '' }
         [string]::IsNullOrEmpty($restrictionText) -or @(($restrictionText -split ';') | Where-Object { $_ -in $Provider }).Count -gt 0
@@ -361,7 +358,28 @@ function Get-AfyxComponentState {
                         return New-AfyxState $Component 'INCOMPLETE' "reference empty: $relative" '' $path
                     }
                 }
-                return New-AfyxState $Component 'HEALTHY' 'frontmatter and required references valid' (Get-AfyxSkillVersion -Directory $path) $path
+                $installedVersion = Get-AfyxSkillVersion -Directory $path
+                $packageRoot = Split-Path -Parent (Split-Path -Parent $script:ContractPath)
+                $packageSkillPath = Join-Path (Join-Path $packageRoot 'skills') ([string]$Component.id)
+                if ((Test-Path -LiteralPath $packageSkillPath -PathType Container) -and (Get-Command Get-AfyxSkillDigest -ErrorAction SilentlyContinue)) {
+                    $packageVersion = Get-AfyxSkillVersion -Directory $packageSkillPath
+                    if (-not $installedVersion -or -not $packageVersion -or $installedVersion -eq $packageVersion) {
+                        $expectedDigest = Get-AfyxSkillDigest -Directory $packageSkillPath
+                        $actualDigest = Get-AfyxSkillDigest -Directory $path
+                        if ($actualDigest -ne $expectedDigest) {
+                            $ownership = if (Get-Command Get-AfyxSkillOwnership -ErrorAction SilentlyContinue) {
+                                Get-AfyxSkillOwnership -Target $path -Component ([string]$Component.id) -ExpectedOwner 'afyx'
+                            } else { '' }
+                            $driftDetail = if ($ownership -eq 'AFYX_OWNED_UNMODIFIED') {
+                                'stale AFYX skill projection differs from package manifest'
+                            } else {
+                                'installed skill payload differs from package manifest'
+                            }
+                            return New-AfyxState $Component 'DRIFTED' $driftDetail $installedVersion $path
+                        }
+                    }
+                }
+                return New-AfyxState $Component 'HEALTHY' 'frontmatter and required references valid' $installedVersion $path
             }
             'runtime' {
                 if (-not (Test-Path -LiteralPath $path)) { return New-AfyxState $Component 'NOT INSTALLED' 'not installed' '' $path }

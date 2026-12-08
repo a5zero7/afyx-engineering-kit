@@ -410,8 +410,9 @@ export function parseClaudeMcpGet(stdout, name) {
   const status = fields.get('Status').trim();
   const negative = /\b(?:fail(?:ed|ure)?|error|disconnected|not connected|needs?)\b/i.test(status);
   const pending = !negative && /\b(?:pending|approval)\b/i.test(status);
-  const connected = !negative && !pending && /(?:^|[\s✓✔√️])connected\s*$/i.test(status);
-  return { name, scope, connected, pending, type: fields.get('Type'),
+  const trustRequired = !negative && !pending && /\b(?:not checked|folder not trusted|untrusted)\b/i.test(status);
+  const connected = !negative && !pending && !trustRequired && /(?:^|[\s✓✔√️])connected\s*$/i.test(status);
+  return { name, scope, connected, pending, trustRequired, type: fields.get('Type'),
     command: fields.get('Command'), argsText: fields.get('Args') };
 }
 
@@ -482,6 +483,19 @@ async function verifyClaude(options, inspection, result) {
         status: 'CONFIGURED_ACTION_REQUIRED',
         reason: 'APPROVAL_REQUIRED',
         detail: 'The project .mcp.json server is configured and awaits per-project approval. Approve it when Claude Code prompts, or through /mcp.',
+      };
+    }
+    if (reported.trustRequired) {
+      const probe = await probeMcp(resolve(options.node), resolve(options.entry), {
+        args: launchArgs(options), tool: expectedTool(options),
+      });
+      if (!probe.ok) return { ...result, status: 'BLOCKED', reason: 'MCP_HANDSHAKE_FAILED', detail: probe.detail };
+      if (missingEnvironment.length) return environmentRequired();
+      return {
+        ...result,
+        status: 'CONFIGURED_ACTION_REQUIRED',
+        reason: 'WORKSPACE_TRUST_REQUIRED',
+        detail: `${probe.detail} Claude Code CLI did not check MCP status because the workspace folder is not trusted yet; approve workspace trust in Claude Code / IDE.`,
       };
     }
     if (!reported.connected) {

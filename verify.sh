@@ -139,7 +139,7 @@ verify_component_evaluate() {
   fi
 }
 
-printf 'Afyx Engineering Kit v1.6.0 — readiness verification (Linux/macOS Bash)\n'
+printf 'Afyx Engineering Kit v1.7.0 — readiness verification (Linux/macOS Bash)\n'
 for provider_id in $(afyx_provider_ids); do
   result INFO "Provider adapter: $(afyx_provider_field "$provider_id" name)" "primary=$(afyx_provider_field "$provider_id" primary); ownership=$(afyx_provider_field "$provider_id" ownership_class); capabilities=$(afyx_provider_field "$provider_id" capabilities); policy=$(afyx_provider_field "$provider_id" configuration_policy)"
 done
@@ -222,7 +222,7 @@ if "$provider_explicit" && ! "$skip_provider_configuration"; then
   fi
 fi
 
-required_skill_ids='afyx-efficient-coding afyx-odoo-engineering'
+required_skill_ids='afyx-efficient-coding'
 if [[ -n "$preset" ]]; then
   required_skill_ids=
   for component_id in $(afyx_component_ids); do

@@ -10,7 +10,7 @@ const execute = promisify(execFile);
 const clean = (value) => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 160) : '';
 const unknown = () => ({ name: 'Unknown', version: null, source: 'UNOBSERVED' });
 async function run(program, args, { signal } = {}) {
-  const result = await execute(program, args, { encoding: 'utf8', timeout: 4000, maxBuffer: 32 * 1024, windowsHide: true, signal });
+  const result = await execute(program, args, { encoding: 'utf8', timeout: 8000, maxBuffer: 32 * 1024, windowsHide: true, signal });
   return result.stdout.trim();
 }
 export function terminalIdentity(env = {}) {

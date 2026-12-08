@@ -80,9 +80,6 @@ afyx_component_desired() {
     memberships="$(afyx_component_field "$id" presets)"
     case ";$memberships;" in *";$preset;"*) ;; *) return 1 ;; esac
   fi
-  if [[ "$id" == 'codex-usage-tracking' || "$id" == 'afyx-usage-intelligence' ]]; then
-    case ",$providers," in *",codex,"*) ;; *) return 1 ;; esac
-  fi
   restriction="$(afyx_component_field "$id" providers)"
   [[ -z "$restriction" ]] && return 0
   local old_ifs="$IFS"; IFS=','
@@ -223,7 +220,20 @@ afyx_component_evaluate() {
         if [[ "$item" != SKILL.md && ! -s "$path/$item" ]]; then AFYX_STATE=INCOMPLETE; AFYX_DETAIL="reference empty: $item"; return 0; fi
       done
       unset IFS
-      AFYX_STATE=HEALTHY; AFYX_DETAIL='frontmatter and required references valid'; AFYX_VERSION="$(afyx_skill_version "$path")"
+      local installed_ver pkg_ver
+      installed_ver="$(afyx_skill_version "$path")"
+      if [[ -d "$PACKAGE_ROOT/skills/$id" ]] && declare -F afyx_skill_digest >/dev/null 2>&1; then
+        pkg_ver="$(afyx_skill_version "$PACKAGE_ROOT/skills/$id")"
+        if [[ -z "$installed_ver" || -z "$pkg_ver" || "$installed_ver" == "$pkg_ver" ]]; then
+          local expected_digest actual_digest
+          expected_digest="$(afyx_skill_digest "$PACKAGE_ROOT/skills/$id" 2>/dev/null || true)"
+          actual_digest="$(afyx_skill_digest "$path" 2>/dev/null || true)"
+          if [[ -n "$expected_digest" && -n "$actual_digest" && "$actual_digest" != "$expected_digest" ]]; then
+            AFYX_STATE=DRIFTED; AFYX_DETAIL='installed skill projection differs from package manifest'; AFYX_VERSION="$installed_ver"; return 0
+          fi
+        fi
+      fi
+      AFYX_STATE=HEALTHY; AFYX_DETAIL='frontmatter and required references valid'; AFYX_VERSION="$installed_ver"
       ;;
     runtime)
       if [[ ! -e "$path" ]]; then AFYX_STATE='NOT INSTALLED'; AFYX_DETAIL='not installed'; return 0; fi

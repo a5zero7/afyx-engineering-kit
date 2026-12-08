@@ -278,10 +278,11 @@ function withVerifiedLock(traceFile, fn, { lockTimeoutMs = DEFAULT_LOCK_TIMEOUT_
       if (fd !== undefined) {
         try { closeSync(fd); } catch {}
       }
-      if (error?.code !== 'EEXIST') {
+      const retryableWinLock = process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY');
+      if (error?.code !== 'EEXIST' && !retryableWinLock) {
         return { acquired: false, reason: error?.code || 'LOCK_ERROR' };
       }
-      if (tryReclaimDeadLock(lockPath, currentHost)) {
+      if (error?.code === 'EEXIST' && tryReclaimDeadLock(lockPath, currentHost)) {
         continue;
       }
       if (Date.now() >= deadline) {

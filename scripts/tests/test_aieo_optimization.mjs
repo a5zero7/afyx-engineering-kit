@@ -247,8 +247,12 @@ test('AIEO-03B: usage analytics attributes task-level first-attempt success, ret
   assert.equal(partial.costPerCompletedTaskUsd, null);
   assert.equal(partial.measurementHonesty, 'PARTIAL_OR_NOT_MEASURED');
 
+  const reported = createUsageAnalytics();
+  reported.recordTaskOutcome({ taskId: 'R-1', status: 'COMPLETED', attemptCount: 1, wallClockMs: 30, toolCalls: 1, outputBytes: 500, inputTokens: 200, outputTokens: 100, costUsd: 0.002 });
+  assert.equal(reported.summarizeTasks().measurementHonesty, 'REPORTED_TOKENS');
+
   const measured = createUsageAnalytics();
-  measured.recordTaskOutcome({ taskId: 'M-1', status: 'COMPLETED', attemptCount: 1, wallClockMs: 30, toolCalls: 1, outputBytes: 500, inputTokens: 200, outputTokens: 100, costUsd: 0.002 });
+  measured.recordTaskOutcome({ taskId: 'M-1', status: 'COMPLETED', attemptCount: 1, wallClockMs: 30, toolCalls: 1, outputBytes: 500, inputTokens: 200, outputTokens: 100, costUsd: 0.002, observedTokens: true });
   const mSum = measured.summarizeTasks();
   assert.equal(mSum.tokensPerCompletedTask, 300);
   assert.equal(mSum.costPerCompletedTaskUsd, 0.002);
