@@ -24,6 +24,7 @@
     "contract_version": 1,
     "lifecycle_integration": "managed-optional",
     "default_presets": [
+      "recommended",
       "full"
     ]
   }

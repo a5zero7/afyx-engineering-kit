@@ -117,8 +117,8 @@ for component in components:
 by_id = {component["id"]: component for component in components}
 expected_presets = {
     "minimal": {"afyx-efficient-coding"},
-    "recommended": {"afyx-efficient-coding", "afyx-odoo-engineering"},
-    "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+    "recommended": {"afyx-efficient-coding", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+    "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert", "afyx-ui-architect", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
 }
 for preset, expected in expected_presets.items():
     actual = {component["id"] for component in components if preset in component["presets"].split(";")}
@@ -163,12 +163,12 @@ if metadata["cli"] not in graph["required_files_unix"] or f"{metadata['cli']}.cm
 # remain OFF unless separately authorized.
 context = by_id["afyx-context"]
 context_metadata = json.loads((ROOT / "afyx-context" / "afyx-context.json").read_text(encoding="utf-8"))
-if context["ownership_class"] != "AFYX" or context["install_root"] != "afyx_context_root" or context["presets"] != "full":
-    fail("afyx-context must be an AFYX-owned Full-preset runtime")
+if context["ownership_class"] != "AFYX" or context["install_root"] != "afyx_context_root" or context["presets"] != "recommended;full":
+    fail("afyx-context must be an AFYX-owned Recommended/Full-preset runtime")
 if context_metadata["kit_management"]["lifecycle_integration"] != "managed-optional":
     fail("afyx-context lifecycle metadata must declare managed-optional")
-if context_metadata["kit_management"]["default_presets"] != ["full"] or context_metadata["optional_consumers"]["graph"]["default_enabled"]:
-    fail("afyx-context Full-preset metadata and Graph OFF must remain aligned")
+if context_metadata["kit_management"]["default_presets"] != ["recommended", "full"] or context_metadata["optional_consumers"]["graph"]["default_enabled"]:
+    fail("afyx-context Recommended/Full-preset metadata and Graph OFF must remain aligned")
 if context["marker_value"] != context_metadata["product_name"] or context["marker_field"] not in context_metadata:
     fail("afyx-context component metadata does not match its product identity")
 
@@ -176,8 +176,8 @@ if context["marker_value"] != context_metadata["product_name"] or context["marke
 # bounded to assistive guidance while A8 remains evaluation-gated.
 forge = by_id["afyx-forge"]
 forge_metadata = json.loads((ROOT / "afyx-forge" / "afyx-forge.json").read_text(encoding="utf-8"))
-if forge["ownership_class"] != "AFYX" or forge["install_root"] != "afyx_forge_root" or forge["presets"] != "full":
-    fail("afyx-forge must be an AFYX-owned Full-preset runtime")
+if forge["ownership_class"] != "AFYX" or forge["install_root"] != "afyx_forge_root" or forge["presets"] != "recommended;full":
+    fail("afyx-forge must be an AFYX-owned Recommended/Full-preset runtime")
 if forge["marker_value"] != forge_metadata["product_name"] or forge["marker_field"] not in forge_metadata:
     fail("afyx-forge component metadata does not match its product identity")
 if forge_metadata.get("runtime_mode") != "ASSISTIVE_GUIDANCE_ONLY" or forge_metadata.get("evaluation_gate", {}).get("autonomous_code_execution") is not False:
