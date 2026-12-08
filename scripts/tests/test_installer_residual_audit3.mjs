@@ -9,6 +9,13 @@ import { applySkillInstall, packageSkill, previewSkillInstall, rollbackSkillInst
 import { inspectAntigravity, runProviderLifecycle } from '../afyx-provider-integration.mjs';
 import { inspectClaude, integrateClaude } from '../afyx-claude-integration.mjs';
 
+// Fixture provider backups must never enter (or evict entries from) the real profile backup store.
+const isolatedBackupRoot = process.env.AFYX_BACKUP_ROOT ? null : mkdtempSync(join(tmpdir(), 'afyx-test-backups-'));
+if (isolatedBackupRoot) {
+  process.env.AFYX_BACKUP_ROOT = isolatedBackupRoot;
+  process.once('exit', () => rmSync(isolatedBackupRoot, { recursive: true, force: true }));
+}
+
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 function makeTempDir(prefix) {

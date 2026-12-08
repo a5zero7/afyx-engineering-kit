@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -148,4 +148,116 @@ test('A1/D7: install.ps1 persists bounded durable install-receipt.json with cano
   assert.ok(eff && eff.status === 'INSTALLED', `Got eff=${JSON.stringify(eff)}, all=${JSON.stringify(receipt.components)}`);
   const odoo = receipt.components.find((c) => c.id === 'afyx-odoo-engineering');
   assert.ok(odoo && odoo.status === 'NOT_SELECTED', `Got odoo=${JSON.stringify(odoo)}`);
+});
+
+test('D12: receipt rows distinguish installed, updated, current, skipped, and genuinely unselected', (t) => {
+  if (process.platform !== 'win32') return;
+  const module = join(ROOT, 'scripts', 'lib', 'AfyxTerminal.psm1');
+  const cases = [
+    // [name, action, componentState, desired (null = no plan), expected id, expected status]
+    ['Afyx Universal Host Bridge', 'current', '', ['afyx-graph'], 'Afyx Universal Host Bridge', 'NO_CHANGE'],
+    ['Afyx Context Companion [C:\\p\\skills]', 'skipped', 'HEALTHY', ['afyx-context'], 'Afyx Context Companion [C:\\p\\skills]', 'NO_CHANGE'],
+    ['Afyx Forge Companion [C:\\p\\skills]', 'skipped', 'HEALTHY', ['afyx-forge'], 'Afyx Forge Companion [C:\\p\\skills]', 'NO_CHANGE'],
+    ['Afyx Efficient Coding [C:\\p\\skills]', 'replaced', 'HEALTHY', ['afyx-efficient-coding'], 'Afyx Efficient Coding [C:\\p\\skills]', 'UPDATED'],
+    ['Afyx Graph', 'install', '', ['afyx-graph'], 'afyx-graph', 'INSTALLED'],
+    ['Afyx Context Engine', 'update', 'HEALTHY', ['afyx-context'], 'afyx-context', 'UPDATED'],
+    ['Afyx Forge Core', 'repair', 'DRIFTED', ['afyx-forge'], 'afyx-forge', 'UPDATED'],
+    ['Afyx Odoo Engineering', 'skipped', '', ['afyx-efficient-coding'], 'afyx-odoo-engineering', 'NOT_SELECTED'],
+    ['Afyx Efficient Coding', 'skipped', 'MISSING', ['afyx-efficient-coding'], 'afyx-efficient-coding', 'SKIPPED'],
+    ['Afyx Odoo Engineering', 'skipped', '', null, 'afyx-odoo-engineering', 'SKIPPED'],
+    ['Afyx Context Companion [C:\\p\\skills]', 'skipped', '', ['afyx-efficient-coding'], 'Afyx Context Companion [C:\\p\\skills]', 'NOT_SELECTED'],
+    ['codex MCP', 'READY', '', ['afyx-graph'], 'codex MCP', 'READY'],
+  ];
+  const script = [
+    `Import-Module '${module}' -Force`,
+    `$cases = '${JSON.stringify(cases).replace(/'/g, "''")}' | ConvertFrom-Json`,
+    '$out = foreach ($c in $cases) {',
+    '  $status = Get-AfyxOutcomeStatus -ComponentState ([string]$c[2]) -Action ([string]$c[1])',
+    '  $desired = if ($null -eq $c[3]) { $null } else { [string[]]@($c[3]) }',
+    '  $row = ConvertTo-AfyxReceiptComponent -Name ([string]$c[0]) -Status $status -Detail "outcome=$($c[1])" -DesiredComponents $desired',
+    '  [pscustomobject]@{ id = $row.id; status = $row.status; owner = (Get-AfyxSummaryComponentId -Name ([string]$c[0])) }',
+    '}',
+    '$out | ConvertTo-Json -Compress -Depth 3',
+  ].join('\n');
+  const res = runPwsh(script);
+  assert.equal(res.status, 0, res.stderr);
+  const rows = JSON.parse(res.stdout);
+  cases.forEach(([name, , , , id, status], index) => {
+    assert.deepEqual({ id: rows[index].id, status: rows[index].status }, { id, status }, name);
+  });
+  assert.equal(rows[1].owner, 'afyx-context');
+  assert.equal(rows[0].owner, '');
+});
+
+test('D12: no-change reinstall records effective selection and a receipt write failure is surfaced, not fatal', (t) => {
+  if (process.platform !== 'win32') return;
+  const root = mkdtempSync(join(tmpdir(), 'afyx-d12-receipt-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const installRoot = join(root, 'afyx');
+  const args = (target) => [
+    `& '${join(ROOT, 'install.ps1')}'`,
+    '-Preset custom -CustomComponent afyx-efficient-coding',
+    `-SkillsRoot '${join(root, 'skills')}'`,
+    `-AfyxInstallRoot '${target}'`,
+    `-GraphRuntimeRoot '${join(installRoot, 'graph')}'`,
+    `-ContextRuntimeRoot '${join(installRoot, 'context')}'`,
+    `-ForgeRuntimeRoot '${join(installRoot, 'forge')}'`,
+    '-SkipProviderConfiguration -Confirm:$false',
+  ].join(' ');
+  const env = { CODEX_HOME: join(root, 'codex'), AFYX_BACKUP_ROOT: join(root, 'backups') };
+  for (let run = 0; run < 2; run++) {
+    const res = runPwsh(args(installRoot), env);
+    assert.equal(res.status, 0, res.stdout + '\n' + res.stderr);
+  }
+  const receipt = JSON.parse(readFileSync(join(installRoot, 'install-receipt.json'), 'utf8').replace(/^\uFEFF/, ''));
+  assert.equal(receipt.preset, 'custom');
+  assert.deepEqual(receipt.effectiveComponents, ['afyx-efficient-coding']);
+  assert.deepEqual(receipt.customComponents, ['afyx-efficient-coding']);
+  assert.equal(receipt.components.find((c) => c.id === 'afyx-efficient-coding').status, 'NO_CHANGE');
+  assert.equal(receipt.components.find((c) => c.id === 'afyx-graph').status, 'NOT_SELECTED');
+
+  // A directory squatting on the receipt path makes persistence fail.
+  const blocked = join(root, 'blocked');
+  mkdirSync(join(blocked, 'install-receipt.json'), { recursive: true });
+  const res = runPwsh(args(blocked), env);
+  assert.equal(res.status, 0, res.stdout + '\n' + res.stderr);
+  assert.match(res.stdout + res.stderr, /Durable install receipt was not written/);
+  assert.deepEqual(readdirSync(blocked).filter((name) => name.includes('.tmp.')), []);
+  assert.deepEqual(readdirSync(join(blocked, 'install-receipt.json')), [], 'receipt must not be moved inside the squatting directory');
+});
+
+test('D12: Bash receipt keeps an empty preset empty, rejects a directory path, and warns without failing', (t) => {
+  // Git Bash on Windows (never the WSL launcher); the system bash elsewhere.
+  const bashExe = (process.platform === 'win32'
+    ? ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'] : ['bash'])
+    .find((candidate) => { const p = spawnSync(candidate, ['-c', 'true']); return !p.error && p.status === 0; });
+  if (!bashExe) { t.skip('bash unavailable'); return; }
+  const source = readFileSync(join(ROOT, 'install.sh'), 'utf8').replace(/\r\n/g, '\n');
+  const start = source.indexOf('if [[ "$dry_run" != true && "$validate_only" != true ]]; then\n  receipt_dir=');
+  const end = source.indexOf('\nfi\n', start);
+  assert.ok(start > 0 && end > start, 'receipt block must be locatable in install.sh');
+  const root = mkdtempSync(join(tmpdir(), 'afyx-d12-bash-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const block = join(root, 'block.sh');
+  writeFileSync(block, ['set -euo pipefail', 'dry_run=false validate_only=false kit_pkg_version=0.0.0 preset="" provider_list=codex',
+    'efficient_result=installed odoo_result=skipped expert_result=installed ui_architect_result=skipped',
+    'graph_result=installed context_result=installed forge_result=installed',
+    source.slice(start, end + 4), 'echo completed', ''].join('\n'));
+  const run = (target) => spawnSync(bashExe, [block.replace(/\\/g, '/')],
+    { encoding: 'utf8', env: { ...process.env, AFYX_INSTALL_ROOT: target.replace(/\\/g, '/') } });
+
+  const ok = run(join(root, 'ok'));
+  assert.equal(ok.status, 0, ok.stderr);
+  const receipt = JSON.parse(readFileSync(join(root, 'ok', 'install-receipt.json'), 'utf8'));
+  assert.equal(receipt.preset, '', 'an absent preset must not be recorded as custom');
+  assert.deepEqual(readdirSync(join(root, 'ok')), ['install-receipt.json']);
+
+  const blocked = join(root, 'blocked');
+  mkdirSync(join(blocked, 'install-receipt.json'), { recursive: true });
+  const res = run(blocked);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /completed/);
+  assert.match(res.stderr, /durable install receipt was not written/);
+  assert.deepEqual(readdirSync(blocked), ['install-receipt.json']);
+  assert.deepEqual(readdirSync(join(blocked, 'install-receipt.json')), [], 'receipt must not be moved inside the squatting directory');
 });

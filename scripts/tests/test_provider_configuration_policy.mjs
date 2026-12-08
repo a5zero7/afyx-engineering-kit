@@ -4,15 +4,17 @@ import assert from 'node:assert/strict';
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import {
   createConfigurationBackup,
+  getProviderBackupRoot,
   updateKnownState,
   rollbackConfiguration,
   restoreFromBackup,
@@ -24,6 +26,13 @@ import {
 import { integrate as integrateCodex } from '../afyx-mcp-integration.mjs';
 import { integrateAntigravity } from '../afyx-provider-integration.mjs';
 import { integrateClaude } from '../afyx-claude-integration.mjs';
+
+// Fixture provider backups must never enter (or evict entries from) the real profile backup store.
+const isolatedBackupRoot = process.env.AFYX_BACKUP_ROOT ? null : mkdtempSync(join(tmpdir(), 'afyx-test-backups-'));
+if (isolatedBackupRoot) {
+  process.env.AFYX_BACKUP_ROOT = isolatedBackupRoot;
+  process.once('exit', () => rmSync(isolatedBackupRoot, { recursive: true, force: true }));
+}
 
 describe('AFYX Universal Provider Configuration Management Policy Suite', () => {
   let tempRoot;
@@ -739,4 +748,134 @@ test('provider backup purge preserves unverified and unrelated entries', async (
   assert.throws(() => readFileSync(first.backupPath), /ENOENT/);
   assert.equal(readFileSync(second.backupPath, 'utf8'), 'tampered fixture');
   assert.equal(readFileSync(third.backupPath, 'utf8'), '{"fixture":true}');
+});
+
+test('Backup retention is scoped per configuration file and never evicts another file', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-retention-scope-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const backupRoot = join(root, 'backups');
+  const profileDir = join(root, 'profile');
+  mkdirSync(profileDir, { recursive: true });
+  const profileConfig = join(profileDir, 'config.toml');
+  writeFileSync(profileConfig, 'profile = "original"\n');
+  const original = createConfigurationBackup({ provider: 'codex', configPath: profileConfig, backupRoot, retentionLimit: 2 });
+
+  // Churn on unrelated configuration files (other workspaces, fixtures) exceeds the limit.
+  for (let index = 0; index < 5; index++) {
+    const otherDir = join(root, `workspace-${index}`);
+    mkdirSync(otherDir, { recursive: true });
+    const otherConfig = join(otherDir, 'config.toml');
+    writeFileSync(otherConfig, `workspace = ${index}\n`);
+    createConfigurationBackup({ provider: 'codex', configPath: otherConfig, backupRoot, retentionLimit: 2 });
+  }
+  const profileBackups = () => listProviderBackups('codex', backupRoot)
+    .filter(entry => entry.configPath === original.configPath);
+  assert.equal(profileBackups().length, 1, 'unrelated churn must not evict the profile recovery point');
+  assert.equal(readFileSync(original.backupPath, 'utf8'), 'profile = "original"\n');
+
+  // The limit still bounds repeated backups of the same file.
+  for (let index = 0; index < 4; index++) {
+    writeFileSync(profileConfig, `profile = ${index}\n`);
+    createConfigurationBackup({ provider: 'codex', configPath: profileConfig, backupRoot, retentionLimit: 2 });
+  }
+  assert.equal(profileBackups().length, 2, 'same-file backups stay bounded by the retention limit');
+  assert.equal(listProviderBackups('codex', backupRoot).length, 7, 'five single-entry files plus two profile entries');
+});
+
+test('Backup retention stays bounded across duplicates without evicting any configuration\'s newest point', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-retention-ceiling-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const backupRoot = join(root, 'backups');
+  const limit = 2; // ceiling = 20 per provider directory
+  const live = [];
+  for (let index = 0; index < 12; index++) {
+    const config = join(root, `live-${index}`, 'config.toml');
+    mkdirSync(join(root, `live-${index}`), { recursive: true });
+    for (let rev = 0; rev < 2; rev++) {
+      writeFileSync(config, `live = ${index}\nrev = ${rev}\n`);
+      const handle = createConfigurationBackup({ provider: 'codex', configPath: config, backupRoot, retentionLimit: limit });
+      if (rev === 1) live.push(handle);
+    }
+  }
+  const all = listProviderBackups('codex', backupRoot);
+  assert.ok(all.length <= limit * 10, `store must stay bounded across duplicates, found ${all.length}`);
+  for (const handle of live) {
+    assert.ok(existsSync(handle.backupPath), 'newest recovery point of an existing configuration survives the ceiling');
+  }
+});
+
+test('Backup retention preserves final recovery point of absent config above ceiling and reports retentionPressure', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-retention-pressure-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const backupRoot = join(root, 'backups');
+  const limit = 1; // ceiling = 10 per provider directory
+  const absentHandles = [];
+  for (let index = 0; index < 12; index++) {
+    const dir = join(root, `absent-${index}`);
+    mkdirSync(dir, { recursive: true });
+    const cfg = join(dir, 'config.toml');
+    writeFileSync(cfg, `absent = ${index}\n`);
+    const handle = createConfigurationBackup({ provider: 'codex', configPath: cfg, backupRoot, retentionLimit: limit });
+    rmSync(dir, { recursive: true, force: true });
+    absentHandles.push(handle);
+  }
+  const last = absentHandles[absentHandles.length - 1];
+  assert.equal(last.retention?.retentionPressure, true, 'must report explicit retentionPressure when final recovery points exceed ceiling');
+  for (const handle of absentHandles) {
+    assert.ok(existsSync(handle.backupPath), 'final recovery point must not be silently evicted even when original config is absent');
+  }
+});
+
+test('getProviderBackupRoot fails closed inside test runner if resolving production backup store', () => {
+  const savedBackupRoot = process.env.AFYX_BACKUP_ROOT;
+  const savedUserProfile = process.env.USERPROFILE;
+  const savedHome = process.env.HOME;
+  const savedAllow = process.env.AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST;
+  try {
+    delete process.env.AFYX_BACKUP_ROOT;
+    delete process.env.AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST;
+    if (process.platform === 'win32') {
+      process.env.USERPROFILE = 'C:\\Users\\nonexistent-prod-user';
+      process.env.HOME = 'C:\\Users\\nonexistent-prod-user';
+    } else {
+      process.env.HOME = '/home/nonexistent-prod-user';
+    }
+    assert.throws(() => getProviderBackupRoot(), /BACKUP_TEST_ISOLATION_REQUIRED/);
+  } finally {
+    if (savedBackupRoot !== undefined) process.env.AFYX_BACKUP_ROOT = savedBackupRoot;
+    else delete process.env.AFYX_BACKUP_ROOT;
+    if (savedUserProfile !== undefined) process.env.USERPROFILE = savedUserProfile;
+    if (savedHome !== undefined) process.env.HOME = savedHome;
+    if (savedAllow !== undefined) process.env.AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST = savedAllow;
+  }
+});
+
+test('Backup retention never removes foreign, malformed, or other-provider files and groups equivalent paths', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-retention-ownership-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const backupRoot = join(root, 'backups');
+  const providerDir = join(backupRoot, 'provider-config', 'codex');
+  mkdirSync(providerDir, { recursive: true });
+  const old = '2000-01-01T00:00:00.000Z';
+  const foreign = {
+    'notes.bak.meta.json': '{ not json',
+    'other.bak.meta.json': JSON.stringify({ schemaVersion: 1, provider: 'claude', configPath: join(root, 'c.toml'), timestamp: old, existed: false, backupFile: null }),
+    'nodate.bak.meta.json': JSON.stringify({ schemaVersion: 1, provider: 'codex', configPath: join(root, 'c.toml'), timestamp: 'garbage', existed: false, backupFile: null }),
+    'mismatch.bak.meta.json': JSON.stringify({ schemaVersion: 1, provider: 'codex', configPath: join(root, 'c.toml'), timestamp: old, existed: true, backupFile: 'elsewhere.bak' }),
+    'mismatch.bak': 'user data',
+  };
+  for (const [name, contents] of Object.entries(foreign)) writeFileSync(join(providerDir, name), contents);
+
+  const config = join(root, 'c.toml');
+  writeFileSync(config, 'a = 1\n');
+  // Spelling variants of one file share one retention group.
+  const variants = [config, join(root, '.', 'c.toml'), join(root, 'sub', '..', 'c.toml')];
+  if (process.platform === 'win32') variants.push(config.toUpperCase());
+  for (const variant of variants) createConfigurationBackup({ provider: 'codex', configPath: variant, backupRoot, retentionLimit: 1 });
+
+  for (const name of Object.keys(foreign)) assert.ok(existsSync(join(providerDir, name)), `${name} must be left untouched`);
+  const owned = listProviderBackups('codex', backupRoot)
+    .filter((entry) => !Object.hasOwn(foreign, basename(entry.metaPath)) && entry.existed === true);
+  assert.equal(owned.length, 1, 'equivalent spellings of one configuration are retained as one group');
+  assert.equal(readFileSync(owned[0].backupPath, 'utf8'), 'a = 1\n');
 });

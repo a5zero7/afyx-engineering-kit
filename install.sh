@@ -159,7 +159,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v1.7.0 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v1.7.1 — Linux/macOS installer (Bash)\n'
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -851,37 +851,91 @@ if ! "$skip_provider_configuration" && ! "$dry_run"; then
 fi
 
 kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/package.json" | head -n 1)"
-kit_pkg_version="${kit_pkg_version:-1.7.0}"
+kit_pkg_version="${kit_pkg_version:-1.7.1}"
 printf '\nInstallation Summary (v%s)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[NOT_APPLICABLE] Afyx Usage Intelligence (Windows-only)\n' "$kit_pkg_version" "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
 if [[ "$dry_run" != true && "$validate_only" != true ]]; then
   receipt_dir="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
   mkdir -p "$receipt_dir" 2>/dev/null || true
-  if [[ -d "$receipt_dir" && ! -L "$receipt_dir" ]]; then
-    receipt_tmp="$receipt_dir/install-receipt.json.tmp.$$"
-    cat >"$receipt_tmp" <<EOF
+  receipt_path="$receipt_dir/install-receipt.json"
+  receipt_tmp="$receipt_path.tmp.$$"
+
+  afyx_csv_to_json_array() {
+    local csv="$1" out="" item old_ifs="$IFS"
+    IFS=','
+    for item in $csv; do
+      [[ -n "$item" ]] || continue
+      out="${out:+$out, }\"$item\""
+    done
+    IFS="$old_ifs"
+    printf '[%s]' "$out"
+  }
+
+  afyx_norm_receipt_status() {
+    local cid="$1" raw="$2"
+    case "$raw" in
+      installed) printf 'INSTALLED' ;;
+      updated|replaced|repaired|adopted) printf 'UPDATED' ;;
+      current|NO_CHANGE) printf 'NO_CHANGE' ;;
+      NOT_INSTALLED) printf 'NOT_SELECTED' ;;
+      skipped)
+        if [[ -n "${preset:-}" ]] && declare -F afyx_component_desired >/dev/null 2>&1 && afyx_component_desired "$cid" "${preset:-}" "${custom_component_list:-}" "${provider_list:-}"; then
+          printf 'NO_CHANGE'
+        else
+          printf 'NOT_SELECTED'
+        fi
+        ;;
+      *) printf '%s' "$raw" ;;
+    esac
+  }
+
+  effective_components_json="null"
+  if [[ -n "${preset:-}" ]] && declare -F afyx_component_ids >/dev/null 2>&1; then
+    eff_items=""
+    for cid in $(afyx_component_ids); do
+      if afyx_component_desired "$cid" "${preset:-}" "${custom_component_list:-}" "${provider_list:-}"; then
+        eff_items="${eff_items:+$eff_items, }\"$cid\""
+      fi
+    done
+    effective_components_json="[$eff_items]"
+  fi
+  custom_components_json="$(afyx_csv_to_json_array "${custom_component_list:-}")"
+  providers_json="$(afyx_csv_to_json_array "${provider_list:-}")"
+
+  # Never fail an already-completed installation, but never hide a missing receipt either.
+  # A directory at the receipt path would make mv move the file inside it, so reject it.
+  if [[ -d "$receipt_dir" && ! -L "$receipt_dir" && ! -d "$receipt_path" ]] && cat >"$receipt_tmp" 2>/dev/null <<EOF
 {
   "schema": 1,
   "contract": "AfyxInstallReceipt/v1",
   "owner": "afyx",
   "kitVersion": "$kit_pkg_version",
-  "preset": "${preset:-custom}",
-  "providers": "$provider_list",
+  "preset": "${preset}",
+  "effectiveComponents": $effective_components_json,
+  "customComponents": $custom_components_json,
+  "providers": $providers_json,
   "issuedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf 'unknown')",
   "components": [
-    { "id": "afyx-efficient-coding", "status": "$efficient_result" },
-    { "id": "afyx-odoo-engineering", "status": "$odoo_result" },
-    { "id": "afyx-engineering-expert", "status": "$expert_result" },
-    { "id": "afyx-ui-architect", "status": "$ui_architect_result" },
-    { "id": "afyx-graph", "status": "$graph_result" },
-    { "id": "afyx-context", "status": "$context_result" },
-    { "id": "afyx-forge", "status": "$forge_result" },
+    { "id": "afyx-efficient-coding", "status": "$(afyx_norm_receipt_status afyx-efficient-coding "$efficient_result")", "detail": "outcome=$efficient_result" },
+    { "id": "afyx-odoo-engineering", "status": "$(afyx_norm_receipt_status afyx-odoo-engineering "$odoo_result")", "detail": "outcome=$odoo_result" },
+    { "id": "afyx-engineering-expert", "status": "$(afyx_norm_receipt_status afyx-engineering-expert "$expert_result")", "detail": "outcome=$expert_result" },
+    { "id": "afyx-ui-architect", "status": "$(afyx_norm_receipt_status afyx-ui-architect "$ui_architect_result")", "detail": "outcome=$ui_architect_result" },
+    { "id": "afyx-graph", "status": "$(afyx_norm_receipt_status afyx-graph "$graph_result")", "detail": "outcome=$graph_result" },
+    { "id": "afyx-context", "status": "$(afyx_norm_receipt_status afyx-context "$context_result")", "detail": "outcome=$context_result" },
+    { "id": "afyx-forge", "status": "$(afyx_norm_receipt_status afyx-forge "$forge_result")", "detail": "outcome=$forge_result" },
     { "id": "afyx-usage-intelligence", "status": "NOT_APPLICABLE", "reason": "Windows-only" }
   ]
 }
 EOF
+  then
     chmod 600 "$receipt_tmp" 2>/dev/null || true
-    mv -f "$receipt_tmp" "$receipt_dir/install-receipt.json" 2>/dev/null || rm -f "$receipt_tmp"
+    if ! mv -f "$receipt_tmp" "$receipt_path" 2>/dev/null; then
+      rm -f "$receipt_tmp"
+      printf 'Warning: durable install receipt was not written to %s\n' "$receipt_dir" >&2
+    fi
+  else
+    rm -f "$receipt_tmp" 2>/dev/null || true
+    printf 'Warning: durable install receipt was not written to %s\n' "$receipt_dir" >&2
   fi
 fi
 if [[ "$context_result" != skipped && "$context_result" != NOT_INSTALLED ]]; then

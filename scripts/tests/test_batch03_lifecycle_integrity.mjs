@@ -10,6 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { runProviderLifecycle } from '../afyx-provider-integration.mjs';
 import { validateRemoteReleaseCache } from '../resolve-git-release-artifacts.mjs';
 
+// Fixture provider backups must never enter (or evict entries from) the real profile backup store.
+const isolatedBackupRoot = process.env.AFYX_BACKUP_ROOT ? null : mkdtempSync(join(tmpdir(), 'afyx-test-backups-'));
+if (isolatedBackupRoot) {
+  process.env.AFYX_BACKUP_ROOT = isolatedBackupRoot;
+  process.once('exit', () => rmSync(isolatedBackupRoot, { recursive: true, force: true }));
+}
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
 

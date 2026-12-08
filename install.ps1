@@ -182,7 +182,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.7.0 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.7.1 | Midnight Circuit'
 }
 
 try {
@@ -1209,7 +1209,8 @@ if ($shouldInstallHostBridge) {
         if ($LASTEXITCODE -ne 0) { throw "Host bridge installation failed: $bridgeJson" }
         $bridgeResult = $bridgeJson | ConvertFrom-AfyxJson -Depth 10
         if ($bridgeResult.status -ne 'READY') { throw "Host bridge verification failed: $bridgeJson" }
-        $summary['Afyx Universal Host Bridge'] = if ($bridgeResult.changed) { 'installed' } else { 'skipped' }
+        # An unchanged bridge was still installed and integrity-verified READY: it is current, not skipped.
+        $summary['Afyx Universal Host Bridge'] = if ($bridgeResult.changed) { 'installed' } else { 'current' }
         if ($bridgeResult.changed) { $changesApplied = $true }
     }
     $workflowProviders = @($Provider | Where-Object {
@@ -1332,20 +1333,8 @@ else {
 if ($providerFailures.Count) { throw "Provider configuration incomplete: $($providerFailures -join ', ')." }
 $receipt = @()
 foreach ($entry in $summary.GetEnumerator()) {
-    $componentId = switch ($entry.Key) {
-        'Afyx Efficient Coding' { 'afyx-efficient-coding' }
-        'Efficient Coding' { 'afyx-efficient-coding' }
-        'Afyx Odoo Engineering' { 'afyx-odoo-engineering' }
-        'Odoo Engineering' { 'afyx-odoo-engineering' }
-        'Afyx Engineering Expert' { 'afyx-engineering-expert' }
-        'Afyx UI Architect' { 'afyx-ui-architect' }
-        'Afyx Graph' { 'afyx-graph' }
-        'Afyx Context Engine' { 'afyx-context' }
-        'Afyx Forge Core' { 'afyx-forge' }
-        'Afyx Usage Intelligence' { 'afyx-usage-intelligence' }
-        'Usage Tracking' { 'afyx-usage-intelligence' }
-        default { '' }
-    }
+    # Provider projections ("<Name> [<skills root>]") and companions inherit their component's state.
+    $componentId = Get-AfyxSummaryComponentId -Name ([string]$entry.Key)
     $cObj = if ($componentId -and $componentStates.ContainsKey($componentId)) { $componentStates[$componentId] } else { $null }
     $componentState = if ($cObj) { [string]$cObj.State } else { '' }
     $receipt += [pscustomobject]@{
@@ -1370,38 +1359,14 @@ if ($states['Afyx Forge Core'] -eq 'HEALTHY' -or ($forgeAction -and $forgeAction
 if ($wizardMode) { Show-AfyxStep -Current 5 -Terminal $terminal }
 Show-AfyxReceipt -Items $receipt -Terminal $terminal
 if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot) {
+    $receiptTmp = $null
     try {
         if (-not (Test-Path -LiteralPath $AfyxInstallRoot)) { New-Item -ItemType Directory -Path $AfyxInstallRoot -Force | Out-Null }
-        $kitPkgVersion = try { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version } catch { '1.7.0' }
+        $kitPkgVersion = try { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version } catch { '1.7.1' }
+        $desiredForReceipt = if ($controlPlan) { [string[]]@($controlPlan.DesiredComponents) } else { $null }
         $receiptItems = foreach ($row in $receipt) {
             if ([string]$row.Name -like 'Capability:*') { continue }
-            $cid = switch ($row.Name) {
-                'Afyx Efficient Coding' { 'afyx-efficient-coding' }
-                'Efficient Coding' { 'afyx-efficient-coding' }
-                'Afyx Odoo Engineering' { 'afyx-odoo-engineering' }
-                'Odoo Engineering' { 'afyx-odoo-engineering' }
-                'Afyx Engineering Expert' { 'afyx-engineering-expert' }
-                'Afyx UI Architect' { 'afyx-ui-architect' }
-                'Afyx Graph' { 'afyx-graph' }
-                'Afyx Context Engine' { 'afyx-context' }
-                'Afyx Forge Core' { 'afyx-forge' }
-                'Afyx Usage Intelligence' { 'afyx-usage-intelligence' }
-                'Usage Tracking' { 'afyx-usage-intelligence' }
-                default { [string]$row.Name }
-            }
-            $normStatus = if ([string]$row.Detail -eq 'outcome=installed') {
-                'INSTALLED'
-            } elseif ([string]$row.Detail -in @('outcome=updated', 'outcome=repaired', 'outcome=adopted')) {
-                'UPDATED'
-            } else {
-                switch ([string]$row.Status) {
-                    'NO CHANGE' { 'NO_CHANGE' }
-                    'HEALTHY' { 'NO_CHANGE' }
-                    'SKIPPED' { 'NOT_SELECTED' }
-                    default { [string]$row.Status }
-                }
-            }
-            [ordered]@{ id = $cid; status = $normStatus; detail = [string]$row.Detail }
+            ConvertTo-AfyxReceiptComponent -Name ([string]$row.Name) -Status ([string]$row.Status) -Detail ([string]$row.Detail) -DesiredComponents $desiredForReceipt
         }
         $durableReceipt = [ordered]@{
             schema = 1
@@ -1409,16 +1374,23 @@ if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot) {
             owner = 'afyx'
             kitVersion = [string]$kitPkgVersion
             preset = [string]$Preset
+            # The unary comma keeps a one-element selection a JSON array.
+            effectiveComponents = if ($controlPlan) { , [string[]]@($controlPlan.DesiredComponents) } else { $null }
+            customComponents = @($CustomComponent)
             providers = @($Provider)
             issuedAt = (Get-Date).ToUniversalTime().ToString('o')
             components = @($receiptItems)
         }
         $receiptPath = Join-Path $AfyxInstallRoot 'install-receipt.json'
+        # Move-Item onto an existing directory would silently move the file inside it.
+        if (Test-Path -LiteralPath $receiptPath -PathType Container) { throw "receipt path is a directory: $receiptPath" }
         $receiptTmp = "$receiptPath.tmp.$PID"
         $durableReceipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receiptTmp -Encoding utf8
         Move-Item -LiteralPath $receiptTmp -Destination $receiptPath -Force
     } catch {
-        # Best-effort durable receipt; never fail an already-completed installation
+        # Never fail an already-completed installation, but never hide a missing receipt either.
+        Write-Warning "Durable install receipt was not written to ${AfyxInstallRoot}: $($_.Exception.Message)"
+        if ($receiptTmp -and (Test-Path -LiteralPath $receiptTmp)) { Remove-Item -LiteralPath $receiptTmp -Force -ErrorAction SilentlyContinue }
     }
 }
 if ($wizardMode) {

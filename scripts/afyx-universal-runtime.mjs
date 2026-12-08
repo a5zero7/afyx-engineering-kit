@@ -128,9 +128,12 @@ function componentEnabled(componentId, settings, environment) {
 
 function inspectGraphIndex(projectRoot, entrypoint, nodePath, environment, timeoutMs = 10_000) {
   // Graph's status command is the authority for ancestor resolution, ownership,
-  // extraction compatibility, pending changes and incomplete indexes.
-  const result = spawnSync(nodePath, [entrypoint, 'status', projectRoot, '--json'], {
-    encoding: 'utf8', windowsHide: true, timeout: timeoutMs,
+  // extraction compatibility, pending changes and incomplete indexes. It resolves an
+  // index at or above its working directory only when no path is given; an explicit
+  // path pins status to that exact directory and hides a workspace-parent index, which
+  // made an indexed parent look uninitialized and invited a nested JIT index.
+  const result = spawnSync(nodePath, [entrypoint, 'status', '--json'], {
+    cwd: projectRoot, encoding: 'utf8', windowsHide: true, timeout: timeoutMs,
     maxBuffer: 2 * 1024 * 1024, env: environment,
   });
   if (result.status !== 0 || result.error) return { indexReady: false, indexFresh: false, probeError: 'GRAPH_STATUS_FAILED' };
@@ -144,8 +147,11 @@ function inspectGraphIndex(projectRoot, entrypoint, nodePath, environment, timeo
     const project = realpathSync(projectRoot);
     // Only the project or its immediate workspace parent may own an implicit index.
     // Reject aliases, unrelated worktrees and reparse-point state directories.
-    trustedRoot = Boolean(indexRoot && [project, resolve(project, '..')].includes(indexRoot)
-      && realpathSync(indexRoot) === indexRoot);
+    // Windows paths compare case-insensitively (Graph reports process.cwd() drive casing).
+    const samePath = (left, right) => (process.platform === 'win32'
+      ? left.toLowerCase() === right.toLowerCase() : left === right);
+    trustedRoot = Boolean(indexRoot && [project, resolve(project, '..')].some((candidate) => samePath(candidate, indexRoot))
+      && samePath(realpathSync(indexRoot), indexRoot));
     const statePath = status.indexPath && resolve(status.indexPath);
     const database = statePath && join(statePath, 'afyx-graph.db');
     safeState = Boolean(statePath && existsSync(statePath)

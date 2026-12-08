@@ -14,6 +14,13 @@ import {
 import { reconcileDesktopSkills } from '../afyx-desktop-skills.mjs';
 import { detectClaudeHost } from '../afyx-provider-inventory.mjs';
 
+// Fixture provider backups must never enter (or evict entries from) the real profile backup store.
+const isolatedBackupRoot = process.env.AFYX_BACKUP_ROOT ? null : mkdtempSync(join(tmpdir(), 'afyx-test-backups-'));
+if (isolatedBackupRoot) {
+  process.env.AFYX_BACKUP_ROOT = isolatedBackupRoot;
+  process.once('exit', () => rmSync(isolatedBackupRoot, { recursive: true, force: true }));
+}
+
 function sandbox(t) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'afyx-desktop-detect-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));

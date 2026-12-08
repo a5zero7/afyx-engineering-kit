@@ -25,8 +25,28 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 export const PACKAGE_ROOT = resolve(__dirname, '..');
-const componentIds = new Set(loadComponentsContract(join(__dirname, 'components.json')).components.map((entry) => entry.id));
+const componentsContract = loadComponentsContract(join(__dirname, 'components.json'));
+const componentIds = new Set(componentsContract.components.map((entry) => entry.id));
+const providerIds = (componentsContract.providers ?? []).map((entry) => String(entry.provider));
 const legacyAliases = LEGACY_COMPONENT_ALIASES;
+
+/**
+ * Normalize a provider selection into canonical, de-duplicated ids.
+ * Commas are the documented separator; whitespace is accepted as well because the
+ * npm-generated PowerShell shim turns `--provider a,b` into an array and forwards it
+ * to node as the single space-joined argument "a b".
+ * Ids match case-insensitively and are returned in canonical form, as install.ps1 does.
+ */
+export function normalizeProviderList(value) {
+  const providers = [];
+  const unknown = [];
+  for (const token of String(value ?? '').split(/[\s,]+/u).filter(Boolean)) {
+    const canonical = providerIds.find((id) => id === token.toLowerCase());
+    if (!canonical) { if (!unknown.includes(token)) unknown.push(token); }
+    else if (!providers.includes(canonical)) providers.push(canonical);
+  }
+  return { providers, unknown };
+}
 
 function checkedComponents(values, actions = false) {
   if (!Array.isArray(values)) throw new Error('Component selections must be an array.');
@@ -329,6 +349,18 @@ export function parseCliArgs(rawArgs) {
   if (result.command === 'clean' && result.options.maxAgeHours !== undefined &&
       (!/^\d{1,5}$/.test(result.options.maxAgeHours) || Number(result.options.maxAgeHours) < 6 ||
           Number(result.options.maxAgeHours) > 8760)) result.errors.push('--max-age-hours requires an integer from 6 to 8760');
+
+  if (typeof result.options.provider === 'string') {
+    const { providers, unknown } = normalizeProviderList(result.options.provider);
+    if (unknown.length) {
+      result.errors.push(`Unknown provider(s): ${unknown.join(', ')}. Expected: ${providerIds.join(', ')}`);
+      result.errorExitCode = 2;
+    } else if (!providers.length) {
+      result.errors.push('--provider requires a value');
+    } else {
+      result.options.provider = providers.join(',');
+    }
+  }
 
   // Cross-option validation
   if (result.options.offline && result.options.verifyAttestation) {

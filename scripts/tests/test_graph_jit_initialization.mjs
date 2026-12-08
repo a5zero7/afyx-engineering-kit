@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -512,4 +513,158 @@ test('Graph JIT 8: init failure degrades safely without crashing', async (t) => 
   const degradation = route.degradations.find((d) => d.componentId === 'afyx-graph');
   assert.ok(degradation, 'Graph must be recorded in degradations');
   assert.equal(degradation.fallback, 'DIRECT_SOURCE');
+});
+
+// Mirrors real Graph resolution: `status <path>` is pinned to that exact directory,
+// while `status` without a path resolves the nearest index at or above its cwd.
+function installAncestorMockGraph(fx) {
+  installRegistrySkeleton(fx, 'afyx-graph');
+  write(join(fx.installRoot, 'graph', 'metadata.json'), JSON.stringify({ product_name: 'Afyx Graph', source_revision: 'graph-ancestor-1' }));
+  const logFile = join(fx.root, 'graph-ops.log');
+  write(join(fx.installRoot, 'graph', 'current', 'lib', 'dist', 'bin', 'afyx-graph.js'), `
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(logFile)}, args.filter((a) => a !== '--json' && a !== '--yes').join(' ') + '\\n');
+const explicit = args.slice(1).find((a) => !a.startsWith('-'));
+if (args[0] === 'status') {
+  let owner = null;
+  if (explicit) owner = fs.existsSync(path.join(explicit, '.afyx-graph', 'afyx-graph.db')) ? explicit : null;
+  else for (let dir = process.cwd(); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.afyx-graph', 'afyx-graph.db'))) { owner = dir; break; }
+    if (path.dirname(dir) === dir) break;
+  }
+  // Test-only markers: 'stale' reports an outdated index; 'report-as' makes status claim
+  // a different owner root (a misreporting or aliased index).
+  const marker = (name) => owner && fs.existsSync(path.join(owner, '.afyx-graph', name));
+  const stale = Boolean(marker('stale'));
+  const reportAs = marker('report-as') ? fs.readFileSync(path.join(owner, '.afyx-graph', 'report-as'), 'utf8') : null;
+  const projectPath = reportAs ?? owner ?? explicit ?? process.cwd();
+  console.log(JSON.stringify(owner ? {
+    initialized: true, projectPath, indexPath: path.join(reportAs ?? owner, '.afyx-graph'),
+    index: { state: 'complete', pendingRefs: 0, reindexRecommended: stale },
+    health: { pendingChanges: { state: stale ? 'STALE' : 'CURRENT' }, compatibility: { reindexRecommended: stale }, gitFreshness: { state: 'CURRENT' } },
+  } : { initialized: false, projectPath }));
+} else if (args[0] === 'init') {
+  fs.mkdirSync(path.join(explicit, '.afyx-graph'), { recursive: true });
+  fs.writeFileSync(path.join(explicit, '.afyx-graph', 'afyx-graph.db'), 'mock');
+} else {
+  console.log(JSON.stringify({ result: 'ok', command: args[0] }));
+}
+`);
+  return { logFile };
+}
+
+function indexAt(dir) {
+  write(join(dir, '.afyx-graph', 'afyx-graph.db'), 'mock');
+}
+
+test('Graph ancestor index: a fresh workspace-parent index serves a nested repository without a nested JIT index', async (t) => {
+  const fx = fixture();
+  t.after(() => fx.cleanup());
+  const { logFile } = installAncestorMockGraph(fx);
+  const repository = join(fx.projectRoot, 'repository');
+  mkdirSync(repository, { recursive: true });
+  indexAt(fx.projectRoot);
+  // Callers may pass a differently-cased drive letter than Graph reports from process.cwd().
+  const requested = process.platform === 'win32' ? repository[0].toLowerCase() + repository.slice(1) : repository;
+
+  const runtime = createInstalledAfyxRuntime({
+    installRoot: fx.installRoot, projectRoot: requested, provider: 'codex', probeGraph: false,
+    authorizations: { 'afyx-graph': true },
+  });
+  const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
+
+  assert.equal(state.indexReady, true);
+  assert.equal(state.indexFresh, true);
+  assert.equal(state.indexRoot.toLowerCase(), fx.projectRoot.toLowerCase());
+  assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status'], 'status must resolve from cwd, never init');
+  assert.equal(existsSync(join(repository, '.afyx-graph')), false, 'no nested index may be created');
+});
+
+test('Graph ancestor index: an untrusted grandparent index is not used and never triggers a nested JIT index', async (t) => {
+  const fx = fixture();
+  t.after(() => fx.cleanup());
+  const { logFile } = installAncestorMockGraph(fx);
+  const repository = join(fx.projectRoot, 'group', 'repository');
+  mkdirSync(repository, { recursive: true });
+  indexAt(fx.projectRoot);
+
+  const runtime = createInstalledAfyxRuntime({
+    installRoot: fx.installRoot, projectRoot: repository, provider: 'codex', probeGraph: false,
+    authorizations: { 'afyx-graph': true },
+  });
+  const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
+
+  assert.equal(state.indexReady, false);
+  assert.equal(state.indexRoot, null);
+  assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status']);
+  assert.equal(existsSync(join(repository, '.afyx-graph')), false);
+});
+
+test('Graph ancestor index: a stale workspace-parent index is reported, never rebuilt or shadowed by a nested index', async (t) => {
+  const fx = fixture();
+  t.after(() => fx.cleanup());
+  const { logFile } = installAncestorMockGraph(fx);
+  const repository = join(fx.projectRoot, 'repository');
+  mkdirSync(repository, { recursive: true });
+  indexAt(fx.projectRoot);
+  write(join(fx.projectRoot, '.afyx-graph', 'stale'), '1');
+
+  const runtime = createInstalledAfyxRuntime({
+    installRoot: fx.installRoot, projectRoot: repository, provider: 'codex', probeGraph: false,
+    authorizations: { 'afyx-graph': true },
+  });
+  const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
+
+  assert.equal(state.indexReady, true);
+  assert.equal(state.indexFresh, false);
+  assert.equal(state.reindexPolicy, 'SAFE_REPORT_STATUS');
+  assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status']);
+  assert.equal(existsSync(join(repository, '.afyx-graph')), false);
+});
+
+test('Graph ancestor index: a status that names a sibling or aliased owner root is rejected without initialization', async (t) => {
+  const fx = fixture();
+  t.after(() => fx.cleanup());
+  const { logFile } = installAncestorMockGraph(fx);
+  const repository = join(fx.projectRoot, 'repository');
+  const sibling = join(fx.projectRoot, 'sibling');
+  mkdirSync(repository, { recursive: true });
+  indexAt(fx.projectRoot);
+  indexAt(sibling);
+  const claims = [sibling];
+  // A junction (Windows) or symlink (POSIX) that resolves to the real parent is an alias, not the owner.
+  const alias = join(fx.root, 'parent-alias');
+  try { symlinkSync(fx.projectRoot, alias, process.platform === 'win32' ? 'junction' : 'dir'); claims.push(alias); } catch {}
+
+  for (const claim of claims) {
+    write(join(fx.projectRoot, '.afyx-graph', 'report-as'), claim);
+    const runtime = createInstalledAfyxRuntime({
+      installRoot: fx.installRoot, projectRoot: repository, provider: 'codex', probeGraph: false,
+      authorizations: { 'afyx-graph': true },
+    });
+    const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
+    assert.equal(state.indexReady, false, `owner claim ${claim} must not be trusted`);
+    assert.equal(state.indexRoot, null);
+  }
+  assert.equal(claims.length, 2, 'alias case must be exercised on this platform');
+  assert.ok(readFileSync(logFile, 'utf8').trim().split('\n').every((op) => op === 'status'), 'no initialization');
+  assert.equal(existsSync(join(repository, '.afyx-graph')), false);
+});
+
+test('Graph ancestor index: a genuinely unindexed project still initializes just in time at the project root', async (t) => {
+  const fx = fixture();
+  t.after(() => fx.cleanup());
+  const { logFile } = installAncestorMockGraph(fx);
+
+  const runtime = createInstalledAfyxRuntime({
+    installRoot: fx.installRoot, projectRoot: fx.projectRoot, provider: 'codex', probeGraph: false,
+    authorizations: { 'afyx-graph': true },
+  });
+  const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
+
+  assert.equal(state.indexReady, true);
+  assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status', `init ${fx.projectRoot}`, 'status']);
+  assert.ok(existsSync(join(fx.projectRoot, '.afyx-graph', 'afyx-graph.db')));
 });

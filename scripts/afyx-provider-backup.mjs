@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -33,10 +33,28 @@ export const DEFAULT_BACKUP_RETENTION_LIMIT = 20;
  * Returns the canonical root directory for Afyx backups outside the source repository.
  */
 export function getProviderBackupRoot(overrideRoot = '') {
-  if (overrideRoot) return resolve(overrideRoot);
-  if (process.env.AFYX_BACKUP_ROOT) return resolve(process.env.AFYX_BACKUP_ROOT);
-  const home = process.env.USERPROFILE || process.env.HOME || homedir();
-  return join(home, '.afyx', 'backups');
+  const resolved = overrideRoot
+    ? resolve(overrideRoot)
+    : process.env.AFYX_BACKUP_ROOT
+      ? resolve(process.env.AFYX_BACKUP_ROOT)
+      : join(process.env.USERPROFILE || process.env.HOME || homedir(), '.afyx', 'backups');
+  const underTestRunner = Boolean(
+    process.env.NODE_TEST_CONTEXT || process.env.PYTEST_CURRENT_TEST || process.env.VITEST
+  );
+  if (underTestRunner && !overrideRoot && !process.env.AFYX_BACKUP_ROOT && process.env.AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST !== '1') {
+    const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+    const tempRoots = [tmpdir(), process.env.TEMP, process.env.TMP]
+      .filter(Boolean)
+      .map((p) => norm(resolve(p)));
+    const normResolved = norm(resolved);
+    const insideTemp = tempRoots.some((t) => normResolved === t || normResolved.startsWith(`${t}${process.platform === 'win32' ? '\\' : '/'}`));
+    if (!insideTemp) {
+      throw new Error(
+        `BACKUP_TEST_ISOLATION_REQUIRED: refusing to resolve production backup store (${resolved}) inside a test runner; set AFYX_BACKUP_ROOT, override HOME/USERPROFILE to a temp directory, or pass backupRoot.`
+      );
+    }
+  }
+  return resolved;
 }
 
 /**
@@ -64,43 +82,77 @@ export function byteEquals(a, b) {
 }
 
 /**
- * Applies retention limit to provider backups, keeping the newest N backups.
+ * Applies retention limit to provider backups, keeping the newest N backups per
+ * configuration file. One provider directory can hold backups for several files
+ * (a global profile and per-workspace configs); churn on one file must never evict
+ * the recovery points of another.
+ *
+ * Only entries whose metadata proves Afyx ownership are eligible; foreign or
+ * unparsable files are never removed. A per-directory ceiling keeps the store
+ * bounded across an unlimited number of configuration paths: above it, older
+ * duplicates go first. The newest/final recovery point of every configuration
+ * is never silently evicted (even if its original config file is currently
+ * absent); if preserved final recovery points exceed the ceiling, explicit
+ * retention pressure is reported without destructive pruning.
  */
 export function enforceBackupRetention(providerDir, limit = DEFAULT_BACKUP_RETENTION_LIMIT) {
-  if (!existsSync(providerDir)) return;
+  if (!existsSync(providerDir)) return { removedCount: 0, remainingCount: 0, ceiling: 0, retentionPressure: false };
   const max = Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_BACKUP_RETENTION_LIMIT;
+  const ceiling = max * 10;
+  const provider = basename(providerDir);
 
-  const entries = readdirSync(providerDir, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.meta.json'))
-    .map((e) => {
-      const metaPath = join(providerDir, e.name);
-      try {
-        const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
-        const mtime = statSync(metaPath).mtimeMs;
-        return {
-          metaName: e.name,
-          metaPath,
-          backupPath: metaPath.slice(0, -'.meta.json'.length),
-          timestamp: meta.timestamp ? new Date(meta.timestamp).getTime() : mtime,
-        };
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.timestamp - a.timestamp); // Newest first
-
-  if (entries.length > max) {
-    const toRemove = entries.slice(max);
-    for (const item of toRemove) {
-      try {
-        if (existsSync(item.backupPath)) rmSync(item.backupPath, { force: true });
-        if (existsSync(item.metaPath)) rmSync(item.metaPath, { force: true });
-      } catch {
-        // Best-effort cleanup
-      }
+  const groups = new Map();
+  for (const e of readdirSync(providerDir, { withFileTypes: true })) {
+    if (!e.isFile() || !e.name.endsWith('.bak.meta.json')) continue;
+    const metaPath = join(providerDir, e.name);
+    const backupPath = metaPath.slice(0, -'.meta.json'.length);
+    let entry;
+    try {
+      const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+      const timestamp = Date.parse(meta.timestamp);
+      if (meta.schemaVersion !== PROVIDER_BACKUP_SCHEMA_VERSION || meta.provider !== provider
+          || typeof meta.configPath !== 'string' || !meta.configPath || Number.isNaN(timestamp)
+          || meta.backupFile !== (meta.existed === true ? basename(backupPath) : null)) continue;
+      const configPath = resolve(meta.configPath);
+      entry = { metaPath, backupPath, timestamp, configPath,
+        group: process.platform === 'win32' ? configPath.toLowerCase() : configPath };
+    } catch {
+      continue;
     }
+    if (!groups.has(entry.group)) groups.set(entry.group, []);
+    groups.get(entry.group).push(entry);
   }
+
+  let removedCount = 0;
+  const remove = (item) => {
+    try {
+      if (existsSync(item.backupPath)) rmSync(item.backupPath, { force: true });
+      if (existsSync(item.metaPath)) rmSync(item.metaPath, { force: true });
+      removedCount += 1;
+    } catch {
+      // Best-effort cleanup
+    }
+  };
+
+  const survivors = [];
+  for (const entries of groups.values()) {
+    entries.sort((a, b) => b.timestamp - a.timestamp); // Newest first
+    for (const item of entries.slice(max)) remove(item);
+    entries.slice(0, max).forEach((item, rank) => survivors.push({ ...item, newest: rank === 0 }));
+  }
+  if (survivors.length <= ceiling) {
+    return { removedCount, remainingCount: survivors.length, ceiling, retentionPressure: false };
+  }
+  const oldestFirst = (a, b) => a.timestamp - b.timestamp;
+  const duplicateCandidates = survivors.filter((item) => !item.newest).sort(oldestFirst);
+  const toPrune = duplicateCandidates.slice(0, survivors.length - ceiling);
+  for (const item of toPrune) remove(item);
+  const remainingCount = survivors.length - toPrune.length;
+  const retentionPressure = remainingCount > ceiling;
+  if (retentionPressure) {
+    console.warn(`[afyx-provider-backup] RETENTION_PRESSURE: ${provider} preserves ${remainingCount} final recovery points above ceiling ${ceiling}.`);
+  }
+  return { removedCount, remainingCount, ceiling, retentionPressure };
 }
 
 /**
@@ -214,7 +266,7 @@ export function createConfigurationBackup({
   writePrivateBackup(metaPath, JSON.stringify(metadata, null, 2));
 
   // Enforce retention limit
-  enforceBackupRetention(providerDir, retentionLimit);
+  const retention = enforceBackupRetention(providerDir, retentionLimit);
 
   return {
     provider,
@@ -227,6 +279,7 @@ export function createConfigurationBackup({
     lastKnownSha256: originalSha256,
     lastKnownBytes: originalBytes,
     operation,
+    retention,
   };
 }
 

@@ -3,6 +3,13 @@
 
 from __future__ import annotations
 
+# Fixture provider backups must never enter (or evict entries from) the real profile backup store.
+import atexit as _atexit, os as _os, shutil as _shutil, tempfile as _tempfile
+if not _os.environ.get("AFYX_BACKUP_ROOT"):
+    _ISOLATED_BACKUP_ROOT = _tempfile.mkdtemp(prefix="afyx-test-backups-")
+    _os.environ["AFYX_BACKUP_ROOT"] = _ISOLATED_BACKUP_ROOT
+    _atexit.register(_shutil.rmtree, _ISOLATED_BACKUP_ROOT, True)
+
 import json
 import os
 import shutil

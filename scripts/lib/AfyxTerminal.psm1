@@ -197,6 +197,7 @@ function Get-AfyxOutcomeStatus {
     if ($WhatIf -and $Action -notin @('', 'skip', 'skipped')) { return 'PLANNED' }
     if ($Action -match 'blocked|failed|error') { return 'BLOCKED' }
     if ($Action -match 'restart') { return 'RESTART REQUIRED' }
+    if ($Action -eq 'current') { return 'NO CHANGE' }
     if ($Action -in @('installed', 'replaced', 'updated', 'update', 'repair', 'repaired', 'adopted', 'already adopted', 'install')) { return 'HEALTHY' }
     if ($Action -in @('planned', 'planned adoption')) { return 'PLANNED' }
     if ($Action -in @('skip', 'skipped', '')) {
@@ -204,6 +205,53 @@ function Get-AfyxOutcomeStatus {
         return 'SKIPPED'
     }
     return $Action.ToUpperInvariant()
+}
+
+function Get-AfyxSummaryComponentId {
+    # Maps an installer summary row to its owning component. Provider projections
+    # ("<Name> [<skills root>]") and companions belong to their component.
+    [CmdletBinding()]
+    param([string]$Name)
+    switch ($Name -replace '\s+\[[^\]]*\]$', '') {
+        'Afyx Efficient Coding' { return 'afyx-efficient-coding' }
+        'Efficient Coding' { return 'afyx-efficient-coding' }
+        'Afyx Odoo Engineering' { return 'afyx-odoo-engineering' }
+        'Odoo Engineering' { return 'afyx-odoo-engineering' }
+        'Afyx Engineering Expert' { return 'afyx-engineering-expert' }
+        'Afyx UI Architect' { return 'afyx-ui-architect' }
+        'Afyx Graph' { return 'afyx-graph' }
+        'Afyx Context Engine' { return 'afyx-context' }
+        'Afyx Context Companion' { return 'afyx-context' }
+        'Afyx Forge Core' { return 'afyx-forge' }
+        'Afyx Forge Companion' { return 'afyx-forge' }
+        'Afyx Usage Intelligence' { return 'afyx-usage-intelligence' }
+        'Usage Tracking' { return 'afyx-usage-intelligence' }
+    }
+    return ''
+}
+
+function ConvertTo-AfyxReceiptComponent {
+    # Canonical durable-receipt entry for one displayed summary row. NOT_SELECTED is
+    # reserved for components outside the effective selection; other skips stay SKIPPED.
+    [CmdletBinding()]
+    param([string]$Name, [string]$Status, [string]$Detail, [AllowNull()][string[]]$DesiredComponents)
+    $ownerId = Get-AfyxSummaryComponentId -Name $Name
+    $isComponentRow = $ownerId -and ($Name -replace '\s+\[[^\]]*\]$', '') -eq $Name -and $Name -notlike '*Companion'
+    $id = if ($isComponentRow) { $ownerId } else { $Name }
+    # Runtime rows record the action verb (install/update/repair); skill rows record the outcome.
+    $normalized = if ($Detail -in @('outcome=installed', 'outcome=install')) {
+        'INSTALLED'
+    } elseif ($Detail -in @('outcome=updated', 'outcome=update', 'outcome=repaired', 'outcome=repair', 'outcome=adopted', 'outcome=replaced')) {
+        'UPDATED'
+    } else {
+        switch ($Status) {
+            'NO CHANGE' { 'NO_CHANGE' }
+            'HEALTHY' { 'NO_CHANGE' }
+            'SKIPPED' { if ($null -ne $DesiredComponents -and $ownerId -and $ownerId -notin $DesiredComponents) { 'NOT_SELECTED' } else { 'SKIPPED' } }
+            default { $Status }
+        }
+    }
+    return [ordered]@{ id = $id; status = $normalized; detail = $Detail }
 }
 
 function Get-AfyxEnabledOptionIndex {
@@ -835,4 +883,4 @@ function Disable-AfyxDashboard {
     $Terminal.DashboardState.Enabled = $false
 }
 
-Export-ModuleMember -Function Test-AfyxAnsiSupport, Test-AfyxInteractiveTerminal, New-AfyxTerminalContext, Get-AfyxStyledText, Format-AfyxWrappedText, Write-AfyxText, Show-AfyxBanner, Show-AfyxStep, Write-AfyxSection, Write-AfyxStatus, Get-AfyxOutcomeStatus, Get-AfyxKeyAction, Read-AfyxSingleChoice, Read-AfyxMultiChoice, Read-AfyxConfirmation, Show-AfyxReceipt, ConvertFrom-AfyxJson, Enable-AfyxDashboard, Get-AfyxDashboardFrame, Show-AfyxDashboard, Move-AfyxDashboardFocus, Move-AfyxDashboardScroll, Set-AfyxDashboardScroll, Disable-AfyxDashboard, Test-AfyxDashboard
+Export-ModuleMember -Function Test-AfyxAnsiSupport, Test-AfyxInteractiveTerminal, New-AfyxTerminalContext, Get-AfyxStyledText, Format-AfyxWrappedText, Write-AfyxText, Show-AfyxBanner, Show-AfyxStep, Write-AfyxSection, Write-AfyxStatus, Get-AfyxOutcomeStatus, Get-AfyxSummaryComponentId, ConvertTo-AfyxReceiptComponent, Get-AfyxKeyAction, Read-AfyxSingleChoice, Read-AfyxMultiChoice, Read-AfyxConfirmation, Show-AfyxReceipt, ConvertFrom-AfyxJson, Enable-AfyxDashboard, Get-AfyxDashboardFrame, Show-AfyxDashboard, Move-AfyxDashboardFocus, Move-AfyxDashboardScroll, Set-AfyxDashboardScroll, Disable-AfyxDashboard, Test-AfyxDashboard

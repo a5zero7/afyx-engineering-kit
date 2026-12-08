@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1] - 2026-12-08
+
+### Perbaikan
+- **D9 (Normalisasi Provider Multi-Host CLI):** Menambahkan `normalizeProviderList` pada `scripts/afyx-npm-installer.mjs` untuk menangani pemisah koma maupun spasi dari shim PowerShell npm, huruf besar/kecil, duplikat, serta penolakan token tidak valid secara deterministik sebelum menjalankan skrip lifecycle.
+- **D11 (Resolusi Indeks Induk Afyx Graph):** Memperbaiki `inspectGraphIndex` pada `scripts/afyx-universal-runtime.mjs` agar memanggil `status --json` dengan `cwd` proyek serta membandingkan path secara case-insensitive di Windows, sehingga indeks workspace induk yang valid digunakan kembali tanpa memicu indeks bersarang.
+- **D12 (Paritas Receipt Instalasi PowerShell & Bash):** Menyelaraskan kontrak `AfyxInstallReceipt/v1` antara `install.ps1` dan `install.sh` (mencakup `effectiveComponents`, `customComponents`, `providers`, status komponen terstandar, penolakan path direktori, penulisan atomik, dan peringatan non-fatal saat gagal menulis).
+- **D14 (Isolasi Tes & Keamanan Retensi Backup):** Menambahkan guard `BACKUP_TEST_ISOLATION_REQUIRED` pada `getProviderBackupRoot` di `scripts/afyx-provider-backup.mjs` agar test runner gagal aman bila mengarah ke store produksi, serta menjaga agar ceiling per-provider pada `enforceBackupRetention` tidak menghapus titik pemulihan final secara diam-diam dan melaporkan `RETENTION_PRESSURE` secara eksplisit.
+
 ## [1.7.0] - 2026-12-08
 
 - **AFYX-414 (`AFYX-415`–`AFYX-421`) — AIRPA Integrity, Reliability, Precision Assurance & Universal Preset Redesign:**

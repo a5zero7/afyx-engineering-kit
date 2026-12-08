@@ -306,6 +306,41 @@ test('CLI executable rejects unsupported option for command with exit code 1', (
   assert.match(run.stderr, /Option "--preset" is not supported for command "doctor"/);
 });
 
+test('D9: provider lists normalize comma, PowerShell-shim space, and duplicate forms for every lifecycle command', () => {
+  // The npm PowerShell shim forwards `--provider codex,antigravity,claude` as "codex antigravity claude".
+  // install.ps1 matches ids case-insensitively; the wrapper must not reject what it accepts.
+  const forms = ['codex,antigravity,claude', 'codex antigravity claude', 'codex, antigravity ,claude', 'codex,antigravity,claude,codex',
+    'Codex,ANTIGRAVITY,claude,codex'];
+  for (const command of ['install', 'update', 'verify', 'uninstall']) {
+    for (const value of forms) {
+      const parsed = parseCliArgs([command, '--provider', value]);
+      assert.deepEqual(parsed.errors, [], `${command} ${JSON.stringify(value)}`);
+      assert.equal(parsed.options.provider, 'codex,antigravity,claude');
+      const win = buildSubprocessCall(command, parsed.options, 'win32');
+      const winArgs = win.args ?? win.invocationArgs;
+      assert.equal(winArgs[winArgs.indexOf('-Provider') + 1], 'codex,antigravity,claude');
+      const posix = buildSubprocessCall(command, parsed.options, 'linux');
+      assert.equal(posix.args[posix.args.indexOf('--provider') + 1], 'codex,antigravity,claude');
+    }
+  }
+  assert.equal(parseCliArgs(['install', '--provider', 'claude-desktop']).options.provider, 'claude-desktop');
+  assert.equal(parseCliArgs(['install', '--provider=codex claude']).options.provider, 'codex,claude');
+});
+
+test('D9: unknown or empty provider lists fail before any lifecycle script runs', () => {
+  const unknown = parseCliArgs(['install', '--provider', 'codex bogus']);
+  assert.equal(unknown.errorExitCode, 2);
+  assert.match(unknown.errors.join('\n'), /Unknown provider\(s\): bogus\. Expected: codex, antigravity, claude, claude-desktop/);
+  assert.match(parseCliArgs(['install', '--provider', ' , ']).errors.join('\n'), /--provider requires a value/);
+  // Shell metacharacters are never interpreted: they make the token an unknown id.
+  for (const value of ['codex;calc', 'codex$(calc)', 'codex&calc']) {
+    assert.equal(parseCliArgs(['install', '--provider', value]).errorExitCode, 2, value);
+  }
+  const run = spawnSync(process.execPath, [CLI_BIN, 'verify', '--provider', 'codex bogus'], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /Unknown provider\(s\): bogus/);
+});
+
 test('POSIX Bash installer does not throw unbound variable for claude_vscode_detected under set -u', () => {
   const bashPaths = [
     'bash',
