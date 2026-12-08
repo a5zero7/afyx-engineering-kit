@@ -129,11 +129,16 @@ build_local_archive() {
   engine="$PACKAGE_ROOT/afyx-graph/engine"
   [[ -f "$engine/package-lock.json" ]] || { printf 'BUILD_ONLY: afyx-graph/engine/package-lock.json is missing; local source is incomplete.\n' >&2; return 1; }
   printf 'Verified release unavailable; building Afyx Graph locally from %s on %s.\n' "$source_revision" "$branch"
-  (cd "$engine" && npm ci && npm run build:clean && AFYX_SOURCE_REVISION="$source_revision" bash scripts/build-bundle.sh "$target") || {
+  # A local build is not described by RELEASE-MANIFEST.json: when the release root is
+  # manifest-bound, keep the build in the transaction (removed on exit) so a fallback never
+  # leaves a manifest/archive mismatch in the release cache or npm payload.
+  release="$RELEASE_ROOT"
+  [[ -f "$RELEASE_ROOT/RELEASE-MANIFEST.json" ]] && release="$transaction/local-build"
+  mkdir -p "$release"
+  (cd "$engine" && npm ci && npm run build:clean && AFYX_SOURCE_REVISION="$source_revision" AFYX_BUNDLE_OUTPUT_DIR="$release" bash scripts/build-bundle.sh "$target") || {
     printf 'BUILD_ONLY: Afyx Graph local build failed; the existing installation was not changed.\n' >&2
     return 1
   }
-  release="$RELEASE_ROOT"
   archive_path="$release/$asset"
   [[ -f "$archive_path" ]] || { printf 'BUILD_ONLY: local build did not produce %s.\n' "$asset" >&2; return 1; }
   if command -v shasum >/dev/null 2>&1; then

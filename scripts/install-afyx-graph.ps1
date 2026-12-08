@@ -224,12 +224,18 @@ node "%~dp0..\lib\dist\bin\afyx-graph.js" %*
 '@ | Set-Content -LiteralPath (Join-Path $bundleRoot 'bin\afyx-graph.cmd') -Encoding ascii
 
         Invoke-LoggedNative -FilePath ((Get-Command node).Source) -Arguments @($buildContractPath, 'verify-bundle', '--root', $bundleRoot, '--target', $target) -FailureMessage 'BUILD_ONLY: locally staged bundle failed the distribution contract.'
-        New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
-        $archive = Join-Path $releaseRoot $assetName
+        # A local build is not described by RELEASE-MANIFEST.json: when the release root is
+        # manifest-bound, keep the build in the transaction (removed in the install finally)
+        # so a fallback never leaves a manifest/archive mismatch in the cache or npm payload.
+        $localBuildOutput = if (Test-Path -LiteralPath (Join-Path $releaseRoot 'RELEASE-MANIFEST.json') -PathType Leaf) {
+            Join-Path $transaction 'local-build'
+        } else { $releaseRoot }
+        New-Item -ItemType Directory -Force -Path $localBuildOutput | Out-Null
+        $archive = Join-Path $localBuildOutput $assetName
         if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
         Compress-Archive -LiteralPath $bundleRoot -DestinationPath $archive -CompressionLevel Optimal
         $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
-        "$hash  $assetName" | Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS') -Encoding ascii
+        "$hash  $assetName" | Set-Content -LiteralPath (Join-Path $localBuildOutput 'SHA256SUMS') -Encoding ascii
         Write-Host "Local artifact verified: $assetName (Node.js $nodeVersion, commit $($source.Commit)); build log: $diagnosticLog."
         return [pscustomobject]@{ Path = $archive; Source = 'local-build'; Commit = $source.Commit; BuildProvenance = $buildProvenance }
     } finally {
@@ -536,25 +542,6 @@ if ($WhatIfPreference) {
     exit 0
 }
 
-$nodeVersion = Assert-HostRuntime
-$archiveResults = @(Resolve-Archive)
-if ($archiveResults.Count -ne 1) { throw "Archive resolution returned $($archiveResults.Count) values instead of one artifact record. Log: $diagnosticLog" }
-$resolvedArchive = $archiveResults[0]
-if ($resolvedArchive -isnot [pscustomobject]) { throw 'Archive resolution did not return a structured artifact record.' }
-foreach ($property in @('Path', 'Source', 'Commit', 'BuildProvenance')) {
-    if (-not $resolvedArchive.PSObject.Properties[$property]) { throw "Archive resolution omitted $property." }
-}
-if ([string]::IsNullOrWhiteSpace([string]$resolvedArchive.Path) -or -not (Test-Path -LiteralPath $resolvedArchive.Path -PathType Leaf)) {
-    throw 'Archive resolution returned a missing or invalid artifact path.'
-}
-if ($resolvedArchive.Source -notin @('explicit-archive', 'local-release-cache', 'github-release', 'local-build')) {
-    throw "Archive resolution returned an unsupported source: $($resolvedArchive.Source)."
-}
-if ($resolvedArchive.Source -ne 'local-build' -and -not $resolvedArchive.PSObject.Properties['RevisionStatus']) {
-    throw 'Archive resolution omitted revision status.'
-}
-$archive = $resolvedArchive.Path
-Test-ArchiveChecksum -Path $archive
 $parent = Split-Path -Parent $RuntimeRoot
 New-Item -ItemType Directory -Force -Path $parent | Out-Null
 $transaction = Join-Path $parent ".graph-stage-$([guid]::NewGuid().ToString('N'))"
@@ -562,6 +549,25 @@ $extract = Join-Path $transaction 'extract'
 $prepared = Join-Path $transaction 'prepared'
 $swapped = $false
 try {
+    $nodeVersion = Assert-HostRuntime
+    $archiveResults = @(Resolve-Archive)
+    if ($archiveResults.Count -ne 1) { throw "Archive resolution returned $($archiveResults.Count) values instead of one artifact record. Log: $diagnosticLog" }
+    $resolvedArchive = $archiveResults[0]
+    if ($resolvedArchive -isnot [pscustomobject]) { throw 'Archive resolution did not return a structured artifact record.' }
+    foreach ($property in @('Path', 'Source', 'Commit', 'BuildProvenance')) {
+        if (-not $resolvedArchive.PSObject.Properties[$property]) { throw "Archive resolution omitted $property." }
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$resolvedArchive.Path) -or -not (Test-Path -LiteralPath $resolvedArchive.Path -PathType Leaf)) {
+        throw 'Archive resolution returned a missing or invalid artifact path.'
+    }
+    if ($resolvedArchive.Source -notin @('explicit-archive', 'local-release-cache', 'github-release', 'local-build')) {
+        throw "Archive resolution returned an unsupported source: $($resolvedArchive.Source)."
+    }
+    if ($resolvedArchive.Source -ne 'local-build' -and -not $resolvedArchive.PSObject.Properties['RevisionStatus']) {
+        throw 'Archive resolution omitted revision status.'
+    }
+    $archive = $resolvedArchive.Path
+    Test-ArchiveChecksum -Path $archive
     New-Item -ItemType Directory -Force -Path $extract, $prepared | Out-Null
     Expand-AfyxArchive -LiteralPath $archive -DestinationPath $extract
     $bundle = Get-ChildItem -LiteralPath $extract -Directory | Where-Object Name -eq "afyx-graph-$target" | Select-Object -First 1

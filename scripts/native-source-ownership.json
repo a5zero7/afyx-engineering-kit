@@ -253,7 +253,7 @@
     {
       "path": "afyx-graph/engine/scripts/build-bundle.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "116dc4f8c158878541cbdc36381f30ea5d801d5850a8123aa020553c76f8125c",
+      "reviewedSha256": "722e94fe5a11d8896438776b72a7a0edddfbbb83ea417651577198a51da17cb5",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3049,7 +3049,7 @@
     {
       "path": "scripts/afyx-provider-backup.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eb5c32f122b14bb08090e2b6f4dd0bb629e2d916147497e567aabd4483e8802b",
+      "reviewedSha256": "28d20df23910333f8078ba91127294efe8d5ab16e86b6b862cd50f3d43e48eea",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts.",
       "sha256": "eb5c32f122b14bb08090e2b6f4dd0bb629e2d916147497e567aabd4483e8802b"
     },
@@ -3206,13 +3206,13 @@
     {
       "path": "scripts/install-afyx-graph.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5514b2f62c74133f8cccbd584ce65d5a8bc56846630d1bb9ad0f444df931eb7b",
+      "reviewedSha256": "55f051196367236bfe436604b54317eb4b55b9f0f3876ef745e75c186a9edfe8",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
       "path": "scripts/install-afyx-graph.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d64ec4cde9e355789ea7a7aacd99708784b566f44a5a712aa040c779c60b5b5b",
+      "reviewedSha256": "16cfe85b95c31310052b8bfc0f9114ee1bbd1b88a234f503ca6a3128b4bb984f",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3230,7 +3230,7 @@
     {
       "path": "scripts/lib/afyx-skill-lifecycle.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c4362ab6d83447a7a463d3e9da833f58d2ed55d7269349d7f7cf83ade5c795c2",
+      "reviewedSha256": "245c0468151c2232b34205594d2bfc0c70628eac3ce82f1aa182ed5ba92206d8",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3242,7 +3242,7 @@
     {
       "path": "scripts/lib/AfyxSkillLifecycle.psm1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9619fbaa42211c43de6f7e1cf28080a4f91f75c7832ee1132ae808d0e1fdc310",
+      "reviewedSha256": "ad2912e0bd8adf990f45456cb15d2e22f542db55c93ae7d89c0f96bdbad2b418",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

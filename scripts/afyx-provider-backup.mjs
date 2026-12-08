@@ -38,8 +38,12 @@ export function getProviderBackupRoot(overrideRoot = '') {
     : process.env.AFYX_BACKUP_ROOT
       ? resolve(process.env.AFYX_BACKUP_ROOT)
       : join(process.env.USERPROFILE || process.env.HOME || homedir(), '.afyx', 'backups');
+  // AFYX_TEST_RUNNER is the generic marker for runners without a native one (Python
+  // unittest, PowerShell, Bash); install.ps1/AfyxSkillLifecycle.psm1 and
+  // afyx-skill-lifecycle.sh enforce the same contract.
   const underTestRunner = Boolean(
     process.env.NODE_TEST_CONTEXT || process.env.PYTEST_CURRENT_TEST || process.env.VITEST
+      || process.env.AFYX_TEST_RUNNER
   );
   if (underTestRunner && !overrideRoot && !process.env.AFYX_BACKUP_ROOT && process.env.AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST !== '1') {
     const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);

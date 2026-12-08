@@ -156,6 +156,20 @@ afyx_assert_backup_path() {
   done
 }
 
+# Same contract as afyx-provider-backup.mjs: inside a test runner the default store must
+# resolve under a temporary HOME; anything else fails explicitly (no redirect).
+afyx_assert_backup_isolation() {
+  [[ -n "${NODE_TEST_CONTEXT:-}${PYTEST_CURRENT_TEST:-}${VITEST:-}${AFYX_TEST_RUNNER:-}" ]] || return 0
+  [[ -z "${AFYX_BACKUP_ROOT:-}" && "${AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST:-}" != 1 ]] || return 0
+  local temp
+  for temp in "${TMPDIR:-}" "${TEMP:-}" "${TMP:-}" /tmp /var/folders /private/var/folders; do
+    [[ -n "$temp" ]] || continue
+    [[ "$afyx_backup_root/" != "${temp%/}/"* ]] || return 0
+  done
+  printf 'BACKUP_TEST_ISOLATION_REQUIRED: refusing production backup store %s inside a test runner; set AFYX_BACKUP_ROOT or a temporary HOME.\n' "$afyx_backup_root" >&2
+  return 1
+}
+
 afyx_backup_digest() (
   set -o pipefail
   local directory="$1" listing relative digest
@@ -186,6 +200,7 @@ afyx_backup_skill() (
   local component="$1" target="$2" protect="${3:-false}" root destination before copied limit
   local candidate base receipt eligible count record_digest
   [[ "$component" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { printf 'Invalid backup component.\n' >&2; exit 1; }
+  afyx_assert_backup_isolation || exit 1
   root="$afyx_backup_root/$component"
   afyx_assert_backup_path "$root" || exit 1
   mkdir -p "$root" || exit 1
@@ -237,6 +252,7 @@ afyx_backup_skill() (
 afyx_purge_skill_backups() (
   local component="$1" dry="$2" keep="$3" root="$afyx_backup_root/$1" file candidate receipt name digest count
   [[ "$keep" == 0 || "$keep" == 5 ]] || exit 2
+  afyx_assert_backup_isolation || exit 1
   afyx_assert_backup_path "$root" || exit 1
   [[ -d "$root" ]] || exit 0
   if [[ "$dry" != true ]]; then

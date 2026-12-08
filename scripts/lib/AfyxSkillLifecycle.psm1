@@ -26,7 +26,21 @@ function Invoke-AfyxCoreRetentionPlan {
 function Get-AfyxBackupRoot {
     if ($env:AFYX_BACKUP_ROOT) { return [IO.Path]::GetFullPath($env:AFYX_BACKUP_ROOT) }
     $homePath = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
-    return Join-Path (Join-Path $homePath '.afyx') 'backups'
+    $root = [IO.Path]::GetFullPath((Join-Path (Join-Path $homePath '.afyx') 'backups'))
+    # Same contract as afyx-provider-backup.mjs: inside a test runner the default store
+    # must resolve under a temporary HOME; anything else fails explicitly (no redirect).
+    $underTest = $env:NODE_TEST_CONTEXT -or $env:PYTEST_CURRENT_TEST -or $env:VITEST -or $env:AFYX_TEST_RUNNER
+    if ($underTest -and $env:AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST -ne '1') {
+        $comparison = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+        $separators = [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+        $insideTemp = @(@([IO.Path]::GetTempPath(), $env:TEMP, $env:TMP, $env:TMPDIR) | Where-Object { $_ } | Where-Object {
+            $root.StartsWith([IO.Path]::GetFullPath($_).TrimEnd($separators) + [IO.Path]::DirectorySeparatorChar, $comparison)
+        }).Count -gt 0
+        if (-not $insideTemp) {
+            throw "BACKUP_TEST_ISOLATION_REQUIRED: refusing to resolve production backup store ($root) inside a test runner; set AFYX_BACKUP_ROOT or a temporary HOME/USERPROFILE."
+        }
+    }
+    return $root
 }
 
 function Assert-AfyxSkillTarget {

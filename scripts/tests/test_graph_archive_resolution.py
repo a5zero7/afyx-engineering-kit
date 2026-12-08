@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -112,6 +113,35 @@ class GraphArchiveResolutionTests(unittest.TestCase):
             diagnostic = Path(log_match.group(1))
             self.assertIn("AFYX_SYNTHETIC_BUILD_FAILURE", diagnostic.read_text(errors="replace"))
             self.assertFalse((base / "runtime-failed" / "current").exists())
+
+            # Regression: a stale manifest-bound release cache triggers the local build fallback;
+            # the build must not overwrite the cache (archive/SHA256SUMS no longer matching
+            # RELEASE-MANIFEST.json made every later install fail manifest verification).
+            bound = base / "manifest-release"
+            bound.mkdir()
+            shutil.copy2(asset, bound / asset.name)
+            shutil.copy2(base / "release" / "SHA256SUMS", bound / "SHA256SUMS")
+            fixture_commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=kit, check=True,
+                                            capture_output=True, text=True).stdout.strip()
+            version = json.loads((kit / "afyx-graph" / "afyx-graph.json").read_text(encoding="utf-8-sig"))["product_version"]
+            subprocess.run(["node", str(kit / "scripts" / "afyx-graph-artifact.mjs"), "create-release-manifest",
+                            "--directory", str(bound), "--output", str(bound / "RELEASE-MANIFEST.json"),
+                            "--revision", fixture_commit, "--version", version, "--tag", f"afyx-graph-v{version}"],
+                           check=True, capture_output=True)
+            subprocess.run(
+                ["git", "-c", "user.name=Afyx Test", "-c", "user.email=afyx-test@example.invalid",
+                 "commit", "-q", "--allow-empty", "-m", "advance requested revision"],
+                cwd=kit, check=True, capture_output=True,
+            )
+            before = {path.name: path.read_bytes() for path in bound.iterdir()}
+            bound_env = env.copy()
+            bound_env["AFYX_GRAPH_RELEASE_ROOT"] = str(bound)
+            rebuilt = install("runtime-manifest-bound", custom_env=bound_env)
+            self.assertEqual(rebuilt.returncode, 0, rebuilt.stdout + rebuilt.stderr)
+            self.assertIn("Artifact source: local-build", rebuilt.stdout)
+            self.assertEqual({path.name: path.read_bytes() for path in bound.iterdir()}, before,
+                             "local build fallback must not modify a manifest-bound release cache")
+            self.assertEqual(list(base.glob(".graph-stage-*")), [], "install transaction must be removed")
 
 
 if __name__ == "__main__":
