@@ -46,18 +46,18 @@ class ContextLifecycleContractTests(unittest.TestCase):
         context = by_id["afyx-context"]
         self.assertEqual(context["ownership_class"], "AFYX")
         self.assertEqual(context["install_root"], "afyx_context_root")
-        self.assertEqual(context["presets"], "full")
+        self.assertEqual(context["presets"], "recommended;full")
         expected = {
             "minimal": {"afyx-efficient-coding"},
-            "recommended": {"afyx-efficient-coding", "afyx-odoo-engineering"},
-            "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+            "recommended": {"afyx-efficient-coding", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
+            "full": {"afyx-efficient-coding", "afyx-odoo-engineering", "afyx-engineering-expert", "afyx-ui-architect", "afyx-graph", "afyx-context", "afyx-forge", "afyx-usage-intelligence"},
         }
         for preset, members in expected.items():
             actual = {item["id"] for item in contract["components"] if preset in item["presets"].split(";")}
             self.assertEqual(actual, members)
         product = json.loads((ROOT / "afyx-context" / "afyx-context.json").read_text(encoding="utf-8"))
         self.assertEqual(product["kit_management"]["lifecycle_integration"], "managed-optional")
-        self.assertEqual(product["kit_management"]["default_presets"], ["full"])
+        self.assertEqual(product["kit_management"]["default_presets"], ["recommended", "full"])
         self.assertFalse(product["optional_consumers"]["graph"]["default_enabled"])
 
     def test_entrypoints_forward_context_root_without_path_or_config_mutation(self) -> None:

@@ -237,6 +237,30 @@ for component_id in $required_skill_ids; do
   else result FAIL "$component_name" "$AFYX_STATE: $AFYX_DETAIL"; core_failure=true; fi
 done
 
+case " $required_skill_ids " in
+  *" afyx-odoo-engineering "*) ;;
+  *)
+    verify_component_evaluate afyx-odoo-engineering
+    case "$AFYX_STATE" in
+      HEALTHY) result OK 'Afyx Odoo Engineering' "$AFYX_VERSION; optional skill valid" ;;
+      'NOT INSTALLED') result INFO 'Afyx Odoo Engineering' 'not installed (optional)' ;;
+      *) result WARN 'Afyx Odoo Engineering' "$AFYX_STATE: $AFYX_DETAIL (optional)" ;;
+    esac
+    ;;
+esac
+
+case " $required_skill_ids " in
+  *" afyx-odoo-engineering "*) ;;
+  *)
+    verify_component_evaluate afyx-odoo-engineering
+    case "$AFYX_STATE" in
+      HEALTHY) result OK 'Afyx Odoo Engineering' "$AFYX_VERSION; optional skill valid" ;;
+      'NOT INSTALLED') result INFO 'Afyx Odoo Engineering' 'not installed (optional)' ;;
+      *) result WARN 'Afyx Odoo Engineering' "$AFYX_STATE: $AFYX_DETAIL (optional)" ;;
+    esac
+    ;;
+esac
+
 verify_component_evaluate afyx-engineering-expert
 case "$AFYX_STATE" in
   HEALTHY) result OK 'Afyx Engineering Expert' "$AFYX_VERSION; optional skill valid" ;;
