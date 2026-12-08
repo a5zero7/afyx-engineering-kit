@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { AfyxBrowserSession, PipeTransport, findChromeBinary } from '../afyx-browser-devtools.mjs';
 import { createOptionalCapabilityHost } from '../afyx-optional-capabilities.mjs';
@@ -19,6 +18,34 @@ test('BD-18 and BD-20: discovery is lazy and overriding host settings is refused
   await host.close();
 });
 
+// Records every cleanup the session starts on its own (watchdog, exit and CDP-disconnect
+// handlers call this._close()). Installed after launch, before any test action.
+function observeCleanupAttempts(session) {
+  const attempts = [];
+  const close = session._close.bind(session);
+  session._close = () => { const attempt = close(); attempts.push(attempt); return attempt; };
+  return attempts;
+}
+
+async function assertAutonomousCleanup(attempts, source) {
+  assert.ok(attempts.length >= 1, `${source} must start cleanup without a host close()`);
+  // The handlers discard rejections; a failed first attempt must fail this test instead.
+  const first = await attempts[0];
+  assert.deepEqual([first.processExited, first.profileRemoved], [true, true], `${source} cleanup result`);
+}
+
+test('BD-21 oracle: missing, failed or incomplete autonomous cleanup cannot pass', async () => {
+  await assert.rejects(assertAutonomousCleanup([], 'fixture'), /must start cleanup/);
+  const failed = Promise.reject(new Error('ENOTEMPTY: profile still in use'));
+  failed.catch(() => {});
+  await assert.rejects(assertAutonomousCleanup([failed, Promise.resolve({ processExited: true, profileRemoved: true })], 'fixture'), /ENOTEMPTY/);
+  await assert.rejects(assertAutonomousCleanup([Promise.resolve({ processExited: true, profileRemoved: false })], 'fixture'), /cleanup result/);
+  const fake = { calls: 0, _close() { this.calls++; return Promise.resolve({ processExited: true, profileRemoved: true }); } };
+  const attempts = observeCleanupAttempts(fake);
+  await fake._close();
+  assert.deepEqual([fake.calls, attempts.length], [1, 1]);
+});
+
 test('BD-19 and BD-21: unauthorized origin, bounded output, timeout and crash cleanup', { timeout: 60_000 }, async t => {
   const browser = findChromeBinary();
   if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
@@ -31,18 +58,24 @@ test('BD-19 and BD-21: unauthorized origin, bounded output, timeout and crash cl
   t.after(() => session.close());
   await session.launch();
   const profile = session.userDataDir;
+  const timeoutCleanup = observeCleanupAttempts(session);
   await assert.rejects(session.navigate(origin), /ORIGIN_NOT_AUTHORIZED/);
   assert.equal(hits.length, 0);
   await assert.rejects(session.evaluate('"x".repeat(140000)'), /BROWSER_OUTPUT_BUDGET_EXCEEDED/);
-  for (let i = 0; i < 80 && existsSync(profile); i++) await delay(50);
+  // Passive oracle: the test never closes the session. Only the watchdog may start cleanup,
+  // and its first attempt (bounded by Browser.close/SIGTERM/SIGKILL) must itself succeed.
+  await session._processExited;
+  await assertAutonomousCleanup(timeoutCleanup, 'session watchdog');
   assert.equal(session.budgetDiagnostics.closureReason, 'TIMEOUT');
   assert.equal(existsSync(profile), false);
   const crashed = new AfyxBrowserSession({ chromePath: browser });
   t.after(() => crashed.close());
   await crashed.launch();
   const crashProfile = crashed.userDataDir;
+  const crashCleanup = observeCleanupAttempts(crashed);
   crashed.process.kill();
-  for (let i = 0; i < 80 && existsSync(crashProfile); i++) await delay(50);
+  await crashed._processExited;
+  await assertAutonomousCleanup(crashCleanup, 'crash handler');
   assert.equal(existsSync(crashProfile), false);
   assert.match(crashed.budgetDiagnostics.closureReason, /PROCESS_EXIT|CDP_DISCONNECTED/);
 });

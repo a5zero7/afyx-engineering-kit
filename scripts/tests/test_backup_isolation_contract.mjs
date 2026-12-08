@@ -3,10 +3,10 @@
 // Resolution-only probes: nothing here creates a backup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -17,6 +17,19 @@ function cleanEnv(extra) {
   for (const key of ['NODE_TEST_CONTEXT', 'PYTEST_CURRENT_TEST', 'VITEST', 'AFYX_TEST_RUNNER',
     'AFYX_BACKUP_ROOT', 'AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST']) delete env[key];
   return { ...env, ...extra };
+}
+
+// Filesystem identity of a possibly not-yet-created path: the deepest existing ancestor is
+// resolved natively (long names, junctions/symlinks), then case-folded on Windows.
+function pathIdentity(path) {
+  let ancestor = resolve(path);
+  const rest = [];
+  while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) {
+    rest.unshift(basename(ancestor));
+    ancestor = dirname(ancestor);
+  }
+  const physical = join(realpathSync.native(ancestor), ...rest);
+  return process.platform === 'win32' ? physical.toLowerCase() : physical;
 }
 
 function withTempHome(t) {
@@ -46,7 +59,7 @@ test('B03 Node resolver: generic AFYX_TEST_RUNNER marker refuses a non-temporary
   assert.match(refused.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/);
   const temporary = probe({ AFYX_TEST_RUNNER: '1', USERPROFILE: home, HOME: home });
   assert.equal(temporary.status, 0, temporary.stderr);
-  assert.equal(temporary.stdout.trim().toLowerCase(), join(home, '.afyx', 'backups').toLowerCase());
+  assert.equal(pathIdentity(temporary.stdout.trim()), pathIdentity(join(home, '.afyx', 'backups')));
   const explicit = probe({ AFYX_TEST_RUNNER: '1', ...outside, AFYX_BACKUP_ROOT: join(home, 'explicit') });
   assert.equal(explicit.status, 0, explicit.stderr);
   // Outside a test runner the production default is untouched.
@@ -73,7 +86,15 @@ test('B03 PowerShell resolver: Get-AfyxBackupRoot enforces the same contract', (
   }
   const temporary = probe({ AFYX_TEST_RUNNER: '1', USERPROFILE: home, HOME: home });
   assert.equal(temporary.status, 0, temporary.stderr);
-  assert.equal(temporary.stdout.trim().toLowerCase(), join(home, '.afyx', 'backups').toLowerCase());
+  // .NET expands 8.3 short names (runner~1 -> runneradmin): compare filesystem identity.
+  assert.equal(pathIdentity(temporary.stdout.trim()), pathIdentity(join(home, '.afyx', 'backups')));
+  // A junction is an alias of the same directory, like an 8.3 spelling: same identity.
+  const alias = join(withTempHome(t), 'alias');
+  symlinkSync(home, alias, 'junction');
+  t.after(() => { try { unlinkSync(alias); } catch { /* not created */ } });
+  const aliased = probe({ AFYX_TEST_RUNNER: '1', USERPROFILE: alias, HOME: alias });
+  assert.equal(aliased.status, 0, aliased.stderr);
+  assert.equal(pathIdentity(aliased.stdout.trim()), pathIdentity(join(home, '.afyx', 'backups')));
   assert.equal(probe({ AFYX_TEST_RUNNER: '1', ...outside, AFYX_BACKUP_ROOT: join(home, 'x') }).status, 0);
   assert.equal(probe(outside).status, 0);
 });
@@ -97,6 +118,74 @@ test('B03 Bash resolver: backup and purge paths enforce the same contract', (t) 
   assert.equal(probe('/tmp/afyx-b03-home', { AFYX_TEST_RUNNER: '1' }).status, 0);
   assert.equal(probe('/home/afyx-production-like', { AFYX_TEST_RUNNER: '1', AFYX_BACKUP_ROOT: '/tmp/afyx-b03-explicit' }).status, 0);
   assert.equal(probe('/home/afyx-production-like').status, 0);
+});
+
+// Git Bash receives HOME in drive form (/c/...) when it is not under the /tmp mount
+// spelling, e.g. GitHub runners where TEMP is an 8.3 short name; TEMP/TMP stay /tmp or
+// native C:\. Variables are exported inside the shell so MSYS startup conversion cannot
+// normalize them away; they are passed as arguments, never interpolated.
+test('B03 Bash resolver: path identity across Windows/MSYS spellings and boundaries', (t) => {
+  const bash = (process.platform === 'win32'
+    ? ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'] : ['bash'])
+    .find((candidate) => { const p = spawnSync(candidate, ['-c', 'true']); return !p.error && p.status === 0; });
+  if (!bash) { t.skip('bash unavailable'); return; }
+  const libPath = join(ROOT, 'scripts', 'lib', 'afyx-skill-lifecycle.sh').replace(/\\/g, '/');
+  const script = 'unset AFYX_BACKUP_ROOT AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST TMPDIR; '
+    + 'export AFYX_TEST_RUNNER=1 HOME="$2" TEMP="$3" TMP="$3"; . "$1" && afyx_assert_backup_isolation';
+  const guard = (home, temp) => spawnSync(bash, ['-c', script, 'afyx-b03', libPath, home, temp],
+    { encoding: 'utf8', env: cleanEnv({}) });
+  const expectGuard = (label, home, temp, accepted) => {
+    const result = guard(home, temp);
+    assert.equal(result.status, accepted ? 0 : 1, `${label}: HOME=${home} TEMP=${temp}\n${result.stderr}`);
+    if (!accepted) assert.match(result.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/, label);
+  };
+
+  const base = mkdtempSync(join(tmpdir(), 'afyx b03 identity '));
+  const alias = join(base, 'alias');
+  t.after(() => {
+    try { unlinkSync(alias); } catch { /* not created */ }
+    // Never recurse while the link to the repository could still be followed.
+    if (!existsSync(alias)) rmSync(base, { recursive: true, force: true });
+  });
+  mkdirSync(join(base, 'home'));
+  symlinkSync(ROOT, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  // Boundary cases need roots outside every system temporary directory: the repository
+  // hosts them as never-created paths (identity resolution only; nothing is written).
+  const fakeTemp = join(ROOT, 'scripts');
+  const outsideHome = (name) => join(ROOT, name, 'home');
+
+  if (process.platform === 'win32') {
+    const drive = (path) => `/${path[0].toLowerCase()}${path.slice(2).replace(/\\/g, '/')}`;
+    const temp = tmpdir();
+    expectGuard('CI shape: drive HOME, mount TEMP', `${drive(base)}/home`, '/tmp', true);
+    expectGuard('drive HOME, native TEMP', `${drive(base)}/home`, temp, true);
+    expectGuard('native HOME with spaces, mount TEMP', join(base, 'home'), '/tmp', true);
+    expectGuard('case-different drive HOME', `${drive(base).toUpperCase().replace(/^\/C\//, '/c/')}/home`, '/tmp', true);
+    expectGuard('case-different native TEMP', `${drive(base)}/home`, temp.toUpperCase(), true);
+    expectGuard('missing HOME leaf under TEMP', `${drive(base)}/not-created/yet`, temp, true);
+    expectGuard('TEMP root itself with a missing leaf', drive(outsideHome('scripts/not-created')), fakeTemp, true);
+    expectGuard('similar-prefix sibling outside TEMP', drive(outsideHome('scripts-evil')), fakeTemp, false);
+    expectGuard('parent traversal out of TEMP', `${drive(base)}/home/${'../'.repeat(12)}Windows`, temp, false);
+    expectGuard('traversal through a missing component', `${drive(base)}/missing/../../x`, temp, false);
+    expectGuard('junction alias escaping TEMP', `${drive(base)}/alias/home`, temp, false);
+    expectGuard('missing TEMP root is not trusted', outsideHome('missing-temp'), join(ROOT, 'missing-temp'), false);
+    expectGuard('drive root is never a temporary root', drive(outsideHome('x')), `${ROOT[0]}:\\`, false);
+    expectGuard('production profile', drive(homedir()), temp, false);
+    expectGuard('relative HOME fails closed', 'relative/home', temp, false);
+  } else {
+    expectGuard('HOME under TEMP', join(base, 'home'), tmpdir(), true);
+    expectGuard('missing HOME leaf under TEMP', join(base, 'not-created', 'yet'), tmpdir(), true);
+    expectGuard('TEMP root itself with a missing leaf', join(fakeTemp, 'not-created', 'home'), fakeTemp, true);
+    expectGuard('similar-prefix sibling outside TEMP', outsideHome('scripts-evil'), fakeTemp, false);
+    expectGuard('parent traversal out of TEMP', `${base}/home/${'../'.repeat(12)}etc`, fakeTemp, false);
+    expectGuard('traversal through a missing component', `${fakeTemp}/missing/../../x`, fakeTemp, false);
+    expectGuard('symlink alias escaping TEMP', join(alias, 'home'), base, false);
+    expectGuard('missing TEMP root is not trusted', outsideHome('missing-temp'), join(ROOT, 'missing-temp'), false);
+    expectGuard('filesystem root is never a temporary root', outsideHome('x'), '/', false);
+    // macOS volumes are case-insensitive by default, so only Linux asserts case sensitivity.
+    if (process.platform === 'linux') expectGuard('POSIX paths stay case sensitive', join(fakeTemp.toUpperCase(), 'home'), fakeTemp, false);
+    expectGuard('relative HOME fails closed', 'relative/home', fakeTemp, false);
+  }
 });
 
 // Non-Node entrypoints have no native runner marker: each one that executes a backup writer
@@ -123,9 +212,26 @@ test('B03 contract: every non-Node test entrypoint that executes a backup writer
   }
 });
 
+// Workflow-level (top-level `env:`) declaration, independent of the checkout's line endings.
+function declaresWorkflowTestMarker(text) {
+  return /^env:\n(?:  .*\n)*?  AFYX_TEST_RUNNER: '1'$/m.test(text.replace(/\r\n?/g, '\n'));
+}
+
+test('B03 contract: workflow marker detection is line-ending independent and exact', () => {
+  const lf = "name: x\npermissions:\n  contents: read\nenv:\n  # comment\n  AFYX_TEST_RUNNER: '1'\njobs: {}\n";
+  assert.equal(declaresWorkflowTestMarker(lf), true, 'LF');
+  assert.equal(declaresWorkflowTestMarker(lf.replace(/\n/g, '\r\n')), true, 'CRLF');
+  assert.equal(declaresWorkflowTestMarker(lf.replace("  AFYX_TEST_RUNNER: '1'\n", '')), false, 'missing marker');
+  for (const value of ["'0'", "'11'", "''", 'true', "'1' # x"]) {
+    assert.equal(declaresWorkflowTestMarker(lf.replace("'1'", value)), false, `incorrect value ${value}`);
+  }
+  const jobLevel = "name: x\njobs:\n  a:\n    env:\n      AFYX_TEST_RUNNER: '1'\n";
+  assert.equal(declaresWorkflowTestMarker(jobLevel), false, 'job-level env is not workflow-level');
+});
+
 test('B03 contract: CI workflows running non-Node installer tests export the generic test marker', () => {
   for (const workflow of ['ci.yml', 'installer-ux.yml']) {
     const text = readFileSync(join(ROOT, '.github', 'workflows', workflow), 'utf8');
-    assert.match(text, /^env:\n(?:  .*\n)*?  AFYX_TEST_RUNNER: '1'$/m, workflow);
+    assert.equal(declaresWorkflowTestMarker(text), true, workflow);
   }
 });

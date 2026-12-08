@@ -158,14 +158,47 @@ afyx_assert_backup_path() {
 
 # Same contract as afyx-provider-backup.mjs: inside a test runner the default store must
 # resolve under a temporary HOME; anything else fails explicitly (no redirect).
+# Prints the physical identity of an absolute path for containment checks: the deepest
+# existing ancestor is resolved with `pwd -P` (symlinks, junctions, `..`), and under
+# MSYS/Cygwin the mount (/tmp), drive (/c/...) and native (C:\...) spellings, including
+# 8.3 short names, collapse to one case-folded long Windows form. A missing component may
+# not be `.` or `..`. Returns 1 when no identity can be established.
+afyx_path_identity() {
+  local path="$1" suffix="" ancestor physical
+  if command -v cygpath >/dev/null 2>&1; then
+    [[ "$path" == /* || "$path" =~ ^[A-Za-z]:[\\/] ]] || return 1
+    path="$(cygpath -u -- "$path" 2>/dev/null)" || return 1
+  fi
+  [[ "$path" == /* ]] || return 1
+  ancestor="${path%/}"
+  while [[ -n "$ancestor" && ! -d "$ancestor" ]]; do
+    case "${ancestor##*/}" in ''|.|..) return 1 ;; esac
+    suffix="/${ancestor##*/}$suffix"
+    ancestor="${ancestor%/*}"
+  done
+  physical="$(cd -P -- "${ancestor:-/}" 2>/dev/null && pwd -P)" || return 1
+  if command -v cygpath >/dev/null 2>&1; then
+    physical="$(cygpath -m -l -- "$physical" 2>/dev/null)" || return 1
+    printf '%s%s\n' "${physical%/}" "$suffix" | tr '[:upper:]' '[:lower:]'
+  else
+    printf '%s%s\n' "${physical%/}" "$suffix"
+  fi
+}
+
 afyx_assert_backup_isolation() {
   [[ -n "${NODE_TEST_CONTEXT:-}${PYTEST_CURRENT_TEST:-}${VITEST:-}${AFYX_TEST_RUNNER:-}" ]] || return 0
   [[ -z "${AFYX_BACKUP_ROOT:-}" && "${AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST:-}" != 1 ]] || return 0
-  local temp
-  for temp in "${TMPDIR:-}" "${TEMP:-}" "${TMP:-}" /tmp /var/folders /private/var/folders; do
-    [[ -n "$temp" ]] || continue
-    [[ "$afyx_backup_root/" != "${temp%/}/"* ]] || return 0
-  done
+  local root temp candidate
+  if root="$(afyx_path_identity "$afyx_backup_root")"; then
+    for candidate in "${TMPDIR:-}" "${TEMP:-}" "${TMP:-}" /tmp /var/folders /private/var/folders; do
+      # Only existing temporary roots count, and never a filesystem or drive root.
+      [[ -n "$candidate" && -d "$candidate" ]] || continue
+      temp="$(afyx_path_identity "$candidate")" || continue
+      temp="${temp%/}"
+      [[ -n "$temp" && ! "$temp" =~ ^[A-Za-z]:$ ]] || continue
+      [[ "$root/" != "$temp/"* ]] || return 0
+    done
+  fi
   printf 'BACKUP_TEST_ISOLATION_REQUIRED: refusing production backup store %s inside a test runner; set AFYX_BACKUP_ROOT or a temporary HOME.\n' "$afyx_backup_root" >&2
   return 1
 }

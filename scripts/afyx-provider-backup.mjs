@@ -85,6 +85,43 @@ export function byteEquals(a, b) {
   return Buffer.isBuffer(a) && Buffer.isBuffer(b) ? a.equals(b) : a === b;
 }
 
+// Millisecond timestamps collide on fast hosts. `sequence` (written since v1.7.1, absent
+// from older metadata) orders points created in the same millisecond, but only when every
+// point in that millisecond carries one; otherwise they stay indistinguishable (never
+// ordered by random filename nonce) and are all protected as potential final points.
+function backupSequence(meta) {
+  return Number.isSafeInteger(meta?.sequence) && meta.sequence > 0 ? meta.sequence : null;
+}
+
+function rankByRecency(entries) {
+  const sequenced = new Map();
+  for (const item of entries) {
+    sequenced.set(item.timestamp, (sequenced.get(item.timestamp) ?? true) && item.sequence !== null);
+  }
+  for (const item of entries) item.rank = sequenced.get(item.timestamp) ? item.sequence : 0;
+}
+
+function newestFirst(a, b) {
+  return (b.timestamp - a.timestamp) || (b.rank - a.rank);
+}
+
+function nextBackupSequence(providerDir, configPath) {
+  const group = (value) => (process.platform === 'win32' ? value.toLowerCase() : value);
+  let highest = 0;
+  for (const e of readdirSync(providerDir, { withFileTypes: true })) {
+    if (!e.isFile() || !e.name.endsWith('.bak.meta.json')) continue;
+    try {
+      const meta = JSON.parse(readFileSync(join(providerDir, e.name), 'utf8'));
+      if (typeof meta.configPath === 'string' && group(resolve(meta.configPath)) === group(configPath)) {
+        highest = Math.max(highest, backupSequence(meta) ?? 0);
+      }
+    } catch {
+      // Foreign or malformed metadata never influences ordering.
+    }
+  }
+  return highest + 1;
+}
+
 /**
  * Applies retention limit to provider backups, keeping the newest N backups per
  * configuration file. One provider directory can hold backups for several files
@@ -118,7 +155,7 @@ export function enforceBackupRetention(providerDir, limit = DEFAULT_BACKUP_RETEN
           || typeof meta.configPath !== 'string' || !meta.configPath || Number.isNaN(timestamp)
           || meta.backupFile !== (meta.existed === true ? basename(backupPath) : null)) continue;
       const configPath = resolve(meta.configPath);
-      entry = { metaPath, backupPath, timestamp, configPath,
+      entry = { metaPath, backupPath, timestamp, configPath, sequence: backupSequence(meta),
         group: process.platform === 'win32' ? configPath.toLowerCase() : configPath };
     } catch {
       continue;
@@ -140,14 +177,18 @@ export function enforceBackupRetention(providerDir, limit = DEFAULT_BACKUP_RETEN
 
   const survivors = [];
   for (const entries of groups.values()) {
-    entries.sort((a, b) => b.timestamp - a.timestamp); // Newest first
-    for (const item of entries.slice(max)) remove(item);
-    entries.slice(0, max).forEach((item, rank) => survivors.push({ ...item, newest: rank === 0 }));
+    rankByRecency(entries);
+    entries.sort(newestFirst);
+    // Entries indistinguishable from the newest are all potential final recovery points.
+    const final = entries.filter((item) => newestFirst(item, entries[0]) === 0);
+    const kept = Math.max(max, final.length);
+    for (const item of entries.slice(kept)) remove(item);
+    entries.slice(0, kept).forEach((item) => survivors.push({ ...item, newest: final.includes(item) }));
   }
   if (survivors.length <= ceiling) {
     return { removedCount, remainingCount: survivors.length, ceiling, retentionPressure: false };
   }
-  const oldestFirst = (a, b) => a.timestamp - b.timestamp;
+  const oldestFirst = (a, b) => newestFirst(b, a);
   const duplicateCandidates = survivors.filter((item) => !item.newest).sort(oldestFirst);
   const toPrune = duplicateCandidates.slice(0, survivors.length - ceiling);
   for (const item of toPrune) remove(item);
@@ -261,6 +302,7 @@ export function createConfigurationBackup({
     configPath: absoluteConfig,
     operation,
     timestamp: now.toISOString(),
+    sequence: nextBackupSequence(providerDir, absoluteConfig),
     existed,
     sha256: originalSha256,
     size: originalBytes ? originalBytes.length : 0,

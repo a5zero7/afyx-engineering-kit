@@ -3049,7 +3049,7 @@
     {
       "path": "scripts/afyx-provider-backup.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "28d20df23910333f8078ba91127294efe8d5ab16e86b6b862cd50f3d43e48eea",
+      "reviewedSha256": "8b3468368683559de871d1da7529b1ed65ac5ed78ce29dfa79444321a4d7f166",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts.",
       "sha256": "eb5c32f122b14bb08090e2b6f4dd0bb629e2d916147497e567aabd4483e8802b"
     },
@@ -3230,7 +3230,7 @@
     {
       "path": "scripts/lib/afyx-skill-lifecycle.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "245c0468151c2232b34205594d2bfc0c70628eac3ce82f1aa182ed5ba92206d8",
+      "reviewedSha256": "8903654ff3b8e475f5ca513c71226b2b901c4c3bd667dff116444fefb8159221",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

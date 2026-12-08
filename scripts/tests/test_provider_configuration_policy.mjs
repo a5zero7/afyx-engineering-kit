@@ -22,6 +22,7 @@ import {
   parseToml,
   listProviderBackups,
   sha256,
+  enforceBackupRetention,
 } from '../afyx-provider-backup.mjs';
 import { integrate as integrateCodex } from '../afyx-mcp-integration.mjs';
 import { integrateAntigravity } from '../afyx-provider-integration.mjs';
@@ -824,6 +825,104 @@ test('Backup retention preserves final recovery point of absent config above cei
   for (const handle of absentHandles) {
     assert.ok(existsSync(handle.backupPath), 'final recovery point must not be silently evicted even when original config is absent');
   }
+});
+
+// Fast hosts create several recovery points within one millisecond. Fixtures are written
+// directly so equal timestamps and adversarial nonce (directory listing) order are exact.
+function writeRetentionFixture(dir, configPath, { timestamp, nonce, sequence }) {
+  const name = `config.toml.${timestamp.replace(/[:.]/g, '-')}-${nonce}.bak`;
+  writeFileSync(join(dir, name), `${nonce}\n`);
+  writeFileSync(join(dir, `${name}.meta.json`), JSON.stringify({
+    schemaVersion: 1, provider: 'codex', configPath, operation: 'modify', timestamp,
+    ...(sequence === undefined ? {} : { sequence }), existed: true, sha256: null, size: 9, backupFile: name,
+  }));
+  return join(dir, name);
+}
+
+function retentionDirectory(t, label) {
+  const root = mkdtempSync(join(tmpdir(), `afyx-retention-${label}-`));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'provider-config', 'codex');
+  mkdirSync(dir, { recursive: true });
+  return { root, dir };
+}
+
+function fillDistinctDuplicates(root, dir, configs) {
+  for (let index = 0; index < configs; index++) {
+    const config = join(root, `live-${index}`, 'config.toml');
+    writeRetentionFixture(dir, config, { timestamp: `2026-12-09T00:00:01.${100 + index}Z`, nonce: `a${index}`.padEnd(8, '0'), sequence: 1 });
+    writeRetentionFixture(dir, config, { timestamp: `2026-12-09T00:01:01.${100 + index}Z`, nonce: `b${index}`.padEnd(8, '0'), sequence: 2 });
+  }
+}
+
+test('Backup retention orders same-millisecond points by sequence, never by filename nonce', (t) => {
+  for (const [olderNonce, newerNonce] of [['ffffffff', '00000000'], ['00000000', 'ffffffff']]) {
+    const { root, dir } = retentionDirectory(t, 'sequence');
+    const config = join(root, 'collide', 'config.toml');
+    const tie = '2026-12-09T00:00:00.000Z';
+    const older = writeRetentionFixture(dir, config, { timestamp: tie, nonce: olderNonce, sequence: 1 });
+    const newer = writeRetentionFixture(dir, config, { timestamp: tie, nonce: newerNonce, sequence: 2 });
+    fillDistinctDuplicates(root, dir, 11);
+    const result = enforceBackupRetention(dir, 2); // 24 points, ceiling 20
+    assert.equal(existsSync(newer), true, `newest point survives regardless of nonce order (${newerNonce})`);
+    assert.equal(existsSync(older), false, 'the older same-millisecond duplicate is the oldest eviction candidate');
+    assert.deepEqual([result.remainingCount, result.retentionPressure], [20, false]);
+  }
+});
+
+test('Backup retention protects every indistinguishable legacy point instead of guessing', (t) => {
+  for (const nonces of [['00000000', 'ffffffff'], ['ffffffff', '00000000']]) {
+    const { root, dir } = retentionDirectory(t, 'legacy-tie');
+    const config = join(root, 'collide', 'config.toml');
+    // Pre-v1.7.1 metadata has no sequence: same-millisecond points cannot be ordered.
+    const tied = nonces.map((nonce) => writeRetentionFixture(dir, config, { timestamp: '2026-12-09T00:00:00.000Z', nonce }));
+    fillDistinctDuplicates(root, dir, 11);
+    const result = enforceBackupRetention(dir, 2);
+    for (const path of tied) assert.equal(existsSync(path), true, 'an ambiguous potential final point is never evicted');
+    assert.deepEqual([result.remainingCount, result.retentionPressure], [20, false], 'older distinct duplicates absorb the ceiling');
+  }
+  // A sequenced point sharing a millisecond with a legacy point is just as ambiguous.
+  const { root, dir } = retentionDirectory(t, 'mixed-tie');
+  const config = join(root, 'collide', 'config.toml');
+  const legacy = writeRetentionFixture(dir, config, { timestamp: '2026-12-09T00:00:00.000Z', nonce: 'ffffffff' });
+  const sequenced = writeRetentionFixture(dir, config, { timestamp: '2026-12-09T00:00:00.000Z', nonce: '00000000', sequence: 7 });
+  enforceBackupRetention(dir, 1);
+  assert.deepEqual([existsSync(legacy), existsSync(sequenced)], [true, true]);
+});
+
+test('Backup retention reports pressure when indistinguishable final points exceed the ceiling', (t) => {
+  const { root, dir } = retentionDirectory(t, 'tie-pressure');
+  const config = join(root, 'collide', 'config.toml');
+  const tied = Array.from({ length: 12 }, (_, index) =>
+    writeRetentionFixture(dir, config, { timestamp: '2026-12-09T00:00:00.000Z', nonce: `${index}`.padStart(8, '0') }));
+  const foreign = join(dir, 'foreign.bak.meta.json');
+  writeFileSync(foreign, '{"schemaVersion":1,"provider":"other"}');
+  writeFileSync(join(dir, 'malformed.bak.meta.json'), '{not json');
+  const result = enforceBackupRetention(dir, 1); // ceiling 10
+  assert.equal(result.retentionPressure, true);
+  assert.equal(result.remainingCount, 12);
+  for (const path of tied) assert.equal(existsSync(path), true);
+  assert.equal(existsSync(foreign), true, 'foreign metadata is never removed');
+  assert.equal(existsSync(join(dir, 'malformed.bak.meta.json')), true, 'malformed metadata is never removed');
+});
+
+test('Configuration backups record a per-configuration creation sequence', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-retention-recorded-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const backupRoot = join(root, 'backups');
+  const dir = join(backupRoot, 'provider-config', 'codex');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'malformed.bak.meta.json'), '{"sequence": 99');
+  const first = join(root, 'a', 'config.toml');
+  const second = join(root, 'b', 'config.toml');
+  for (const config of [first, second]) mkdirSync(join(config, '..'), { recursive: true });
+  const sequences = [];
+  for (const config of [first, first, second, first]) {
+    writeFileSync(config, `${sequences.length}\n`);
+    const handle = createConfigurationBackup({ provider: 'codex', configPath: config, backupRoot });
+    sequences.push(JSON.parse(readFileSync(handle.metaPath, 'utf8')).sequence);
+  }
+  assert.deepEqual(sequences, [1, 2, 1, 3], 'sequence is monotonic per configuration and ignores malformed metadata');
 });
 
 test('getProviderBackupRoot fails closed inside test runner if resolving production backup store', () => {
