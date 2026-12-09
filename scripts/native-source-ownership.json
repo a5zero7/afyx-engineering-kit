@@ -2769,7 +2769,7 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b",
+      "reviewedSha256": "41ab46ea614bd11475f6c25f4319882e4886da0ec953b1db518d67c3a8093afc",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
@@ -3049,7 +3049,7 @@
     {
       "path": "scripts/afyx-provider-backup.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8b3468368683559de871d1da7529b1ed65ac5ed78ce29dfa79444321a4d7f166",
+      "reviewedSha256": "55ed1e0ec5c3753afda74825122aec6b4e19821ade4bf6f9ad562df5b0f1f8cf",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts.",
       "sha256": "eb5c32f122b14bb08090e2b6f4dd0bb629e2d916147497e567aabd4483e8802b"
     },
@@ -3242,7 +3242,7 @@
     {
       "path": "scripts/lib/AfyxSkillLifecycle.psm1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ad2912e0bd8adf990f45456cb15d2e22f542db55c93ae7d89c0f96bdbad2b418",
+      "reviewedSha256": "2a2efcb639532ce6568e7556a8ef528ba0a005c1f9c870582d5b289d499ef6d2",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

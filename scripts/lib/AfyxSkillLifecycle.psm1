@@ -23,6 +23,48 @@ function Invoke-AfyxCoreRetentionPlan {
     return ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
 }
 
+# Filesystem identity of a path that may not exist yet: each existing segment is
+# re-read from its parent directory (Windows matches 8.3 short names and returns the
+# long name) and reparse points (junctions, symlinks) are followed; the remaining
+# literal segments are appended. Case-folded on Windows. $null means no identity.
+function Get-AfyxPathIdentity([string]$Path) {
+    try { $pending = [IO.Path]::GetFullPath($Path) } catch { return $null }
+    $windows = $env:OS -eq 'Windows_NT'
+    for ($hop = 0; $hop -lt 32; $hop++) {
+        $current = [IO.Path]::GetPathRoot($pending)
+        if (-not $current) { return $null }
+        $segments = @($pending.Substring($current.Length) -split '[\\/]' | Where-Object { $_ })
+        $redirect = $null
+        for ($index = 0; $index -lt $segments.Count; $index++) {
+            $segment = $segments[$index]
+            $found = @()
+            if ([IO.Directory]::Exists($current) -and $segment -notmatch '[*?]') {
+                try { $found = @(([IO.DirectoryInfo]::new($current)).GetFileSystemInfos($segment)) } catch { return $null }
+            }
+            if ($found.Count -gt 1) { $found = @($found | Where-Object { $_.Name -eq $segment }) }
+            if ($found.Count -ne 1) {
+                # Not present: the rest of the path is literal.
+                $current = [IO.Path]::Combine([string[]](@($current) + $segments[$index..($segments.Count - 1)]))
+                break
+            }
+            $item = $found[0]
+            $next = [IO.Path]::Combine($current, $item.Name)
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                $target = @((Get-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue).Target) | Select-Object -First 1
+                if (-not $target) { return $null }
+                $resolvedTarget = [IO.Path]::GetFullPath([IO.Path]::Combine($current, [string]$target))
+                $tail = if ($index + 1 -lt $segments.Count) { $segments[($index + 1)..($segments.Count - 1)] } else { @() }
+                $redirect = [IO.Path]::Combine([string[]](@($resolvedTarget) + $tail))
+                break
+            }
+            $current = $next
+        }
+        if ($null -eq $redirect) { return $(if ($windows) { $current.ToLowerInvariant() } else { $current }) }
+        $pending = $redirect
+    }
+    return $null
+}
+
 function Get-AfyxBackupRoot {
     if ($env:AFYX_BACKUP_ROOT) { return [IO.Path]::GetFullPath($env:AFYX_BACKUP_ROOT) }
     $homePath = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
@@ -31,11 +73,19 @@ function Get-AfyxBackupRoot {
     # must resolve under a temporary HOME; anything else fails explicitly (no redirect).
     $underTest = $env:NODE_TEST_CONTEXT -or $env:PYTEST_CURRENT_TEST -or $env:VITEST -or $env:AFYX_TEST_RUNNER
     if ($underTest -and $env:AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST -ne '1') {
-        $comparison = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
-        $separators = [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
-        $insideTemp = @(@([IO.Path]::GetTempPath(), $env:TEMP, $env:TMP, $env:TMPDIR) | Where-Object { $_ } | Where-Object {
-            $root.StartsWith([IO.Path]::GetFullPath($_).TrimEnd($separators) + [IO.Path]::DirectorySeparatorChar, $comparison)
-        }).Count -gt 0
+        # Compare filesystem identity, not spelling (8.3 short names, junctions); an
+        # unresolvable root fails closed and a drive/filesystem root is never a temp boundary.
+        $sep = [string][IO.Path]::DirectorySeparatorChar
+        $rootIdentity = Get-AfyxPathIdentity $root
+        $insideTemp = $false
+        if ($rootIdentity) {
+            foreach ($candidate in @([IO.Path]::GetTempPath(), $env:TEMP, $env:TMP, $env:TMPDIR)) {
+                if (-not $candidate) { continue }
+                $tempIdentity = Get-AfyxPathIdentity $candidate
+                if (-not $tempIdentity -or [IO.Path]::GetPathRoot($tempIdentity) -eq $tempIdentity) { continue }
+                if ($rootIdentity.StartsWith($tempIdentity.TrimEnd([char[]]@('\', '/')) + $sep, [StringComparison]::Ordinal)) { $insideTemp = $true; break }
+            }
+        }
         if (-not $insideTemp) {
             throw "BACKUP_TEST_ISOLATION_REQUIRED: refusing to resolve production backup store ($root) inside a test runner; set AFYX_BACKUP_ROOT or a temporary HOME/USERPROFILE."
         }

@@ -99,6 +99,62 @@ test('B03 PowerShell resolver: Get-AfyxBackupRoot enforces the same contract', (
   assert.equal(probe(outside).status, 0);
 });
 
+// C1: the guard compares filesystem identity, never spelling. A HOME spelled inside the
+// child's TEMP but aliased (junction/symlink) to a directory outside it is refused, and a
+// drive/filesystem root is never accepted as a temporary boundary. Both directories are
+// disposable; the child's TEMP/TMP/TMPDIR point at the first one only.
+function aliasedEscape(t) {
+  const temp = withTempHome(t);
+  const outside = withTempHome(t);
+  const home = join(temp, 'alias-home');
+  symlinkSync(outside, home, 'junction');
+  t.after(() => { try { unlinkSync(home); } catch { /* not created */ } });
+  return { escape: { USERPROFILE: home, HOME: home, TEMP: temp, TMP: temp, TMPDIR: temp },
+    inside: { USERPROFILE: join(temp, 'home'), HOME: join(temp, 'home'), TEMP: temp, TMP: temp, TMPDIR: temp } };
+}
+
+function driveRootTemp(t) {
+  const home = withTempHome(t);
+  const root = resolve(home).slice(0, resolve(home).length - resolve(home).replace(/^([A-Za-z]:)?[\/]/, '').length);
+  return { USERPROFILE: home, HOME: home, TEMP: root, TMP: root, TMPDIR: root };
+}
+
+test('C1 Node resolver: identity comparison refuses aliased escapes and drive-root temp', (t) => {
+  const moduleUrl = pathToFileURL(join(ROOT, 'scripts', 'afyx-provider-backup.mjs')).href;
+  const probe = (env) => spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import { getProviderBackupRoot } from ${JSON.stringify(moduleUrl)}; console.log(getProviderBackupRoot());`],
+  { encoding: 'utf8', env: cleanEnv({ AFYX_TEST_RUNNER: '1', ...env }) });
+  const { escape, inside } = aliasedEscape(t);
+  const escaped = probe(escape);
+  assert.notEqual(escaped.status, 0, 'junction spelled under TEMP but resolving outside it');
+  assert.match(escaped.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/);
+  assert.equal(probe(inside).status, 0, 'a plain HOME under TEMP stays accepted');
+  const rooted = probe(driveRootTemp(t));
+  assert.notEqual(rooted.status, 0, 'a filesystem root is never a temporary boundary');
+  assert.match(rooted.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/);
+});
+
+test('C1 PowerShell resolver: identity comparison refuses aliased escapes and drive-root temp', (t) => {
+  const shells = ['pwsh', 'powershell'].filter((candidate) => !spawnSync(candidate, ['-NoProfile', '-Command', 'exit 0']).error);
+  if (!shells.length) { t.skip('PowerShell unavailable'); return; }
+  const modulePath = join(ROOT, 'scripts', 'lib', 'AfyxSkillLifecycle.psm1').replace(/'/g, "''");
+  const { escape, inside } = aliasedEscape(t);
+  const rooted = driveRootTemp(t);
+  for (const shell of shells) {
+    const probe = (env) => spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command',
+      `$m = Import-Module '${modulePath}' -Force -PassThru -DisableNameChecking; & $m { Get-AfyxBackupRoot }`],
+    { encoding: 'utf8', env: cleanEnv({ AFYX_TEST_RUNNER: '1', ...env }) });
+    const escaped = probe(escape);
+    assert.notEqual(escaped.status, 0, `${shell}: junction spelled under TEMP but resolving outside it`);
+    assert.match(escaped.stdout + escaped.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/, shell);
+    const accepted = probe(inside);
+    assert.equal(accepted.status, 0, `${shell}: ${accepted.stderr}`);
+    const root = probe(rooted);
+    assert.notEqual(root.status, 0, `${shell}: a filesystem root is never a temporary boundary`);
+    assert.match(root.stdout + root.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/, shell);
+  }
+});
+
 test('B03 Bash resolver: backup and purge paths enforce the same contract', (t) => {
   const bash = (process.platform === 'win32'
     ? ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'] : ['bash'])

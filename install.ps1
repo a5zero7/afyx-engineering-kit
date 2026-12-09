@@ -1183,14 +1183,20 @@ if ($providerMcpRequested) {
     if ($WhatIfPreference) { Write-Host "WhatIf: would configure selected provider MCP entries through ProviderAdapter/v1" }
     elseif (Test-Path -LiteralPath $installedEntry -PathType Leaf) {
         $providerJson = (& $nodeCommand.Source @providerArguments) -join ''
-        $providerResult = $providerJson | ConvertFrom-AfyxJson -Depth 20
-        Write-Host "Provider transaction: $($providerResult.status)"
-        if ($LASTEXITCODE -ne 0 -or $providerResult.status -eq 'BLOCKED') { $providerFailures += "Graph MCP ($($providerResult.status))" }
-        foreach ($providerEntry in $providerResult.providers) { $summary["$($providerEntry.provider) MCP"] = $providerEntry.status }
-        foreach ($actionEntry in @($providerResult.providers | Where-Object { $_.status -eq 'CONFIGURED_ACTION_REQUIRED' })) {
+        $providerExit = $LASTEXITCODE
+        $providerResult = try { $providerJson | ConvertFrom-AfyxJson -Depth 20 } catch { $null }
+        Write-Host "Provider transaction: $(if ($providerResult) { $providerResult.status } else { 'UNREADABLE' })"
+        $providerDiagnostics = @(Format-AfyxProviderDiagnostics -Stage 'Graph MCP' -Result $providerResult -ExitCode $providerExit -Raw $providerJson)
+        foreach ($line in $providerDiagnostics) { Write-Host $line }
+        if ($providerExit -ne 0 -or -not $providerResult -or $providerResult.status -eq 'BLOCKED') {
+            $providerFailures += "Graph MCP ($(if ($providerResult) { $providerResult.status } else { 'UNREADABLE' }); $($providerDiagnostics.Count) provider diagnostic(s) above)"
+        }
+        $providerEntries = if ($providerResult -and $providerResult.PSObject.Properties['providers']) { @($providerResult.providers) } else { @() }
+        foreach ($providerEntry in $providerEntries) { $summary["$($providerEntry.provider) MCP"] = $providerEntry.status }
+        foreach ($actionEntry in @($providerEntries | Where-Object { $_.status -eq 'CONFIGURED_ACTION_REQUIRED' })) {
             Write-Warning "$($actionEntry.provider) MCP needs a follow-up action ($($actionEntry.reason)): $($actionEntry.detail)"
         }
-        if (@($providerResult.providers | Where-Object { $_.changed }).Count) { $changesApplied = $true }
+        if (@($providerEntries | Where-Object { $_.changed }).Count) { $changesApplied = $true }
     } else { throw 'Installed Graph entry is unavailable for selected provider configuration.' }
 }
 
@@ -1224,10 +1230,16 @@ if ($shouldInstallHostBridge) {
         if ($WhatIfPreference) { Write-Host "WhatIf: would configure host bridge MCP entries through ProviderAdapter/v1" }
         else {
             $wfJson = (& $nodeCommand.Source @wfArguments) -join ''
-            $wfResult = $wfJson | ConvertFrom-AfyxJson -Depth 20
-            if ($LASTEXITCODE -ne 0 -or $wfResult.status -eq 'BLOCKED') { $providerFailures += "Workflow MCP ($($wfResult.status))" }
-            foreach ($wfEntry in $wfResult.providers) { $summary["$($wfEntry.provider) workflow MCP"] = $wfEntry.status }
-            if (@($wfResult.providers | Where-Object { $_.changed }).Count) { $changesApplied = $true }
+            $wfExit = $LASTEXITCODE
+            $wfResult = try { $wfJson | ConvertFrom-AfyxJson -Depth 20 } catch { $null }
+            $wfDiagnostics = @(Format-AfyxProviderDiagnostics -Stage 'Workflow MCP' -Result $wfResult -ExitCode $wfExit -Raw $wfJson)
+            foreach ($line in $wfDiagnostics) { Write-Host $line }
+            if ($wfExit -ne 0 -or -not $wfResult -or $wfResult.status -eq 'BLOCKED') {
+                $providerFailures += "Workflow MCP ($(if ($wfResult) { $wfResult.status } else { 'UNREADABLE' }); $($wfDiagnostics.Count) provider diagnostic(s) above)"
+            }
+            $wfEntries = if ($wfResult -and $wfResult.PSObject.Properties['providers']) { @($wfResult.providers) } else { @() }
+            foreach ($wfEntry in $wfEntries) { $summary["$($wfEntry.provider) workflow MCP"] = $wfEntry.status }
+            if (@($wfEntries | Where-Object { $_.changed }).Count) { $changesApplied = $true }
         }
     }
 }

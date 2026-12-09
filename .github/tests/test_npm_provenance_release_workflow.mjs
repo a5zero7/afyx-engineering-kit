@@ -51,6 +51,13 @@ test('pre-tag workflow gates Linux and Windows on the downloaded candidate witho
   assert.match(native, /if: matrix\.os == 'ubuntu-latest' \|\| matrix\.backend == 'pwsh'/);
   assert.match(native, /verify_npm_acceptance_artifact\.mjs "\$candidate" .*stage-receipt\.json/);
   assert.match(native, /AFYX_NPM_RELEASE_TARBALL="\$candidate" node --test --test-concurrency=1 scripts\/tests\/test_npm_package_smoke\.mjs/);
+  // The Windows package smoke must run under native PowerShell like release accept-windows,
+  // so the runner's 8.3 TEMP spelling is exercised before any tag exists.
+  const nativeWindows = native.split('under native PowerShell\n')[1]?.split('      - name:')[0] ?? '';
+  assert.match(nativeWindows, /^        if: matrix\.backend == 'pwsh'\n        shell: pwsh\n/);
+  assert.ok(nativeWindows.includes('verify_npm_acceptance_artifact.mjs $candidate $receipt'));
+  assert.ok(nativeWindows.includes('$env:AFYX_NPM_RELEASE_TARBALL = $candidate'));
+  assert.ok(nativeWindows.includes('node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs'));
   assert.match(native, /run_installer_acceptance\.py .*--tarball "\$candidate".*--cases .*custom-ui/);
   assert.match(installer, /^permissions:\n  contents: read$/m);
   assert.doesNotMatch(installer, /id-token: write|NPM_TOKEN|npm publish/);

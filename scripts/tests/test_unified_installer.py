@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -270,6 +271,32 @@ class UnifiedInstallerIntegrationTests(unittest.TestCase):
         self.assertIn("[HEALTHY] antigravity MCP", verified.stdout)
         self.assertIn("[HEALTHY] Antigravity host", verified.stdout)
         self.assertIn("[HEALTHY] Core readiness", verified.stdout)
+
+    def test_blocked_provider_transaction_reports_provider_reason_and_preserves_bytes(self) -> None:
+        # C2: a BLOCKED ProviderAdapter/v1 transaction must name the provider, reason code,
+        # change and recovery state in installer output, not only "Graph MCP (BLOCKED)".
+        # Preflight (plan) passes; the apply-time write onto a read-only config fails.
+        (self.fake_bin / "codex.cmd").unlink()
+        config = self.gemini_home / "config" / "mcp_config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        foreign = json.dumps({"mcpServers": {"foreign": {"command": "foreign-tool", "args": ["fixture"]}}}, indent=2) + "\n"
+        config.write_text(foreign, encoding="utf-8")
+        os.chmod(config, stat.S_IREAD)
+        try:
+            result = self.invoke("install.ps1", self.common(providers="@('antigravity')") + " -Confirm:$false", expected=1)
+            self.assertEqual(config.read_text(encoding="utf-8"), foreign)
+        finally:
+            # Restore before tearDown removes the temporary tree (it runs before cleanups).
+            os.chmod(config, stat.S_IREAD | stat.S_IWRITE)
+        output = result.stdout + result.stderr
+        diagnostics = [line for line in output.splitlines() if line.startswith("Provider diagnostic: stage=")]
+        graph = [line for line in diagnostics if line.startswith("Provider diagnostic: stage=Graph MCP; provider=antigravity; status=BLOCKED;")]
+        self.assertEqual(len(graph), 1, output)
+        for line in diagnostics:
+            self.assertRegex(line, r"; reason=[A-Z_]+; changed=(True|False|unknown); recovery=[A-Z_]+; (exit=-?\d+; )?detail=\S")
+            self.assertNotIn("reason=UNSPECIFIED", line)
+            self.assertNotIn("\x1b", line)
+        self.assertRegex(output, r"Provider configuration incomplete: Graph MCP \(BLOCKED; 1 provider diagnostic\(s\) above\)")
 
     def test_codex_selected_without_codex_fails_verification(self) -> None:
         (self.fake_bin / "codex.cmd").unlink()

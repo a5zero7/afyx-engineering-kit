@@ -20,7 +20,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -28,6 +28,32 @@ import { fileURLToPath } from 'node:url';
 
 export const PROVIDER_BACKUP_SCHEMA_VERSION = 1;
 export const DEFAULT_BACKUP_RETENTION_LIMIT = 20;
+
+/**
+ * Filesystem identity of a path that may not exist yet: the deepest existing ancestor
+ * resolved physically (Windows 8.3 short names, junctions and symlinks expanded), plus
+ * the remaining literal segments; case-folded on Windows. Returns null when no identity
+ * can be established, so callers fail closed.
+ */
+export function backupPathIdentity(path) {
+  if (typeof path !== 'string' || !path) return null;
+  let ancestor = resolve(path);
+  const rest = [];
+  while (!existsSync(ancestor)) {
+    const parent = dirname(ancestor);
+    if (parent === ancestor) return null;
+    rest.unshift(basename(ancestor));
+    ancestor = parent;
+  }
+  let physical;
+  try {
+    physical = realpathSync.native(ancestor);
+  } catch {
+    return null;
+  }
+  const identity = rest.length ? join(physical, ...rest) : physical;
+  return process.platform === 'win32' ? identity.toLowerCase() : identity;
+}
 
 /**
  * Returns the canonical root directory for Afyx backups outside the source repository.
@@ -46,12 +72,15 @@ export function getProviderBackupRoot(overrideRoot = '') {
       || process.env.AFYX_TEST_RUNNER
   );
   if (underTestRunner && !overrideRoot && !process.env.AFYX_BACKUP_ROOT && process.env.AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST !== '1') {
-    const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
-    const tempRoots = [tmpdir(), process.env.TEMP, process.env.TMP]
-      .filter(Boolean)
-      .map((p) => norm(resolve(p)));
-    const normResolved = norm(resolved);
-    const insideTemp = tempRoots.some((t) => normResolved === t || normResolved.startsWith(`${t}${process.platform === 'win32' ? '\\' : '/'}`));
+    // Compare filesystem identity, not spelling: GitHub Windows runners expose TEMP as an
+    // 8.3 short name (RUNNER~1) while other resolvers report the long name (runneradmin).
+    // A drive or filesystem root is never accepted as a temporary boundary.
+    const rootIdentity = backupPathIdentity(resolved);
+    const separator = process.platform === 'win32' ? '\\' : '/';
+    const insideTemp = Boolean(rootIdentity) && [tmpdir(), process.env.TEMP, process.env.TMP]
+      .map((candidate) => backupPathIdentity(candidate))
+      .filter((identity) => identity && parse(identity).root !== identity)
+      .some((identity) => rootIdentity.startsWith(`${identity.replace(/[\\/]+$/, '')}${separator}`));
     if (!insideTemp) {
       throw new Error(
         `BACKUP_TEST_ISOLATION_REQUIRED: refusing to resolve production backup store (${resolved}) inside a test runner; set AFYX_BACKUP_ROOT, override HOME/USERPROFILE to a temp directory, or pass backupRoot.`

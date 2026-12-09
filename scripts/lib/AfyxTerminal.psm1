@@ -254,6 +254,49 @@ function ConvertTo-AfyxReceiptComponent {
     return [ordered]@{ id = $id; status = $normalized; detail = $Detail }
 }
 
+function Format-AfyxProviderDiagnostics {
+    # One sanitized line per provider whose transaction did not succeed, so a BLOCKED or
+    # unreadable ProviderAdapter/v1 result is diagnosable from installer output alone:
+    # stage, provider, status, reason code, whether bytes changed, recovery and detail.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Stage, [AllowNull()][object]$Result, [int]$ExitCode = 0, [AllowNull()][string]$Raw = '')
+    # Strict-mode safe: provider results omit optional fields.
+    $field = {
+        param($Object, [string]$Name)
+        if ($null -ne $Object -and $Object.PSObject.Properties[$Name]) { $Object.PSObject.Properties[$Name].Value } else { $null }
+    }
+    $clean = {
+        param($Value, [int]$Max)
+        $text = ([string]$Value) -replace '\x1B\[[0-9;?]*[ -/]*[@-~]', '' -replace '\x1B\][^\x07]*\x07', ''
+        $text = ($text -replace '[\x00-\x1F\x7F]+', ' ').Trim()
+        $text = $text -replace '(?i)\b(token|secret|password|passwd|api[_-]?key|authorization|bearer)(\s*[=:]\s*|\s+)(?:(?:bearer|basic|token)\s+)?\S+', '$1=<redacted>'
+        if ($text.Length -gt $Max) { $text = $text.Substring(0, $Max) + '...' }
+        if ($text) { $text } else { '-' }
+    }
+    $providers = & $field $Result 'providers'
+    if ($null -eq $providers) {
+        return @("Provider diagnostic: stage=$Stage; provider=*; status=UNREADABLE; reason=PROVIDER_OUTPUT_UNPARSEABLE; changed=unknown; recovery=unknown; exit=$ExitCode; detail=$(& $clean $Raw 300)")
+    }
+    $succeeded = @('READY', 'CONFIGURED_RESTART_REQUIRED', 'CONFIGURED_ACTION_REQUIRED')
+    $topRecovery = [string](& $field (& $field $Result 'recovery') 'status')
+    $lines = @(foreach ($entry in @($providers)) {
+        $status = [string](& $field $entry 'status')
+        if ($null -eq $entry -or $status -in $succeeded) { continue }
+        $recovery = [string](& $field (& $field $entry 'recovery') 'status')
+        if (-not $recovery) { $recovery = if ($topRecovery) { $topRecovery } else { 'NOT_REPORTED' } }
+        $reason = [string](& $field $entry 'reason')
+        if (-not $reason) { $reason = 'UNSPECIFIED' }
+        $changed = & $field $entry 'changed'
+        $changedText = if ($null -eq $changed) { 'unknown' } else { [string][bool]$changed }
+        "Provider diagnostic: stage=$Stage; provider=$(& $clean (& $field $entry 'provider') 40); status=$(& $clean $status 40); reason=$(& $clean $reason 60); changed=$changedText; recovery=$(& $clean $recovery 40); detail=$(& $clean (& $field $entry 'detail') 300)"
+    })
+    $aggregate = [string](& $field $Result 'status')
+    if (-not $lines.Count -and ($ExitCode -ne 0 -or $aggregate -eq 'BLOCKED')) {
+        $lines = @("Provider diagnostic: stage=$Stage; provider=*; status=$(& $clean $aggregate 40); reason=AGGREGATE_FAILURE; changed=unknown; recovery=$(if ($topRecovery) { $topRecovery } else { 'NOT_REPORTED' }); exit=$ExitCode; detail=-")
+    }
+    return $lines
+}
+
 function Get-AfyxEnabledOptionIndex {
     param([object[]]$Options, [int]$Start, [int]$Direction)
     $index = $Start
@@ -883,4 +926,4 @@ function Disable-AfyxDashboard {
     $Terminal.DashboardState.Enabled = $false
 }
 
-Export-ModuleMember -Function Test-AfyxAnsiSupport, Test-AfyxInteractiveTerminal, New-AfyxTerminalContext, Get-AfyxStyledText, Format-AfyxWrappedText, Write-AfyxText, Show-AfyxBanner, Show-AfyxStep, Write-AfyxSection, Write-AfyxStatus, Get-AfyxOutcomeStatus, Get-AfyxSummaryComponentId, ConvertTo-AfyxReceiptComponent, Get-AfyxKeyAction, Read-AfyxSingleChoice, Read-AfyxMultiChoice, Read-AfyxConfirmation, Show-AfyxReceipt, ConvertFrom-AfyxJson, Enable-AfyxDashboard, Get-AfyxDashboardFrame, Show-AfyxDashboard, Move-AfyxDashboardFocus, Move-AfyxDashboardScroll, Set-AfyxDashboardScroll, Disable-AfyxDashboard, Test-AfyxDashboard
+Export-ModuleMember -Function Test-AfyxAnsiSupport, Test-AfyxInteractiveTerminal, New-AfyxTerminalContext, Get-AfyxStyledText, Format-AfyxWrappedText, Write-AfyxText, Show-AfyxBanner, Show-AfyxStep, Write-AfyxSection, Write-AfyxStatus, Get-AfyxOutcomeStatus, Get-AfyxSummaryComponentId, ConvertTo-AfyxReceiptComponent, Format-AfyxProviderDiagnostics, Get-AfyxKeyAction, Read-AfyxSingleChoice, Read-AfyxMultiChoice, Read-AfyxConfirmation, Show-AfyxReceipt, ConvertFrom-AfyxJson, Enable-AfyxDashboard, Get-AfyxDashboardFrame, Show-AfyxDashboard, Move-AfyxDashboardFocus, Move-AfyxDashboardScroll, Set-AfyxDashboardScroll, Disable-AfyxDashboard, Test-AfyxDashboard

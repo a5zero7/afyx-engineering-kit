@@ -70,7 +70,7 @@ jobs:
           name: installer-npm-candidate
           path: ${{ runner.temp }}/installer-package
       - name: Verify and smoke-test the exact pre-tag candidate
-        if: matrix.os == 'ubuntu-latest' || matrix.backend == 'pwsh'
+        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           set -euo pipefail
@@ -78,6 +78,21 @@ jobs:
           candidate="$RUNNER_TEMP/installer-package/afyx-engineering-kit-$version.tgz"
           node scripts/tests/verify_npm_acceptance_artifact.mjs "$candidate" "$RUNNER_TEMP/installer-package/stage-receipt.json"
           AFYX_NPM_RELEASE_TARBALL="$candidate" node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs
+      # Parity with the release accept-windows job: native PowerShell keeps the runner's
+      # 8.3 TEMP spelling (C:\Users\RUNNER~1\...), which Git Bash would normalize away.
+      - name: Verify and smoke-test the exact pre-tag candidate under native PowerShell
+        if: matrix.backend == 'pwsh'
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $candidate = Join-Path $env:RUNNER_TEMP "installer-package/afyx-engineering-kit-$version.tgz"
+          $receipt = Join-Path $env:RUNNER_TEMP 'installer-package/stage-receipt.json'
+          node scripts/tests/verify_npm_acceptance_artifact.mjs $candidate $receipt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:AFYX_NPM_RELEASE_TARBALL = $candidate
+          node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Claude ecosystem and runtime lifecycle contracts
         if: matrix.os == 'ubuntu-latest' || matrix.backend == 'pwsh'
         run: node --test --test-concurrency=1 scripts/tests/test_claude_desktop_and_ide_hosts.mjs scripts/tests/test_audit4_native_lifecycle.mjs scripts/tests/test_component_runtime_drift.mjs

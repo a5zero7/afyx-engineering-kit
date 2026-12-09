@@ -18,6 +18,7 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
   let testGraphRoot;
   let testBackupRoot;
   let testCodexHome;
+  let testInstallRoot;
   let cliPath;
   let isolatedEnv;
 
@@ -29,6 +30,7 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     testGraphRoot = join(tempRoot, 'graph');
     testBackupRoot = join(tempRoot, 'backups');
     testCodexHome = join(tempRoot, 'codex-home');
+    testInstallRoot = join(tempRoot, 'afyx-install');
 
     mkdirSync(testSkillsRoot, { recursive: true });
     mkdirSync(testGraphRoot, { recursive: true });
@@ -49,6 +51,9 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
       ...process.env,
       AFYX_BACKUP_ROOT: testBackupRoot,
       CODEX_HOME: testCodexHome,
+      // The installer writes its durable receipt to AFYX_INSTALL_ROOT (default ~/.afyx);
+      // without this the real profile receipt is overwritten on every test run.
+      AFYX_INSTALL_ROOT: testInstallRoot,
       CI: '1',
     };
   });
@@ -151,6 +156,10 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     // Verify backup of previous version was created in backup directory
     const backups = existsSync(join(testBackupRoot, 'afyx-efficient-coding'));
     assert.ok(backups, 'Pre-downgrade backup of skill must exist in backup root');
+
+    // The durable receipt lands in the disposable install root, never the real profile.
+    const receipt = JSON.parse(readFileSync(join(testInstallRoot, 'install-receipt.json'), 'utf8'));
+    assert.deepEqual(receipt.customComponents, ['afyx-efficient-coding']);
 
     // Foreign skill and config must remain intact
     assert.ok(existsSync(join(testSkillsRoot, 'custom-foreign-skill', 'SKILL.md')), 'Foreign skill preserved');
