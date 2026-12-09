@@ -91,6 +91,7 @@ jobs:
           node scripts/tests/verify_npm_acceptance_artifact.mjs $candidate $receipt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:AFYX_NPM_RELEASE_TARBALL = $candidate
+          Write-Host "Runner temporary path spelling: TEMP=$env:TEMP; GetTempPath=$([IO.Path]::GetTempPath())"
           node --test --test-concurrency=1 scripts/tests/test_npm_package_smoke.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Claude ecosystem and runtime lifecycle contracts

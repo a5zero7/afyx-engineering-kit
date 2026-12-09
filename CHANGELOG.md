@@ -1,6 +1,16 @@
 # Changelog
 
-## [1.7.1] - 2026-12-08
+## [1.7.2] - 2026-12-09
+
+> **Status v1.7.1:** tag `v1.7.1` dibuat, tetapi gerbang penerimaan paket Windows (`accept-windows`) pada pipeline rilis gagal sehingga v1.7.1 **tidak pernah dipublikasikan** ke npm maupun GitHub Release. Tag tersebut dipertahankan apa adanya sebagai riwayat. v1.7.2 menggantikan v1.7.1 dan memuat seluruh perbaikan v1.7.1 di bawah.
+
+### Perbaikan
+- **Identitas Path Kanonik Backup (Windows 8.3 / junction):** `getProviderBackupRoot` (`scripts/afyx-provider-backup.mjs`) dan `Get-AfyxBackupRoot` (`scripts/lib/AfyxSkillLifecycle.psm1`) kini membandingkan identitas filesystem (nama pendek 8.3 seperti `RUNNER~1`, junction, dan symlink diekspansi) alih-alih ejaan path. Root yang tidak dapat diresolusi gagal tertutup, root drive/filesystem tidak pernah diterima sebagai batas direktori sementara, dan HOME yang dieja di dalam TEMP tetapi teralias ke luar TEMP ditolak.
+- **Diagnostik Transaksi Provider:** `install.ps1` menampilkan satu baris `Provider diagnostic:` tersanitasi per provider yang gagal (stage, provider, status, kode alasan, perubahan, status pemulihan, detail) untuk Graph MCP dan Workflow MCP, serta menangani keluaran adapter yang tidak terbaca. Kegagalan seperti `Graph MCP (BLOCKED)` kini dapat didiagnosis langsung dari keluaran installer.
+- **Paritas Penerimaan Windows Pra-Tag:** workflow Installer UX menjalankan smoke paket Windows di PowerShell native, setara dengan job `accept-windows` rilis, sehingga ejaan TEMP 8.3 runner diuji sebelum tag dibuat.
+- **Isolasi Receipt Tes:** `test_downgrade_lifecycle.mjs` mengisolasi `AFYX_INSTALL_ROOT`; sebelumnya tes ini menimpa `~/.afyx/install-receipt.json` milik profil nyata pada setiap eksekusi Windows.
+
+## [1.7.1] - 2026-12-08 (ditag, tidak dipublikasikan — digantikan oleh 1.7.2)
 
 ### Perbaikan
 - **D9 (Normalisasi Provider Multi-Host CLI):** Menambahkan `normalizeProviderList` pada `scripts/afyx-npm-installer.mjs` untuk menangani pemisah koma maupun spasi dari shim PowerShell npm, huruf besar/kecil, duplikat, serta penolakan token tidak valid secara deterministik sebelum menjalankan skrip lifecycle.

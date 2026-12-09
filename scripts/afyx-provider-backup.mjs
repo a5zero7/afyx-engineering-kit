@@ -114,7 +114,7 @@ export function byteEquals(a, b) {
   return Buffer.isBuffer(a) && Buffer.isBuffer(b) ? a.equals(b) : a === b;
 }
 
-// Millisecond timestamps collide on fast hosts. `sequence` (written since v1.7.1, absent
+// Millisecond timestamps collide on fast hosts. `sequence` (written since v1.7.2, absent
 // from older metadata) orders points created in the same millisecond, but only when every
 // point in that millisecond carries one; otherwise they stay indistinguishable (never
 // ordered by random filename nonce) and are all protected as potential final points.

@@ -874,7 +874,7 @@ test('Backup retention protects every indistinguishable legacy point instead of 
   for (const nonces of [['00000000', 'ffffffff'], ['ffffffff', '00000000']]) {
     const { root, dir } = retentionDirectory(t, 'legacy-tie');
     const config = join(root, 'collide', 'config.toml');
-    // Pre-v1.7.1 metadata has no sequence: same-millisecond points cannot be ordered.
+    // Pre-v1.7.2 metadata has no sequence: same-millisecond points cannot be ordered.
     const tied = nonces.map((nonce) => writeRetentionFixture(dir, config, { timestamp: '2026-12-09T00:00:00.000Z', nonce }));
     fillDistinctDuplicates(root, dir, 11);
     const result = enforceBackupRetention(dir, 2);

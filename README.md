@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.7.1.** The Kit version is `1.7.1`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
+**Kit version 1.7.2.** The Kit version is `1.7.2`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
 
 > **Individually Reliable. Collectively Solid.**
 > **Evidence-Led Guidance. Bounded Scopes. Strict Integrity. Reproducible Acceptance.**
@@ -108,9 +108,9 @@ AFYX distinguishes **6 primary engineering products** from **8 registered instal
 ### Install via npm (Recommended)
 
 ```bash
-npx afyx-engineering-kit@1.7.1 install --preset recommended --provider codex --non-interactive
-npx afyx-engineering-kit@1.7.1 verify --preset recommended --provider codex
-npx afyx-engineering-kit@1.7.1 doctor
+npx afyx-engineering-kit@1.7.2 install --preset recommended --provider codex --non-interactive
+npx afyx-engineering-kit@1.7.2 verify --preset recommended --provider codex
+npx afyx-engineering-kit@1.7.2 doctor
 ```
 
 ### Lifecycle Commands
@@ -128,16 +128,16 @@ npx afyx-engineering-kit@1.7.1 doctor
 ### Uninstall
 
 ```bash
-npx afyx-engineering-kit@1.7.1 uninstall --non-interactive
+npx afyx-engineering-kit@1.7.2 uninstall --non-interactive
 npm uninstall -g afyx-engineering-kit
 ```
 
 ### Quickstart Bahasa Indonesia
 
 1. Pasang Node.js `>= 22.5.0` dan Git.
-2. Jalankan pratinjau aman: `npx afyx-engineering-kit@1.7.1 install --preset recommended --provider codex --dry-run`
-3. Pasang & verifikasi: `npx afyx-engineering-kit@1.7.1 install --preset recommended --provider codex --non-interactive` lalu `npx afyx-engineering-kit@1.7.1 verify --preset recommended --provider codex`.
-4. Cek kesiapan host kapan saja dengan `npx afyx-engineering-kit@1.7.1 doctor`.
+2. Jalankan pratinjau aman: `npx afyx-engineering-kit@1.7.2 install --preset recommended --provider codex --dry-run`
+3. Pasang & verifikasi: `npx afyx-engineering-kit@1.7.2 install --preset recommended --provider codex --non-interactive` lalu `npx afyx-engineering-kit@1.7.2 verify --preset recommended --provider codex`.
+4. Cek kesiapan host kapan saja dengan `npx afyx-engineering-kit@1.7.2 doctor`.
 
 ---
 
