@@ -12,7 +12,12 @@ const IS_WINDOWS = process.platform === 'win32';
 // child plus processes linked to it by parent PID whose creation time is not earlier than their
 // parent's; each identity is re-checked by creation time before termination so a reused PID is
 // never terminated. Descendants re-parented outside this ancestry cannot be observed.
+// Module autoloading is off and the two built-in modules are imported from $PSHOME: without a
+// module analysis cache, autoload scans every installed module (seconds on module-heavy hosts),
+// and a third-party module on PSModulePath can never shadow the cmdlets used here.
 const WINDOWS_TREE_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
+$PSModuleAutoLoadingPreference = 'None'
+foreach ($m in 'Microsoft.PowerShell.Utility', 'CimCmdlets') { Import-Module "$PSHOME\Modules\$m" }
 $rootPid = __ROOT__; $notBefore = [long]__NOT_BEFORE__; $rootExited = __ROOT_EXITED__; $terminate = __TERMINATE__
 $all = @{}
 foreach ($p in Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId, CreationDate) {

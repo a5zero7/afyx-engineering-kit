@@ -3013,7 +3013,7 @@
     {
       "path": "scripts/afyx-native-execution.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f9af2427decb5d67428aea5ede42414db03747bec1c7090b5ed1b84f4d4608a2",
+      "reviewedSha256": "67063f26dea402a100de134d3d7a443dd281c16abb164357044ddbabc2c98dd6",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
