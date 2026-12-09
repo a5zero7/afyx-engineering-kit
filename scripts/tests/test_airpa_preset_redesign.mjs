@@ -87,7 +87,9 @@ test('R04: Orchestrator blocks dependent/mutating follow-up when prior execution
     ...(id === 'afyx-graph' ? { indexReady: true, indexFresh: true } : {}),
   }]));
 
-  let forgeCalled = false;
+  // A peer-impact route plans a later request after Graph, so the rejection is observable;
+  // the previous impact-analysis route never planned the dependent peer and passed vacuously.
+  let dependentCalled = false;
   const res = await executeAfyxCapabilityRoute({
     provider: 'codex',
     componentStates,
@@ -95,27 +97,28 @@ test('R04: Orchestrator blocks dependent/mutating follow-up when prior execution
     providerPermissions: Object.fromEntries(SEVEN_REGISTERED_COMPONENT_IDS.map((id) => [id, true])),
     task: {
       id: 'r04-unsettled',
-      taskType: 'impact-analysis',
-      objective: 'analyze cross-module architecture and plan migration',
-      needsForge: true,
+      taskType: 'impact',
+      objective: 'analyze peer contract impact',
+      payload: { peerProjectPaths: ['fixture/peer'] },
       workspaceIdentity: 'fixture/repo',
       sourceRevision: 'abc123',
     },
     budgetLimits: { maxContextBytes: 16384, maxExecutionMs: 35, maxToolCalls: 4 },
     adapters: {
       'afyx-graph': async () => new Promise(() => {}),
-      'afyx-forge': async () => {
-        forgeCalled = true;
+      'efficient-coding': async () => {
+        dependentCalled = true;
         return { status: 'EXECUTED', output: { ok: true } };
       },
     },
   });
-  assert.equal(forgeCalled, false, 'Dependent peer must not execute after unsettled timeout');
-  const blocked = res.results.find((r) => r.componentId === 'afyx-forge');
-  if (blocked) {
-    assert.equal(blocked.status, 'BLOCKED');
-    assert.equal(blocked.reason, 'UNSETTLED_PRIOR_EXECUTION');
-  }
+  assert.equal(dependentCalled, false, 'Dependent peer must not execute after unsettled timeout');
+  const timedOut = res.results.find((r) => r.componentId === 'afyx-graph');
+  assert.equal(timedOut.cancellationTruth, 'TIMEOUT_SIGNAL_SENT_UNSETTLED');
+  const blocked = res.results.find((r) => r.componentId === 'efficient-coding');
+  assert.ok(blocked, 'the dependent request must be planned so its rejection is observable');
+  assert.equal(blocked.status, 'BLOCKED');
+  assert.equal(blocked.reason, 'UNSETTLED_PRIOR_EXECUTION');
 });
 
 test('A1/D7: install.ps1 persists bounded durable install-receipt.json with canonical statuses', (t) => {

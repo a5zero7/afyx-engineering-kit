@@ -38,6 +38,32 @@ only the pinned Node version command. Mutations/privileged actions need a truste
 approval callback. Environment, timeout, cancellation and output are bounded.
 These controls are not an OS CPU/RAM sandbox or a process-tree isolation guarantee.
 
+Every receipt reports `settlement` separately from the command `status`. A forced
+stop (timeout, cancellation, output limit) terminates the observable owned tree:
+the POSIX process group, or on Windows the processes linked to the root by parent
+PID and creation time, with each identity rechecked before termination, deepest
+first, within a fixed bound (`processTree` records observed/terminated/remaining).
+Unrelated processes and reused PIDs are never adopted. Because a descendant can
+leave that tree (detached, new session, out-of-tree launch), a forced stop is
+always `settlement: UNSETTLED`, and the orchestrator blocks later mutating,
+dependent or peer-impact requests in that route (`UNSETTLED_PRIOR_EXECUTION`).
+Beyond the route, the host process records each unsettled execution per canonical
+project root (in memory only, never persisted). Later mutating or privileged native
+capabilities for that root are denied with `UNSETTLED_PRIOR_EXECUTION`, even from a
+new workflow, until the trusted `authorize` callback returns
+`ACKNOWLEDGE_UNSETTLED_PRIOR_EXECUTION` (it sees `unsettledPriorExecutions`); a
+blanket `true` does not release it. A host restart also clears the record, but neither
+restart nor acknowledgment proves that any descendant has ended. Separate CLI processes
+do not share the record. Read-only
+capabilities are not gated. Normal exit is `COMPLETED` only after inherited pipes
+close and the owned tree is observed empty: the process group on POSIX, or on
+Windows the processes still linked to the exited root (observe-only, never
+terminated). Survivors give `OWNED_DESCENDANTS_REMAIN`; an unavailable observation
+gives `DESCENDANT_OBSERVATION_UNAVAILABLE`. A POSIX descendant that starts its own
+session, or a Windows descendant whose intermediate parent already exited, cannot be
+observed. Other components' mutations in a later route are outside this record.
+
+
 Forge read-only independent steps may execute in parallel; mutations are exclusive
 within the host process. Cross-process exclusion requires a trusted lock callback.
 Checkpoint resume requires trusted verification and matching plan identity.

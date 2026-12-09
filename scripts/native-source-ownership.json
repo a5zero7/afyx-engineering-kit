@@ -2803,7 +2803,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "33101db8bb17c96dfceb545ef8a1cdfabf210222a0a7e563aa4efd1753c941d7",
+      "reviewedSha256": "37b476b4d46f4cf1ad9fb277bd859cd062a1fb2b726c8f64f1eb9c030585bd38",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {
@@ -2923,7 +2923,7 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "cc3b10fabbd326ee91ef073039c44d5cf1aa805bc3daa632d682de318d91b072",
+      "reviewedSha256": "cc2ad2342b2998cff8014128823df18aa28b75b2bfaf2b2383cfcef58baf0231",
       "evidence": "MB16 AFYX-283: reviewed bounded Engineering Expert selection, lexical domain hints, and host ceiling consumption; no external logic imported."
     },
     {
@@ -3013,7 +3013,7 @@
     {
       "path": "scripts/afyx-native-execution.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "288e83bc7256087b84f7135e7197f5d20a1bc8c98413572a4aff6491c5717c36",
+      "reviewedSha256": "f9af2427decb5d67428aea5ede42414db03747bec1c7090b5ed1b84f4d4608a2",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {

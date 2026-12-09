@@ -1,9 +1,111 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync, statSync } from 'node:fs';
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export const NATIVE_EXECUTION_CONTRACT = 'AfyxNativeExecution/v1';
+/** Upper bound for owned process-tree termination after a forced stop. */
+export const TREE_TERMINATION_BOUND_MS = 3000;
+const delay = (ms) => new Promise((done) => setTimeout(done, ms));
+const IS_WINDOWS = process.platform === 'win32';
+// Windows has no per-command process group available to Node. The owned tree is the spawned
+// child plus processes linked to it by parent PID whose creation time is not earlier than their
+// parent's; each identity is re-checked by creation time before termination so a reused PID is
+// never terminated. Descendants re-parented outside this ancestry cannot be observed.
+const WINDOWS_TREE_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
+$rootPid = __ROOT__; $notBefore = [long]__NOT_BEFORE__; $rootExited = __ROOT_EXITED__; $terminate = __TERMINATE__
+$all = @{}
+foreach ($p in Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId, CreationDate) {
+  if ($null -ne $p.CreationDate) { $all[[int]$p.ProcessId] = @([int]$p.ParentProcessId, $p.CreationDate.ToFileTimeUtc()) }
+}
+$out = [ordered]@{ linkable = $false; rootObserved = $false; observed = 0; terminated = 0; remaining = 0 }
+$tree = New-Object System.Collections.Generic.List[object]
+$queue = New-Object System.Collections.Generic.Queue[object]
+$root = $all[$rootPid]
+# While the host holds the live child's handle its PID cannot be reused, so a live root is ours.
+if (-not $rootExited -and $null -ne $root -and $root[1] -ge $notBefore) {
+  $out.linkable = $true; $out.rootObserved = $true; $tree.Add(@($rootPid, $root[1])); $queue.Enqueue(@($rootPid, $root[1]))
+} elseif ($rootExited -and $null -eq $root) {
+  # The root exited and no process holds its PID: orphans still name it as their parent.
+  $out.linkable = $true; $queue.Enqueue(@($rootPid, $notBefore))
+}
+$seen = @{}
+while ($queue.Count -gt 0) {
+  $parent = $queue.Dequeue()
+  foreach ($id in @($all.Keys)) {
+    $v = $all[$id]
+    if ($v[0] -eq $parent[0] -and $id -ne $parent[0] -and -not $seen.ContainsKey($id) -and $v[1] -ge $parent[1] -and $v[1] -ge $notBefore) {
+      $seen[$id] = $true; $tree.Add(@($id, $v[1])); $queue.Enqueue(@($id, $v[1]))
+    }
+  }
+}
+function Test-Owned([int]$id, [long]$created) {
+  try { $q = [System.Diagnostics.Process]::GetProcessById($id); return [Math]::Abs($q.StartTime.ToFileTimeUtc() - $created) -lt 10 } catch { return $false }
+}
+$out.observed = $tree.Count
+if (-not $terminate) {
+  $alive = 0; foreach ($t in $tree) { if (Test-Owned $t[0] $t[1]) { $alive++ } }
+  $out.remaining = $alive; [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress)); exit 0
+}
+for ($i = $tree.Count - 1; $i -ge 0; $i--) {
+  $id = [int]$tree[$i][0]; $created = [long]$tree[$i][1]
+  try { $q = [System.Diagnostics.Process]::GetProcessById($id)
+    if ([Math]::Abs($q.StartTime.ToFileTimeUtc() - $created) -lt 10) { $q.Kill(); $out.terminated++ } } catch { }
+}
+$deadline = [DateTime]::UtcNow.AddMilliseconds(1000)
+do {
+  $alive = 0; foreach ($t in $tree) { if (Test-Owned $t[0] $t[1]) { $alive++ } }
+  if ($alive -eq 0) { break }; Start-Sleep -Milliseconds 25
+} while ([DateTime]::UtcNow -lt $deadline)
+$out.remaining = $alive
+[Console]::Out.WriteLine(($out | ConvertTo-Json -Compress))`;
+
+/** Exported for ownership regression tests; production callers use execute(). */
+export async function terminateWindowsTree(rootPid, rootExited, spawnedAtMs, hostEnvironment = process.env, terminate = true) {
+  const unknown = { linkable: null, rootObserved: null, observed: null, terminated: null, remaining: null };
+  if (!Number.isSafeInteger(rootPid) || rootPid <= 0) return unknown;
+  const systemRoot = hostEnvironment.SystemRoot || hostEnvironment.SYSTEMROOT || hostEnvironment.windir || hostEnvironment.WINDIR;
+  if (typeof systemRoot !== 'string' || !isAbsolute(systemRoot)) return unknown;
+  // One second of tolerance only widens the creation-time window; ancestry is still required.
+  const notBefore = (BigInt(spawnedAtMs - 1000) + 11_644_473_600_000n) * 10_000n;
+  const script = WINDOWS_TREE_SCRIPT.replace('__ROOT__', String(rootPid)).replace('__NOT_BEFORE__', notBefore.toString())
+    .replace('__ROOT_EXITED__', rootExited ? '$true' : '$false').replace('__TERMINATE__', terminate ? '$true' : '$false');
+  const system32 = join(systemRoot, 'System32');
+  return await new Promise((settle) => {
+    let helper;
+    try {
+      helper = spawn(join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+        ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+        { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+          env: { SystemRoot: systemRoot, WINDIR: systemRoot, PATH: system32, TEMP: hostEnvironment.TEMP ?? '', TMP: hostEnvironment.TMP ?? '' } });
+    } catch { settle(unknown); return; }
+    let text = '';
+    const bound = setTimeout(() => { try { helper.kill(); } catch { /* bounded */ } settle(unknown); }, TREE_TERMINATION_BOUND_MS);
+    helper.stdout.on('data', (chunk) => { if (text.length < 4096) text += chunk.toString('utf8'); });
+    helper.once('error', () => { clearTimeout(bound); settle(unknown); });
+    helper.once('close', () => {
+      clearTimeout(bound);
+      try {
+        const parsed = JSON.parse(text.trim().split(/\r?\n/).pop());
+        const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+        settle({ linkable: parsed.linkable === true, rootObserved: parsed.rootObserved === true, observed: count(parsed.observed),
+          terminated: count(parsed.terminated), remaining: count(parsed.remaining) });
+      } catch { settle(unknown); }
+    });
+  });
+}
+// Unsettled executions per canonical project root, for the lifetime of this host process only.
+// Executors are recreated per workflow, so the record lives at module scope; it is never persisted.
+export const ACKNOWLEDGE_UNSETTLED_PRIOR_EXECUTION = 'ACKNOWLEDGE_UNSETTLED_PRIOR_EXECUTION';
+const unsettledExecutions = new Map();
+function recordUnsettled(root, token) {
+  if (!unsettledExecutions.has(root)) unsettledExecutions.set(root, new Set());
+  unsettledExecutions.get(root).add(token);
+}
+/** Number of unsettled executions recorded for a project root in this host process. */
+export function unsettledExecutionCount(projectRoot) {
+  try { return unsettledExecutions.get(realpathSync(projectRoot))?.size ?? 0; } catch { return 0; }
+}
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const ENV_KEYS = ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP'];
 const SECRET_KEY = /token|secret|password|credential|authorization|api.?key/i;
@@ -110,10 +212,20 @@ export function createNativeExecution({ projectRoot, catalog, authorize, environ
       : [...(entry.parameters[part.parameter].flag ? [entry.parameters[part.parameter].flag] : []), values[part.parameter]]);
     receipt.argvDigest = sha(JSON.stringify(argv));
     receipt.executable = entry.executable;
-    const approval = Object.freeze({ capabilityId: entry.id, effect: entry.effect, privileged: entry.privileged, cwd, argvDigest: receipt.argvDigest });
+    const prior = unsettledExecutions.get(root)?.size ?? 0;
+    const approval = Object.freeze({ capabilityId: entry.id, effect: entry.effect, privileged: entry.privileged, cwd, argvDigest: receipt.argvDigest,
+      unsettledPriorExecutions: prior });
     if (entry.effect === 'mutation' || entry.privileged) {
-      try { if (typeof authorize !== 'function' || authorize(approval) !== true) return finish('DENIED', 'HOST_APPROVAL_REQUIRED'); }
+      let decision;
+      try { decision = typeof authorize === 'function' ? authorize(approval) : undefined; }
       catch { return finish('DENIED', 'HOST_APPROVAL_REQUIRED'); }
+      // A blanket approval cannot release an unsettled prior execution: the trusted host must
+      // acknowledge it explicitly. Read-only capabilities are not gated.
+      if (prior > 0) {
+        if (decision !== ACKNOWLEDGE_UNSETTLED_PRIOR_EXECUTION) return finish('DENIED', 'UNSETTLED_PRIOR_EXECUTION');
+        unsettledExecutions.delete(root);
+        receipt.acknowledgedUnsettledExecutions = prior;
+      } else if (decision !== true && decision !== ACKNOWLEDGE_UNSETTLED_PRIOR_EXECUTION) return finish('DENIED', 'HOST_APPROVAL_REQUIRED');
     }
     if (signal?.aborted) return finish('CANCELLED', 'HOST_CANCELLED');
     const env = {};
@@ -125,23 +237,58 @@ export function createNativeExecution({ projectRoot, catalog, authorize, environ
     const redact = (value) => secrets.reduce((text, secret) => text.split(secret).join('[REDACTED]'), value);
     return await new Promise((resolveResult) => {
       let child;
-      try { child = spawn(entry.executable, argv, { cwd, env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+      const unsettledToken = Symbol(entry.id);
+      const spawnedAtMs = Date.now();
+      // POSIX: a dedicated process group makes the command's descendants addressable as one unit.
+      try { child = spawn(entry.executable, argv, { cwd, env, shell: false, windowsHide: true, detached: !IS_WINDOWS, stdio: ['ignore', 'pipe', 'pipe'] }); }
       catch { resolveResult(finish('FAILED', 'SPAWN_FAILED')); return; }
-      const stdout = []; const stderr = []; let kept = 0; let forced = null; let settled = false;
-      let killTimer; let settleTimer;
-      const stop = (status) => {
-        if (forced || settled) return;
-        forced = status;
-        try { child.kill(); } catch { /* hard cleanup remains bounded */ }
-        killTimer = setTimeout(() => {
-          try { child.kill('SIGKILL'); } catch { /* child may already have exited */ }
+      const stdout = []; const stderr = []; let kept = 0; let forced = null; let settled = false; let exited = false; let exitCode = null;
+      const groupAlive = () => {
+        if (IS_WINDOWS || !Number.isSafeInteger(child.pid)) return false;
+        try { process.kill(-child.pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
+      };
+      const signalGroup = (name) => {
+        if (!Number.isSafeInteger(child.pid)) return;
+        try { process.kill(-child.pid, name); } catch { try { child.kill(name); } catch { /* already exited */ } }
+      };
+      // Termination is requested for the observable owned tree; it never proves that no descendant
+      // escaped it (double fork, setsid, or out-of-tree launch), so forced stops stay UNSETTLED.
+      const terminate = async () => {
+        if (IS_WINDOWS) {
+          const tree = await terminateWindowsTree(child.pid, exited, spawnedAtMs, hostEnvironment);
+          try { child.kill('SIGKILL'); } catch { /* already exited */ }
           // Descendants holding inherited pipes cannot extend the owned command deadline.
           child.stdout.destroy(); child.stderr.destroy();
-          settleTimer = setTimeout(() => done(null), 50);
-        }, 100);
+          return { scope: 'PROCESS_ANCESTRY', ...tree };
+        }
+        signalGroup('SIGTERM');
+        await delay(100);
+        signalGroup('SIGKILL');
+        child.stdout.destroy(); child.stderr.destroy();
+        const deadline = performance.now() + 500;
+        while (groupAlive() && performance.now() < deadline) await delay(20);
+        const remaining = groupAlive();
+        return { scope: 'PROCESS_GROUP', rootObserved: null, observed: null, terminated: null, remaining: remaining ? null : 0 };
+      };
+      // Observe-only after a normal exit: Windows breakaway descendants hold no pipe and no group.
+      const observe = async () => {
+        if (!IS_WINDOWS) {
+          const remaining = groupAlive();
+          return { scope: 'PROCESS_GROUP', linkable: true, rootObserved: null, observed: null, terminated: null, remaining: remaining ? null : 0 };
+        }
+        return { scope: 'PROCESS_ANCESTRY', ...await terminateWindowsTree(child.pid, true, spawnedAtMs, hostEnvironment, false) };
       };
       const abort = () => stop('CANCELLED');
       const timer = setTimeout(() => stop('TIMEOUT'), entry.timeoutMs);
+      let closing = false;
+      function stop(status) {
+        if (forced || settled || closing) return;
+        forced = status;
+        recordUnsettled(root, unsettledToken);
+        clearTimeout(timer);
+        terminate().catch(() => ({ scope: IS_WINDOWS ? 'PROCESS_ANCESTRY' : 'PROCESS_GROUP', rootObserved: null, observed: null, terminated: null, remaining: null }))
+          .then((tree) => done(exitCode, false, tree));
+      }
       signal?.addEventListener('abort', abort, { once: true });
       if (signal?.aborted) abort();
       const collect = (chunks, key) => (chunk) => {
@@ -152,16 +299,38 @@ export function createNativeExecution({ projectRoot, catalog, authorize, environ
       };
       child.stdout.on('data', collect(stdout, 'stdoutBytes'));
       child.stderr.on('data', collect(stderr, 'stderrBytes'));
-      const done = (code, spawnError = false) => {
+      function done(code, spawnError = false, tree = null) {
         if (settled) return;
-        settled = true; clearTimeout(timer); clearTimeout(killTimer); clearTimeout(settleTimer);
+        settled = true; clearTimeout(timer);
         signal?.removeEventListener('abort', abort); receipt.exitCode = code;
         receipt.truncated = forced === 'OUTPUT_LIMIT'; receipt.terminationGraceMs = forced ? 150 : 0;
-        if (forced) { child.stdout.destroy(); child.stderr.destroy(); }
+        if (forced) {
+          child.stdout.destroy(); child.stderr.destroy();
+          receipt.settlement = 'UNSETTLED';
+          receipt.settlementReason = tree?.remaining === 0 ? 'UNOBSERVABLE_DESCENDANTS_NOT_EXCLUDED' : 'OBSERVED_TREE_NOT_TERMINATED';
+          receipt.processTree = Object.freeze({ ...tree });
+        } else if (spawnError) {
+          receipt.settlement = 'COMPLETED'; receipt.settlementReason = null;
+          receipt.processTree = Object.freeze({ scope: 'NOT_STARTED', linkable: null, rootObserved: null, observed: 0, terminated: 0, remaining: 0 });
+        } else {
+          // Inherited stdio is closed; the observable owned tree was then checked for survivors.
+          const verified = tree?.linkable === true && tree.remaining === 0;
+          receipt.settlement = verified ? 'COMPLETED' : 'UNSETTLED';
+          receipt.settlementReason = verified ? null
+            : Number.isSafeInteger(tree?.remaining) && tree.remaining > 0 ? 'OWNED_DESCENDANTS_REMAIN' : 'DESCENDANT_OBSERVATION_UNAVAILABLE';
+          receipt.processTree = Object.freeze({ ...tree });
+          if (!verified) recordUnsettled(root, unsettledToken);
+        }
         resolveResult(finish(forced ?? (code === 0 && !spawnError ? 'SUCCESS' : 'FAILED'), forced ?? (spawnError ? 'SPAWN_FAILED' : code === 0 ? 'COMPLETED' : 'NONZERO_EXIT'),
           forced ? '' : redact(Buffer.concat(stdout).toString('utf8')), forced ? '' : redact(Buffer.concat(stderr).toString('utf8'))));
-      };
-      child.once('error', () => done(null, true)); child.once('close', (code) => done(code));
+      }
+      child.once('exit', (code) => { exited = true; exitCode = code; });
+      child.once('error', () => { if (!forced && !closing) { closing = true; done(null, true); } });
+      child.once('close', (code) => {
+        if (forced || closing) return;
+        closing = true; clearTimeout(timer);
+        observe().catch(() => null).then((tree) => done(code, false, tree));
+      });
     });
   }
   return Object.freeze({ contract: NATIVE_EXECUTION_CONTRACT, discover, execute });

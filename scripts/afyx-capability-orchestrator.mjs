@@ -744,6 +744,12 @@ function normalizedAdapterResult(request, raw, durationMs, validTargetIds) {
     durationMs,
     contextBytes: Math.max(boundedInteger(raw?.contextBytes, 0), measuredOutputBytes),
     followUpRequests: Object.freeze(followUpRequests),
+    // A settled adapter promise does not prove that the work it started has stopped.
+    ...(raw?.unsettledExecution === true ? {
+      unsettledExecution: true,
+      cancellationTruth: 'TERMINATION_NOT_ESTABLISHED',
+      settlementReason: typeof raw.settlementReason === 'string' ? raw.settlementReason : null,
+    } : {}),
   });
 }
 
@@ -1115,6 +1121,14 @@ export async function executeAfyxCapabilityRoute(options = {}) {
         performance.now() - invocationStartedAt,
         validTargetIds,
       );
+      if (result.unsettledExecution === true) {
+        hasUnsettledExecution = true;
+        runtimeDiagnostics.push({
+          code: 'EXECUTION_UNSETTLED_AFTER_TERMINATION',
+          componentId: request.targetComponentId,
+          capability: request.capability,
+        });
+      }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       const base = adapterStarted ? failedExecutionResult(request, reason, performance.now() - invocationStartedAt)

@@ -228,7 +228,10 @@ export function createInstalledHostAdapters({
       const { createNativeExecution } = await import('./afyx-native-execution.mjs');
       nativeExecution ??= createNativeExecution({ projectRoot: resolvedProjectRoot, ...trustedCapabilities.nativeExecution, environment });
       const result = await nativeExecution.execute(request.payload ?? { capabilityId: 'node-version', arguments: {} }, { signal });
-      return { ...success(result, 'validated-local-execution'), status: result.status === 'SUCCESS' ? 'SUCCESS' : 'FAILED', reason: result.receipt?.reason };
+      // A settled promise is not a settled process tree: carry the receipt's settlement upward.
+      const unsettledExecution = result.receipt?.settlement === 'UNSETTLED';
+      return { ...success(result, 'validated-local-execution'), status: result.status === 'SUCCESS' ? 'SUCCESS' : 'FAILED', reason: result.receipt?.reason,
+        ...(unsettledExecution ? { unsettledExecution: true, settlementReason: result.receipt.settlementReason } : {}) };
     },
     'afyx-native-github': async (request, { signal } = {}) => {
       if (!trustedCapabilities.github) return { status: 'FAILED', reason: 'GITHUB_HOST_SCOPE_REQUIRED', output: null };
