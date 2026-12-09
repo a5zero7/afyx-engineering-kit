@@ -419,6 +419,8 @@ test('host bridge MCP: stdio MCP server supports initialize, tools/list, and too
     assert.ok(textContent, 'Must contain text response');
     const workflowPayload = JSON.parse(textContent);
     assert.deepEqual(callRes.result.structuredContent, workflowPayload, 'typed result preserves the original text envelope');
+    // AEO-04: the text carries the identical JSON value without indentation bytes.
+    assert.equal(textContent, JSON.stringify(callRes.result.structuredContent));
     assert.equal(workflowPayload.bridgeContract, AFYX_HOST_BRIDGE_CONTRACT);
     assert.equal(workflowPayload.executionStatus, 'DIRECT_SOURCE');
     assert.equal(workflowPayload.metrics.toolCalls, 0);

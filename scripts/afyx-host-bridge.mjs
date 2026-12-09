@@ -461,7 +461,8 @@ export function serveHostMcpBridge(serverOptions = {}) {
               content: [
                 {
                   type: 'text',
-                  text: JSON.stringify(result, null, 2),
+                  // Same JSON value as structuredContent; indentation only added bytes.
+                  text: JSON.stringify(result),
                 },
               ],
             },
