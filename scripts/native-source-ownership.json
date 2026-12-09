@@ -151,7 +151,7 @@
     {
       "path": "afyx-context/src/provider-usage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f9e07c0f72dcd7fbc828c438c4ecfc757153209c465c621c6d1d9e3ca9e1ecec",
+      "reviewedSha256": "0c57c6f29d43b7d8caa76771a0bf9c09d2bce3117d0297bcae3af57107985586",
       "evidence": "V1.2.0 Batch 1 native implementation extending existing AFYX contracts with bounded parsing and focused synthetic validation."
     },
     {

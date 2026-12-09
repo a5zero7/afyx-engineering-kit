@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectClaudeLocalUsage, collectAntigravityLocalUsage } from '../src/collector.js';
@@ -91,4 +91,40 @@ test('contradictory Claude counter snapshots withhold the event', t => {
   assert.equal(report.coverage.conflicts, 1);
   assert.equal(report.events.length, 1);
   assert.equal(collectClaudeLocalUsage({ providerRoot: dir, authorized: true, maxRecords: 1 }).coverage.bounded, true);
+});
+
+test('a hard link into the provider root is never read', t => {
+  const dir = fixture(t), outside = fixture(t);
+  writeFileSync(join(outside, 'foreign.jsonl'), lines([assistant('foreign')]));
+  linkSync(join(outside, 'foreign.jsonl'), join(dir, 'aliased.jsonl'));
+  writeFileSync(join(dir, 'own.jsonl'), lines([assistant('own')]));
+  const result = collectClaudeLocalUsage({ providerRoot: dir, authorized: true });
+  assert.equal(result.events.length, 1);
+  assert.equal(result.coverage.files, 1);
+  assert.equal(result.coverage.skipped, 1);
+  assert.equal(result.status, 'PARTIAL');
+});
+
+test('reaching the entry limit ends discovery but still collects discovered candidates', t => {
+  const dir = fixture(t);
+  writeFileSync(join(dir, 'a.jsonl'), lines([assistant('discovered')]));
+  mkdirSync(join(dir, 'b'));
+  for (let index = 0; index < 10; index++) writeFileSync(join(dir, 'b', `decoy-${index}.txt`), '');
+  const result = collectClaudeLocalUsage({ providerRoot: dir, authorized: true, maxEntries: 5 });
+  assert.equal(result.coverage.bounded, true);
+  assert.equal(result.events.length, 1);
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.reason, 'INCOMPLETE_COVERAGE');
+});
+
+test('zero events from an incomplete scan is unmeasured, never complete absence', t => {
+  const dir = fixture(t);
+  writeFileSync(join(dir, 'a.jsonl'), lines([assistant('pending')]));
+  const cancelled = collectClaudeLocalUsage({ providerRoot: dir, authorized: true, signal: AbortSignal.abort() });
+  assert.deepEqual([cancelled.status, cancelled.reason, cancelled.events.length, cancelled.coverage.bytes],
+    ['UNMEASURED', 'INCOMPLETE_COVERAGE', 0, 0]);
+  assert.equal(cancelled.totals ?? null, null);
+  const empty = fixture(t);
+  const complete = collectClaudeLocalUsage({ providerRoot: empty, authorized: true });
+  assert.deepEqual([complete.status, complete.reason], ['NOT_AVAILABLE', 'NO_VERIFIED_TOKEN_EVENTS']);
 });

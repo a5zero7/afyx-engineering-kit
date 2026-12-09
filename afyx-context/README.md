@@ -9,6 +9,10 @@ CLI, pilih `--provider antigravity --format gemini-cli-chat/v1` dan berikan
 direktori absolut dengan `--provider-root`. Nilai `sourceProduct` menunjukkan
 asal rekaman. Format penyimpanan Antigravity IDE yang belum diverifikasi tetap
 `NOT_AVAILABLE`. Setel `AFYX_USAGE_OPT_IN=0` untuk menonaktifkan koleksi.
+Pemindaian yang terpotong batas, dibatalkan, atau melewati file (misalnya hard
+link) tanpa satu pun event terverifikasi dilaporkan `UNMEASURED` dengan alasan
+`INCOMPLETE_COVERAGE`, bukan `NOT_AVAILABLE`; `totals` hanya ada untuk cakupan
+lengkap.
 
 Koleksi hanya membaca metadata dengan batas waktu dan ukuran. ID sesi dan
 pesan dipseudonimkan. Untuk Claude, input mencakup input tanpa cache dan cache

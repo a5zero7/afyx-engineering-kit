@@ -100,11 +100,18 @@ export function collectProviderUsage(provider, options = {}) {
   const deadline = performance.now() + limits.maxMs;
   const seen = new Map(), conflicted = new Set(), sessions = new Set();
   const coverage = { files: 0, records: 0, bytes: 0, duplicates: 0, malformed: 0, skipped: 0, conflicts: 0, bounded: false };
-  let entries = 0;
+  let entries = 0, exhausted = false;
+  // Collection budgets are sticky; the directory-entry limit only ends discovery, so
+  // candidates already discovered are still collected within the remaining budgets.
   const stop = () => {
     if (coverage.records >= limits.maxRecords || coverage.bytes >= limits.maxBytes ||
-        entries >= limits.maxEntries || performance.now() >= deadline || options.signal?.aborted) coverage.bounded = true;
-    return coverage.bounded;
+        performance.now() >= deadline || options.signal?.aborted) exhausted = true;
+    if (exhausted) coverage.bounded = true;
+    return exhausted;
+  };
+  const discoveryStop = () => {
+    if (entries >= limits.maxEntries) coverage.bounded = true;
+    return entries >= limits.maxEntries || stop();
   };
   const accept = current => {
     if (current === null) { coverage.malformed++; return; }
@@ -124,13 +131,14 @@ export function collectProviderUsage(provider, options = {}) {
 
   function collectFile(path) {
     const before = lstatSync(path);
-    if (!before.isFile() || before.isSymbolicLink() || !inside(root, realpathSync(path))) { coverage.skipped++; return; }
+    // A hard link can alias a file outside the provider root that path checks cannot see.
+    if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1 || !inside(root, realpathSync(path))) { coverage.skipped++; return; }
     if (before.size > limits.maxBytes - coverage.bytes) { coverage.skipped++; return; }
     const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const records = [];
     try {
       const stat = fstatSync(fd);
-      if (!stat.isFile() || stat.ino !== before.ino || stat.dev !== before.dev || realpathSync(path) !== path) {
+      if (!stat.isFile() || stat.nlink !== 1 || stat.ino !== before.ino || stat.dev !== before.dev || realpathSync(path) !== path) {
         coverage.skipped++; return;
       }
       coverage.files++;
@@ -189,25 +197,26 @@ export function collectProviderUsage(provider, options = {}) {
         else { coverage.malformed++; if (!claudeHost) invalidGemini = true; }
       }
       const after = fstatSync(fd);
-      if (after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
-          (!claudeHost && (invalidGemini || coverage.bounded))) { coverage.skipped++; return; }
+      if (after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.nlink !== 1 ||
+          (!claudeHost && (invalidGemini || exhausted))) { coverage.skipped++; return; }
       for (const record of records) accept(record);
     } finally { closeSync(fd); }
   }
 
   const candidates = [];
   function walk(path, depth) {
-    if (stop()) return;
+    if (discoveryStop()) return;
     if (realpathSync(path) !== path || !lstatSync(path).isDirectory()) { coverage.skipped++; return; }
     const names = [];
     const directory = opendirSync(path);
     try {
-      for (let entry; !stop() && (entry = directory.readSync());) {
+      for (let entry; !discoveryStop() && (entry = directory.readSync());) {
         entries++;
         names.push(entry);
       }
     } finally { directory.closeSync(); }
-    if (coverage.bounded) return;
+    if (stop()) return;
+    // Entries already read are still classified; only further descent ends at the entry limit.
     for (const entry of names.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       if (stop()) return;
       const child = join(path, entry.name);
@@ -215,7 +224,7 @@ export function collectProviderUsage(provider, options = {}) {
         if (entry.isSymbolicLink()) { coverage.skipped++; continue; }
         if (entry.isDirectory() && entry.name !== 'subagents') {
           if (depth >= 4 || realpathSync(child) !== child) { coverage.skipped++; continue; }
-          walk(child, depth + 1);
+          if (!discoveryStop()) walk(child, depth + 1);
         } else if (entry.isFile() && (claudeHost ? entry.name.endsWith('.jsonl') : /^session-.*\.jsonl?$/.test(entry.name))) {
           const st = lstatSync(child);
           candidates.push({ path: child, mtimeMs: st.mtimeMs });
@@ -253,8 +262,9 @@ export function collectProviderUsage(provider, options = {}) {
       partial = true;
     }
   }
-  return report(events.length ? (partial ? 'PARTIAL' : 'OK') : (sessions.size ? 'UNMEASURED' : 'NOT_AVAILABLE'),
-    events.length ? (partial ? 'INCOMPLETE_COVERAGE' : null) : 'NO_VERIFIED_TOKEN_EVENTS',
+  // Zero verified events from an incomplete scan is unmeasured, never "nothing available".
+  return report(events.length ? (partial ? 'PARTIAL' : 'OK') : (sessions.size || partial ? 'UNMEASURED' : 'NOT_AVAILABLE'),
+    events.length ? (partial ? 'INCOMPLETE_COVERAGE' : null) : (partial ? 'INCOMPLETE_COVERAGE' : 'NO_VERIFIED_TOKEN_EVENTS'),
     { source: format, sourceProduct: claudeHost ? 'claude-code' : 'gemini-cli',
       events, totals, count: events.length,
       activity: sessions.size ? { sessions: sessions.size, modelMessages: seen.size } : null, coverage });
