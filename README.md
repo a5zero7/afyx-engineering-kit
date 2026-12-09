@@ -120,7 +120,7 @@ npx afyx-engineering-kit@1.7.2 doctor
 | `install` | Install selected preset/components and merge AFYX-owned provider entries |
 | `verify` | Verify installed digests, runtime integrity, and provider MCP/skill state |
 | `doctor` | Read-only environment and prerequisite diagnostics |
-| `update` | Safely update installed AFYX components with backup rollback |
+| `update` | Update installed components to the version bundled in the running package, with backup rollback (`npx afyx-engineering-kit@<version> update`; no network self-update) |
 | `uninstall` | Remove AFYX-owned entries/components while preserving user config |
 | `clean` | Remove inactive, verified AFYX temporary artifacts |
 | `trace` | Inspect local invocation traces (`trace summary`) |

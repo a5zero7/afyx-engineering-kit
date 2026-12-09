@@ -638,6 +638,13 @@ before running the same lifecycle engine. Dirty source stops before installation
 `SkipSelfUpdate` / `--skip-self-update` intentionally uses the current checkout;
 it does not reconcile that checkout.
 
+The npm launcher has no git checkout, so `afyx-engineering-kit update` never
+self-updates or contacts npm: it updates installed components to the version
+bundled in the package that is running. To move forward, run a newer pinned
+package, `npx afyx-engineering-kit@<version> update`, or install it globally first
+with `npm install -g afyx-engineering-kit@<version>`. A component already newer
+than the bundled one is not replaced unless `--allow-downgrade` or `--force` is given.
+
 ## Uninstall
 
 Uninstall only components whose ownership can be proved:

@@ -236,6 +236,23 @@ test('buildSubprocessCall handles Windows graph-runtime-root via environment var
   assert.equal(call.args.includes('-GraphRuntimeRoot'), false);
 });
 
+test('ARBP-05: packaged update targets the bundled version and its help says so', () => {
+  const help = getHelpText();
+  const updateLine = help.split('\n').find((line) => /^\s+update\s/.test(line));
+  assert.doesNotMatch(updateLine, /latest/i, 'npm update has no network self-update to reach a latest revision');
+  assert.match(updateLine, /bundled in this package/);
+  assert.match(help, /npx afyx-engineering-kit@<version> update/);
+  // Outside a git checkout, update delegates to the bundled installer, never to an updater or npm.
+  const win = buildSubprocessCall('update', {}, 'win32', '/pkg');
+  const posix = buildSubprocessCall('update', {}, 'linux', '/pkg');
+  assert.ok(win.args.some((arg) => /install\.ps1$/.test(arg)) && win.args.includes('-UpdateInstalled'));
+  assert.ok(posix.args.some((arg) => /install\.sh$/.test(arg)) && posix.args.includes('--update-installed'));
+  for (const call of [win, posix]) {
+    assert.ok(!call.args.some((arg) => /update\.(ps1|sh)$|^npm|AllowDowngrade|allow-downgrade/i.test(arg)));
+  }
+  assert.ok(buildSubprocessCall('update', { allowDowngrade: true }, 'win32', '/pkg').args.includes('-AllowDowngrade'));
+});
+
 test('buildSubprocessCall preserves update --dry-run and --non-interactive on Windows', () => {
   const call = buildSubprocessCall('update', {
     dryRun: true,

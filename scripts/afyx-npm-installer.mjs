@@ -183,7 +183,8 @@ Commands:
   install       Install AFYX components and provider integrations
   verify        Verify health and configuration of installed components
   doctor        Inspect environment readiness and diagnostic checks (read-only)
-  update        Update installed AFYX components to the latest revision
+  update        Update installed AFYX components to the version bundled in this package
+                (no network self-update; run a newer pinned package to move forward)
   uninstall     Safely remove AFYX-managed components and provider entries
   clean         Remove inactive, verified AFYX temporary artifacts
 
@@ -213,7 +214,7 @@ Options:
   --skip-graph-path-update        Prevent Graph from editing Windows User PATH
   --portable-workspace            With --provider-scope workspace, write team-portable AFYX_* placeholders
   --skip-provider-configuration   Bypass AI provider host MCP and skill registration
-  --skip-self-update              Skip git self-update during update command
+  --skip-self-update              Skip git self-update (git checkout only; npm packages never self-update)
   --remove-provider-configuration Remove configured provider entries during uninstall
   --remove-afyx-graph             Explicitly remove Afyx Graph runtime during uninstall
   --remove-afyx-context           Explicitly remove Afyx Context runtime during uninstall
@@ -240,7 +241,7 @@ Examples:
   npx afyx-engineering-kit install --preset full --provider codex,antigravity --dry-run
   npx afyx-engineering-kit verify --preset recommended
   npx afyx-engineering-kit doctor
-  npx afyx-engineering-kit update
+  npx afyx-engineering-kit@<version> update
   npx afyx-engineering-kit uninstall --component afyx-engineering-expert
 `;
 }
