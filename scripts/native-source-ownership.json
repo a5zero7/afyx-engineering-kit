@@ -2797,7 +2797,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ce4b0256bba5c19f47af84652e87c18c838e8ba528a51a7f7060a009b9e74dfa",
+      "reviewedSha256": "366db0dad5835fe9c6e222b74e1fa93bded3649954f0ced7b6c53aa887a69d83",
       "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
     },
     {

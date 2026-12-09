@@ -327,7 +327,11 @@ export class AfyxBrowserSession {
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-default-apps',
       '--disable-sync', '--disable-component-update', '--disable-extensions', '--disable-domain-reliability',
       '--disable-client-side-phishing-detection', '--safebrowsing-disable-auto-update',
-      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--window-size=1280,800'];
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--window-size=1280,800',
+      // Edge 158+ otherwise relaunches itself through a compatibility layer: the launcher exits 0
+      // and the real browser runs outside the owned process without the CDP pipe. Chromium
+      // builds without this switch ignore it.
+      '--edge-skip-compat-layer-relaunch'];
     if (this.headless) flags.push('--headless=new');
     flags.push('about:blank');
     try {
