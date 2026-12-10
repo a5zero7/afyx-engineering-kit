@@ -86,7 +86,10 @@ afterEach(() => {
   try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* Windows may hold handles briefly */ }
 });
 
-describe('embedded repository freshness', () => {
+// Each case runs several real git commands plus full index/sync passes; under a
+// loaded full local suite that exceeded the 10 s default, and a timed-out case
+// kept running against the next case's fixture through the shared `root`.
+describe('embedded repository freshness', { timeout: 120_000 }, () => {
   describe.each(['unborn', 'committed'] as const)('with a %s root repository', (rootState) => {
     beforeEach(() => {
       git(root, 'init', '-q');
