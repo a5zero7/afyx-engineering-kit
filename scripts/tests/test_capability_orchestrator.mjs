@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -627,6 +628,68 @@ test('AFYX-309: dual-flag task executes Graph first and schedules Context only w
   assert.equal(result.results.length, 2, 'No premature or duplicate suppressions');
   assert.equal(result.results[0].componentId, 'afyx-graph');
   assert.equal(result.results[1].componentId, 'afyx-context');
+});
+
+async function graphThenContext(graphOutput, contextResult) {
+  return executeAfyxCapabilityRoute({
+    task: { id: 'aeo04', intent: 'OrderService refactor', taskType: 'feature-refactor',
+      needsRelationalEvidence: true, needsContextOptimization: true },
+    provider: 'codex',
+    componentStates: {
+      'afyx-graph': { installed: true, enabled: true, healthy: true, compatible: true, authorized: true, indexReady: true, indexFresh: true, sourceIdentity: 'test' },
+      'afyx-context': { installed: true, enabled: true, healthy: true, compatible: true, authorized: true, sourceIdentity: 'test' },
+    },
+    adapters: {
+      'afyx-graph': () => ({ status: 'SUCCESS', output: graphOutput, contextBytes: 25000,
+        followUpRequests: [{ targetComponentId: 'afyx-context', invocationReason: 'Compress large graph evidence payload' }] }),
+      'afyx-context': (request) => contextResult(request.sourceResult.output),
+    },
+  });
+}
+
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const passthrough = (rendered, digestOf, extra = {}) => ({
+  status: 'SUCCESS',
+  output: { mode: 'passthrough', renderedContext: rendered, items: [{ id: 'graph-structure', disposition: 'original' }],
+    metrics: { rawChars: rendered.length, outputChars: rendered.length, savedChars: 0, reductionRatio: 0 }, ...extra },
+  contextBytes: Buffer.byteLength(rendered),
+  evidence: [{ kind: 'graph-result-digest', value: sha256(digestOf) }, { kind: 'context-mode', value: 'passthrough' }],
+});
+
+test('AEO-04: unreduced Context names the inline Graph result instead of copying it', async () => {
+  const graph = '**Exploration**\n'.padEnd(25000, 'g');
+  const result = await graphThenContext(graph, (source) => passthrough(`[graph-structure] security\n${source}`, source,
+    { recovery: { owner: 'o', session: 's' } }));
+  const [graphResult, context] = result.results;
+  assert.equal(graphResult.output, graph, 'Graph evidence stays inline byte for byte');
+  assert.equal(context.status, 'EXECUTED');
+  assert.equal(Object.hasOwn(context.output, 'renderedContext'), false);
+  assert.deepEqual(context.output.renderedContextRef,
+    { componentId: 'afyx-graph', capability: graphResult.capability, sha256: sha256(graph), prefix: '[graph-structure] security\n' });
+  assert.equal(context.output.renderedContextRef.prefix + graphResult.output, `[graph-structure] security\n${graph}`);
+  assert.deepEqual(context.output.recovery, { owner: 'o', session: 's' }, 'ACE recovery identity is preserved');
+  assert.deepEqual(context.evidence.map((item) => item.kind), ['graph-result-digest', 'context-mode']);
+  assert.equal(context.contextBytes, Buffer.byteLength('[graph-structure] security\n'));
+  assert.ok(Buffer.byteLength(JSON.stringify(context)) < 1000, 'the 25 KB evidence is carried once');
+});
+
+test('AEO-04: Context output that is not a provable copy of the delivered Graph result is kept', async () => {
+  const graph = 'graph evidence\n'.padEnd(25000, 'g');
+  const cases = {
+    reduced: (source) => ({ ...passthrough(source.slice(0, 100), source),
+      output: { mode: 'reduced', renderedContext: source.slice(0, 100), metrics: { savedChars: 24900 } } }),
+    'foreign digest': (source) => passthrough(source, `${source}stale`),
+    'not a suffix': (source) => passthrough(`${source}\nappended`, source),
+    'multi-line prefix': (source) => passthrough(`header\nsecond line\n${source}`, source),
+    'saved bytes': (source) => ({ ...passthrough(source, source),
+      output: { ...passthrough(source, source).output, metrics: { savedChars: 1 } } }),
+  };
+  for (const [name, contextResult] of Object.entries(cases)) {
+    const result = await graphThenContext(graph, contextResult);
+    const context = result.results.find((item) => item.componentId === 'afyx-context');
+    assert.equal(typeof context.output.renderedContext, 'string', name);
+    assert.equal(Object.hasOwn(context.output, 'renderedContextRef'), false, name);
+  }
 });
 
 test('AFYX-309: dual-flag task with ineligible payload (<=20KB) omits Context without failure', async () => {

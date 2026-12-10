@@ -18,6 +18,7 @@
  * - Budget enforcement: bounded execution time, hops, tool calls, and context bytes
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -753,6 +754,32 @@ function normalizedAdapterResult(request, raw, durationMs, validTargetIds) {
   });
 }
 
+/**
+ * A Context result that reduced nothing repeats Graph evidence that is already
+ * inline, byte for byte, in the same envelope. Name that result instead of
+ * copying it: renderedContext === renderedContextRef.prefix + its output.
+ * Anything not provably identical, including a trimmed Graph result, is kept.
+ */
+function referenceUnreducedContext(result, delivered) {
+  const out = result.output;
+  if (result.componentId !== 'afyx-context' || result.status !== 'EXECUTED' || !out || typeof out !== 'object' ||
+      out.mode !== 'passthrough' || out.metrics?.savedChars !== 0 || typeof out.renderedContext !== 'string') return result;
+  const digest = result.evidence?.find((item) => item?.kind === 'graph-result-digest')?.value;
+  if (typeof digest !== 'string') return result;
+  const source = delivered.findLast((item) => item.componentId === 'afyx-graph' && item.status === 'EXECUTED' &&
+    typeof item.output === 'string' && createHash('sha256').update(item.output).digest('hex') === digest);
+  if (!source || !out.renderedContext.endsWith(source.output)) return result;
+  const prefix = out.renderedContext.slice(0, out.renderedContext.length - source.output.length);
+  if (prefix !== '' && !/^[^\n]{1,512}\n$/.test(prefix)) return result;
+  const { renderedContext, ...rest } = out;
+  return Object.freeze({
+    ...result,
+    output: Object.freeze({ ...rest, renderedContextRef: Object.freeze({ componentId: source.componentId,
+      capability: source.capability, sha256: digest, prefix }) }),
+    contextBytes: Buffer.byteLength(prefix, 'utf8'),
+  });
+}
+
 function nonExecutedResult(request, status, reason) {
   return Object.freeze({
     contract: AFYX_CAPABILITY_RESULT_CONTRACT,
@@ -1276,7 +1303,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
 
     let stopDueToBudget = false;
     for (const { request, result } of executedBatch) {
-    let finalResult = result;
+    let finalResult = referenceUnreducedContext(result, results);
     const remainingEnvelopeBudget = Math.max(0, route.budgets.maxContextBytes - envelopeBytes - schemaBytes);
     let resultEnvelopeBytes = Buffer.byteLength(JSON.stringify(finalResult), 'utf8');
     if (resultEnvelopeBytes > remainingEnvelopeBudget) {

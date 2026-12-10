@@ -78,6 +78,8 @@ A capability is an explicitly versioned operation advertised by one installed co
 
 **Single authority / no cycles:** Stable task-scoped plan; capability owner resolves conflict; deduplicate equivalent requests by task+source+capability+scope; bounded fan-out, depth and time; detect loops and return a transparent `CYCLE_AVOIDED` result. Shared evidence may be consumed by several components without repeating source reads. Never let Forge, Expert and the provider agent independently command the same tools for one action.
 
+**Evidence carried once (AEO-04):** when ACE returns a `passthrough` that saved nothing and its `renderedContext` is a Graph result already delivered intact in the same workflow envelope (matched by its `graph-result-digest` SHA-256), the Context result carries `renderedContextRef: { componentId, capability, sha256, prefix }` instead of a second copy; `renderedContext` equals `prefix` followed by that result's `output`. A reduced, foreign, stale or trimmed source is never referenced, and the Graph evidence itself is never shortened. The MCP response still carries the same JSON value in both `structuredContent` and text content.
+
 ## 3. Six-component capability and collaboration matrix
 
 | Component | Authority and standalone output | Available collaborations when *relevant* (logical requests both directions) |
