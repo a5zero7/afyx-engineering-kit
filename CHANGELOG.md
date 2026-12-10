@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.8.0] - 2026-12-10
+
+Rilis minor: kontrak baru bersifat aditif (`renderedContextRef`, `embedded_git_heads`, state freshness `UNKNOWN`/`INVALID` untuk embedded repository). Versi komponen Afyx Graph tetap `1.2.1`; identitas runtime-nya dibedakan oleh `source_revision`.
+
+### Perbaikan
+- **Native execution — containment process tree (AFYX-422 / ARBP-01):** settlement terminasi process tree kini jujur. Eksekusi yang belum settle memblokir eksekusi berikutnya (`UNSETTLED_PRIOR_EXECUTION`), dan probe tree Windows dipin ke modul PowerShell bawaan. Batasan: terminasi yang tidak dapat dikonfirmasi dilaporkan sebagai tidak terselesaikan, bukan sebagai sukses.
+- **Telemetri usage provider (AFYX-423 / ARBP-02/03):** file usage yang hard-link ditolak, dan discovery dibatasi terpisah dari pembacaan.
+- **Kontrak update launcher npm (AFYX-424 / ARBP-05):** dokumentasi dan pesan installer kini menyatakan perilaku update launcher global dengan akurat.
+- **Afyx Graph — loop watcher (AFYX-425 / AEO-02):** metadata git embedded repository (`.git` tertanam, worktree, excludesFile) tidak lagi memicu sync berulang.
+- **Afyx Graph — freshness embedded repository (AFYX-427):** commit, checkout, reset, atau ganti branch di embedded repository saat daemon tidak aktif kini terdeteksi. Setiap index dan full sync mencatat HEAD tiap embedded repository sebelum file dibaca. Metadata lama atau korup tidak pernah dianggap fresh: indeks kembali ke scan penuh, dan `freshness.json` tanpa `embedded_git_heads` dilaporkan `UNKNOWN` sampai satu kali `afyx-graph sync`. Batasan: submodule (gitlink) belum tercakup, dan perubahan exclude di embedded repository saat daemon mati baru terlihat setelah full sync.
+- **Browser:** Edge 158 tidak lagi diluncurkan ulang lewat lapisan kompatibilitasnya.
+
+### Optimasi
+- **Payload workflow (AFYX-426 / AEO-04):** teks `afyx_workflow` dikirim tanpa indentasi. Hasil Context yang tidak mereduksi apa pun kini merujuk hasil Graph di envelope yang sama lewat SHA-256 (`renderedContextRef: { componentId, capability, sha256, prefix }`); `renderedContext` = `prefix` + `output` hasil tersebut. Fixture referensi: teks MCP 72.946 → 46.975 byte (−35,6%; −43,3% dari 82.806 byte asli). Target historis 45.000 byte tidak tercapai dan diterima Owner. Deduplikasi transport (`structuredContent` + teks) ditunda. Ini pengukuran byte transport, bukan penghematan token atau biaya yang terukur.
+
+### Residual yang diketahui
+- Cleanup profil browser setelah crash di Linux (AFYX-428) dan cleanup direktori download di macOS Intel (`ENOTEMPTY`) intermiten di CI.
+- Test `C1 PowerShell resolver` intermiten di Windows PowerShell 5.1.
+
 ## [1.7.2] - 2026-12-09
 
 > **Status v1.7.1:** tag `v1.7.1` dibuat, tetapi gerbang penerimaan paket Windows (`accept-windows`) pada pipeline rilis gagal sehingga v1.7.1 **tidak pernah dipublikasikan** ke npm maupun GitHub Release. Tag tersebut dipertahankan apa adanya sebagai riwayat. v1.7.2 menggantikan v1.7.1 dan memuat seluruh perbaikan v1.7.1 di bawah.

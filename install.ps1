@@ -182,7 +182,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.7.2 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.8.0 | Midnight Circuit'
 }
 
 try {
@@ -1374,7 +1374,7 @@ if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot) {
     $receiptTmp = $null
     try {
         if (-not (Test-Path -LiteralPath $AfyxInstallRoot)) { New-Item -ItemType Directory -Path $AfyxInstallRoot -Force | Out-Null }
-        $kitPkgVersion = try { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version } catch { '1.7.2' }
+        $kitPkgVersion = try { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version } catch { '1.8.0' }
         $desiredForReceipt = if ($controlPlan) { [string[]]@($controlPlan.DesiredComponents) } else { $null }
         $receiptItems = foreach ($row in $receipt) {
             if ([string]$row.Name -like 'Capability:*') { continue }
