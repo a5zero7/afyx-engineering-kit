@@ -121,6 +121,8 @@ export interface FsWatchAdapterCallbacks {
   onWarn(message: string, context: Record<string, unknown>): void;
   /** Current scope matcher, consulted live so a mid-session scope refresh applies immediately. */
   getIgnoreMatcher(): ScopeIgnore | null;
+  /** The recursive watcher reported an event without a path (its event buffer overflowed): which paths changed is unknown. */
+  onOverflow?(): void;
 }
 
 export class FsWatchAdapter {
@@ -181,7 +183,12 @@ export class FsWatchAdapter {
       this.projectRoot,
       { recursive: true, persistent: true },
       (_event, filename) => {
-        if (this.stopped || filename == null) return;
+        if (this.stopped) return;
+        // No filename: the OS dropped events (e.g. a Windows buffer overflow on a large delete).
+        if (filename == null) {
+          this.callbacks.onOverflow?.();
+          return;
+        }
         this.callbacks.onPathEvent(normalizePath(String(filename)));
       }
     );

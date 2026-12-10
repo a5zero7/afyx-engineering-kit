@@ -263,6 +263,12 @@ export class FileWatcher {
         logWarn('File watcher hit directory-watch cap; remaining subtrees rely on manual/periodic sync', { cap }),
       onWarn: (message, context) => logWarn(message, context),
       getIgnoreMatcher: () => this.ignoreMatcher,
+      onOverflow: () => {
+        // Events were dropped, so the changed paths are unknown: reconcile everything.
+        logDebug('File watcher overflowed; scheduling a full reconcile', { projectRoot: this.projectRoot });
+        this.needsFullScan = true;
+        this.scheduleSync();
+      },
     };
   }
 

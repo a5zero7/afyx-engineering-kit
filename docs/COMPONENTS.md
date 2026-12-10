@@ -128,6 +128,15 @@ generated behavior, database state, permissions, and tests still require their
 own evidence. Markdown and generic JSON are catalogued as metadata rather than
 structurally indexed content.
 
+Embedded git repositories inside an indexed project: a running watcher ignores
+git's own metadata inside every `.git` (lock files, refs, objects) and reacts
+only to working-tree files, the removal of an embedded `.git` entry, and the
+scope files `info/exclude` and `config`. Known limitation: a commit, checkout,
+reset, or branch switch inside an embedded repository made while no watcher
+runs can still report `pendingChanges` as `CURRENT`, because the recorded
+commit identity covers only the root repository. Run `afyx-graph sync` after
+such changes until per-repository identity is tracked.
+
 Troubleshooting:
 
 - `not initialized`: run `init` for the exact project/state pairing.

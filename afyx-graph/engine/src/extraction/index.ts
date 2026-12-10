@@ -355,8 +355,37 @@ function expandUserPath(p: string): string {
   return p;
 }
 
+/**
+ * Per-evaluation memo for {@link resolveGitExcludesFile}, keyed by resolved
+ * repository directory. Set only for the duration of one synchronous
+ * evaluation ({@link withGitExcludesMemo}); never kept across calls, so a long
+ * lived process still sees a later config change on its next evaluation.
+ */
+let gitExcludesMemo: Map<string, string | null> | null = null;
+
+/**
+ * Run `fn` with each repository's core.excludesFile resolved at most once.
+ * One change check asks the same question several times (the scope matcher's
+ * cache key, embedded-repo discovery, the scope matcher and `git status`
+ * classification), each a `git config` process. `fn` must be synchronous:
+ * nothing else can run while the memo is set.
+ */
+function withGitExcludesMemo<T>(fn: () => T): T {
+  if (gitExcludesMemo) return fn();
+  gitExcludesMemo = new Map();
+  try { return fn(); } finally { gitExcludesMemo = null; }
+}
+
 /** Resolve the effective core.excludesFile using the same repository cwd as Git. */
 function resolveGitExcludesFile(rootDir: string): string | null {
+  const memoKey = path.resolve(rootDir);
+  if (gitExcludesMemo?.has(memoKey)) return gitExcludesMemo.get(memoKey)!;
+  const resolved = resolveGitExcludesFileUncached(rootDir);
+  gitExcludesMemo?.set(memoKey, resolved);
+  return resolved;
+}
+
+function resolveGitExcludesFileUncached(rootDir: string): string | null {
   try {
     const configured = execFileSync(
       'git',
@@ -3022,6 +3051,10 @@ export class ExtractionOrchestrator {
    * Uses git status as a fast path when available, falling back to full scan.
    */
   getChangedFiles(): { added: string[]; modified: string[]; removed: string[] } {
+    return withGitExcludesMemo(() => this.detectChangedFiles());
+  }
+
+  private detectChangedFiles(): { added: string[]; modified: string[]; removed: string[] } {
     // The commit this index was last brought up to date at. Absent on an index
     // built before stamping existed — getGitChangedFiles then declines the fast
     // path and the full scan below answers correctly, once, until a sync or a

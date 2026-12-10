@@ -89,11 +89,20 @@ export interface WorktreeIndexMismatch {
   indexRoot: string;
 }
 
-/** Two repos share history but are distinguishable if their common dirs differ. */
-function isDifferentRepository(worktreeRoot: string, indexRoot: string): boolean {
-  const worktreeCommon = gitCommonDir(worktreeRoot);
-  const indexCommon = gitCommonDir(indexRoot);
-  return Boolean(worktreeCommon && indexCommon && worktreeCommon !== indexCommon);
+/**
+ * {@link gitWorktreeRoot} and {@link gitCommonDir} for `dir` from one
+ * `git rev-parse`, which answers both or fails as a whole. Null when `dir` is
+ * not inside a working tree.
+ */
+function gitLocation(dir: string): { worktreeRoot: string; commonDir: string | null } | null {
+  const out = runGit(dir, ['rev-parse', '--show-toplevel', '--git-common-dir']);
+  const [toplevel, commonDir] = out ? out.split(/\r?\n/) : [];
+  if (!toplevel) return null;
+  return {
+    worktreeRoot: resolveRealPath(toplevel),
+    // `--git-common-dir` is relative to cwd unless already absolute.
+    commonDir: commonDir ? resolveRealPath(path.isAbsolute(commonDir) ? commonDir : path.resolve(dir, commonDir)) : null,
+  };
 }
 
 /**
@@ -114,13 +123,16 @@ export function detectWorktreeIndexMismatch(
   startPath: string,
   indexRoot: string,
 ): WorktreeIndexMismatch | null {
-  const worktreeRoot = gitWorktreeRoot(startPath);
-  if (!worktreeRoot) return null;
+  const start = gitLocation(startPath);
+  if (!start) return null;
+  const { worktreeRoot } = start;
 
   const resolvedIndexRoot = resolveRealPath(indexRoot);
   if (worktreeRoot === resolvedIndexRoot) return null;
-  if (gitWorktreeRoot(resolvedIndexRoot) !== resolvedIndexRoot) return null;
-  if (isDifferentRepository(worktreeRoot, resolvedIndexRoot)) return null;
+  const index = gitLocation(resolvedIndexRoot);
+  if (index?.worktreeRoot !== resolvedIndexRoot) return null;
+  // Two repos share history but are distinguishable if their common dirs differ.
+  if (start.commonDir && index.commonDir && start.commonDir !== index.commonDir) return null;
 
   return { worktreeRoot, indexRoot: resolvedIndexRoot };
 }

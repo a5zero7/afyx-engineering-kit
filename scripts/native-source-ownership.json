@@ -721,7 +721,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "587a68aa6c95069dff40f079d00e16c43948b6ff8240147b68bedaa2a97c3cde",
+      "reviewedSha256": "0fd317a5c728af52db8cee7c38d2d82950405c047688d287b4dff129955e2f02",
       "evidence": "MB15 Windows Git RCA: reviewed lazy ignore-policy evaluation and empty-candidate short circuit only after Git freshness plus persisted dirty paths are checked; no cross-call cache, permission, checksum or restored-edit semantics changed. Positive/negative Git and ignore regressions retained."
     },
     {
@@ -2248,7 +2248,7 @@
     {
       "path": "afyx-graph/engine/src/sync/fs-watch-adapter.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a9f5a57d1a92f569524ebbb10afb96817f6a9012e850cea3265a1f005f653e82",
+      "reviewedSha256": "e382e5d91cd462cbe1d67fde9f5c189deb3e86a4ac3a67b5aa59d80fe35db5cf",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -2285,19 +2285,19 @@
     {
       "path": "afyx-graph/engine/src/sync/watcher-scope.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3da698197b60bfc1964ed1a20fad334b15f860d316e832af6f7420e265fdca9a",
+      "reviewedSha256": "a7fd9b4750bdbd36498744007200b24e16f7421cfd1e86e1b3f3f65a07ba219c",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
       "path": "afyx-graph/engine/src/sync/watcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3e28b290f68f1591389483590869adb7649d227439a5fd0be42896edf928c228",
+      "reviewedSha256": "b193b2a76da241ff3dd5a0ab05e2a31bc0ad17a0689556b15cf31cdaeabab8e7",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
       "path": "afyx-graph/engine/src/sync/worktree.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "789353ab937025e45c5264fb714d5d09eba261238f52939f8114e827ea584105",
+      "reviewedSha256": "4798eb5ae8d5a873e0f947a5e9b7d7c7fc1050442fa57c1c165148dbd33b6537",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
