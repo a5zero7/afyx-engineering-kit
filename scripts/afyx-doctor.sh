@@ -35,7 +35,8 @@ tool_version() { command -v "$1" >/dev/null 2>&1 || return 1; "$@" 2>/dev/null |
 
 # ---- Freshness: cheap local evidence only (never opens the database) -------------------
 # .afyx-graph/freshness.json is written by Afyx Graph after each index/sync:
-#   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null }
+#   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null,
+#     "embedded_git_heads": { "<embedded-root>/": "<sha>"|"" } | null }
 # The same rules as src/freshness.ts in the engine.
 graph_freshness() {
   local root="$1" state_dir="$1/${AFYX_GRAPH_DIR:-.afyx-graph}" db meta head recorded
@@ -51,6 +52,31 @@ graph_freshness() {
   if [[ "$head" != "$recorded" ]]; then FRESH_STATE=STALE; FRESH_DETAIL='git HEAD changed since the last index'; return 0; fi
   if [[ -n "$(git -C "$root" status --porcelain --untracked-files=no 2>/dev/null || true)" ]]; then FRESH_STATE=STALE; FRESH_DETAIL='tracked files changed since the last index'; return 0; fi
   if ! grep -Eq '"tracked_clean"[[:space:]]*:[[:space:]]*true' "$meta"; then FRESH_STATE=STALE; FRESH_DETAIL='the index was built while tracked files had uncommitted changes'; return 0; fi
+  # Embedded repositories inside the project (AFYX-427): each recorded one must
+  # still be at its indexed commit with a clean tracked tree.
+  if ! grep -q '"embedded_git_heads"' "$meta" || grep -Eq '"embedded_git_heads"[[:space:]]*:[[:space:]]*null' "$meta"; then
+    FRESH_STATE=UNKNOWN; FRESH_DETAIL='embedded repository state not recorded; run "afyx-graph sync" with a current release'; return 0
+  fi
+  if ! grep -Eq '"embedded_git_heads"[[:space:]]*:[[:space:]]*\{[[:space:]]*\}' "$meta"; then
+    local line prefix want repo_head repo_status
+    if ! grep -Eq '^[[:space:]]*"embedded_git_heads"[[:space:]]*:[[:space:]]*\{[[:space:]]*$' "$meta"; then
+      FRESH_STATE=UNKNOWN; FRESH_DETAIL='embedded repository state cannot be read here; run "afyx-graph status"'; return 0
+    fi
+    while IFS= read -r line; do
+      if [[ ! "$line" =~ ^[[:space:]]*\"([^\"\\]*/)\"[[:space:]]*:[[:space:]]*\"([0-9a-f]*)\",?[[:space:]]*$ ]]; then
+        FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json has malformed embedded repository state'; return 0
+      fi
+      prefix="${BASH_REMATCH[1]}"; want="${BASH_REMATCH[2]}"
+      if [[ "$prefix" == /* || "/$prefix" == */../* ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json has malformed embedded repository state'; return 0; fi
+      if [[ ! -e "$root/$prefix.git" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="embedded repository $prefix was removed or moved since the last index"; return 0; fi
+      repo_head="$(git -C "$root/$prefix" rev-parse --verify -q HEAD 2>/dev/null || true)"
+      if [[ "$repo_head" != "$want" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="git HEAD of embedded repository $prefix changed since the last index"; return 0; fi
+      if ! repo_status="$(git -C "$root/$prefix" status --porcelain --untracked-files=no 2>/dev/null)"; then
+        FRESH_STATE=UNKNOWN; FRESH_DETAIL="git could not report the working tree state of $prefix"; return 0
+      fi
+      if [[ -n "$repo_status" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="tracked files in embedded repository $prefix changed since the last index"; return 0; fi
+    done < <(sed -n '/^[[:space:]]*"embedded_git_heads"[[:space:]]*:[[:space:]]*{[[:space:]]*$/,/^[[:space:]]*}/p' "$meta" | sed '1d;$d')
+  fi
   FRESH_STATE=FRESH; FRESH_DETAIL='matches git HEAD with a clean tracked tree'
 }
 

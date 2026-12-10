@@ -32,7 +32,8 @@ function Get-ToolVersion([string]$Command, [string[]]$Arguments) {
 
 # ---- Freshness: cheap local evidence only (never opens the database) --------------------
 # .afyx-graph/freshness.json is written by Afyx Graph after each index/sync:
-#   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null }
+#   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null,
+#     "embedded_git_heads": { "<embedded-root>/": "<sha>"|"" } | null }
 # The same rules as src/freshness.ts in the engine.
 function Get-GraphFreshness([string]$Root) {
     $stateName = if ($env:AFYX_GRAPH_DIR) { $env:AFYX_GRAPH_DIR } else { '.afyx-graph' }
@@ -60,6 +61,26 @@ function Get-GraphFreshness([string]$Root) {
     if ($dirty) { return @{ State = 'STALE'; Detail = 'tracked files changed since the last index' } }
     $clean = $meta.PSObject.Properties['tracked_clean']
     if (-not $clean -or $clean.Value -ne $true) { return @{ State = 'STALE'; Detail = 'the index was built while tracked files had uncommitted changes' } }
+    # Embedded repositories inside the project (AFYX-427): each recorded one must still be at its indexed commit with a clean tracked tree.
+    $embedded = $meta.PSObject.Properties['embedded_git_heads']
+    if (-not $embedded -or $null -eq $embedded.Value) { return @{ State = 'UNKNOWN'; Detail = 'embedded repository state not recorded; run "afyx-graph sync" with a current release' } }
+    if ($embedded.Value -isnot [System.Management.Automation.PSCustomObject]) { return @{ State = 'INVALID'; Detail = 'freshness.json has malformed embedded repository state' } }
+    foreach ($repo in $embedded.Value.PSObject.Properties) {
+        $prefix = [string]$repo.Name
+        if ($repo.Value -isnot [string] -or -not $prefix.EndsWith('/') -or [System.IO.Path]::IsPathRooted($prefix) -or (($prefix -split '/') -contains '..')) {
+            return @{ State = 'INVALID'; Detail = 'freshness.json has malformed embedded repository state' }
+        }
+        $repoDir = Join-Path $Root $prefix
+        if (-not (Test-Path -LiteralPath (Join-Path $repoDir '.git'))) { return @{ State = 'STALE'; Detail = "embedded repository $prefix was removed or moved since the last index" } }
+        $repoHead = ((& git -C $repoDir rev-parse HEAD 2>$null) -join '').Trim()
+        if ($LASTEXITCODE -ne 0) { $repoHead = '' }
+        $repoStatus = @(& git -C $repoDir status --porcelain --untracked-files=no 2>$null)
+        $statusFailed = $LASTEXITCODE -ne 0
+        $global:LASTEXITCODE = 0
+        if ($repoHead -ne [string]$repo.Value) { return @{ State = 'STALE'; Detail = "git HEAD of embedded repository $prefix changed since the last index" } }
+        if ($statusFailed) { return @{ State = 'UNKNOWN'; Detail = "git could not report the working tree state of $prefix" } }
+        if ($repoStatus.Count -gt 0) { return @{ State = 'STALE'; Detail = "tracked files in embedded repository $prefix changed since the last index" } }
+    }
     return @{ State = 'FRESH'; Detail = 'matches git HEAD with a clean tracked tree' }
 }
 

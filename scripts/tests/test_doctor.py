@@ -9,6 +9,7 @@ agree with the presence of FAIL lines) because CI hosts have no Codex CLI.
 
 from __future__ import annotations
 
+import json
 import hashlib
 import os
 import shutil
@@ -88,17 +89,32 @@ class DoctorTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.project), *env, "commit", "-q", "-m", "init"], check=True)
         return subprocess.run(["git", "-C", str(self.project), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
-    def index(self, head: str | None, header: bytes = SQLITE_HEADER, meta: bool = True, tracked_clean: bool = True) -> None:
+    def index(self, head: str | None, header: bytes = SQLITE_HEADER, meta: bool = True, tracked_clean: bool = True,
+              embedded: dict[str, str] | None = {}) -> None:
         state = self.project / ".afyx-graph"
         state.mkdir(exist_ok=True)
         (state / "afyx-graph.db").write_bytes(header)
         if meta:
-            head_json = f'"{head}"' if head else "null"
-            clean_json = "true" if tracked_clean else "false"
-            write(
-                state / "freshness.json",
-                '{"schema_version": 1, "indexed_at": "2026-01-01T00:00:00Z", "git_head": %s, "tracked_clean": %s}\n' % (head_json, clean_json),
-            )
+            record = {"schema_version": 1, "indexed_at": "2026-01-01T00:00:00Z", "git_head": head, "tracked_clean": tracked_clean}
+            if embedded is not None:
+                record["embedded_git_heads"] = embedded
+            # Same layout the engine writes (JSON.stringify(record, null, 2)).
+            write(state / "freshness.json", json.dumps(record, indent=2) + "\n")
+
+    def embedded_repo(self, name: str = "sub") -> str:
+        repo = self.project / name
+        env = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        write(repo / "lib.py", "VALUE = 1\n")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), *env, "commit", "-q", "-m", "init"], check=True)
+        return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit_embedded(self, name: str = "sub") -> None:
+        repo = self.project / name
+        env = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        write(repo / "lib.py", "VALUE = 2\n")
+        subprocess.run(["git", "-C", str(repo), *env, "commit", "-q", "-am", "next"], check=True)
 
     def test_missing_core_components_fail_and_exit_nonzero(self) -> None:
         for shell, (code, out) in self.doctors().items():
@@ -161,6 +177,31 @@ class DoctorTests(unittest.TestCase):
                 arrange()
                 for shell, (_code, out) in self.doctors().items():
                     self.assertIn(f"Afyx Graph index: {expected}", out, f"{shell}: {out}")
+
+    def test_embedded_repository_freshness(self) -> None:
+        head = self.git_project()
+        # The parent repo ignores the embedded clone, exactly like an untracked nested repo.
+        write(self.project / ".git" / "info" / "exclude", "sub/\n")
+        sub = self.embedded_repo()
+        cases = [
+            ("FRESH", "matches git HEAD", lambda: self.index(head, embedded={"sub/": sub})),
+            ("UNKNOWN", "embedded repository state not recorded", lambda: self.index(head, embedded=None)),
+            ("STALE", "embedded repository gone/ was removed or moved", lambda: self.index(head, embedded={"sub/": sub, "gone/": sub})),
+            ("INVALID", "malformed embedded repository state", lambda: self.index(head, embedded={"../sub/": sub})),
+        ]
+        for expected, detail, arrange in cases:
+            with self.subTest(expected=expected):
+                shutil.rmtree(self.project / ".afyx-graph", ignore_errors=True)
+                arrange()
+                for shell, (_code, out) in self.doctors().items():
+                    self.assertIn(f"Afyx Graph index: {expected}", out, f"{shell}: {out}")
+                    self.assertIn(detail, out, f"{shell}: {out}")
+        # A commit inside the embedded repository after the index is not FRESH.
+        self.index(head, embedded={"sub/": sub})
+        self.commit_embedded()
+        for shell, (_code, out) in self.doctors().items():
+            self.assertIn("Afyx Graph index: STALE", out, f"{shell}: {out}")
+            self.assertIn("git HEAD of embedded repository sub/ changed", out, f"{shell}: {out}")
 
     def test_stale_when_the_index_was_built_from_uncommitted_edits(self) -> None:
         head = self.git_project()

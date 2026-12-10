@@ -1,0 +1,190 @@
+/**
+ * Freshness of embedded git repositories (AFYX-427).
+ *
+ * The git fast path recorded only the root repository's commit, so a commit,
+ * checkout or reset inside an embedded repository made while no watcher ran
+ * left the index stale while status reported CURRENT (and FRESH for a
+ * committed root). Each embedded repository now has its own recorded commit.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import AfyxGraph, { getFreshness } from '../src';
+import { hashContent } from '../src/extraction/content-hash';
+import { FRESHNESS_FILE_NAME } from '../src/freshness';
+import { getAfyxGraphDir } from '../src/directory';
+
+let root: string;
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+function write(rel: string, text: string): void {
+  const file = path.join(root, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+const source = (name: string): string => `export function ${name}(x: number): number {\n  return x + 1;\n}\n`;
+
+function embeddedRepo(rel: string, name: string): void {
+  write(`${rel}/s.ts`, source(name));
+  git(path.join(root, rel), 'init', '-q');
+  git(path.join(root, rel), 'add', '.');
+  git(path.join(root, rel), 'commit', '-q', '-m', 'c1');
+}
+
+function commitEmbedded(rel: string, name: string): void {
+  write(`${rel}/s.ts`, source(name));
+  git(path.join(root, rel), 'commit', '-q', '-am', name);
+}
+
+async function indexProject(): Promise<void> {
+  const cg = await AfyxGraph.init(root);
+  await cg.indexAll();
+  cg.close();
+}
+
+async function syncProject(): Promise<void> {
+  const cg = await AfyxGraph.open(root);
+  try { await cg.sync(); } finally { cg.close(); }
+}
+
+/** Pending changes, plus whether the indexed bytes of `rel` match the file on disk. */
+async function inspect(rel: string): Promise<{ pending: number; modified: string[]; indexedMatches: boolean; found: boolean }> {
+  const cg = await AfyxGraph.open(root);
+  try {
+    const changes = cg.getChangedFiles();
+    const record = cg.getFile(rel);
+    const indexedMatches = record?.contentHash === hashContent(fs.readFileSync(path.join(root, rel), 'utf8'));
+    const found = cg.searchNodes('subV2').some((r) => r.node.filePath === rel);
+    return { pending: changes.added.length + changes.modified.length + changes.removed.length, modified: changes.modified, indexedMatches, found };
+  } finally { cg.close(); }
+}
+
+function setIndexedRepos(repos: unknown): void {
+  const cg = AfyxGraph.openSync(root);
+  try {
+    const queries = (cg as unknown as { queries: { getMetadata(k: string): string | null; setMetadata(k: string, v: string): void } }).queries;
+    const state = JSON.parse(queries.getMetadata('indexed_dirty_paths') ?? '{}');
+    if (repos === undefined) delete state.repos; else state.repos = repos;
+    queries.setMetadata('indexed_dirty_paths', JSON.stringify(state));
+  } finally { cg.close(); }
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-embedded-fresh-'));
+});
+
+afterEach(() => {
+  try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* Windows may hold handles briefly */ }
+});
+
+describe('embedded repository freshness', () => {
+  describe.each(['unborn', 'committed'] as const)('with a %s root repository', (rootState) => {
+    beforeEach(() => {
+      git(root, 'init', '-q');
+      write('a.ts', source('rootA'));
+      if (rootState === 'committed') {
+        git(root, 'add', 'a.ts');
+        git(root, 'commit', '-q', '-m', 'r1');
+      }
+      embeddedRepo('sub', 'subV1');
+    });
+
+    it('reports a commit made inside an embedded repository while no watcher ran', async () => {
+      await indexProject();
+      expect((await inspect('sub/s.ts')).pending).toBe(0);
+
+      commitEmbedded('sub', 'subV2');
+      const stale = await inspect('sub/s.ts');
+      expect(stale.indexedMatches).toBe(false);
+      expect(stale.modified).toEqual(['sub/s.ts']);
+
+      await syncProject();
+      const synced = await inspect('sub/s.ts');
+      expect(synced).toMatchObject({ pending: 0, indexedMatches: true, found: true });
+    });
+
+    it('reports checkout and reset inside an embedded repository', async () => {
+      git(path.join(root, 'sub'), 'checkout', '-q', '-b', 'alt');
+      commitEmbedded('sub', 'subV2');
+      git(path.join(root, 'sub'), 'checkout', '-q', '-');
+      await indexProject();
+
+      git(path.join(root, 'sub'), 'checkout', '-q', 'alt');
+      expect((await inspect('sub/s.ts')).modified).toEqual(['sub/s.ts']);
+      await syncProject();
+      git(path.join(root, 'sub'), 'reset', '-q', '--hard', 'HEAD~1');
+      expect((await inspect('sub/s.ts')).modified).toEqual(['sub/s.ts']);
+    });
+  });
+
+  describe('freshness sidecar', () => {
+    beforeEach(() => {
+      git(root, 'init', '-q');
+      write('a.ts', source('rootA'));
+      git(root, 'add', 'a.ts');
+      git(root, 'commit', '-q', '-m', 'r1');
+      embeddedRepo('sub', 'subV1');
+    });
+
+    it('is STALE after an embedded commit and FRESH again after a sync', async () => {
+      await indexProject();
+      expect(getFreshness(root).state).toBe('FRESH');
+      commitEmbedded('sub', 'subV2');
+      expect(getFreshness(root)).toEqual({ state: 'STALE', detail: 'git HEAD of embedded repository sub/ changed since the last index' });
+      await syncProject();
+      expect(getFreshness(root).state).toBe('FRESH');
+    });
+
+    it('never proves freshness from a sidecar written before embedded repositories were recorded', async () => {
+      await indexProject();
+      const file = path.join(getAfyxGraphDir(root), FRESHNESS_FILE_NAME);
+      const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+      delete record.embedded_git_heads;
+      fs.writeFileSync(file, JSON.stringify(record));
+      expect(getFreshness(root).state).toBe('UNKNOWN');
+    });
+  });
+
+  describe('fails closed on index metadata it cannot trust', () => {
+    beforeEach(() => {
+      git(root, 'init', '-q');
+      write('a.ts', source('rootA'));
+      embeddedRepo('sub', 'subV1');
+    });
+
+    it.each([
+      ['missing (an index written before embedded repositories were recorded)', undefined],
+      ['malformed', { 'sub/': 'not-a-commit' }],
+      ['escaping the project', { '../sub/': '' }],
+    ])('%s embedded commits fall back to the full scan', async (_label, repos) => {
+      await indexProject();
+      setIndexedRepos(repos);
+      commitEmbedded('sub', 'subV2');
+      expect((await inspect('sub/s.ts')).modified).toEqual(['sub/s.ts']);
+      // An ordinary sync records them again.
+      await syncProject();
+      expect((await inspect('sub/s.ts')).pending).toBe(0);
+    });
+
+    it('a removed, moved or newly added embedded repository is not CURRENT', async () => {
+      await indexProject();
+      fs.renameSync(path.join(root, 'sub'), path.join(root, 'moved'));
+      embeddedRepo('late', 'lateV1');
+      const cg = await AfyxGraph.open(root);
+      try {
+        const changes = cg.getChangedFiles();
+        expect(changes.removed).toEqual(['sub/s.ts']);
+        expect(changes.added.sort()).toEqual(['late/s.ts', 'moved/s.ts']);
+      } finally { cg.close(); }
+    });
+  });
+});

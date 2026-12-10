@@ -715,8 +715,9 @@ export class AfyxGraph {
           } catch { /* metadata is advisory — never fail an index over it */ }
         }
 
-        if (result.success && result.filesErrored === 0 &&
-          (result.filesDiscovered === undefined || result.filesIndexed + result.filesSkipped >= result.filesDiscovered)) {
+        const indexComplete = result.success && result.filesErrored === 0 &&
+          (result.filesDiscovered === undefined || result.filesIndexed + result.filesSkipped >= result.filesDiscovered);
+        if (indexComplete) {
           this.orchestrator.finishGitIndexState(gitState, true);
         }
 
@@ -802,7 +803,14 @@ export class AfyxGraph {
           }
         } catch { /* metadata is advisory — never fail an index over it */ }
 
-        if (result.success) writeFreshness(this.projectRoot);
+        // The commits captured before any file was read, never a later HEAD.
+        if (result.success) {
+          writeFreshness(this.projectRoot, {
+            gitHead: gitState.head || null,
+            trackedClean: gitState.trackedClean,
+            embeddedGitHeads: indexComplete ? gitState.repos : null,
+          });
+        }
         return result;
       } finally {
         // Restore the auto-checkpoint interval AFTER the fold-up above so the
@@ -1128,7 +1136,18 @@ export class AfyxGraph {
 
         this.orchestrator.finishGitIndexState(gitState, fullReconcile, result.failedFilePaths);
 
-        writeFreshness(this.projectRoot);
+        // A full reconcile records the commits captured before any file was read.
+        // A scoped sync comes from the live watcher, which keeps every working-tree
+        // change synced, so it records the current commits, as it always has for the root.
+        if (fullReconcile) {
+          writeFreshness(this.projectRoot, {
+            gitHead: gitState.head || null,
+            trackedClean: gitState.trackedClean,
+            embeddedGitHeads: gitState.dirty ? gitState.repos : null,
+          });
+        } else {
+          writeFreshness(this.projectRoot);
+        }
         return result;
       } finally {
         // Mirror indexAll's teardown: stop the valve, then restore the

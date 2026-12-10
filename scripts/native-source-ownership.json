@@ -721,7 +721,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "0fd317a5c728af52db8cee7c38d2d82950405c047688d287b4dff129955e2f02",
+      "reviewedSha256": "833c8014d9165f1a5970761ee679edf38271c74e4a9a57ad45739e12c9a3e4d5",
       "evidence": "MB15 Windows Git RCA: reviewed lazy ignore-policy evaluation and empty-candidate short circuit only after Git freshness plus persisted dirty paths are checked; no cross-call cache, permission, checksum or restored-edit semantics changed. Positive/negative Git and ignore regressions retained."
     },
     {
@@ -1045,7 +1045,7 @@
     {
       "path": "afyx-graph/engine/src/freshness.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "406c6c6cddd227c93574e48d53b07c8eaa0439349bc5e58d1d13d13164588578",
+      "reviewedSha256": "0f5dce9365f14b912e13486e1805d96af5dd901420f337bdc680a2fc05c03307",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1244,7 +1244,7 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "6e170ce84b8147d5507bc86368ef75eb733eda4673d96f612866459d7bfeeb66",
+      "reviewedSha256": "77b4ecb9215e357f8d926eda91e14daa2e0f7ac1e5ecacc6f5f318d1cab1d374",
       "evidence": "MB15 Graph lifecycle: reviewed failed asynchronous initialization closing its unpublished database and file lock while preserving the original rejection; existing index ownership and success behavior unchanged."
     },
     {
@@ -2845,13 +2845,13 @@
     {
       "path": "scripts/afyx-doctor.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b0a424afd75701ccdb0f6e8add6e99712ab6a04eec3901f554fbb3d180738b6b",
+      "reviewedSha256": "623eb27e68f451a69cea1e66a61b23bdd44c7148f3f07022a4484ef3fbb5ef01",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2c203b2a63204cd35cd87e293fef7b0ef2f5fc8c93ccb83191a96840e7e04f2c",
+      "reviewedSha256": "abf731057a12630a59c34f5883c2d0faa7f759ccaecedf5f12ff83e304725a97",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {

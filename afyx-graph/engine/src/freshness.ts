@@ -3,7 +3,13 @@
  *
  * After every successful index/sync the engine records a tiny sidecar,
  * `<state-dir>/freshness.json`:
- *   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null }
+ *   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null,
+ *     "embedded_git_heads": { "<embedded-root>/": "<sha>"|"" } | null }
+ *
+ * `git_head` and `embedded_git_heads` are the commits the index was built
+ * from, captured before any file was read. `embedded_git_heads` covers the
+ * embedded repositories inside the project (AFYX-427); a sidecar without it
+ * predates them and proves nothing about them.
  *
  * `getFreshness` compares that record with the working tree using only local
  * git and never opens the database, so it is safe for doctors, status and
@@ -11,9 +17,9 @@
  *
  *   MISSING  no database
  *   INVALID  database is not a SQLite file, or the sidecar is unreadable
- *   UNKNOWN  no sidecar yet, not a git working tree, or no recorded head
- *   STALE    HEAD moved, tracked files changed, or the index was built from uncommitted edits
- *   FRESH    same HEAD, clean tracked tree, and the index was built from a clean tree
+ *   UNKNOWN  no sidecar yet, not a git working tree, no recorded head, or no recorded embedded repository state
+ *   STALE    a HEAD moved, tracked files changed, a recorded embedded repository is gone, or the index was built from uncommitted edits
+ *   FRESH    same HEADs, clean tracked trees, and the index was built from clean trees
  *
  * scripts/afyx-doctor.{ps1,sh} implement the same rules over the same file.
  */
@@ -22,6 +28,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { getAfyxGraphDir, getDatabasePath } from './directory';
+import { getGitChangedFiles } from './extraction';
 
 export type FreshnessState = 'MISSING' | 'FRESH' | 'STALE' | 'INVALID' | 'UNKNOWN';
 
@@ -40,6 +47,17 @@ interface FreshnessRecord {
   indexed_at: string;
   git_head: string | null;
   tracked_clean: boolean | null;
+  embedded_git_heads?: Record<string, string> | null;
+}
+
+/** What an index or sync was built from, as the engine captured it before reading files. */
+export interface FreshnessEvidence {
+  /** Root HEAD the index was built from (null: no commits). Omitted: read now. */
+  gitHead?: string | null;
+  /** False when a tracked source file was already modified when the build began. */
+  trackedClean?: boolean;
+  /** Commit of each embedded repository the index was built from; null when unknown. */
+  embeddedGitHeads: Readonly<Record<string, string>> | null;
 }
 
 function runGit(rootDir: string, args: string[]): string | null {
@@ -82,18 +100,37 @@ function writeAtomically(targetPath: string, content: string): void {
   fs.renameSync(tempPath, targetPath);
 }
 
-/** Record what the index was just built from. Best effort: never throws, never fails an index. */
-export function writeFreshness(rootDir: string): void {
+/** Embedded repository roots and their HEADs right now (no evidence from a build). */
+function currentEmbeddedHeads(rootDir: string): Record<string, string> | null {
+  const status = getGitChangedFiles(rootDir);
+  if (!status) return null;
+  return Object.fromEntries(status.repos.map((prefix) => [prefix, currentGitHead(path.join(rootDir, prefix)) ?? '']));
+}
+
+/**
+ * Record what the index was just built from. Best effort: never throws, never
+ * fails an index. `evidence` is the build's own snapshot; without it the
+ * current state is recorded.
+ */
+export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): void {
   try {
     const afyxGraphDir = getAfyxGraphDir(rootDir);
     if (!fs.existsSync(afyxGraphDir)) return;
 
     const inGitTree = isInsideGitTree(rootDir);
+    const embedded = inGitTree ? (evidence ? evidence.embeddedGitHeads : currentEmbeddedHeads(rootDir)) : null;
+    let clean: boolean | null = inGitTree ? isTrackedTreeClean(rootDir) : null;
+    if (clean === true && evidence?.trackedClean === false) clean = false;
+    for (const prefix of Object.keys(embedded ?? {})) {
+      if (clean !== true) break;
+      clean = isTrackedTreeClean(path.join(rootDir, prefix));
+    }
     const record: FreshnessRecord = {
       schema_version: SCHEMA_VERSION,
       indexed_at: new Date().toISOString(),
-      git_head: inGitTree ? currentGitHead(rootDir) : null,
-      tracked_clean: inGitTree ? isTrackedTreeClean(rootDir) : null,
+      git_head: inGitTree ? (evidence && evidence.gitHead !== undefined ? evidence.gitHead : currentGitHead(rootDir)) : null,
+      tracked_clean: clean,
+      embedded_git_heads: embedded ? { ...embedded } : null,
     };
     writeAtomically(freshnessSidecarPath(rootDir), JSON.stringify(record, null, 2) + '\n');
   } catch {
@@ -174,5 +211,35 @@ export function getFreshness(rootDir: string): FreshnessReport {
   if (meta.tracked_clean !== true) {
     return { state: 'STALE', detail: 'the index was built while tracked files had uncommitted changes' };
   }
-  return { state: 'FRESH', detail: 'matches git HEAD with a clean tracked tree' };
+  return embeddedFreshness(rootDir, meta.embedded_git_heads)
+    ?? { state: 'FRESH', detail: 'matches git HEAD with a clean tracked tree' };
+}
+
+/** Null when every recorded embedded repository still matches; otherwise the verdict. */
+function embeddedFreshness(rootDir: string, recorded: unknown): FreshnessReport | null {
+  if (recorded === undefined || recorded === null) {
+    return { state: 'UNKNOWN', detail: 'embedded repository state not recorded; run "afyx-graph sync"' };
+  }
+  if (typeof recorded !== 'object' || Array.isArray(recorded)) {
+    return { state: 'INVALID', detail: 'freshness.json has malformed embedded repository state' };
+  }
+  const entries = Object.entries(recorded as Record<string, unknown>);
+  for (const [prefix, head] of entries) {
+    if (typeof head !== 'string' || !prefix.endsWith('/') || path.isAbsolute(prefix) || prefix.split('/').includes('..')) {
+      return { state: 'INVALID', detail: 'freshness.json has malformed embedded repository state' };
+    }
+  }
+  for (const [prefix, head] of entries as Array<[string, string]>) {
+    const dir = path.join(rootDir, prefix);
+    if (!fs.existsSync(path.join(dir, '.git'))) {
+      return { state: 'STALE', detail: `embedded repository ${prefix} was removed or moved since the last index` };
+    }
+    if ((currentGitHead(dir) ?? '') !== head) {
+      return { state: 'STALE', detail: `git HEAD of embedded repository ${prefix} changed since the last index` };
+    }
+    const clean = isTrackedTreeClean(dir);
+    if (clean === null) return { state: 'UNKNOWN', detail: `git could not report the working tree state of ${prefix}` };
+    if (!clean) return { state: 'STALE', detail: `tracked files in embedded repository ${prefix} changed since the last index` };
+  }
+  return null;
 }

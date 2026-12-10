@@ -44,17 +44,20 @@ Doctor bersifat read-only dan tidak pernah membuka database Afyx Graph. Freshnes
 |---|---|
 | `MISSING` | tidak ada database pada state efektif (`.afyx-graph/` atau binding eksternal) |
 | `INVALID` | database bukan berkas SQLite, atau `freshness.json` rusak |
-| `FRESH` | `git_head` tercatat sama dengan HEAD, tracked tree bersih, dan index dibangun dari tree bersih |
-| `STALE` | HEAD berubah, tracked file berubah, atau index dibangun dari edit yang belum di-commit |
-| `UNKNOWN` | metadata index belum tercatat, atau project bukan git working tree |
+| `FRESH` | `git_head` dan setiap HEAD repo tertanam tercatat sama dengan sekarang, tracked tree bersih, dan index dibangun dari tree bersih |
+| `STALE` | HEAD root atau repo tertanam berubah, tracked file berubah, repo tertanam tercatat hilang/pindah, atau index dibangun dari edit yang belum di-commit |
+| `UNKNOWN` | metadata index belum tercatat, state repo tertanam belum tercatat, atau project bukan git working tree |
 
 Afyx Graph menulis `freshness.json` pada state efektif setelah setiap index atau sync yang berhasil, dan `afyx-graph status` (teks maupun `--json`) melaporkan state yang sama dengan aturan yang sama ([`src/freshness.ts`](../afyx-graph/engine/src/freshness.ts)):
 
 ```json
-{ "schema_version": 1, "indexed_at": "2026-01-01T00:00:00.000Z", "git_head": "<sha atau null>", "tracked_clean": true }
+{ "schema_version": 1, "indexed_at": "2026-01-01T00:00:00.000Z", "git_head": "<sha atau null>", "tracked_clean": true,
+  "embedded_git_heads": { "<root-repo-tertanam>/": "<sha atau string kosong>" } }
 ```
 
 `FRESH` mensyaratkan HEAD sama, tracked tree bersih sekarang, dan `tracked_clean: true` (index dibangun dari tree yang bersih). Index yang dibangun dari edit yang belum di-commit dilaporkan `STALE`, karena isinya tidak dapat dibuktikan cocok dengan commit mana pun.
+
+`git_head` dan `embedded_git_heads` adalah commit yang menjadi sumber index, diambil sebelum berkas dibaca. `embedded_git_heads` mencatat commit setiap repo git tertanam di dalam project (string kosong untuk repo tanpa commit). Sidecar tanpa field ini ditulis oleh rilis lama dan tidak membuktikan apa pun tentang repo tertanam, sehingga dilaporkan `UNKNOWN` sampai sync berikutnya menulis ulang. `pendingChanges` pada `afyx-graph status` memakai commit tercatat yang sama di metadata index: perubahan yang di-commit, di-checkout, atau di-reset di dalam repo tertanam terhitung sebagai pending meskipun watcher tidak berjalan.
 
 ## Deteksi konteks project
 

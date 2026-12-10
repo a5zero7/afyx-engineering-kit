@@ -1297,7 +1297,15 @@ interface GitChanges {
   modified: string[];  // M, MM, AM — files to re-hash + re-index
   added: string[];     // ?? — new untracked files to index
   deleted: string[];   // D — files to remove from DB
+  /** Project-relative, trailing-slashed roots of the embedded repos whose status was read. */
+  repos: string[];
 }
+
+/**
+ * The commit each embedded repo was indexed at, keyed by its project-relative,
+ * trailing-slashed root; `''` for a repo that had no commits yet. (AFYX-427)
+ */
+export type EmbeddedRepoStamps = Readonly<Record<string, string>>;
 
 /**
  * Use `git status` to detect changed files instead of scanning every file.
@@ -1309,11 +1317,15 @@ interface GitChanges {
  * directories opted in via `afyx-graph.json` `includeIgnored` (#622, #699) —
  * running `git status` inside each, so changes in a multi-repo workspace sync
  * without a full rescan. By default a gitignored dir is left alone, matching the
- * full-index scan (#970, #976). Deleting an ENTIRE embedded repo dir is the one
- * case this cannot see (the child status that would report the deletions is gone
- * with it); a full `afyx-graph index` reconciles that.
+ * full-index scan (#970, #976).
+ *
+ * `repoStamps` does for each embedded repo what `sinceCommit` does for the root:
+ * it adds what was committed there since the index, which `git status` cannot
+ * see. With stamps, an embedded repo the index holds no commit for, one that
+ * gained its first commit, or a recorded repo whose `.git` is gone (moved or
+ * deleted) returns null, so the caller rescans in full. (AFYX-427)
  */
-export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null): GitChanges | null {
+export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null, repoStamps?: EmbeddedRepoStamps | null): GitChanges | null {
   try {
     // `git status` only ever describes the WORKING TREE, so a change that has
     // been committed leaves no entry and never enters the candidate set — the
@@ -1323,11 +1335,17 @@ export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null)
     // date at — adds the other half: what has been committed since. Callers
     // that hold no such stamp still get exactly what they always did, the
     // working-tree changes.
-    const changes: GitChanges = { modified: [], added: [], deleted: [] };
+    const changes: GitChanges = { modified: [], added: [], deleted: [], repos: [] };
     // Custom extension → language overrides from the project's afyx-graph.json,
     // so change detection sees the same custom-extension files the full index does.
     const overrides = loadExtensionOverrides(rootDir);
-    collectGitStatus(rootDir, '', changes, overrides, loadIncludeIgnoredMatcher(rootDir), loadExcludeMatcher(rootDir), sinceCommit ?? undefined);
+    collectGitStatus(rootDir, '', changes, overrides, loadIncludeIgnoredMatcher(rootDir), loadExcludeMatcher(rootDir), sinceCommit ?? undefined, repoStamps ?? undefined);
+    if (repoStamps) {
+      const visited = new Set(changes.repos);
+      for (const prefix of Object.keys(repoStamps)) {
+        if (!visited.has(prefix) && !fs.existsSync(path.join(rootDir, prefix, '.git'))) return null;
+      }
+    }
     return changes;
   } catch {
     return null;
@@ -1341,6 +1359,17 @@ export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null)
  * about the tree; failed file paths remain explicit retry candidates. (#1829)
  */
 export const INDEXED_AT_COMMIT_KEY = 'indexed_at_commit';
+
+/** What an index or sync is built from, captured before any file is read. */
+export interface GitIndexSnapshot {
+  head: string;
+  stamp: string;
+  dirty: string[] | null;
+  /** Embedded repo commits this write records; null when unknown (AFYX-427). */
+  repos: EmbeddedRepoStamps | null;
+  /** No tracked source change in the root or an embedded repo when capture began. */
+  trackedClean: boolean;
+}
 
 /** HEAD's commit sha, or null in a non-git repo or one with no commits yet. */
 export function getGitHeadSha(rootDir: string): string | null {
@@ -1399,7 +1428,20 @@ export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null
   }
 }
 
-function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, overrides?: Record<string, Language>, includeIgnored: AfyxIgnoreMatcher | null = null, exclude: AfyxIgnoreMatcher | null = null, sinceCommit?: string): void {
+/**
+ * The commit to diff an embedded repo from: its stamp. Throws, so the caller
+ * rescans in full, when there is none or the repo gained its first commit since.
+ */
+function embeddedSinceCommit(repoDir: string, prefix: string, stamps: EmbeddedRepoStamps): string | undefined {
+  const stamp = Object.prototype.hasOwnProperty.call(stamps, prefix) ? stamps[prefix] : undefined;
+  if (typeof stamp !== 'string') throw new Error(`no indexed commit for embedded repository ${prefix}`);
+  if (stamp) return stamp;
+  if (getGitHeadSha(repoDir) !== null) throw new Error(`embedded repository ${prefix} gained commits since it was indexed`);
+  return undefined; // still no commits: git status lists every file
+}
+
+function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, overrides?: Record<string, Language>, includeIgnored: AfyxIgnoreMatcher | null = null, exclude: AfyxIgnoreMatcher | null = null, sinceCommit?: string, repoStamps?: EmbeddedRepoStamps): void {
+  if (prefix) out.repos.push(prefix);
   const output = execFileSync(
     'git',
     // `-uall` lists individual untracked files instead of collapsing an
@@ -1477,8 +1519,8 @@ function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, over
   // Committed but unindexed: everything between the commit this index was last
   // brought up to date at and HEAD. `git status` cannot see these — committing
   // is precisely what removes a file from its output — so without this pass a
-  // `git commit` makes a real pending change read as zero (#1829). The stamp
-  // belongs to the ROOT repo, so the embedded-repo recursion below passes none.
+  // `git commit` makes a real pending change read as zero (#1829). An embedded
+  // repo diffs from its own stamp (AFYX-427).
   if (sinceCommit) {
     const fields = gitCommittedChangesSince(repoDir, sinceCommit);
     for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -1490,14 +1532,16 @@ function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, over
   // nested deeper). Gitignored dirs are walked only for the directories the
   // project opted in via `includeIgnored`; by default `.gitignore` is respected
   // and they are left alone (#970, #976), mirroring the full-index scan.
+  const embedded = (rel: string): void => {
+    const childDir = path.join(repoDir, rel);
+    const childPrefix = prefix + rel;
+    const since = repoStamps ? embeddedSinceCommit(childDir, childPrefix, repoStamps) : undefined;
+    collectGitStatus(childDir, childPrefix, out, overrides, includeIgnored, exclude, since, repoStamps);
+  };
   for (const rel of untrackedDirs) {
-    for (const repoRel of findNestedGitRepos(path.join(repoDir, rel), rel)) {
-      collectGitStatus(path.join(repoDir, repoRel), prefix + repoRel, out, overrides, includeIgnored, exclude);
-    }
+    for (const repoRel of findNestedGitRepos(path.join(repoDir, rel), rel)) embedded(repoRel);
   }
-  for (const rel of findIgnoredEmbeddedRepos(repoDir, includeIgnored, prefix)) {
-    collectGitStatus(path.join(repoDir, rel), prefix + rel, out, overrides, includeIgnored, exclude);
-  }
+  for (const rel of findIgnoredEmbeddedRepos(repoDir, includeIgnored, prefix)) embedded(rel);
 }
 
 /**
@@ -2999,37 +3043,56 @@ export class ExtractionOrchestrator {
     };
   }
 
-  private indexedDirtyPaths(stamp: string | null): string[] | null {
+  /**
+   * The persisted git index state, valid only for `stamp`. `repos` holds the
+   * embedded repos' commits (AFYX-427); null when absent (an index written
+   * before they were recorded) or malformed, which never counts as fresh.
+   */
+  private indexedGitState(stamp: string | null): { paths: string[]; repos: EmbeddedRepoStamps | null } | null {
     try {
       const state = JSON.parse(this.queries.getMetadata('indexed_dirty_paths') ?? 'null');
       if (!state || state.commit !== (stamp ?? '') || !Array.isArray(state.paths)) return null;
-      if (!state.paths.every((p: unknown) => typeof p === 'string' && p.length > 0 &&
-        !path.isAbsolute(p) && !p.split('/').includes('..'))) return null;
-      return state.paths;
+      const safeRel = (p: unknown): p is string => typeof p === 'string' && p.length > 0 &&
+        !path.isAbsolute(p) && !p.split('/').includes('..');
+      if (!state.paths.every(safeRel)) return null;
+      const repos = state.repos;
+      const validRepos = repos && typeof repos === 'object' && !Array.isArray(repos) &&
+        Object.entries(repos).every(([prefix, head]) => safeRel(prefix) && prefix.endsWith('/') &&
+          typeof head === 'string' && /^([0-9a-f]{40}|[0-9a-f]{64})?$/.test(head));
+      return { paths: state.paths, repos: validRepos ? repos as EmbeddedRepoStamps : null };
     } catch { return null; }
   }
 
+  /** The commit HEAD of each embedded repo right now; `''` for one with no commits. */
+  private embeddedRepoHeads(prefixes: readonly string[]): Record<string, string> {
+    return Object.fromEntries(prefixes.map((prefix) => [prefix, getGitHeadSha(path.join(this.rootDir, prefix)) ?? '']));
+  }
+
   /** Capture before file reads. In-flight/failed full writes must not claim freshness. */
-  beginGitIndexState(full: boolean): { head: string; stamp: string; dirty: string[] | null } {
+  beginGitIndexState(full: boolean): GitIndexSnapshot {
     const head = getGitHeadSha(this.rootDir) ?? '';
     const stamp = this.queries.getMetadata(INDEXED_AT_COMMIT_KEY) ?? '';
-    const prior = this.indexedDirtyPaths(stamp);
+    const prior = this.indexedGitState(stamp);
     const status = getGitChangedFiles(this.rootDir);
     const dirty = status ? [...new Set([
-      ...(full ? [] : prior ?? []), ...status.added, ...status.modified, ...status.deleted,
+      ...(full ? [] : prior?.paths ?? []), ...status.added, ...status.modified, ...status.deleted,
     ])] : null;
+    // A full write records each embedded repo's commit as of now, before any
+    // file is read; a scoped write keeps the recorded ones (AFYX-427).
+    const repos = full ? (status ? this.embeddedRepoHeads(status.repos) : null) : prior?.repos ?? null;
+    const trackedClean = status !== null && status.modified.length === 0 && status.deleted.length === 0;
     if (full || prior === null || dirty === null) {
       this.queries.setMetadata(INDEXED_AT_COMMIT_KEY, '');
       this.queries.setMetadata('indexed_dirty_paths', '');
     } else {
       // Scoped writes leave the commit alone and retain dirty paths before the
       // first write, so a crash cannot forget an indexed uncommitted edit.
-      this.queries.setMetadata('indexed_dirty_paths', JSON.stringify({ commit: stamp, paths: dirty }));
+      this.queries.setMetadata('indexed_dirty_paths', JSON.stringify({ commit: stamp, paths: dirty, ...(repos ? { repos } : {}) }));
     }
-    return { head, stamp, dirty };
+    return { head, stamp, dirty, repos, trackedClean };
   }
 
-  finishGitIndexState(snapshot: { head: string; stamp: string; dirty: string[] | null }, full: boolean, retries: string[] = []): void {
+  finishGitIndexState(snapshot: GitIndexSnapshot, full: boolean, retries: string[] = []): void {
     if (!snapshot.dirty) return;
     const commit = full ? snapshot.head : snapshot.stamp;
     const paths = (retries.length === 0 && !full)
@@ -3040,10 +3103,19 @@ export class ExtractionOrchestrator {
             ? [...new Set([...snapshot.dirty!, ...after.added, ...after.modified, ...after.deleted, ...retries])].sort()
             : snapshot.dirty!.slice().sort();
         })();
+    // Embedded commits were captured before any file was read. A repo that
+    // moves on during the write is caught next time by diffing from them.
+    const repos = snapshot.repos;
     // The embedded commit makes a torn pair fail closed: readers reject a dirty
     // set that doesn't match the separately stored commit. Write the set first.
-    this.queries.setMetadata('indexed_dirty_paths', JSON.stringify({ commit, paths }));
+    this.queries.setMetadata('indexed_dirty_paths', JSON.stringify({ commit, paths, ...(repos ? { repos } : {}) }));
     if (full) this.queries.setMetadata(INDEXED_AT_COMMIT_KEY, commit);
+  }
+
+  /** The embedded repos' recorded commits, or null when none are recorded for the current stamp. */
+  getEmbeddedRepoStamps(): EmbeddedRepoStamps | null {
+    try { return this.indexedGitState(this.queries.getMetadata(INDEXED_AT_COMMIT_KEY) ?? null)?.repos ?? null; }
+    catch { return null; }
   }
 
   /**
@@ -3061,9 +3133,12 @@ export class ExtractionOrchestrator {
     // full index writes the stamp. (#1829)
     let sinceCommit: string | null = null;
     try { sinceCommit = this.queries.getMetadata(INDEXED_AT_COMMIT_KEY) ?? null; } catch { /* advisory */ }
-    const dirtyPaths = this.indexedDirtyPaths(sinceCommit);
+    const state = this.indexedGitState(sinceCommit);
+    const dirtyPaths = state?.paths ?? null;
+    // Embedded repos diff from their own recorded commits. An index without
+    // them stamps none, so any embedded repo forces the full scan (AFYX-427).
     const gitChanges = dirtyPaths !== null && canTrustGitFastPath(this.rootDir, sinceCommit)
-      ? getGitChangedFiles(this.rootDir, sinceCommit)
+      ? getGitChangedFiles(this.rootDir, sinceCommit, state?.repos ?? {})
       : null;
 
     if (gitChanges) {

@@ -131,11 +131,15 @@ structurally indexed content.
 Embedded git repositories inside an indexed project: a running watcher ignores
 git's own metadata inside every `.git` (lock files, refs, objects) and reacts
 only to working-tree files, the removal of an embedded `.git` entry, and the
-scope files `info/exclude` and `config`. Known limitation: a commit, checkout,
-reset, or branch switch inside an embedded repository made while no watcher
-runs can still report `pendingChanges` as `CURRENT`, because the recorded
-commit identity covers only the root repository. Run `afyx-graph sync` after
-such changes until per-repository identity is tracked.
+scope files `info/exclude` and `config`. Every index and full sync records the commit
+of each embedded repository next to the root commit, so a commit, checkout,
+reset, or branch switch made inside one while no watcher runs is reported as
+pending, and `freshness` turns `STALE`. An index written by an earlier release
+holds no such commits: it is checked by a full scan, and its freshness reads
+`UNKNOWN`, until the next ordinary `afyx-graph sync` records them. Known
+limitations: an embedded repository tracked by the parent as a gitlink is not
+covered by this check, and changing an embedded repository's exclude rules
+while no watcher runs is reconciled only by the next full sync.
 
 Troubleshooting:
 
