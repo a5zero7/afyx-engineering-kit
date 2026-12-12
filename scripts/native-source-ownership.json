@@ -3346,7 +3346,7 @@
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7c3250887af19db8c65ed926f574fe73cbf220eedfe4bbe49d0a0146093c346a",
+      "reviewedSha256": "6246f6e34328e31f3f28c72f82411466e01ad8070ae2a4bce1a5c62e2dbb24b9",
       "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
       "sha256": "92004228e2d609e3143fcb520ed27a4123f797b51552718e52ab64b649eeb8b1"
     },
