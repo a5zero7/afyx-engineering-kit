@@ -860,19 +860,55 @@ function getBuiltinLazyAdapter(componentId, capability) {
         return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
       if (cap === 'afyx-work-ledger' || req.taskType === 'work-ledger') {
+        const payload = req.payload;
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          throw new TypeError('LEDGER_PAYLOAD_INVALID: Work Ledger requires an object payload.');
+        }
+        const { action, ledgerId, taskObjective, failureCheck } = payload;
+        if (Object.hasOwn(payload, 'action') && action !== 'record' && action !== 'resume') {
+          throw new TypeError('LEDGER_ACTION_UNSUPPORTED: Work Ledger action must be record or resume.');
+        }
+        const nonempty = (value) => typeof value === 'string' && value.trim().length > 0;
+        if (!nonempty(ledgerId)) throw new TypeError('LEDGER_ID_REQUIRED: Work Ledger requires a non-empty ledgerId.');
+
+        const hasCheck = Object.hasOwn(payload, 'failureCheck');
+        const keys = Object.keys(payload);
+        if ((hasCheck && (action !== undefined || keys.some((key) => !['ledgerId', 'taskObjective', 'failureCheck'].includes(key)))) ||
+            (action === 'resume' && keys.some((key) => !['action', 'ledgerId'].includes(key)))) {
+          throw new TypeError('LEDGER_ACTION_CONFLICT: Resume and failureCheck cannot be combined with a write.');
+        }
+        if (hasCheck && (!failureCheck || typeof failureCheck !== 'object' || Array.isArray(failureCheck) ||
+            (Object.hasOwn(payload, 'taskObjective') && !nonempty(taskObjective)) ||
+            !nonempty(failureCheck.operation) || !nonempty(failureCheck.normalizedError) ||
+            ['sourceDigest', 'envIdentity'].some((key) => Object.hasOwn(failureCheck, key) && typeof failureCheck[key] !== 'string') ||
+            (Object.hasOwn(failureCheck, 'retryable') && typeof failureCheck.retryable !== 'boolean'))) {
+          throw new TypeError('LEDGER_FAILURE_CHECK_INVALID: Supply an operation, normalizedError and correctly typed fingerprint fields.');
+        }
+        if (!hasCheck && action !== 'resume') {
+          const invalidArray = (key, validItem) => Object.hasOwn(payload, key) &&
+            (!Array.isArray(payload[key]) || Array.from(payload[key]).some((item) => !validItem(item)));
+          const isObject = (item) => Boolean(item) && typeof item === 'object' && !Array.isArray(item);
+          const isString = (item) => typeof item === 'string';
+          if (!nonempty(taskObjective) ||
+              ['affectedFiles', 'completedRequirements', 'outstandingRequirements'].some((key) => invalidArray(key, isString)) ||
+              ['decisions', 'evidence'].some((key) => invalidArray(key, (item) => isString(item) || isObject(item))) ||
+              (Object.hasOwn(payload, 'failure') && !isObject(payload.failure)) ||
+              (Object.hasOwn(payload, 'verificationState') && !['PENDING', 'VERIFIED', 'FAILED'].includes(payload.verificationState))) {
+            throw new TypeError('LEDGER_RECORD_INVALID: Supply a taskObjective and correctly typed record fields.');
+          }
+        }
+
         const { WorkLedger } = await importContextModule('work-ledger.js');
         const ledger = new WorkLedger(workspace);
-        const payload = typeof req.payload === 'object' && req.payload ? req.payload : { ledgerId: req.taskId, taskObjective: req.intent };
-        if (payload.failureCheck && payload.ledgerId) {
-          const retryCheck = ledger.shouldRetryFailure(payload.ledgerId, payload.failureCheck);
+        if (hasCheck) {
+          const retryCheck = ledger.shouldRetryFailure(ledgerId, failureCheck);
           if (!retryCheck.allow) {
             return { status: 'FAILED', reason: 'ANTI_LOOP_IDENTICAL_FAILURE', output: retryCheck, evidence: compactEvidenceRef(cap, retryCheck) };
           }
+          return { status: 'SUCCESS', output: retryCheck, evidence: compactEvidenceRef(cap, retryCheck) };
         }
-        if (payload.action === 'resume' && payload.ledgerId) {
-          const resume = ledger.getResumeState(payload.ledgerId);
-          const applicability = ledger.verifyEvidenceApplicability(payload.ledgerId);
-          const out = { resume, applicability };
+        if (action === 'resume') {
+          const out = ledger.resumeWithApplicability(ledgerId);
           return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
         }
         const record = ledger.recordEntry(payload);

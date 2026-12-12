@@ -2803,8 +2803,8 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "02a411112f8a44607a2e40fbc5555cd0f2c79230bc3e647d1f48107f05a8d385",
-      "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it"
+      "reviewedSha256": "b4d9ad407cdab39a7aba64150e1dcb725d02a3e31603c61185f6a2660a26f57f",
+      "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it | T05: Explicit Work Ledger dispatch with mutation-free failure checks."
     },
     {
       "path": "scripts/afyx-claude-desktop.mjs",
