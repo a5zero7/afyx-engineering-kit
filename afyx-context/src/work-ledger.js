@@ -8,11 +8,11 @@
  * - Atomic file writes, deterministic receipt generation, idempotent updates.
  */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { sha256Bytes as sha256 } from './artifact-lineage.js';
 import { StateCoordinator } from './coordination.js';
-import { checkPathContainment } from './path-containment.js';
+import { canonicalizePath, checkPathContainment } from './path-containment.js';
 import { redactSensitiveRecord, redactSensitiveText } from './privacy.js';
 import { atomicText } from './storage.js';
 
@@ -23,10 +23,15 @@ function sanitizeText(value) {
   return typeof value === 'string' ? redactSensitiveText(value) : '';
 }
 
-function canonicalize(root) {
-  if (typeof root !== 'string' || !root.trim()) return null;
-  const resolved = resolve(root);
-  try { return existsSync(resolved) ? realpathSync(resolved) : resolved; } catch { return resolved; }
+function canonicalWorkspace(root) {
+  if (typeof root !== 'string' || !isAbsolute(root)) return null;
+  if (process.platform === 'win32' && !/^(?:[a-z]:[\\/]|[\\/]{2})/i.test(root)) return null;
+  try {
+    const canonical = canonicalizePath(root);
+    return statSync(canonical).isDirectory() ? canonical : null;
+  } catch {
+    return null;
+  }
 }
 
 const sanitizeRecord = redactSensitiveRecord;
@@ -96,13 +101,15 @@ export class WorkLedger {
       throw new TypeError('ledgerId and taskObjective are required.');
     }
 
+    const workspaceRoot = canonicalWorkspace(this.workspaceRoot);
+    if (!workspaceRoot) throw new Error('LEDGER_WORKSPACE_UNVERIFIABLE');
     this._ensureDir();
     const stateDir = realpathSync(this.ledgerDir);
     const lock = new StateCoordinator({ stateDir, ownerHash: sha256(stateDir) });
-    return lock.withLock(() => this._recordEntry(params, options));
+    return lock.withLock(() => this._recordEntry(params, options, workspaceRoot));
   }
 
-  _recordEntry(params, options = {}) {
+  _recordEntry(params, options, workspaceRoot) {
     const filePath = this._getLedgerPath(params.ledgerId);
     const existing = this.getLedger(params.ledgerId);
 
@@ -253,9 +260,9 @@ export class WorkLedger {
     const record = sanitizeRecord({
       contract: WORK_LEDGER_CONTRACT,
       ledgerId: params.ledgerId,
-      workspace: {
-        root: this.workspaceRoot.replace(/\\/g, '/'),
-        name: basename(this.workspaceRoot),
+      workspace: existing?.workspace ?? {
+        root: workspaceRoot.replace(/\\/g, '/'),
+        name: basename(workspaceRoot),
       },
       taskObjective: sanitizeText(params.taskObjective),
       scope: sanitizeText(params.scope || 'universal'),
@@ -287,11 +294,15 @@ export class WorkLedger {
    * @returns {object|null}
    */
   getLedger(ledgerId) {
+    const directory = lstatSync(this.ledgerDir, { throwIfNoEntry: false });
+    if (!directory) return null;
+    if (!directory.isDirectory() || directory.isSymbolicLink()) throw new Error('LEDGER_DIRECTORY_UNSAFE');
     let filePath = this._getLedgerPath(ledgerId);
     let stat;
     try { stat = lstatSync(filePath); } catch (error) {
       if (error.code === 'ENOENT') {
         const legacyPath = this._getLegacyLedgerPath(ledgerId);
+        if (legacyPath === filePath) return null;
         try {
           stat = lstatSync(legacyPath);
           filePath = legacyPath;
@@ -312,6 +323,10 @@ export class WorkLedger {
       throw new Error('LEDGER_CORRUPTED');
     }
     if (record.ledgerId !== ledgerId) return null;
+    const recordedRoot = canonicalWorkspace(record.workspace?.root);
+    const activeRoot = canonicalWorkspace(this.workspaceRoot);
+    if (!recordedRoot || !activeRoot) throw new Error('LEDGER_WORKSPACE_UNVERIFIABLE');
+    if (recordedRoot !== activeRoot) throw new Error('LEDGER_FOREIGN_WORKSPACE');
     return record;
   }
 
@@ -334,7 +349,8 @@ export class WorkLedger {
       completed: ledger.completedRequirements || [],
       outstanding: ledger.outstandingRequirements || [],
     }));
-    const workspaceRoot = ledger.workspace?.root ? canonicalize(ledger.workspace.root) : this.workspaceRoot;
+    const workspaceRoot = canonicalWorkspace(ledger.workspace.root);
+    if (!workspaceRoot) throw new Error('LEDGER_WORKSPACE_UNVERIFIABLE');
     const payload = JSON.stringify({
       ledgerId: ledger.ledgerId,
       workspace: ledger.workspace,
@@ -405,14 +421,15 @@ export class WorkLedger {
     if (!fieldsMatch) {
       return { integrityValid: false, historicalIntegrity: false, provenanceBound: false, verifiedAcceptance: false, classification: 'FIELD_MISMATCH' };
     }
+    const payloadRoot = canonicalWorkspace(payload.workspaceRoot);
+    const embeddedRoot = payload.workspace === undefined ? payloadRoot : canonicalWorkspace(payload.workspace?.root);
+    const expectedRoot = canonicalWorkspace(options.expectedWorkspaceRoot);
+    const expectedMatches = options.expectedWorkspaceRoot === undefined || (expectedRoot && payloadRoot === expectedRoot);
     let provenanceBound = false;
     let staleOrMutated = false;
     if (ledger) {
-      const ledgerRoot = ledger.workspace?.root ? canonicalize(ledger.workspace.root) : null;
-      const expectedRoot = options.expectedWorkspaceRoot ? canonicalize(options.expectedWorkspaceRoot) : null;
-      const rootMatches = (!payload.workspaceRoot || !ledgerRoot || payload.workspaceRoot === ledgerRoot)
-        && (!expectedRoot || !payload.workspaceRoot || payload.workspaceRoot === expectedRoot)
-        && (!expectedRoot || !ledgerRoot || ledgerRoot === expectedRoot);
+      const ledgerRoot = canonicalWorkspace(ledger.workspace?.root);
+      const rootMatches = payloadRoot && embeddedRoot === payloadRoot && ledgerRoot === payloadRoot && expectedMatches;
       const filesDigestMatches = !payload.affectedFilesDigest
         || payload.affectedFilesDigest === sha256(JSON.stringify(ledger.affectedFiles || []));
       const reqDigestMatches = !payload.requirementsDigest
@@ -435,10 +452,8 @@ export class WorkLedger {
         payload.evidenceDigest === sha256(JSON.stringify(ledger.evidence))
       );
       staleOrMutated = !provenanceBound;
-    } else if (options.expectedWorkspaceRoot && payload.workspaceRoot) {
-      if (payload.workspaceRoot !== canonicalize(options.expectedWorkspaceRoot)) {
-        return { integrityValid: true, historicalIntegrity: true, provenanceBound: false, verifiedAcceptance: false, classification: 'FOREIGN_WORKSPACE' };
-      }
+    } else if (expectedRoot && payloadRoot && !expectedMatches) {
+      return { integrityValid: true, historicalIntegrity: true, provenanceBound: false, verifiedAcceptance: false, classification: 'FOREIGN_WORKSPACE' };
     }
     const revoked = ledger?.verificationState === 'REVOKED' || payload.verificationState === 'REVOKED';
     const verifiedAcceptance = !revoked && provenanceBound && payload.verificationState === 'VERIFIED' && payload.evidenceTier === 'VERIFIED_ACCEPTANCE';
@@ -469,7 +484,16 @@ export class WorkLedger {
 
   /** Returns cross-session resume state for a ledger entry. */
   getResumeState(ledgerId) {
+    return this._resumeState(this.getLedger(ledgerId));
+  }
+
+  /** Uses one validated ledger snapshot for both resume and evidence applicability. */
+  resumeWithApplicability(ledgerId) {
     const ledger = this.getLedger(ledgerId);
+    return { resume: this._resumeState(ledger), applicability: this._evidenceApplicability(ledger) };
+  }
+
+  _resumeState(ledger) {
     if (!ledger) return null;
     const outstanding = Array.isArray(ledger.outstandingRequirements) ? ledger.outstandingRequirements : [];
     const completed = Array.isArray(ledger.completedRequirements) ? ledger.completedRequirements : [];
@@ -489,7 +513,10 @@ export class WorkLedger {
 
   /** Checks whether recorded file evidence is still applicable against current disk files. */
   verifyEvidenceApplicability(ledgerId) {
-    const ledger = this.getLedger(ledgerId);
+    return this._evidenceApplicability(this.getLedger(ledgerId));
+  }
+
+  _evidenceApplicability(ledger) {
     if (!ledger) return { applicable: false, reason: 'LEDGER_NOT_FOUND', changedFiles: [] };
     const changedFiles = [];
     for (const file of ledger.affectedFiles || []) {
@@ -499,15 +526,15 @@ export class WorkLedger {
         continue;
       }
       const current = hashFileContent(target.canonicalPath);
-      if (current.sha256 !== file.sha256) changedFiles.push(file.path);
+      if (current?.sha256 !== file.sha256) changedFiles.push(file.path);
     }
     return { applicable: changedFiles.length === 0, reason: changedFiles.length === 0 ? 'EVIDENCE_CURRENT' : 'SOURCE_CHANGED', changedFiles };
   }
 
   /** Anti-loop policy: blocks identical non-retryable failures when conditions have not changed. */
   shouldRetryFailure(ledgerId, { operation = 'unknown', normalizedError = 'UNKNOWN_ERROR', sourceDigest = '', envIdentity = '', retryable = false } = {}) {
-    if (retryable === true) return { allow: true, reason: 'TRANSIENT_RETRYABLE' };
     const ledger = this.getLedger(ledgerId);
+    if (retryable === true) return { allow: true, reason: 'TRANSIENT_RETRYABLE' };
     if (!ledger || !Array.isArray(ledger.failedApproaches)) return { allow: true, reason: 'NO_PRIOR_FAILURE' };
     const fingerprint = sha256(JSON.stringify({ ledgerId, operation, normalizedError, sourceDigest, envIdentity }));
     const hit = ledger.failedApproaches.find((f) => f.fingerprint === fingerprint);

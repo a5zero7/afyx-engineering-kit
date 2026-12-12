@@ -180,3 +180,14 @@ Indexed workspace navigation uses the physical workspace root and returns
 stable workspace-relative paths. Symlinks that escape the authorized root
 are refused. See the [component guide](../docs/COMPONENTS.md#afyx-context-engine)
 for installation and recovery. Host-level activation remains opt-in.
+### Work Ledger workspace binding and actions
+
+Work Ledger verifies the stored project root against the active project's canonical directory before returning or updating state. Valid path aliases that resolve to the same project are supported. Custom ledger directories and legacy filenames still require a verifiable workspace identity. Records bound to another project fail with `LEDGER_FOREIGN_WORKSPACE`. Missing, malformed or unresolved roots fail with `LEDGER_WORKSPACE_UNVERIFIABLE`. A copied or relocated ledger needs an explicit provenance-preserving migration before reuse. A receipt may retain historical digest integrity even when its workspace provenance cannot be established.
+
+For the `afyx-work-ledger` capability in `afyx_workflow`, supply an object payload with a non-empty `ledgerId`.
+
+- Record with `action: "record"` or no action, a `taskObjective`, and the record fields.
+- Resume with `action: "resume"` and the ledger ID. The response contains resume state and evidence applicability from one ledger snapshot.
+- Check a retry with no action and a `failureCheck` object containing `operation` and `normalizedError`. Optional fingerprint inputs are `sourceDigest`, `envIdentity`, and `retryable`. A legacy `taskObjective` on the check is accepted for compatibility. The check returns the retry decision without writing a ledger or creating a receipt. An identical non-retryable failure returns `ANTI_LOOP_IDENTICAL_FAILURE`.
+
+To record after an allowed check, submit a separate record request.
