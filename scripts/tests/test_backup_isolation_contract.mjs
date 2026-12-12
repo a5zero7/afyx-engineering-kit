@@ -115,7 +115,8 @@ function aliasedEscape(t) {
 
 function driveRootTemp(t) {
   const home = withTempHome(t);
-  const root = resolve(home).slice(0, resolve(home).length - resolve(home).replace(/^([A-Za-z]:)?[\/]/, '').length);
+  // Both separators: with only '/', a Windows path never matched and TEMP became empty.
+  const root = resolve(home).slice(0, resolve(home).length - resolve(home).replace(/^([A-Za-z]:)?[\\/]/, '').length);
   return { USERPROFILE: home, HOME: home, TEMP: root, TMP: root, TMPDIR: root };
 }
 
@@ -140,10 +141,13 @@ test('C1 PowerShell resolver: identity comparison refuses aliased escapes and dr
   const modulePath = join(ROOT, 'scripts', 'lib', 'AfyxSkillLifecycle.psm1').replace(/'/g, "''");
   const { escape, inside } = aliasedEscape(t);
   const rooted = driveRootTemp(t);
+  // Containment: a PowerShell child that cannot use TEMP falls back to its working
+  // directory, so every probe runs from a disposable cwd and never from the repository.
+  const cwd = withTempHome(t);
   for (const shell of shells) {
     const probe = (env) => spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command',
       `$m = Import-Module '${modulePath}' -Force -PassThru -DisableNameChecking; & $m { Get-AfyxBackupRoot }`],
-    { encoding: 'utf8', env: cleanEnv({ AFYX_TEST_RUNNER: '1', ...env }) });
+    { encoding: 'utf8', cwd, env: cleanEnv({ AFYX_TEST_RUNNER: '1', ...env }) });
     const escaped = probe(escape);
     assert.notEqual(escaped.status, 0, `${shell}: junction spelled under TEMP but resolving outside it`);
     assert.match(escaped.stdout + escaped.stderr, /BACKUP_TEST_ISOLATION_REQUIRED/, shell);
