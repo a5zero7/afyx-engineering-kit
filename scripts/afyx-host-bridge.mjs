@@ -56,9 +56,7 @@ export async function invokeHostWorkflow({
   loadCapabilityDetails,
 } = {}) {
   const parsedTask = typeof task === 'string' ? JSON.parse(task) : task;
-  const graphSymbol = parsedTask?.payload?.symbol;
-  if (['callers', 'caller-analysis', 'impact', 'symbol-impact'].includes(parsedTask?.taskType) &&
-      graphSymbol !== undefined && (typeof graphSymbol !== 'string' || !graphSymbol.trim())) {
+  if (invalidGraphSymbol(parsedTask)) {
     throw new TypeError('INVALID_GRAPH_SYMBOL: task.payload.symbol must be a non-empty string');
   }
   const resolvedProjectRoot = resolve(projectRoot);
@@ -212,6 +210,23 @@ const MAX_CONCURRENT_REQUESTS = 4;
 const MAX_QUEUED_REQUESTS = 16;
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const SHUTDOWN_TIMEOUT_MS = 5000;
+
+const graphQueries = ['callers', 'caller-analysis', 'impact', 'symbol-impact'];
+function invalidGraphSymbol(task) {
+  const symbol = task?.payload?.symbol;
+  return graphQueries.includes(task?.taskType) && symbol !== undefined &&
+    (typeof symbol !== 'string' || !symbol.trim());
+}
+
+function invalidWorkflowField(task) {
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!object(task)) return 'task (required object)';
+  if (task.taskType !== undefined && typeof task.taskType !== 'string') return 'task.taskType';
+  if (graphQueries.includes(task.taskType) && task.payload !== undefined && !object(task.payload)) return 'task.payload';
+  if (invalidGraphSymbol(task)) return 'task.payload.symbol';
+  const text = task.payload?.taskText;
+  if (text !== undefined && (typeof text !== 'string' || !text.length || [...text].length > 65536)) return 'task.payload.taskText';
+}
 
 export function serveHostMcpBridge(serverOptions = {}) {
   const inputStream = serverOptions.input ?? process.stdin;
@@ -382,7 +397,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
                         },
                       },
                       allOf: [{
-                        if: { properties: { taskType: { enum: ['callers', 'caller-analysis', 'impact', 'symbol-impact'] } }, required: ['taskType'] },
+                    if: { properties: { taskType: { enum: graphQueries } }, required: ['taskType'] },
                         then: { properties: { payload: { type: 'object', properties: { symbol: { type: 'string', minLength: 1 } } } } },
                       }],
                     },
@@ -440,6 +455,11 @@ export function serveHostMcpBridge(serverOptions = {}) {
 
         try {
           const args = params.arguments || {};
+            const invalid = invalidWorkflowField(args.task);
+            if (invalid) {
+              sendResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid afyx_workflow parameter: ' + invalid } });
+              break;
+            }
           const effectiveProjectRoot = resolveMcpProjectRoot({
             pinnedProjectRoot: serverOptions.projectRoot,
             clientRoot: clientWorkspaceRoot,
