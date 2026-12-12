@@ -7,6 +7,8 @@ DISTRIBUTION_PRODUCT="$PACKAGE_ROOT/afyx-graph/engine/scripts/distribution-produ
 ARTIFACT_IDENTITY="$PACKAGE_ROOT/scripts/afyx-graph-artifact.mjs"
 RELEASE_ROOT="${AFYX_GRAPH_RELEASE_ROOT:-$PACKAGE_ROOT/afyx-graph/engine/release}"
 RUNTIME_ROOT="${AFYX_GRAPH_RUNTIME_ROOT:-$HOME/.afyx/graph}"
+while [[ "$RUNTIME_ROOT" == */ ]]; do RUNTIME_ROOT="${RUNTIME_ROOT%/}"; done
+[[ -n "$RUNTIME_ROOT" ]] || { printf 'Invalid Graph runtime root\n' >&2; exit 2; }
 RECOVERY_ROOT="${RUNTIME_ROOT}.afyx-old"
 BIN_DIR="${AFYX_GRAPH_BIN_DIR:-$HOME/.local/bin}"
 mode=install
@@ -223,6 +225,12 @@ graph_owned_at() {
 
 graph_owned() { graph_owned_at "$RUNTIME_ROOT"; }
 
+writer_lock="$RUNTIME_ROOT.afyx-updating"
+if [[ "$mode" != validate ]]; then
+  mkdir -p "$(dirname "$RUNTIME_ROOT")"
+  mkdir "$writer_lock" || { printf 'GRAPH_UPDATE_LOCKED\n' >&2; exit 1; }
+  trap 'rmdir "$writer_lock"' EXIT
+fi
 if [[ -e "$RECOVERY_ROOT" ]]; then
   if [[ -e "$RUNTIME_ROOT" ]]; then
     printf 'Interrupted Graph transaction is ambiguous: both %s and %s exist. Refusing to modify either path.\n' "$RUNTIME_ROOT" "$RECOVERY_ROOT" >&2
@@ -352,7 +360,7 @@ parent="$(dirname "$RUNTIME_ROOT")"
 mkdir -p "$parent"
 transaction="$(mktemp -d "$parent/.graph-stage.XXXXXX")"
 backup="$RECOVERY_ROOT"
-cleanup() { rm -rf -- "$transaction"; }
+cleanup() { rm -rf -- "$transaction"; rmdir "$writer_lock"; }
 trap cleanup EXIT
 
 if [[ -z "$archive_path" && -e "$PACKAGE_ROOT/.git" ]] && [[ "$(node "$PACKAGE_ROOT/scripts/afyx-runtime-drift.mjs" source afyx-graph)" == *+dirty ]]; then
@@ -485,6 +493,10 @@ cp "$transaction/prepared/current/metadata.json" "$transaction/prepared/metadata
 
 had_existing=false
 if [[ -e "$RUNTIME_ROOT" ]]; then mv "$RUNTIME_ROOT" "$backup"; had_existing=true; fi
+if "$had_existing" && ! node "$PACKAGE_ROOT/scripts/afyx-graph-quiescence.mjs" "$RUNTIME_ROOT"; then
+  mv "$backup" "$RUNTIME_ROOT"
+  exit 1
+fi
 if ! mv "$transaction/prepared" "$RUNTIME_ROOT"; then
   "$had_existing" && mv "$backup" "$RUNTIME_ROOT"
   exit 1

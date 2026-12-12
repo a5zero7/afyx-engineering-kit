@@ -38,6 +38,9 @@ $architecture = switch ($target) {
 }
 if ($target -ne 'win32-x64') { throw "Afyx Graph prebuilt runtime is unavailable for $target. Minimal and Recommended Kit presets remain available; consumer source compilation is disabled." }
 $assetName = "afyx-graph-$target.zip"
+$RuntimeRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RuntimeRoot)
+if ($RuntimeRoot -eq [IO.Path]::GetPathRoot($RuntimeRoot)) { throw 'Invalid Graph runtime root' }
+$RuntimeRoot = $RuntimeRoot.TrimEnd('\','/')
 $current = Join-Path $RuntimeRoot 'current'
 $rootMetadata = Join-Path $RuntimeRoot 'metadata.json'
 $launcher = Join-Path $current 'bin\afyx-graph.cmd'
@@ -473,6 +476,14 @@ function Test-StagedRuntimeIdentity([string]$Path) {
     }
 }
 
+$writerLock = "$RuntimeRoot.afyx-updating"
+$locked = $false
+try {
+if (!$ValidateOnly -and !$WhatIfPreference) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $RuntimeRoot) | Out-Null
+    New-Item -ItemType Directory -Path $writerLock -ErrorAction Stop | Out-Null
+    $locked = $true
+}
 if (Test-Path -LiteralPath $recoveryRoot) {
     if (Test-Path -LiteralPath $RuntimeRoot) {
         throw "Interrupted Graph transaction is ambiguous: both $RuntimeRoot and $recoveryRoot exist. Refusing to modify either path."
@@ -619,6 +630,10 @@ try {
 @call "%~dp0..\current\bin\afyx-graph.cmd" %*
 "@ | Set-Content -LiteralPath (Join-Path $stagedPublicBin 'afyx-graph.cmd') -Encoding ascii
     if (Test-Path -LiteralPath $RuntimeRoot) { Move-Item -LiteralPath $RuntimeRoot -Destination $recoveryRoot }
+    if (Test-Path -LiteralPath $recoveryRoot) {
+        & (Get-Command node).Source (Join-Path $kitRoot 'scripts/afyx-graph-quiescence.mjs') $RuntimeRoot
+        if ($LASTEXITCODE -ne 0) { throw 'GRAPH_RESTART_REQUIRED' }
+    }
     try {
         Move-Item -LiteralPath $prepared -Destination $RuntimeRoot
         $swapped = $true
@@ -678,3 +693,6 @@ Write-Host "Afyx Graph $($metadata.product_version) [$releaseChannel]: installed
 Write-Host "Artifact source: $($resolvedArchive.Source); source revision: $(if ($resolvedArchive.Commit) { $resolvedArchive.Commit } else { 'release/explicit archive' })"
 Write-Host "CLI: $publicLauncher"
 if ($SkipMcp) { Write-Host 'MCP configuration was not changed.' }
+} finally {
+    if ($locked) { [IO.Directory]::Delete($writerLock) }
+}

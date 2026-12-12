@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 559,
+  "totalProductionFiles": 560,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -3206,14 +3206,14 @@
     {
       "path": "scripts/install-afyx-graph.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "55f051196367236bfe436604b54317eb4b55b9f0f3876ef745e75c186a9edfe8",
-      "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
+      "reviewedSha256": "4fb299c64745d7850a57006be17c540ab2fe1b0d605e961823ec40da974125c4",
+      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
     },
     {
       "path": "scripts/install-afyx-graph.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "16cfe85b95c31310052b8bfc0f9114ee1bbd1b88a234f503ca6a3128b4bb984f",
-      "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
+      "reviewedSha256": "61bfd87435d39ba8a4c2746685bc97e97fba8d0a77edcadba920dcf809bb6b0e",
+      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
     },
     {
       "path": "scripts/lib/afyx-cli-options.sh",
@@ -3376,6 +3376,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "781a5c9e96a4f78a7fba0e24e0b0b2c2f1013ac6ef45acbe6b20a41657548681",
       "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen."
+    },
+    {
+      "path": "scripts/afyx-graph-quiescence.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "8e5dfe32d58dd5de2352a43ceeb2f3575db068dd42e16317eb6296848dccba23",
+      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
     }
   ]
 }
