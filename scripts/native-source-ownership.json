@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 558,
+  "totalProductionFiles": 559,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -2769,15 +2769,15 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "dc0a11a42c9629d230e54dcae722bb1e582b22e18a0a1471a3952690729c6e98",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
+      "reviewedSha256": "d32c95f32925215d09c86f30d7ec4cfefc95de5176405ea9907b31382b472f66",
+      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6dfd3cac8801dac62755bdc19df96c70d03b01b46de3eb14d92fb38e2a680c5e",
-      "evidence": "AFYX POSIX kit installer with explicit platform, component, and provider skill-root lifecycle boundaries (AFYX-361, AFYX-362).",
+      "reviewedSha256": "398def57a14af9d5ab6e757e1ede947cb897564f1414e0ae5b512220dd35a142",
+      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
       "sha256": "313cc4e5343ab57c8660c82566ae3ff5b4c7bb05622c2b6c50b6c9bba7a44f25"
     },
     {
@@ -3346,8 +3346,8 @@
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "51653d8d125f146e3fb9967dc16707415644f4a1f8710d06ee406d6fa6693788",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
+      "reviewedSha256": "7c3250887af19db8c65ed926f574fe73cbf220eedfe4bbe49d0a0146093c346a",
+      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
       "sha256": "92004228e2d609e3143fcb520ed27a4123f797b51552718e52ab64b649eeb8b1"
     },
     {
@@ -3370,6 +3370,12 @@
       "reviewedSha256": "4cf608372304caa0e132368ed908839bf75ea2a1d319f68ad78728700c58986a",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository.",
       "sha256": "fe7bb3c37726ddcf6095c06dfe94ddaf5a72849d8884e2c52e3ec9e5d58bc7ee"
+    },
+    {
+      "path": "scripts/afyx-update-preferences.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "781a5c9e96a4f78a7fba0e24e0b0b2c2f1013ac6ef45acbe6b20a41657548681",
+      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen."
     }
   ]
 }

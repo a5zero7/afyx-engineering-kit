@@ -1,4 +1,4 @@
-﻿[CmdletBinding(SupportsShouldProcess)]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$SkillsRoot = (Join-Path $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }) '.agents\skills'),
     [switch]$SkipSelfUpdate,
@@ -92,10 +92,13 @@ if ($Offline -and -not $SkipSelfUpdate) {
 } else { Write-Host 'Self-update skipped by -SkipSelfUpdate; using current local source intentionally.' }
 
 $usageArguments = @{}
+foreach ($option in @('SkillsRoot','ProviderScope')) {
+    if ($PSBoundParameters.ContainsKey($option)) { $usageArguments[$option] = $PSBoundParameters[$option] }
+}
 if ($InstallUsageTracker) { $usageArguments.InstallUsageTracker = $true }
 elseif ($SkipUsageTracker) { $usageArguments.SkipUsageTracker = $true }
 
-& $installer -SkillsRoot $SkillsRoot -UpdateInstalled -ComponentAction $ComponentAction -Preset $Preset -CustomComponent $CustomComponent -Offline:$Offline -NoBuildFallback:$NoBuildFallback -AllowDirtySource:$AllowDirtySource -AllowDowngrade:$AllowDowngrade -SkipGraphMcp:$SkipGraphMcp -SkipGraphPathUpdate:$SkipGraphPathUpdate -PortableWorkspace:$PortableWorkspace -Provider $Provider -ProviderScope $ProviderScope -WorkspaceRoot $WorkspaceRoot -GeminiHome $GeminiHome -ClaudeHome $ClaudeHome -ClaudeConfigDir $ClaudeConfigDir -SkipProviderConfiguration:$SkipProviderConfiguration -ContextRuntimeRoot $ContextRuntimeRoot -ForgeRuntimeRoot $ForgeRuntimeRoot -AfyxInstallRoot $AfyxInstallRoot -HostBridgeRuntimeRoot $HostBridgeRuntimeRoot -Confirm:$false -WhatIf:$WhatIfPreference @usageArguments
+& $installer -UpdateInstalled -ComponentAction $ComponentAction -Preset $Preset -CustomComponent $CustomComponent -Offline:$Offline -NoBuildFallback:$NoBuildFallback -AllowDirtySource:$AllowDirtySource -AllowDowngrade:$AllowDowngrade -SkipGraphMcp:$SkipGraphMcp -SkipGraphPathUpdate:$SkipGraphPathUpdate -PortableWorkspace:$PortableWorkspace -Provider $Provider -WorkspaceRoot $WorkspaceRoot -GeminiHome $GeminiHome -ClaudeHome $ClaudeHome -ClaudeConfigDir $ClaudeConfigDir -SkipProviderConfiguration:$SkipProviderConfiguration -ContextRuntimeRoot $ContextRuntimeRoot -ForgeRuntimeRoot $ForgeRuntimeRoot -AfyxInstallRoot $AfyxInstallRoot -HostBridgeRuntimeRoot $HostBridgeRuntimeRoot -Confirm:$false -WhatIf:$WhatIfPreference @usageArguments
 $installerSucceeded = $?
 $installerExitCode = 0
 if (Test-Path -LiteralPath variable:LASTEXITCODE) { $installerExitCode = [int]$LASTEXITCODE }

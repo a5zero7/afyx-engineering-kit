@@ -34,6 +34,7 @@ skip_graph_mcp=false
 provider_list=codex
 provider_explicit=false
 provider_scope=global
+scope_explicit=false
 workspace_root="$PWD"
 codex_home="${CODEX_HOME:-$HOME/.codex}"
 gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
@@ -74,7 +75,7 @@ while (($#)); do
     --allow-downgrade) allow_downgrade=true; shift ;;
     --skip-graph-mcp) skip_graph_mcp=true; shift ;;
     --provider) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--provider requires a value.' >&2; exit 2; }; provider_list="$2"; provider_explicit=true; shift 2 ;;
-    --provider-scope) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--provider-scope requires a value.' >&2; exit 2; }; provider_scope="$2"; shift 2 ;;
+  --provider-scope) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--provider-scope requires a value.' >&2; exit 2; }; provider_scope="$2"; scope_explicit=true; shift 2 ;;
     --workspace-root) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--workspace-root requires a value.' >&2; exit 2; }; workspace_root="$2"; shift 2 ;;
     --codex-home) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--codex-home requires a value.' >&2; exit 2; }; codex_home="$2"; shift 2 ;;
     --gemini-home) (($# >= 2)) && [[ "$2" != -* ]] || { printf '%s\n' '--gemini-home requires a value.' >&2; exit 2; }; gemini_home="$2"; shift 2 ;;
@@ -90,6 +91,20 @@ while (($#)); do
     *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
 done
+if "$update_installed"; then
+  saved="$(node "$PACKAGE_ROOT/scripts/afyx-update-preferences.mjs" read "${AFYX_INSTALL_ROOT:-$HOME/.afyx}" "$workspace_root")" || exit 2
+  IFS='|' read -r saved_providers saved_preset saved_scope saved_custom saved_skip saved_graph saved_portable saved_path <<< "$saved"
+  if ! "$provider_explicit"; then provider_list="$saved_providers"; fi
+  provider_explicit=true
+  if ! "$scope_explicit"; then provider_scope="$saved_scope"; fi
+  if [[ -z "$preset" && "$component_action_count" == 0 && "$force" == false ]]; then
+    preset="$saved_preset"
+    custom_component_list="${custom_component_list:-$saved_custom}"
+  fi
+  if [[ "$saved_skip" == true ]]; then skip_provider_configuration=true; fi
+  if [[ "$saved_graph" == true ]]; then skip_graph_mcp=true; fi
+  if [[ "$saved_portable" == true ]]; then portable_workspace=true; fi
+fi
 if { "$plan_json" || [[ -n "$expected_plan" ]]; } && [[ -z "$preset" ]]; then
   printf 'Structured planning requires an explicit preset.\n' >&2; exit 2
 fi
@@ -854,7 +869,7 @@ kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1
 kit_pkg_version="${kit_pkg_version:-1.8.0}"
 printf '\nInstallation Summary (v%s)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[NOT_APPLICABLE] Afyx Usage Intelligence (Windows-only)\n' "$kit_pkg_version" "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
-if [[ "$dry_run" != true && "$validate_only" != true ]]; then
+if [[ "$dry_run" != true && "$validate_only" != true && ( "$update_installed" != true || -n "$preset" ) ]]; then
   receipt_dir="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
   mkdir -p "$receipt_dir" 2>/dev/null || true
   receipt_path="$receipt_dir/install-receipt.json"
@@ -899,7 +914,8 @@ if [[ "$dry_run" != true && "$validate_only" != true ]]; then
     done
     effective_components_json="[$eff_items]"
   fi
-  custom_components_json="$(afyx_csv_to_json_array "${custom_component_list:-}")"
+  custom_components_json="$(afyx_csv_to_json_array "${custom_component_list//;/,}")"
+  binding="$(node "$PACKAGE_ROOT/scripts/afyx-update-preferences.mjs" binding "$receipt_dir" "$workspace_root" "$provider_scope")" || binding=""
   providers_json="$(afyx_csv_to_json_array "${provider_list:-}")"
 
   # Never fail an already-completed installation, but never hide a missing receipt either.
@@ -914,6 +930,12 @@ if [[ "$dry_run" != true && "$validate_only" != true ]]; then
   "effectiveComponents": $effective_components_json,
   "customComponents": $custom_components_json,
   "providers": $providers_json,
+  "providerScope": "$provider_scope",
+  "installBinding": "$binding",
+  "skipProviderConfiguration": $skip_provider_configuration,
+  "skipGraphMcp": $skip_graph_mcp,
+  "portableWorkspace": $portable_workspace,
+  "skipGraphPathUpdate": ${saved_path:-false},
   "issuedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf 'unknown')",
   "components": [
     { "id": "afyx-efficient-coding", "status": "$(afyx_norm_receipt_status afyx-efficient-coding "$efficient_result")", "detail": "outcome=$efficient_result" },

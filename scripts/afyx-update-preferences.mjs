@@ -1,0 +1,54 @@
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
+const catalog = JSON.parse(readFileSync(new URL('./components.json', import.meta.url)));
+const aliases = new Map([['efficient-coding','afyx-efficient-coding'], ['odoo-engineering','afyx-odoo-engineering'],
+  ['codex-usage-tracking','afyx-usage-intelligence']]);
+const unique = values => Array.isArray(values) && new Set(values).size === values.length;
+const flags = ['skipProviderConfiguration', 'skipGraphMcp', 'portableWorkspace', 'skipGraphPathUpdate'];
+function requireValid(ok) {
+  if (!ok) throw Error('Preferensi instalasi tidak dapat diverifikasi. Jalankan install dengan pilihan eksplisit.');
+}
+
+export function binding(root, scope, workspace) {
+  const canonical = p => process.platform === 'win32' ? realpathSync.native(p).toLowerCase() : realpathSync.native(p);
+  return createHash('sha256').update(JSON.stringify([canonical(root), scope,
+    scope === 'workspace' ? canonical(workspace) : null])).digest('hex');
+}
+
+export function preferences(root, workspace) {
+  const file = join(root, 'install-receipt.json');
+  const stat = lstatSync(file);
+  requireValid(stat.isFile() && stat.size < 1048576 && !lstatSync(root).isSymbolicLink() &&
+    (!process.getuid || (stat.uid === process.getuid() && !(stat.mode & 0o022))));
+  const r = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  const { providers, preset, providerScope, customComponents, effectiveComponents } = r;
+  requireValid(r.schema === 1 && r.contract === 'AfyxInstallReceipt/v1' && r.owner === 'afyx' &&
+    typeof r.kitVersion === 'string' && /^1\.\d+\.\d+$/.test(r.kitVersion) &&
+    Array.isArray(r.components) && r.components.length && Number.isFinite(Date.parse(r.issuedAt)) &&
+    ['workspace','global'].includes(providerScope) && r.installBinding === binding(root, providerScope, workspace) &&
+    flags.every(key => typeof r[key] === 'boolean') &&
+    unique(providers) && providers.length && providers.every(id => catalog.providers.some(p => p.provider === id)) &&
+    !(providerScope === 'workspace' && providers.includes('claude-desktop')) &&
+    catalog.supported_presets.split(';').includes(preset) && unique(customComponents) &&
+    (preset === 'custom' || !customComponents.length) && unique(effectiveComponents));
+  const custom = customComponents.map(id => aliases.get(id) ?? id);
+  requireValid(unique(custom) && custom.every(id => catalog.components.some(c => c.id === id)));
+  const desired = catalog.components.filter(c =>
+    (preset === 'custom' ? custom.includes(c.id) : c.presets.split(';').includes(preset)) &&
+    (!c.providers || c.providers.split(';').some(id => providers.includes(id))));
+  requireValid(desired.length === effectiveComponents.length && desired.every(c => effectiveComponents.includes(c.id)));
+  return [providers.join(','), preset, providerScope, custom.join(';'), ...flags.map(key => r[key])];
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [, , mode, root, workspace, scope] = process.argv;
+  try {
+    console.log(mode === 'binding' ? binding(root, scope, workspace) : preferences(root, workspace).join('|'));
+  } catch {
+    console.error('AFYX_RECEIPT_UNVERIFIED: periksa root dan workspace atau jalankan install dengan preferensi eksplisit.');
+    process.exitCode = 2;
+  }
+}
