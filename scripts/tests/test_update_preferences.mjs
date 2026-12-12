@@ -15,7 +15,7 @@ test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
     assert.throws(read);
     writeFileSync(file, '{', { mode:0o600 });
     assert.throws(read);
-    for (const providers of [['claude'],['codex','antigravity'],['claude-desktop']]) {
+    for (const providers of [[],['claude'],['codex','antigravity'],['claude-desktop']]) {
       for (const preset of ['minimal','recommended','full','custom']) {
         const providerScope = providers[0] === 'claude' ? 'workspace' : 'global';
         const customComponents = preset === 'custom' ? ['afyx-context','afyx-forge'] : [];
@@ -31,7 +31,7 @@ test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
         if (providerScope === 'workspace') assert.throws(()=>preferences(root,tmpdir()));
         for (const change of [{schema:2},{owner:'other'},{contract:null},{kitVersion:'2.0.0'},
           {installBinding:undefined},{providerScope:null},{providers:['x']},{effectiveComponents:[]},
-          {skipGraphMcp:'false'},{customComponents:['unknown']},{preset:''}]) {
+          {skipGraphMcp:'false'},{providers:[],skipProviderConfiguration:false},{customComponents:['unknown']},{preset:''}]) {
           write({...receipt,...change});
           assert.throws(read);
         }

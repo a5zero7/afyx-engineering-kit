@@ -35,6 +35,7 @@ provider_list=codex
 provider_explicit=false
 provider_scope=global
 scope_explicit=false
+saved_path=false
 workspace_root="$PWD"
 codex_home="${CODEX_HOME:-$HOME/.codex}"
 gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
@@ -93,6 +94,7 @@ while (($#)); do
 done
 if "$update_installed"; then
   saved="$(node "$PACKAGE_ROOT/scripts/afyx-update-preferences.mjs" read "${AFYX_INSTALL_ROOT:-$HOME/.afyx}" "$workspace_root")" || exit 2
+  [[ -n "$saved" ]] || { printf 'AFYX_RECEIPT_UNVERIFIED\n' >&2; exit 2; }
   IFS='|' read -r saved_providers saved_preset saved_scope saved_custom saved_skip saved_graph saved_portable saved_path <<< "$saved"
   if ! "$provider_explicit"; then provider_list="$saved_providers"; fi
   provider_explicit=true
@@ -916,7 +918,7 @@ if [[ "$dry_run" != true && "$validate_only" != true && ( "$update_installed" !=
   fi
   custom_components_json="$(afyx_csv_to_json_array "${custom_component_list//;/,}")"
   binding="$(node "$PACKAGE_ROOT/scripts/afyx-update-preferences.mjs" binding "$receipt_dir" "$workspace_root" "$provider_scope")" || binding=""
-  providers_json="$(afyx_csv_to_json_array "${provider_list:-}")"
+  providers_json="$(afyx_csv_to_json_array "$skill_providers")"
 
   # Never fail an already-completed installation, but never hide a missing receipt either.
   # A directory at the receipt path would make mv move the file inside it, so reject it.

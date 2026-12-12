@@ -52,7 +52,7 @@ if ($UpdateInstalled) {
     $saved = & node (Join-Path $packageRoot 'scripts/afyx-update-preferences.mjs') read $AfyxInstallRoot $WorkspaceRoot
     if ($LASTEXITCODE -ne 0 -or !$saved) { throw 'AFYX_RECEIPT_UNVERIFIED' }
     $preferences = $saved -split '\|'
-    if (!$Provider.Count) { $Provider = $preferences[0] -split ',' }
+    if (!$Provider.Count -and $preferences[0]) { $Provider = $preferences[0] -split ',' }
     if (!$PSBoundParameters.ContainsKey('ProviderScope')) { $ProviderScope = $preferences[2] }
     if (!$Preset -and !$ComponentAction.Count -and !$Force -and !$InstallUsageTracker -and !$SkipUsageTracker) {
         $Preset = $preferences[1]

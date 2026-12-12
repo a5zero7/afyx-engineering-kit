@@ -30,15 +30,18 @@ export function preferences(root, workspace) {
     Array.isArray(r.components) && r.components.length && Number.isFinite(Date.parse(r.issuedAt)) &&
     ['workspace','global'].includes(providerScope) && r.installBinding === binding(root, providerScope, workspace) &&
     flags.every(key => typeof r[key] === 'boolean') &&
-    unique(providers) && providers.length && providers.every(id => catalog.providers.some(p => p.provider === id)) &&
+    unique(providers) && (providers.length || r.skipProviderConfiguration) &&
+    providers.every(id => catalog.providers.some(p => p.provider === id)) &&
     !(providerScope === 'workspace' && providers.includes('claude-desktop')) &&
     catalog.supported_presets.split(';').includes(preset) && unique(customComponents) &&
     (preset === 'custom' || !customComponents.length) && unique(effectiveComponents));
   const custom = customComponents.map(id => aliases.get(id) ?? id);
   requireValid(unique(custom) && custom.every(id => catalog.components.some(c => c.id === id)));
+  // Get-AfyxControlPlan memakai default katalog saat konfigurasi host dilewati.
+  const applicability = providers.length ? providers : [catalog.default_provider];
   const desired = catalog.components.filter(c =>
     (preset === 'custom' ? custom.includes(c.id) : c.presets.split(';').includes(preset)) &&
-    (!c.providers || c.providers.split(';').some(id => providers.includes(id))));
+    (!c.providers || c.providers.split(';').some(id => applicability.includes(id))));
   requireValid(desired.length === effectiveComponents.length && desired.every(c => effectiveComponents.includes(c.id)));
   return [providers.join(','), preset, providerScope, custom.join(';'), ...flags.map(key => r[key])];
 }

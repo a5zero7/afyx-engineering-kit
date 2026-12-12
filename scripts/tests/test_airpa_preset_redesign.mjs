@@ -243,7 +243,7 @@ test('D12: Bash receipt keeps an empty preset empty, rejects a directory path, a
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const block = join(root, 'block.sh');
   writeFileSync(block, ['set -euo pipefail', 'dry_run=false validate_only=false kit_pkg_version=0.0.0 preset="" provider_list=codex',
-    'update_installed=false provider_scope=global workspace_root="$PWD" custom_component_list=""',
+    'update_installed=false provider_scope=global workspace_root="$PWD" custom_component_list="" skill_providers=codex',
     'skip_provider_configuration=false skip_graph_mcp=false portable_workspace=false',
     'PACKAGE_ROOT="' + ROOT.replace(/\\/g, '/') + '"',
     'efficient_result=installed odoo_result=skipped expert_result=installed ui_architect_result=skipped',
