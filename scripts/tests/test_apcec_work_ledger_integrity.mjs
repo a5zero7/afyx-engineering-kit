@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+import { canonicalizePath } from '../../afyx-context/src/path-containment.js';
 import { WorkLedger } from '../../afyx-context/src/work-ledger.js';
+import { AfyxEngineeringMemory } from '../../afyx-context/src/memory.js';
 import { executeAfyxCapabilityRoute } from '../afyx-capability-orchestrator.mjs';
 
 const id = 'apcec-task';
@@ -225,4 +227,83 @@ test('O1: concurrent process updates preserve the bound ledger and all observati
   assert.equal(new Set(saved.evidence.map(item => item.summary)).size, 16);
   assert.deepEqual(readdirSync(join(dir, '.afyx-ledger')), [`ledger_${id}.json`]);
   assert.equal(WorkLedger.inspectReceipt(ledger.createReceipt(id), saved, { expectedWorkspaceRoot: dir }).provenanceBound, true);
+});
+
+test('O1: WorkLedger and AfyxEngineeringMemory interoperate across case, alias, and 8.3 paths', async (t) => {
+  const dir = fixture(t);
+  const srcFile = join(dir, 'parser.js');
+  writeFileSync(srcFile, 'export const v = 1;\n');
+  const altCaseDir = process.platform === 'win32' ? dir.toLowerCase() : dir;
+
+  const baseMem = new AfyxEngineeringMemory({ projectRoot: altCaseDir });
+  const baseCand = baseMem.recordLearning({
+    key: 'o1-interop-bound',
+    category: 'fact',
+    content: 'Interoperability preserved across physical path aliases.',
+    sourceFiles: ['parser.js'],
+  });
+  const ledger = new WorkLedger(altCaseDir);
+  const saved = ledger.recordEntry({
+    ...record,
+    affectedFiles: ['parser.js'],
+    completedRequirements: ['R1: parser works; AC: unit test passes'],
+    verificationState: 'VERIFIED',
+    evidence: [{ type: 'test', summary: 'passed', detail: { exitCode: 0, candidateKey: baseCand.key, candidateContentHash: baseCand.contentHash } }],
+  }, { trustedVerifier: true });
+  assert.equal(saved.workspace.root, canonicalizePath(dir).replace(/\\/g, '/'));
+  const receipt = ledger.createReceipt(id);
+
+  // Same physical project accessed through canonical/junction/8.3 spellings must interoperate
+  const aliases = [altCaseDir, dir];
+  const aliasDir = join(fixture(t), 'link-alias');
+  symlinkSync(dir, aliasDir, process.platform === 'win32' ? 'junction' : 'dir');
+  aliases.push(aliasDir);
+  if (process.platform === 'win32') {
+    const execAsync = promisify(execFile);
+    try {
+      const { stdout } = await execAsync('cmd.exe', ['/d', '/c', `for %I in ("${dir}") do @echo %~sI`]);
+      const shortPath = stdout.trim();
+      if (shortPath && shortPath !== dir && existsSync(shortPath)) aliases.push(shortPath);
+    } catch { /* 8.3 disabled on volume */ }
+  }
+
+  for (const projectRoot of aliases) {
+    const aliasLedger = new WorkLedger(projectRoot);
+    const aliasSaved = aliasLedger.getLedger(id);
+    const aliasReceipt = aliasLedger.createReceipt(id);
+    const mem = new AfyxEngineeringMemory({ projectRoot: dir });
+    const promoted = mem.promoteLearning(
+      baseCand.key,
+      { receipt: aliasReceipt, ledgerRecord: aliasSaved, projectRoot },
+      { trustedVerifier: true, receipt: aliasReceipt, ledgerRecord: aliasSaved },
+    );
+    assert.equal(promoted.promotionStatus, 'VERIFIED');
+    assert.equal(WorkLedger.inspectReceipt(aliasReceipt, aliasSaved, { expectedWorkspaceRoot: projectRoot }).verifiedAcceptance, true);
+  }
+  // Alternate-case & 8.3 short-path projectRoot directly on AfyxEngineeringMemory also interoperate
+  for (const directRoot of aliases.filter((p) => p !== aliasDir)) {
+    const directMem = new AfyxEngineeringMemory({ projectRoot: directRoot });
+    const directPromoted = directMem.promoteLearning(
+      baseCand.key,
+      { receipt, ledgerRecord: saved },
+      { trustedVerifier: true, receipt, ledgerRecord: saved },
+    );
+    assert.equal(directPromoted.promotionStatus, 'VERIFIED');
+  }
+
+  // Genuine foreign root with identical relative file bytes must be rejected
+  const foreignDir = fixture(t);
+  writeFileSync(join(foreignDir, 'parser.js'), 'export const v = 1;\n');
+  const foreignMem = new AfyxEngineeringMemory({ projectRoot: foreignDir });
+  const foreignCand = foreignMem.recordLearning({
+    key: 'o1-foreign-reject',
+    category: 'fact',
+    content: 'Foreign ledger proof must never promote.',
+    sourceFiles: ['parser.js'],
+  });
+  assert.throws(() => foreignMem.promoteLearning(
+    foreignCand.key,
+    { receipt, ledgerRecord: saved },
+    { trustedVerifier: true, receipt, ledgerRecord: saved },
+  ), /MEMORY_CROSS_PROJECT_PROOF/);
 });

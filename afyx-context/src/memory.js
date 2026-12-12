@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { StateCoordinator } from './coordination.js';
+import { canonicalizePath } from './path-containment.js';
 import { WorkLedger } from './work-ledger.js';
 export const MEMORY_CONTRACT_VERSION = 'afyx-memory-v1';
 export const DEFAULT_MAX_ITEMS = 100;
@@ -16,6 +17,17 @@ const hashText = exactContentHash;
 const MAX_SOURCE_DIGEST_BYTES = 1_048_576;
 const sensitive = /-----BEGIN (?:[A-Z ]*PRIVATE KEY|OPENSSH PRIVATE KEY)-----|\bBearer\s+[\w.-]{16,}|\b(?:password|api[_-]?key|access[_-]?token|auth[_-]?token|secret)\s*[:=]\s*["']?[^\s"',;]{8,}/i;
 function fail(code) { const error = new Error(code); error.code = code; throw error; }
+function samePhysicalRoot(left, right, errorCode) {
+  let leftCanonical;
+  let rightCanonical;
+  try {
+    leftCanonical = fs.existsSync(left) ? canonicalizePath(left) : resolve(String(left));
+    rightCanonical = fs.existsSync(right) ? canonicalizePath(right) : resolve(String(right));
+  } catch {
+    fail(errorCode);
+  }
+  if (leftCanonical !== rightCanonical) fail(errorCode);
+}
 function inside(root, target) { const rel = relative(root, target); return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel); }
 export class AfyxEngineeringMemory {
   constructor({ projectRoot, storagePath, enabled, maxItems = DEFAULT_MAX_ITEMS, maxBytes = 1_048_576, ttlMs = 0, allowSensitive = false, now = Date.now } = {}) {
@@ -73,9 +85,7 @@ export class AfyxEngineeringMemory {
     let parsed;
     try { parsed = JSON.parse(raw); } catch { fail('MEMORY_INVALID_STATE'); }
     if (parsed?.schema !== MEMORY_CONTRACT_VERSION || typeof parsed.projectRoot !== 'string' || !Array.isArray(parsed.items)) fail('MEMORY_INVALID_STATE');
-    let boundRoot;
-    try { boundRoot = fs.realpathSync(parsed.projectRoot); } catch { fail('MEMORY_FOREIGN_SCOPE'); }
-    if (boundRoot !== this.projectRoot) fail('MEMORY_FOREIGN_SCOPE');
+    samePhysicalRoot(parsed.projectRoot, this.projectRoot, 'MEMORY_FOREIGN_SCOPE');
     return {
       items: this.retained(parsed.items.map((item) => {
         const validated = this.validateItem(item);
@@ -204,9 +214,7 @@ export class AfyxEngineeringMemory {
       ledgerRecord?.workspace?.root,
     ].filter((r) => typeof r === 'string' && r.trim().length > 0);
     for (const rawRoot of rootsToCheck) {
-      let canonProofRoot = resolve(String(rawRoot));
-      try { if (fs.existsSync(canonProofRoot)) canonProofRoot = fs.realpathSync(canonProofRoot); } catch { fail('MEMORY_CROSS_PROJECT_PROOF'); }
-      if (canonProofRoot !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
+      samePhysicalRoot(resolve(String(rawRoot)), this.projectRoot, 'MEMORY_CROSS_PROJECT_PROOF');
     }
 
     const validLedgerProof = Boolean(
@@ -370,7 +378,7 @@ export class AfyxEngineeringMemory {
       const target = items.find((item) => item.key === key.trim() && (item.status ?? 'ACTIVE') === 'ACTIVE');
       if (!target) fail('MEMORY_ITEM_NOT_FOUND');
       if (target.status === 'CONFLICT') fail('MEMORY_CONFLICT_UNRESOLVED');
-      if (target.projectScope && target.projectScope !== this.projectRoot) fail('MEMORY_CROSS_PROJECT_PROOF');
+      if (target.projectScope) samePhysicalRoot(target.projectScope, this.projectRoot, 'MEMORY_CROSS_PROJECT_PROOF');
       if (!this.checkFreshness(target).fresh) fail('MEMORY_STALE_SOURCE');
 
       const { verificationRef } = this._verifyPromotionProof({

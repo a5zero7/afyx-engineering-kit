@@ -133,7 +133,7 @@
     {
       "path": "afyx-context/src/memory.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "45028cca22008d136e762f1e04867875e8f482faf87bb5d351ab7c304c00ee82",
+      "reviewedSha256": "ad6f02739d1ab2e9e5b60155af619e751bf16ede5c311d51384689b94bafdd82",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
