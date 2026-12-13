@@ -122,7 +122,7 @@ test('README documents the current Kit and Graph versions and portable npm insta
   assert.ok(readme.includes('The Kit version is `' + version + '`.'));
   assert.ok(readme.split('\n').find(line => line.startsWith('| [Graph]')).includes('`' + graphVersion + '`'));
   assert.doesNotMatch(readme, /afyx-engineering-kit@(?:1\.0\.[01]|0\.1\.0-alpha)[^\s]*/);
-  const kitReferences = [...readme.matchAll(/\bKit (?:version (?:is )?)?`?(\d+\.\d+\.\d+)\b/g)];
+  const kitReferences = [...readme.matchAll(/\bKit (?:version (?:is )?)?`?(\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)\b/g)];
   assert.ok(kitReferences.every(([, value]) => value === version));
   assert.equal((readme.match(/\(docs\//g) || []).length, 0, 'README.md must not have relative (docs/ links');
   assert.match(readme, /https:\/\/github\.com\/a5zero7\/afyx-engineering-kit\/blob\/main\/docs\//);

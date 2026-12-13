@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.8.0.** The Kit version is `1.8.0`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
+**Kit version 1.9.0-dev.2.** The Kit version is `1.9.0-dev.2`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
 
 > **Individually Reliable. Collectively Solid.**
 > **Evidence-Led Guidance. Bounded Scopes. Strict Integrity. Reproducible Acceptance.**
