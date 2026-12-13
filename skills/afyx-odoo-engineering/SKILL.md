@@ -2,7 +2,7 @@
 name: afyx-odoo-engineering
 description: Version-aware Odoo engineering for Odoo repositories, modules, ORM, views, reports, security, migrations, and debugging. Stable references cover Odoo 10–20; select one target version from repository evidence.
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # AFYX Odoo Engineering

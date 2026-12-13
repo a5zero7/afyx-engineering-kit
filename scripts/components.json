@@ -162,7 +162,7 @@
     {
       "id": "afyx-engineering-expert",
       "name": "Afyx Engineering Expert",
-      "display_name": "Afyx Engineering Expert (Preview)",
+      "display_name": "Afyx Engineering Expert",
       "primary_capability": "cross-disciplinary-expertise",
       "type": "skill",
       "tier": "optional",

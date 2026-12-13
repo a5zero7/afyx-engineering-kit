@@ -1,5 +1,14 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
+## Versioning Definition of Done (AQSA-03)
+
+Setiap perubahan material pada komponen atau bundel AFYX wajib memenuhi gerbang berikut sebelum commit integrasi:
+
+1. **Klasifikasi SemVer**: `PATCH` (perbaikan bug/keamanan kompatibel), `MINOR` (fitur aditif kompatibel), `MAJOR` (perubahan kontrak publik tidak kompatibel atau promosi stabil awal `1.0.0`). Komponen yang tidak berubah material tidak dinaikkan versinya.
+2. **Sinkronisasi Metadata**: Perbarui `package.json`, `package-lock.json` (bila ada), `skills/*/SKILL.md#metadata.version`, `afyx-context.json`/`afyx-forge.json`/`metadata.json`, `scripts/components.json`, dan `CHANGELOG.md` secara bersamaan.
+3. **Pelabelan Maturitas Jujur**: Label `Preview` / `technical-alpha` hanya dihapus bila bukti uji & CI lintas OS terverifikasi memadai; rilis publik yang sudah terbit (`v1.8.0`) dan tag historis tetap *immutable*.
+4. **Identitas Pengembangan**: Gunakan versi pengembangan belum terbit (mis. `1.9.0-dev.1`) di `dev` sebelum rilis resmi.
+
 ## V1.6.0 — AIEO & Konsolidasi Universal Usage Intelligence (`AFYX-408`–`AFYX-413`)
 
 | Gerbang | Bukti dan syarat |

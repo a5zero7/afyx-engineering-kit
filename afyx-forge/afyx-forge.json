@@ -1,7 +1,7 @@
 {
   "product_name": "Afyx Forge Core",
-  "product_version": "0.1.0",
-  "distribution_channel": "technical-alpha",
+  "product_version": "1.0.0",
+  "distribution_channel": "stable",
   "component_id": "afyx-forge",
   "runtime_mode": "ASSISTIVE_GUIDANCE_ONLY",
   "evaluation_gate": {

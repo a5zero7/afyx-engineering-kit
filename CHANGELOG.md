@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.9.0-dev.1] - Unreleased (dev)
+
+Versi pengembangan bundel (belum dipublikasikan; rilis publik dan npm `latest` tetap `1.8.0`).
+
+### Penambahan & Peningkatan (AWA & AQSA)
+- **AWA-02..04 (`afyx-context`, `afyx-native-execution`, `afyx-capability-orchestrator`):** composite source search (`compositeSearchSources`), stateless outline (`outlineSources`), unified symbol+range coalescing (`retrieveLineRanges`), workspace orientation snapshot (`captureWorkspaceSnapshot`), alokasi water-fill UTF-8 (`allocateWaterFillBudgets`), bounded composite check runner (`executeComposite`), dan selective error-site hydration (`hydrateDiagnosticLocations`).
+- **AQSA-02..03 (`AfyxAssurance/v1`, `afyx-security-auditor`, `work-ledger`):** finding lifecycle (`CANDIDATE..REGRESSED`), fail-closed verification gate, deduplikasi root-cause, coverage intelligence, evidence applicability 5 dimensi, deteksi semantik/struktural (`auditSemanticAndQuality`), serta Odoo domain assurance (`auditOdooDomain`).
+
+### Rekonsiliasi Versi & Promosi Maturitas Stabil
+- **AFYX Context Engine (`0.1.0` -> `1.0.0`):** promosi stabil berdasarkan 122/122 uji lulus, CI `Afyx Context Build` hijau, serta integrasi AIEO/AWA/AQSA.
+- **AFYX Forge Core (`0.1.0` -> `1.0.0`):** promosi stabil (`distribution_channel: stable`) berdasarkan 69/69 uji Forge dan CI lintas OS hijau.
+- **AFYX Engineering Expert (`0.1.1` -> `1.0.0`):** promosi stabil dan penghapusan label `(Preview)` pada `scripts/components.json`.
+- **AFYX UI Architect (`0.1.0` -> `1.0.0`):** promosi stabil berdasarkan penerimaan `Installer UX v2` dan `CI` lintas OS.
+- **AFYX Odoo Engineering (`1.2.0` -> `1.3.0`):** minor bump untuk pemeriksaan domain Odoo AQSA-03.
+- **Komponen tetap:** `AFYX Efficient Coding` (`1.2.2`), `AFYX Graph` (`1.2.1`), `AFYX Usage Intelligence` (`1.0.0`).
+
 ## [1.8.0] - 2026-12-10
 
 Rilis minor: kontrak baru bersifat aditif (`renderedContextRef`, `embedded_git_heads`, state freshness `UNKNOWN`/`INVALID` untuk embedded repository). Versi komponen Afyx Graph tetap `1.2.1`; identitas runtime-nya dibedakan oleh `source_revision`.

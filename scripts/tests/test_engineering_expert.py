@@ -88,7 +88,7 @@ class ExpertBundleTests(unittest.TestCase):
         self.assertNotEqual(normalized_tree_digest(EXPERT), HISTORICAL_SOURCE_TREE_SHA256)
         manifest = (EXPERT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn('name: afyx-engineering-expert', manifest)
-        self.assertIn('version: "0.1.1"', manifest)
+        self.assertIn('version: "1.0.0"', manifest)
         self.assertIn("one adaptive workflow", manifest)
         self.assertIn("matching the user's language context", manifest)
 
@@ -206,7 +206,7 @@ class ExpertLifecycleTests(unittest.TestCase):
         self.assertFalse((self.base / "codex" / "skills" / self.target.name).exists())
         marker = json.loads((self.target / ".afyx-install.json").read_text(encoding="utf-8"))
         self.assertEqual((marker["component"], marker["owner"], marker["version"]),
-                         ("afyx-engineering-expert", "afyx", "0.1.1"))
+                         ("afyx-engineering-expert", "afyx", "1.0.0"))
 
         self.install("update")
         backups = [path for path in (self.backups / "afyx-engineering-expert").iterdir() if path.is_dir()]

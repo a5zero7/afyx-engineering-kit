@@ -2,7 +2,7 @@
 name: afyx-engineering-expert
 description: Adaptive, cross-disciplinary software/product engineering for ambiguous or system-level work spanning requirements, architecture, security, data, reliability, implementation, ERP process design, or acceptance. Use for end-to-end analysis or when multiple engineering responsibilities must be orchestrated; for cross-disciplinary Odoo/ERP reviews, pair with Odoo Engineering for release-specific facts. Do not trigger for narrow Odoo implementation questions, unrelated questions, or simple programming syntax answers.
 metadata:
-  version: "0.1.1"
+  version: "1.0.0"
 ---
 
 # Afyx Engineering Expert

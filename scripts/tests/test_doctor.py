@@ -140,7 +140,7 @@ class DoctorTests(unittest.TestCase):
         shutil.copytree(ROOT / "skills" / "afyx-engineering-expert", self.skills / "afyx-engineering-expert")
         for shell, (_code, out) in self.doctors().items():
             separator = "—" if shell == "bash" else "-"
-            self.assertIn(f"[OK] Afyx Engineering Expert {separator} 0.1.1", out, shell)
+            self.assertIn(f"[OK] Afyx Engineering Expert {separator} 1.0.0", out, shell)
 
     def test_verdict_agrees_with_fail_lines(self) -> None:
         self.install_core()

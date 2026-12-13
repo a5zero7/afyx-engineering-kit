@@ -1,6 +1,6 @@
 {
   "name": "@afyx/forge-core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Afyx Forge Core: Standalone adaptive engineering guidance and policy engine",
   "main": "src/index.js",
   "bin": {

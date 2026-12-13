@@ -104,7 +104,7 @@ test('GitHub file content is redacted after base64 decoding and marked as modifi
 test('canonical skill metadata discovery is lazy, source-bound and read-only', () => {
   const found = discoverSkillDescriptors({ roots: [join(repo, 'skills')] });
   const expert = found.items.find((s) => s.id === 'afyx-engineering-expert'); assert.ok(expert, JSON.stringify(found.diagnostics));
-  assert.equal(expert.version, '0.1.1');
+  assert.equal(expert.version, '1.0.0');
   assert.throws(() => loadSkillContext(expert), /AUTHORIZATION/);
   const loaded = loadSkillContext(expert, { authorize: () => true }); assert.equal(loaded.executionPerformed, false);
   const skillRoot = join(root, 'skills'), own = join(skillRoot, 'own'); mkdirSync(own, { recursive: true });

@@ -897,7 +897,7 @@ print(answer)
             historical["skills"]["afyx-engineering-expert"]["content_sha256"],
             "69f85c93dbab28fb11460b0a9a2bbc38dbcf9c04f02747af7199ba84077334db",
         )
-        self.assertEqual(environment["skills"]["afyx-engineering-expert"]["version"], "0.1.1")
+        self.assertEqual(environment["skills"]["afyx-engineering-expert"]["version"], "1.0.0")
         # The frozen snapshot matches 9adf427, before the recorded e93a25a and
         # 62aeb1a edits. Do not re-freeze protected benchmark evidence to HEAD.
         self.assertEqual(environment["skills"]["afyx-engineering-expert"]["content_sha256"],

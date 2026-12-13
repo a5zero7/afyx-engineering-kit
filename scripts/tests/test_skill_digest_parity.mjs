@@ -25,7 +25,7 @@ for (const format of ['canonical', 'legacy-nls']) {
       assert.notEqual(canonical, legacy);
       const marker = join(skill, '.afyx-install.json');
       const originalMarker = Buffer.from(JSON.stringify({ schema: 1, product: 'Afyx Codex Engineering Kit',
-        component: 'afyx-engineering-expert', owner: 'afyx', version: '0.1.1',
+        component: 'afyx-engineering-expert', owner: 'afyx', version: '1.0.0',
         content_sha256: format === 'canonical' ? canonical : legacy }) + '\r\n');
       writeFileSync(marker, originalMarker);
       const probe = join(root, 'probe.ps1');
