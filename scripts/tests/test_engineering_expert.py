@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPERT = ROOT / "skills" / "afyx-engineering-expert"
 WINDOWS = os.name == "nt"
 HISTORICAL_SOURCE_TREE_SHA256 = "9ebefe30bf9c7f73b101a53542b3cb09c993cfe9a4d565d15afc5834465569b7"
-CANDIDATE_SOURCE_TREE_SHA256 = "107d56f28dd1917a182fe6474863ad6dd79f5241667f03e67397357376258631"
+CANDIDATE_SOURCE_TREE_SHA256 = "30e9059c1d5de810c1bd7f67646fb9381c8250e0040f12cd3883d6e6bc2b80ef"
 CORE_REFERENCES = {
     "ai-ml-engineer.md", "business-analyst.md", "cybersecurity-devsecops.md",
     "database-administrator.md", "erp-technical-specialist.md", "product-manager.md",

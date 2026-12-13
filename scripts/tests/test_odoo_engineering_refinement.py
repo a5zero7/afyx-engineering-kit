@@ -68,7 +68,7 @@ class OdooEngineeringRefinementTests(unittest.TestCase):
             "display-label change alone is not authorization",
         ):
             self.assertIn(anchor, text)
-        self.assertRegex((CANDIDATE / "SKILL.md").read_text(encoding="utf-8"), r'(?m)^\s+version: "1\.2\.0"$')
+        self.assertRegex((CANDIDATE / "SKILL.md").read_text(encoding="utf-8"), r'(?m)^\s+version: "1\.3\.0"$')
 
     def test_no_unjustified_major_or_blanket_reference_rewrite(self) -> None:
         manifest = (CANDIDATE / "SKILL.md").read_text(encoding="utf-8")
