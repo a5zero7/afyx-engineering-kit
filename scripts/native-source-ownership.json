@@ -2947,7 +2947,7 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "df18f28c456cafe458dcc094fba105f6432029134d9074a55d212801eb58dff3",
+      "reviewedSha256": "8e0991ad5dac9a65f7c0c98234342c58e6b967c6668f2d4800a47f5ddbf9a492",
       "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
     },
     {
