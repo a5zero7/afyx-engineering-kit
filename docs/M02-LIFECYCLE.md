@@ -73,21 +73,24 @@ dimulai setelah aktivasi.
 Untuk menegakkan batas isolasi fisik tanpa bergantung pada pemindaian proses
 semata:
 
-- **Direktori generasi aktif**: State mutable Graph generasi saat ini (`g2`)
-  diisolasi di `<base-state-dir>/g2/` (default `.afyx-graph/g2/`), sedangkan
-  mode `AFYX_GRAPH_STATE_DIR` tetap memakai direktori eksternal terikatnya.
+- **Direktori generasi aktif terpisah fisik**: State mutable Graph generasi
+  saat ini (`g2`) diisolasi di direktori terpisah `<base-dir>-g2/` (default
+  `.afyx-graph-g2/`), di luar batas penghapusan rekursif `.afyx-graph/` oleh
+  `uninit` legacy (`d769075`). Mode `AFYX_GRAPH_STATE_DIR` tetap memakai
+  direktori eksternal terikatnya dengan penanda generasi di `project.json`.
 - **Konstanta produk tetap**: `STATE_DIR_NAME` (`.afyx-graph`) dan
-  `DATABASE_FILE_NAME` (`afyx-graph.db`) tetap dipertahankan; `.gitignore` di
-  `.afyx-graph/` otomatis mengabaikan `g2/`.
+  `DATABASE_FILE_NAME` (`afyx-graph.db`) tetap dipertahankan; `.gitignore`
+  otomatis ditulis di dalam `.afyx-graph-g2/`.
 - **Migrasi aman dan atomik**: Saat `init` / `sync` mendeteksi DB legacy di
-  `.afyx-graph/afyx-graph.db` tanpa `.afyx-graph/g2/afyx-graph.db`, migrasi
-  atau pembangunan ulang dilakukan ke direktori staging `.g2.staging.<pid>.*`,
-  divalidasi, lalu dipromosikan secara atomik ke `.afyx-graph/g2/` tanpa
+  `.afyx-graph/afyx-graph.db` tanpa `.afyx-graph-g2/afyx-graph.db`, migrasi
+  atau pembangunan ulang dilakukan ke direktori staging `.afyx-graph-g2.staging.<pid>.*`,
+  divalidasi, lalu dipromosikan secara atomik ke `.afyx-graph-g2/` tanpa
   mengubah atau menghapus state legacy. State tidak lengkap tidak pernah
   diekspos sebagai `initialized`.
-- **Ketahanan terhadap symlink/reparse/alias**: Baik `.afyx-graph` maupun
-  `.afyx-graph/g2` menolak tautan simbolik, junction, atau reparse point.
+- **Ketahanan terhadap symlink/reparse/alias**: `.afyx-graph-g2` menolak
+  tautan simbolik, junction, atau reparse point.
 - **Konsumen diagnostik dan runtime**: `afyx-doctor.{ps1,sh}` membaca
-  `.afyx-graph/g2/` bila tersedia (dan hanya jatuh ke akar `.afyx-graph/`
-  untuk fixture legacy tanpa `g2`), sementara `afyx-universal-runtime.mjs`
-  memeriksa `writer.pid` di `.afyx-graph/g2/writer.pid`.
+  `.afyx-graph-g2/` bila tersedia (dan hanya jatuh ke `.afyx-graph/` untuk
+  fixture legacy tanpa `g2`), sementara `afyx-universal-runtime.mjs`
+  memeriksa `writer.pid` di `.afyx-graph-g2/writer.pid`. `uninit` generasi
+  baru hanya menghapus `.afyx-graph-g2/` tanpa menyentuh state legacy.
