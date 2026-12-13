@@ -40,6 +40,7 @@ import {
   hasLegacyState,
   usesExternalStateDir,
   writeGenerationMetadata,
+  ensureStateGitignore,
 } from './directory';
 import { DATABASE_FILE_NAME } from './product';
 import {
@@ -295,17 +296,20 @@ export class AfyxGraph {
     const g2Dir = getAfyxGraphDir(resolvedRoot);
     if (g2Dir === baseDir) return false;
 
+    const g2BaseName = path.basename(g2Dir);
+    const stagingPrefix = `.${g2BaseName.replace(/^\./, '')}.staging.`;
+
     // Clean up any abandoned staging directories from interrupted migrations.
     try {
-      for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
-        if (entry.name.startsWith('.g2.staging.') && entry.isDirectory() && !entry.isSymbolicLink()) {
-          fs.rmSync(path.join(baseDir, entry.name), { recursive: true, force: true });
+      for (const entry of fs.readdirSync(resolvedRoot, { withFileTypes: true })) {
+        if (entry.name.startsWith(stagingPrefix) && entry.isDirectory() && !entry.isSymbolicLink()) {
+          fs.rmSync(path.join(resolvedRoot, entry.name), { recursive: true, force: true });
         }
       }
     } catch { /* best-effort cleanup */ }
 
     const legacyDbPath = path.join(baseDir, DATABASE_FILE_NAME);
-    const stagingDir = path.join(baseDir, `.g2.staging.${process.pid}.${Date.now()}`);
+    const stagingDir = path.join(resolvedRoot, `${stagingPrefix}${process.pid}.${Date.now()}`);
     const stagingDbPath = path.join(stagingDir, DATABASE_FILE_NAME);
     try {
       fs.mkdirSync(stagingDir, { recursive: true });
@@ -325,6 +329,7 @@ export class AfyxGraph {
       } finally {
         migratedConn.close();
       }
+      ensureStateGitignore(stagingDir);
       writeGenerationMetadata(stagingDir, 'legacy');
 
       // If an empty g2 dir was pre-created, remove it so renameSync succeeds atomically.

@@ -36,12 +36,12 @@ describe('Afyx Graph native identity', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-state-'));
     try {
       const { COMPATIBILITY_GENERATION, getAfyxGraphDir, getDatabasePath, isInitialized } = await import('../src/directory');
-      expect(getAfyxGraphDir(root)).toBe(path.join(root, '.afyx-graph', COMPATIBILITY_GENERATION));
+      expect(getAfyxGraphDir(root)).toBe(path.join(root, `.afyx-graph-${COMPATIBILITY_GENERATION}`));
 
       const foreign = path.join(root, '.foreign-state');
       fs.mkdirSync(foreign);
       fs.writeFileSync(path.join(foreign, 'index.db'), 'foreign-bytes');
-      expect(getAfyxGraphDir(root)).toBe(path.join(root, '.afyx-graph', COMPATIBILITY_GENERATION));
+      expect(getAfyxGraphDir(root)).toBe(path.join(root, `.afyx-graph-${COMPATIBILITY_GENERATION}`));
       expect(isInitialized(root)).toBe(false);
 
       fs.mkdirSync(getAfyxGraphDir(root), { recursive: true });

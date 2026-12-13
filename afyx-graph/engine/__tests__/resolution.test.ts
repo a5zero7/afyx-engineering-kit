@@ -3940,7 +3940,7 @@ int run() {
         // The `#include "utils.h"` edge should target the real
         // `include/utils.h` file node — not a floating `import` node
         // living inside main.cpp.
-        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph', 'g2', 'afyx-graph.db'));
+        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph-g2', 'afyx-graph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -3989,7 +3989,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
 `
       );
       cg = await AfyxGraph.init(tempDir, { index: true });
-      const db = DatabaseConnection.open(path.join(tempDir, '.afyx-graph', 'g2', 'afyx-graph.db'));
+      const db = DatabaseConnection.open(path.join(tempDir, '.afyx-graph-g2', 'afyx-graph.db'));
       const edges = db
         .getDb()
         .prepare(
@@ -4054,7 +4054,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
         // reporter's repro: page.php's `require_once("lib.php")` must resolve
         // to the real src/lib.php file node — a file→file `imports` edge, so
         // callers(lib.php) now includes page.php.
-        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph', 'g2', 'afyx-graph.db'));
+        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph-g2', 'afyx-graph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -4092,7 +4092,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
 
         cg = await AfyxGraph.init(tempProject, { index: true });
 
-        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph', 'g2', 'afyx-graph.db'));
+        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph-g2', 'afyx-graph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -4135,7 +4135,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
 
         cg = await AfyxGraph.init(tempProject, { index: true });
 
-        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph', 'g2', 'afyx-graph.db'));
+        db = DatabaseConnection.open(path.join(tempProject, '.afyx-graph-g2', 'afyx-graph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e

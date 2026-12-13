@@ -38,12 +38,7 @@ function Get-ToolVersion([string]$Command, [string[]]$Arguments) {
 function Get-GraphFreshness([string]$Root) {
     $stateName = if ($env:AFYX_GRAPH_DIR) { $env:AFYX_GRAPH_DIR } else { '.afyx-graph' }
     $baseDirectory = Join-Path $Root $stateName
-    $genDirectory = Join-Path $baseDirectory 'g2'
-    if (Test-Path -LiteralPath $baseDirectory) {
-        if ((Get-Item -LiteralPath $baseDirectory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            return @{ State = 'INVALID'; Detail = 'state directory is a reparse point' }
-        }
-    }
+    $genDirectory = Join-Path $Root "$stateName-g2"
     if (Test-Path -LiteralPath $genDirectory) {
         if ((Get-Item -LiteralPath $genDirectory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
             return @{ State = 'INVALID'; Detail = 'g2 state directory is a reparse point' }
@@ -52,6 +47,11 @@ function Get-GraphFreshness([string]$Root) {
     $genDb = Join-Path $genDirectory 'afyx-graph.db'
     $legacyDb = Join-Path $baseDirectory 'afyx-graph.db'
     $stateDirectory = if ((Test-Path -LiteralPath $genDb -PathType Leaf) -or -not (Test-Path -LiteralPath $legacyDb -PathType Leaf)) { $genDirectory } else { $baseDirectory }
+    if (Test-Path -LiteralPath $stateDirectory) {
+        if ((Get-Item -LiteralPath $stateDirectory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            return @{ State = 'INVALID'; Detail = 'state directory is a reparse point' }
+        }
+    }
     $database = Join-Path $stateDirectory 'afyx-graph.db'
     if (-not (Test-Path -LiteralPath $database -PathType Leaf)) { return @{ State = 'MISSING'; Detail = 'no .afyx-graph/afyx-graph.db; run "afyx-graph init"' } }
     try {

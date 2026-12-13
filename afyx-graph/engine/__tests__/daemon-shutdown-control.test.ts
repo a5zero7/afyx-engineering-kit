@@ -129,7 +129,7 @@ describe('native daemon shutdown control', () => {
     expect(fs.existsSync(getDaemonPidPath(root))).toBe(false);
     expect(client.destroyed).toBe(true);
 
-    const db = new DatabaseSync(path.join(root, '.afyx-graph', 'g2', 'afyx-graph.db'), { readOnly: true });
+    const db = new DatabaseSync(path.join(root, '.afyx-graph-g2', 'afyx-graph.db'), { readOnly: true });
     try { expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' }); }
     finally { db.close(); }
 

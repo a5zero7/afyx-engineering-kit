@@ -20,8 +20,8 @@ vi.mock('os', async (importOriginal) => ({ ...await importOriginal<typeof import
 
 /** Make `dir` look indexed (isInitialized needs `.afyx-graph/afyx-graph.db`). */
 function mkIndexed(dir: string): string {
-  fs.mkdirSync(path.join(dir, '.afyx-graph', 'g2'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.afyx-graph', 'g2', 'afyx-graph.db'), '');
+  fs.mkdirSync(path.join(dir, '.afyx-graph-g2'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.afyx-graph-g2', 'afyx-graph.db'), '');
   return dir;
 }
 /** A workspace-root manifest so the down-scan gate (looksLikeProjectRoot) passes. */

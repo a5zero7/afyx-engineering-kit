@@ -116,7 +116,7 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     // Candidate activates and initializes g2
     const candInit = runNode(ENGINE_BIN, ['init', projA, '--yes'], projA);
     assert.equal(candInit.status, 0, candInit.stderr + candInit.stdout);
-    const g2FreshPath = join(projA, '.afyx-graph/g2/freshness.json');
+    const g2FreshPath = join(projA, '.afyx-graph-g2/freshness.json');
     assert.equal(existsSync(g2FreshPath), true);
     const g2FreshBefore = JSON.parse(readFileSync(g2FreshPath, 'utf8'));
     assert.equal(Object.hasOwn(g2FreshBefore, 'embedded_git_heads'), true);
@@ -147,15 +147,25 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     assert.equal(parsedStatusA.initialized, true);
     assert.equal(parsedStatusA.health.gitFreshness.state, 'FRESH');
 
+    // Scenario A2 (M02-R3A): Legacy d769075 uninit deletes .afyx-graph/ but CANNOT delete .afyx-graph-g2/
+    const legUninitA = runNode(legacyBin, ['uninit', projA, '-f'], projA);
+    assert.equal(legUninitA.status, 0, legUninitA.stderr + legUninitA.stdout);
+    assert.equal(existsSync(join(projA, '.afyx-graph')), false);
+    assert.equal(existsSync(join(projA, '.afyx-graph-g2/afyx-graph.db')), true);
+    assert.equal(existsSync(g2FreshPath), true);
+    const statusAfterLegUninit = JSON.parse(runNode(ENGINE_BIN, ['status', '--json'], projA).stdout);
+    assert.equal(statusAfterLegUninit.initialized, true);
+    assert.equal(statusAfterLegUninit.health.gitFreshness.state, 'FRESH');
+
     // Scenario B: Delayed legacy writer started AFTER candidate activation
     const projB = join(lab, 'proj-b');
     initGitProject(projB);
     assert.equal(runNode(ENGINE_BIN, ['init', projB, '--yes'], projB).status, 0);
-    const g2FreshB = readFileSync(join(projB, '.afyx-graph/g2/freshness.json'), 'utf8');
+    const g2FreshB = readFileSync(join(projB, '.afyx-graph-g2/freshness.json'), 'utf8');
     const lateLegacy = runNode(legacyBin, ['init', projB, '--yes'], projB);
     assert.equal(lateLegacy.status, 0, lateLegacy.stderr + lateLegacy.stdout);
     assert.equal(existsSync(join(projB, '.afyx-graph/afyx-graph.db')), true);
-    assert.equal(readFileSync(join(projB, '.afyx-graph/g2/freshness.json'), 'utf8'), g2FreshB);
+    assert.equal(readFileSync(join(projB, '.afyx-graph-g2/freshness.json'), 'utf8'), g2FreshB);
     const statusB = JSON.parse(runNode(ENGINE_BIN, ['status', '--json'], projB).stdout);
     assert.equal(statusB.health.gitFreshness.state, 'FRESH');
 
@@ -175,19 +185,19 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     const prevGraphDir = process.env.AFYX_GRAPH_DIR;
     try {
       process.env.AFYX_GRAPH_DIR = '.custom-graph';
-      assert.equal(getAfyxGraphDir(projB), join(projB, '.custom-graph/g2'));
-      assert.equal(getDatabasePath(projB), join(projB, '.custom-graph/g2/afyx-graph.db'));
+      assert.equal(getAfyxGraphDir(projB), join(projB, '.custom-graph-g2'));
+      assert.equal(getDatabasePath(projB), join(projB, '.custom-graph-g2/afyx-graph.db'));
     } finally {
       if (prevGraphDir === undefined) delete process.env.AFYX_GRAPH_DIR;
       else process.env.AFYX_GRAPH_DIR = prevGraphDir;
     }
 
     const projSymlink = join(lab, 'proj-symlink');
-    mkdirSync(join(projSymlink, '.afyx-graph'), { recursive: true });
+    mkdirSync(projSymlink, { recursive: true });
     const fakeTarget = join(lab, 'fake-target');
     mkdirSync(fakeTarget, { recursive: true });
     try {
-      symlinkSync(fakeTarget, join(projSymlink, '.afyx-graph/g2'), 'dir');
+      symlinkSync(fakeTarget, join(projSymlink, '.afyx-graph-g2'), 'dir');
       assert.equal(isInitialized(projSymlink), false);
       await assert.rejects(() => AfyxGraph.init(projSymlink, { index: false }), /symbolic link|reparse/i);
     } catch (err) {
@@ -199,16 +209,16 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     const projE = join(lab, 'proj-e');
     initGitProject(projE);
     assert.equal(runNode(legacyBin, ['init', projE, '--yes'], projE).status, 0);
-    mkdirSync(join(projE, '.afyx-graph/.g2.staging.99999.1'), { recursive: true });
-    writeFileSync(join(projE, '.afyx-graph/.g2.staging.99999.1/afyx-graph.db'), 'partial');
+    mkdirSync(join(projE, '.afyx-graph-g2.staging.99999.1'), { recursive: true });
+    writeFileSync(join(projE, '.afyx-graph-g2.staging.99999.1/afyx-graph.db'), 'partial');
     assert.equal(isInitialized(projE), false);
 
     // Scenario F: Data & query preservation via `afyx-graph sync` on legacy-only project
     const syncE = runNode(ENGINE_BIN, ['sync', '--quiet'], projE);
     assert.equal(syncE.status, 0, syncE.stderr + syncE.stdout);
     assert.equal(isInitialized(projE), true);
-    assert.equal(existsSync(join(projE, '.afyx-graph/.g2.staging.99999.1')), false);
-    assert.equal(existsSync(join(projE, '.afyx-graph/g2/generation.json')), true);
+    assert.equal(existsSync(join(projE, '.afyx-graph-g2.staging.99999.1')), false);
+    assert.equal(existsSync(join(projE, '.afyx-graph-g2/generation.json')), true);
     const cgE = AfyxGraph.openSync(projE);
     try {
       assert.ok(cgE.searchNodes('legacyPreservedSymbol').length > 0);

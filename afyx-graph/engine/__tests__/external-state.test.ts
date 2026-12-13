@@ -278,8 +278,8 @@ describe('external Afyx Graph state', () => {
     process.env.AFYX_GRAPH_DIR = '.afyx-graph-win';
     const graph = AfyxGraph.initSync(source);
     try {
-      expect(getAfyxGraphDir(source)).toBe(path.join(source, '.afyx-graph-win', 'g2'));
-      expect(fs.existsSync(path.join(source, '.afyx-graph-win', 'g2', 'afyx-graph.db'))).toBe(true);
+      expect(getAfyxGraphDir(source)).toBe(path.join(source, '.afyx-graph-win-g2'));
+      expect(fs.existsSync(path.join(source, '.afyx-graph-win-g2', 'afyx-graph.db'))).toBe(true);
     } finally {
       graph.close();
     }

@@ -204,7 +204,7 @@ function runSafeGraphInit(projectRoot, entrypoint, nodePath, environment, timeou
 
   // Check daemon ownership: respect writer.pid in the active generation if running
   const stateDirName = (environment?.AFYX_GRAPH_DIR || '.afyx-graph').trim() || '.afyx-graph';
-  const writerPidFile = join(safeProject, stateDirName, 'g2', 'writer.pid');
+  const writerPidFile = join(safeProject, `${stateDirName}-g2`, 'writer.pid');
   if (existsSync(writerPidFile)) {
     try {
       const pidData = JSON.parse(readFileSync(writerPidFile, 'utf8'));
