@@ -124,12 +124,9 @@ def correlation_status(expected_id: str, records: list[dict]) -> dict:
     return {"result": "VERIFIED", "reason": None, "record_indexes": []}
 
 
-def verify_frozen_environment(environment: dict) -> None:
-    """Abort before any model call when frozen benchmark inputs drift."""
+def repository_fingerprint_failures(environment: dict) -> list[str]:
+    """Compare repository fingerprints shared by frozen and readiness records."""
     failures = []
-    subject = environment.get("repository", {}).get("benchmark_subject_commit")
-    if not subject:
-        failures.append("repository.benchmark_subject_commit is missing")
     skills = environment.get("skills", {})
     for name in REPOSITORY_SKILLS:
         if name not in skills:
@@ -175,6 +172,15 @@ def verify_frozen_environment(environment: dict) -> None:
                     f"b7_fixtures: content SHA256 mismatch (expected {expected_b7_fixtures}, actual {actual_b7_fixtures})"
                 )
 
+    return failures
+
+
+def verify_frozen_environment(environment: dict) -> None:
+    """Abort before any model call when frozen benchmark inputs drift."""
+    failures = repository_fingerprint_failures(environment)
+    if not environment.get("repository", {}).get("benchmark_subject_commit"):
+        failures.insert(0, "repository.benchmark_subject_commit is missing")
+    skills = environment.get("skills", {})
     if "prompt-master" in skills:
         prompt_entry = skills.get("prompt-master", {})
         expected_prompt_sha = prompt_entry.get("git_sha")

@@ -1,0 +1,16 @@
+{
+  "purpose": "Fixture uji readiness sumber. Tidak memuat identitas benchmark, model, atau hasil pengukuran.",
+  "reference_source_commit": "85f8ab0abfdcc0cb6ae3741e6ad03a0ea4bd3e7c",
+  "skills": {
+    "efficient-coding": {
+      "content_sha256": "4e398332dccbd5e0887d15b88096f8fe72912326a4f14610be536ea95ae17b12"
+    },
+    "odoo-engineering": {
+      "content_sha256": "b64b549dbc5bcfaa28be824b8ecae121df7bc99ba3c96484d2a167329e1047e1"
+    },
+    "afyx-engineering-expert": {
+      "content_sha256": "67a4f02366039c272cdbea4f75b19839615762fc0436f44520e85d8fc309eb58"
+    }
+  },
+  "fixtures_sha256": "d00a7e117d64efe03a14a2cdcd161328163a772c765134ccf9c104767a76629f"
+}

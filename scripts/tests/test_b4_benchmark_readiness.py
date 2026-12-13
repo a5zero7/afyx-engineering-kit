@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -17,6 +18,22 @@ EVAL_ROOT = ROOT / "evals"
 sys.path.insert(0, str(EVAL_ROOT / "harness"))
 import freeze  # noqa: E402
 import run  # noqa: E402
+
+READINESS_FIXTURE = Path(__file__).parent / "fixtures" / "aqsa06-b4-source-readiness.json"
+
+
+def mocked_campaign_environment(directory: Path) -> str:
+    """Use current inputs for mocked orchestration with separate provenance."""
+    readiness = json.loads(READINESS_FIXTURE.read_text(encoding="utf-8"))
+    environment = {
+        "repository": {"benchmark_subject_commit": readiness["reference_source_commit"], "branch": "mock-campaign"},
+        "skills": readiness["skills"],
+        "fixtures_sha256": readiness["fixtures_sha256"],
+        "runtime": {"provider": "mock"},
+    }
+    path = directory / "mock-campaign-environment.json"
+    path.write_text(json.dumps(environment), encoding="utf-8")
+    return str(path)
 
 
 class BenchmarkReadinessTests(unittest.TestCase):
@@ -47,21 +64,27 @@ class BenchmarkReadinessTests(unittest.TestCase):
         ):
             self.assertIn(required_cat, categories)
 
-    def test_b4_environment_fingerprint_and_drift_rejection(self) -> None:
-        env = json.loads((EVAL_ROOT / "environment-v1.3.0-b4.json").read_text(encoding="utf-8"))
-        self.assertFalse(env.get("secrets_recorded"))
-        # Must pass cleanly against current repository state without prompt-master
-        run.verify_frozen_environment(env)
+    def test_b4_frozen_record_retains_historical_identity(self) -> None:
+        raw = (EVAL_ROOT / "environment-v1.3.0-b4.json").read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), "8adef28e7a63e32331c98a46f6c610e0cbc5e536f9e0aac04d98757c98a3cf35")
+        historical = json.loads(raw)
+        self.assertFalse(historical["secrets_recorded"])
+        self.assertEqual(historical["repository"]["benchmark_subject_commit"], "c48129ec16af6d70072a11d900f025bdd6d85644")
+        self.assertEqual(historical["frozen_at"], "2026-11-27T22:55:00+07:00")
+
+    def test_b4_current_source_readiness_and_drift_rejection(self) -> None:
+        env = json.loads(READINESS_FIXTURE.read_text(encoding="utf-8"))
+        self.assertEqual(run.repository_fingerprint_failures(env), [])
+        with self.assertRaisesRegex(RuntimeError, "benchmark_subject_commit is missing"):
+            run.verify_frozen_environment(env)
 
         drifted_skill = copy.deepcopy(env)
         drifted_skill["skills"]["efficient-coding"]["content_sha256"] = "0" * 64
-        with self.assertRaisesRegex(RuntimeError, "efficient-coding: content SHA256 mismatch"):
-            run.verify_frozen_environment(drifted_skill)
+        self.assertRegex("\n".join(run.repository_fingerprint_failures(drifted_skill)), "efficient-coding: content SHA256 mismatch")
 
         drifted_fixture = copy.deepcopy(env)
         drifted_fixture["fixtures_sha256"] = "0" * 64
-        with self.assertRaisesRegex(RuntimeError, "fixtures: content SHA256 mismatch"):
-            run.verify_frozen_environment(drifted_fixture)
+        self.assertRegex("\n".join(run.repository_fingerprint_failures(drifted_fixture)), "fixtures: content SHA256 mismatch")
 
     def test_nsgf_capability_differences_and_isolation(self) -> None:
         manifest = json.loads((EVAL_ROOT / "manifest.json").read_text(encoding="utf-8"))
@@ -211,7 +234,7 @@ class BenchmarkReadinessTests(unittest.TestCase):
                  mock.patch.object(run, "verify_graph_index_readiness", return_value={"ready": True, "status": "READY", "node_count": 1}), \
                  mock.patch.object(run, "bounded_process", side_effect=fake_bounded), \
                  mock.patch.object(sys, "argv", [
-                     "run.py", "--mode", "campaign-a",
+                    "run.py", "--mode", "campaign-a", "--environment", mocked_campaign_environment(Path(tmp)),
                      "--scenario", "campaign-a-validation-plan-001",
                      "--config", "N", "--config", "F", "--budget", "4",
                  ]):
@@ -282,7 +305,7 @@ class BenchmarkReadinessTests(unittest.TestCase):
                  mock.patch.object(run, "verify_graph_index_readiness", return_value={"ready": True, "status": "READY", "node_count": 1}), \
                  mock.patch.object(run, "bounded_process", side_effect=fake_bounded), \
                  mock.patch.object(sys, "argv", [
-                     "run.py", "--mode", "campaign-a",
+                    "run.py", "--mode", "campaign-a", "--environment", mocked_campaign_environment(Path(tmp)),
                      "--scenario", "campaign-a-validation-plan-001",
                      "--config", "N", "--config", "S", "--config", "G", "--config", "F",
                      "--budget", "6",
@@ -378,7 +401,7 @@ class BenchmarkReadinessTests(unittest.TestCase):
                  mock.patch.object(run, "verify_graph_index_readiness", return_value={"ready": True, "status": "READY", "node_count": 1}), \
                  mock.patch.object(run, "bounded_process", side_effect=fake_bounded), \
                  mock.patch.object(sys, "argv", [
-                     "run.py", "--mode", "campaign-a",
+                    "run.py", "--mode", "campaign-a", "--environment", mocked_campaign_environment(Path(tmp)),
                      "--scenario", "campaign-a-validation-plan-001",
                      "--config", "N", "--config", "F", "--budget", "6",
                  ]):
