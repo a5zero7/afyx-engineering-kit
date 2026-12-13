@@ -1016,7 +1016,7 @@ describe('Freshness contract (Phase 3B.6 freeze)', () => {
     // would then "dirty" a just-committed tracked file forever, making FRESH
     // unreachable for reasons that have nothing to do with the contract under
     // test. Mirror that real-world exclusion here.
-    fs.writeFileSync(path.join(dir, '.gitignore'), '.afyx-graph/\n');
+    fs.writeFileSync(path.join(dir, '.gitignore'), '.afyx-graph/\n.afyx-graph-g2/\n');
   }
   function commitAll(dir: string, msg: string) {
     const { execFileSync } = require('child_process');

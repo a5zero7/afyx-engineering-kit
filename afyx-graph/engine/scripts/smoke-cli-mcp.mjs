@@ -118,11 +118,11 @@ try {
 
   const entriesBeforeInit = new Set(fs.readdirSync(project));
   cli(['init', '-y', project]);
-  const stateDir = path.join(project, '.afyx-graph');
-  assert.ok(fs.existsSync(path.join(stateDir, 'afyx-graph.db')), 'init did not create .afyx-graph/afyx-graph.db');
-  assert.deepEqual(fs.readdirSync(project).filter((entry) => !entriesBeforeInit.has(entry)), ['.afyx-graph'], 'init must add only the .afyx-graph state directory');
+  const stateDir = path.join(project, '.afyx-graph-g2');
+  assert.ok(fs.existsSync(path.join(stateDir, 'afyx-graph.db')), 'init did not create .afyx-graph-g2/afyx-graph.db');
+  assert.deepEqual(fs.readdirSync(project).filter((entry) => !entriesBeforeInit.has(entry)), ['.afyx-graph-g2'], 'init must add only the .afyx-graph-g2 state directory');
   assert.deepEqual(fs.readdirSync(stateDir).filter((entry) => entry.endsWith('.db')), ['afyx-graph.db'], 'the state directory must hold exactly one database');
-  ok('init creates only .afyx-graph/afyx-graph.db');
+  ok('init creates only .afyx-graph-g2/afyx-graph.db');
 
   const status = JSON.parse(cli(['status', '--json', project]));
   assert.equal(status.initialized, true);

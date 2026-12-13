@@ -29,7 +29,7 @@ describe('git index currency across commits and restores (#1829)', () => {
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-git-currency-'));
     git('init'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'Test');
-    fs.writeFileSync(path.join(root, '.gitignore'), '.afyx-graph/\n');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.afyx-graph/\n.afyx-graph-g2/\n');
     write('source.ts', 'original'); commit();
     cg = AfyxGraph.initSync(root);
     expect((await cg.indexAll()).success).toBe(true);

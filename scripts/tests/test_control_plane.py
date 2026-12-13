@@ -348,6 +348,35 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertIn(str(self.graph), combined)
         self.assertNotIn(str(active_graph), combined)
 
+        # Seed a verified install-receipt.json without mutating skills/graph roots.
+        afyx_root = self.base / ".afyx"
+        afyx_root.mkdir(parents=True, exist_ok=True)
+        binding_hex = subprocess.check_output(
+            [
+                "node", "--input-type=module", "-e",
+                f"import {{ binding }} from './scripts/afyx-update-preferences.mjs'; console.log(binding({json.dumps(str(afyx_root))}, 'global', {json.dumps(str(ROOT))}));",
+            ],
+            cwd=ROOT, text=True,
+        ).strip()
+        (afyx_root / "install-receipt.json").write_text(json.dumps({
+            "schema": 1,
+            "contract": "AfyxInstallReceipt/v1",
+            "owner": "afyx",
+            "kitVersion": "1.8.0",
+            "preset": "minimal",
+            "providerScope": "global",
+            "installBinding": binding_hex,
+            "skipProviderConfiguration": True,
+            "skipGraphMcp": True,
+            "portableWorkspace": False,
+            "skipGraphPathUpdate": True,
+            "providers": ["codex"],
+            "customComponents": [],
+            "effectiveComponents": ["afyx-efficient-coding"],
+            "issuedAt": "2026-12-13T00:00:00.000Z",
+            "components": [{"id": "afyx-efficient-coding", "status": "INSTALLED", "detail": "seed"}],
+        }), encoding="utf-8")
+
         updated = self.lifecycle(
             "update",
             "-SkipSelfUpdate",

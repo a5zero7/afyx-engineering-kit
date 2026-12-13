@@ -22,6 +22,7 @@ const exclusions = new Map([
   ['test_unified_integration.mjs', 'Requires compiled Graph and integrated product runtimes. CI runs provider and Graph/Context integration.'],
   ['test_encoding_guard.mjs', 'Tracked-tree encoding check in the tool-family-routing workflow.'],
   ['test_graph_mb3_runtime_sqlite_lifecycle.mjs', 'Requires a built Graph runtime. Graph workflow tests the built runtime.'],
+  ['test_graph_generation_isolation.mjs', 'Requires compiled Graph and git history at d769075. Graph Build workflow exercises it on Linux, Windows, and macOS.'],
   ['test_installer_environment_live.mjs', 'Native shell discovery in Installer UX.'],
   ['test_npm_package_smoke.mjs', 'Requires a committed tree and staged release artifacts. Installer UX validates candidate setup.'],
   ['test_pack_json.mjs', 'Requires staged Graph archives. Dedicated command npm run test:pack-json.'],

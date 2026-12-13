@@ -9,6 +9,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { STATE_DIR_NAME, DATABASE_FILE_NAME } from './product';
 
+/** Compatibility generation for physical state isolation (M02-R2). */
+export const COMPATIBILITY_GENERATION = 'g2';
+export const GENERATION_META_FILE_NAME = 'generation.json';
+const GENERATION_META_SCHEMA = 1;
 /** Absolute, external state location for one explicitly bound corpus. */
 export const EXTERNAL_STATE_DIR_ENV = 'AFYX_GRAPH_STATE_DIR';
 export const STATE_OWNER_FILE_NAME = 'project.json';
@@ -18,6 +22,7 @@ const MAX_STATE_OWNER_BYTES = 16 * 1024;
 interface StateOwnerRecord {
   schema_version: number;
   project_root: string;
+  generation?: string;
 }
 
 class StateOwnerMismatchError extends Error {}
@@ -145,6 +150,12 @@ function validateExternalState(projectRoot: string, stateDir: string): string {
     }
     const owner = parseStateOwner(stateDir);
     if (owner) {
+      if (owner.generation !== undefined && owner.generation !== COMPATIBILITY_GENERATION) {
+        throw new StateOwnerMismatchError(`External Afyx Graph state belongs to incompatible generation "${owner.generation}"`);
+      }
+      if (owner.generation === undefined && fs.existsSync(path.join(stateDir, DATABASE_FILE_NAME))) {
+        throw new StateOwnerMismatchError('External Afyx Graph state belongs to a legacy pre-g2 generation');
+      }
       const ownerRoot = canonicalProjectRoot(owner.project_root);
       if (comparablePath(canonicalNativePath(ownerRoot)) !== projectComparable) {
         throw new StateOwnerMismatchError('External Afyx Graph state belongs to a different project root');
@@ -169,6 +180,7 @@ function bindExternalState(projectRoot: string, stateDir: string): void {
   const record: StateOwnerRecord = {
     schema_version: STATE_OWNER_SCHEMA,
     project_root: canonicalProjectRoot(projectRoot),
+    generation: COMPATIBILITY_GENERATION,
   };
   fs.writeFileSync(
     path.join(stateDir, STATE_OWNER_FILE_NAME),
@@ -254,20 +266,34 @@ export const AFYX_GRAPH_DIR = afyxGraphDirName();
  * neither indexes or watches the other's index directory.
  */
 export function isAfyxGraphDataDir(name: string): boolean {
+  const dirName = afyxGraphDirName();
   return (
     name === STATE_DIR_NAME ||
-    name === afyxGraphDirName() ||
+    name === dirName ||
+    name === `${dirName}-${COMPATIBILITY_GENERATION}` ||
     name.startsWith(STATE_DIR_NAME + '-')
   );
 }
 
 /**
- * Get the .afyx-graph directory path for a project
+ * Get the base .afyx-graph directory path for a project (legacy root).
  */
-export function getAfyxGraphDir(projectRoot: string): string {
+export function getAfyxGraphBaseDir(projectRoot: string): string {
   const external = configuredExternalStateDir();
   if (external) return validateExternalState(projectRoot, external);
   return path.join(projectRoot, afyxGraphDirName());
+}
+
+/**
+ * Get the active compatibility-generation state directory path for a project.
+ * Uses a physically disjoint directory (`<base>-g2`, default `.afyx-graph-g2`)
+ * so supported legacy teardown (`uninit`) on `.afyx-graph/` cannot delete g2 state.
+ * External state mode (`AFYX_GRAPH_STATE_DIR`) already binds an isolated directory.
+ */
+export function getAfyxGraphDir(projectRoot: string): string {
+  const baseDir = getAfyxGraphBaseDir(projectRoot);
+  if (usesExternalStateDir()) return baseDir;
+  return path.join(projectRoot, `${afyxGraphDirName()}-${COMPATIBILITY_GENERATION}`);
 }
 
 /**
@@ -279,16 +305,72 @@ export function getDatabasePath(projectRoot: string): string {
   return path.join(getAfyxGraphDir(projectRoot), DATABASE_FILE_NAME);
 }
 
+function assertSafeStateDirectoryPath(targetPath: string, label: string): void {
+  if (!fs.existsSync(targetPath)) return;
+  const stat = fs.lstatSync(targetPath);
+  if (stat.isSymbolicLink()) {
+    throw new Error(`${label} must not be a symbolic link or reparse point: ${targetPath}`);
+  }
+  if (!stat.isDirectory()) {
+    throw new Error(`${label} exists but is not a directory: ${targetPath}`);
+  }
+  const realTarget = fs.realpathSync(targetPath);
+  const realParent = fs.realpathSync(path.dirname(targetPath));
+  if (comparablePath(realTarget) !== comparablePath(path.join(realParent, path.basename(targetPath)))) {
+    throw new Error(`${label} must not resolve through a symlink or reparse-point: ${targetPath}`);
+  }
+}
+
+export function writeGenerationMetadata(stateDir: string, migratedFrom: string | null = null): void {
+  const metaPath = path.join(stateDir, GENERATION_META_FILE_NAME);
+  if (fs.existsSync(metaPath)) return;
+  const record = {
+    schema_version: GENERATION_META_SCHEMA,
+    generation: COMPATIBILITY_GENERATION,
+    migrated_from: migratedFrom,
+    created_at: new Date().toISOString(),
+  };
+  fs.writeFileSync(metaPath, JSON.stringify(record, null, 2) + '\n', 'utf8');
+}
+
+/**
+ * Check whether an un-migrated legacy (pre-g2) database exists in the base state dir.
+ */
+export function hasLegacyState(projectRoot: string): boolean {
+  if (usesExternalStateDir()) return false;
+  const baseDir = getAfyxGraphBaseDir(projectRoot);
+  const g2Dir = getAfyxGraphDir(projectRoot);
+  if (g2Dir === baseDir) return false;
+  const legacyDb = path.join(baseDir, DATABASE_FILE_NAME);
+  try {
+    if (!fs.existsSync(legacyDb)) return false;
+    const baseStat = fs.lstatSync(baseDir);
+    if (baseStat.isSymbolicLink() || !baseStat.isDirectory()) return false;
+    const dbStat = fs.lstatSync(legacyDb);
+    return !dbStat.isSymbolicLink() && dbStat.isFile();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Check if a project has been initialized with Afyx Graph
- * Requires both .afyx-graph/ directory AND afyx-graph.db to exist
+ * Requires both the active generation directory AND afyx-graph.db to exist,
+ * and rejects symbolic links / reparse points.
  */
 export function isInitialized(projectRoot: string): boolean {
+  let baseDir: string;
   let afyxGraphDir: string;
   try {
+    baseDir = getAfyxGraphBaseDir(projectRoot);
     afyxGraphDir = getAfyxGraphDir(projectRoot);
+    assertSafeStateDirectoryPath(baseDir, STATE_DIR_NAME);
+    if (afyxGraphDir !== baseDir) {
+      assertSafeStateDirectoryPath(afyxGraphDir, `${STATE_DIR_NAME}/${COMPATIBILITY_GENERATION}`);
+    }
   } catch (error) {
     if (error instanceof StateOwnerMismatchError) return false;
+    if (error instanceof Error && /symbolic link|reparse|not a directory/i.test(error.message)) return false;
     throw error;
   }
   if (!fs.existsSync(afyxGraphDir) || !fs.statSync(afyxGraphDir).isDirectory()) {
@@ -927,28 +1009,39 @@ function ensureGitignore(gitignorePath: string): boolean {
  * Create the .afyx-graph directory structure
  * Note: Only throws if afyx-graph.db already exists, not just if .afyx-graph/ exists.
  */
+export function ensureStateGitignore(stateDir: string): boolean {
+  return ensureGitignore(path.join(stateDir, '.gitignore'));
+}
+
 export function createDirectory(projectRoot: string): void {
   const afyxGraphDir = getAfyxGraphDir(projectRoot);
   const dbPath = getDatabasePath(projectRoot);
 
+  assertSafeStateDirectoryPath(afyxGraphDir, `${afyxGraphDirDirLabel()}`);
+
   // Only throw if Afyx Graph is actually initialized (db exists)
-  // .afyx-graph/ folder alone is fine
+  // state folder alone is fine
   if (fs.existsSync(dbPath)) {
     throw new Error(`Afyx Graph already initialized in ${projectRoot}`);
   }
 
-  // Create main directory (if it doesn't exist)
   fs.mkdirSync(afyxGraphDir, { recursive: true });
 
   if (usesExternalStateDir()) bindExternalState(projectRoot, afyxGraphDir);
 
-  // Write .gitignore inside .afyx-graph (create if absent, upgrade a stale
-  // pre-wildcard default left by an older version — issue #788).
+  // Write .gitignore inside active generation dir (create if absent, upgrade stale).
   ensureGitignore(path.join(afyxGraphDir, '.gitignore'));
+  if (!usesExternalStateDir()) {
+    writeGenerationMetadata(afyxGraphDir, null);
+  }
+}
+
+function afyxGraphDirDirLabel(): string {
+  return `${afyxGraphDirName()}-${COMPATIBILITY_GENERATION}`;
 }
 
 /**
- * Remove the .afyx-graph directory
+ * Remove the active generation state directory without touching legacy .afyx-graph/
  */
 export function removeDirectory(projectRoot: string): void {
   const afyxGraphDir = getAfyxGraphDir(projectRoot);
@@ -957,21 +1050,12 @@ export function removeDirectory(projectRoot: string): void {
     return;
   }
 
-  // Verify .afyx-graph is a real directory, not a symlink pointing elsewhere
   const lstat = fs.lstatSync(afyxGraphDir);
-  if (lstat.isSymbolicLink()) {
-    // Only remove the symlink itself, never follow it for recursive delete
+  if (lstat.isSymbolicLink() || !lstat.isDirectory()) {
     fs.unlinkSync(afyxGraphDir);
     return;
   }
 
-  if (!lstat.isDirectory()) {
-    // Not a directory - remove the single file
-    fs.unlinkSync(afyxGraphDir);
-    return;
-  }
-
-  // Recursively remove directory
   fs.rmSync(afyxGraphDir, { recursive: true, force: true });
 }
 
@@ -1073,25 +1157,28 @@ export function validateDirectory(projectRoot: string): {
   const errors: string[] = [];
   const afyxGraphDir = getAfyxGraphDir(projectRoot);
 
+  try {
+    assertSafeStateDirectoryPath(afyxGraphDir, afyxGraphDirDirLabel());
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
+    return { valid: false, errors };
+  }
+
   if (!fs.existsSync(afyxGraphDir)) {
     errors.push('Afyx Graph directory does not exist');
     return { valid: false, errors };
   }
 
   if (!fs.statSync(afyxGraphDir).isDirectory()) {
-    errors.push('.afyx-graph exists but is not a directory');
+    errors.push(`${afyxGraphDirDirLabel()} exists but is not a directory`);
     return { valid: false, errors };
   }
 
-  // Auto-repair / upgrade .gitignore (non-critical file). A missing one is
-  // recreated; a stale pre-wildcard default that never ignored daemon.pid is
-  // regenerated in place (issue #788); a user-authored file is left alone.
+  // Auto-repair / upgrade .gitignore (non-critical file).
   const gitignorePath = path.join(afyxGraphDir, '.gitignore');
   const existedBefore = fs.existsSync(gitignorePath);
   if (!ensureGitignore(gitignorePath) && !existedBefore) {
-    // Only a missing-and-uncreatable file is surfaced; a failed in-place
-    // upgrade of an existing file is non-fatal — the index still works.
-    errors.push('.gitignore missing in .afyx-graph directory and could not be created');
+    errors.push('.gitignore missing in Afyx Graph directory and could not be created');
   }
 
   return {

@@ -90,7 +90,7 @@ class ContextLifecycleContractTests(unittest.TestCase):
 
             control_install = [shell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "install.ps1"),
                                "-SkillsRoot", str(home / ".agents" / "skills"), "-ContextRuntimeRoot", str(runtime),
-                               "-ComponentAction", "afyx-context=install", "-Confirm:$false"]
+                               "-Preset", "custom", "-CustomComponent", "afyx-context", "-SkipProviderConfiguration", "-Confirm:$false"]
             installed = subprocess.run(control_install, env=environment, text=True, capture_output=True)
             self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
             metadata = json.loads((runtime / "metadata.json").read_text(encoding="utf-8"))
@@ -157,12 +157,12 @@ class ContextLifecycleContractTests(unittest.TestCase):
             (home / ".vscode" / "extensions" / "openai.chatgpt-test").mkdir(parents=True)
             environment = {**os.environ, "HOME": str(home), "CI": "1"}
             control_install = ["bash", str(ROOT / "install.sh"), "--skills-root", str(home / ".agents" / "skills"),
-                               "--context-runtime-root", str(runtime), "--component", "afyx-context=install"]
+                               "--context-runtime-root", str(runtime), "--preset", "custom", "--custom-component", "afyx-context", "--skip-provider-configuration"]
             installed = subprocess.run(control_install, env=environment, text=True, capture_output=True)
             self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
             self.assertEqual(subprocess.run(base + ["--verify"]).returncode, 0)
             control_verify = ["bash", str(ROOT / "verify.sh"), "--skills-root", str(home / ".agents" / "skills"),
-                              "--context-runtime-root", str(runtime), "--preset", "custom", "--custom-component", "afyx-context"]
+                              "--context-runtime-root", str(runtime), "--preset", "custom", "--custom-component", "afyx-context", "--skip-provider-configuration"]
             self.assertEqual(subprocess.run(control_verify, env=environment).returncode, 0)
             before = digest(runtime / "metadata.json")
             self.assertEqual(subprocess.run(base).returncode, 0)
@@ -219,7 +219,7 @@ class ContextLifecycleContractTests(unittest.TestCase):
             # 1. Install fresh instance
             control_install = [shell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "install.ps1"),
                                "-SkillsRoot", str(home / ".agents" / "skills"), "-ContextRuntimeRoot", str(runtime),
-                               "-ComponentAction", "afyx-context=install", "-Confirm:$false"]
+                               "-Preset", "custom", "-CustomComponent", "afyx-context", "-SkipProviderConfiguration", "-Confirm:$false"]
             installed = subprocess.run(control_install, env=environment, text=True, capture_output=True)
             self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
             metadata = json.loads((runtime / "metadata.json").read_text(encoding="utf-8"))

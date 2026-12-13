@@ -236,13 +236,16 @@ test('D12: Bash receipt keeps an empty preset empty, rejects a directory path, a
     .find((candidate) => { const p = spawnSync(candidate, ['-c', 'true']); return !p.error && p.status === 0; });
   if (!bashExe) { t.skip('bash unavailable'); return; }
   const source = readFileSync(join(ROOT, 'install.sh'), 'utf8').replace(/\r\n/g, '\n');
-  const start = source.indexOf('if [[ "$dry_run" != true && "$validate_only" != true ]]; then\n  receipt_dir=');
+  const start = source.indexOf('if [[ "$dry_run" != true && "$validate_only" != true && ( "$update_installed" != true || -n "$preset" ) ]]; then\n  receipt_dir=');
   const end = source.indexOf('\nfi\n', start);
   assert.ok(start > 0 && end > start, 'receipt block must be locatable in install.sh');
   const root = mkdtempSync(join(tmpdir(), 'afyx-d12-bash-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const block = join(root, 'block.sh');
   writeFileSync(block, ['set -euo pipefail', 'dry_run=false validate_only=false kit_pkg_version=0.0.0 preset="" provider_list=codex',
+    'update_installed=false provider_scope=global workspace_root="$PWD" custom_component_list="" skill_providers=codex',
+    'skip_provider_configuration=false skip_graph_mcp=false portable_workspace=false',
+    'PACKAGE_ROOT="' + ROOT.replace(/\\/g, '/') + '"',
     'efficient_result=installed odoo_result=skipped expert_result=installed ui_architect_result=skipped',
     'graph_result=installed context_result=installed forge_result=installed',
     source.slice(start, end + 4), 'echo completed', ''].join('\n'));
@@ -252,6 +255,7 @@ test('D12: Bash receipt keeps an empty preset empty, rejects a directory path, a
   const ok = run(join(root, 'ok'));
   assert.equal(ok.status, 0, ok.stderr);
   const receipt = JSON.parse(readFileSync(join(root, 'ok', 'install-receipt.json'), 'utf8'));
+  assert.match(receipt.installBinding, /^[a-f0-9]{64}$/);
   assert.equal(receipt.preset, '', 'an absent preset must not be recorded as custom');
   assert.deepEqual(readdirSync(join(root, 'ok')), ['install-receipt.json']);
 

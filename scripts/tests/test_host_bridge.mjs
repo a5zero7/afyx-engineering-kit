@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
 import { spawnSync, spawn } from 'node:child_process';
 import {
   mkdirSync,
@@ -16,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   AFYX_HOST_BRIDGE_CONTRACT,
   invokeHostWorkflow,
+  serveHostMcpBridge,
 } from '../afyx-host-bridge.mjs';
 import { createInstalledHostAdapters } from '../afyx-host-adapters.mjs';
 
@@ -76,6 +78,30 @@ test('Graph symbol contract rejects objects and blank values before runtime disc
     await assert.rejects(invokeHostWorkflow({ task: { taskType: 'callers', payload: { symbol } },
       projectRoot: tmpdir(), installRoot: null }), /INVALID_GRAPH_SYMBOL/);
   }
+});
+
+test('MCP menolak input cacat sebelum orkestrasi', async () => {
+  const input = new PassThrough(), output = new PassThrough(), calls = [];
+  let raw = '';
+  output.on('data', chunk => { raw += chunk; });
+  serveHostMcpBridge({ input, output, exitOnShutdown: false, projectRoot: tmpdir(),
+    invokeWorkflow: async ({ task }) => { calls.push(task); return {}; } });
+  const invalid = [{}, { taskType: 'impact' }, ...[null, [], 1, 'json', false,
+    { taskType: 3 }, { taskType: 'impact', payload: [] },
+    { taskType: 'callers', payload: { symbol: {} } },
+    ...['', 2, 'a'.repeat(65537)].map(taskText => ({ payload: { taskText } })),
+  ].map(task => ({ task }))];
+  const valid = [{ intent: 'inspect', extension: true }, ...['work-ledger','impact','context','forge-advice']
+    .map(taskType => ({ taskType, payload: { symbol: 'x', taskText: 'review', action: 'status' } }))];
+  [...invalid, ...valid.map(task => ({ task }))].forEach((args, id) => input.write(JSON.stringify({
+    jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'afyx_workflow', arguments: args },
+  }) + '\n'));
+  input.end();
+  await new Promise(resolve => setImmediate(resolve));
+  const replies = raw.trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(replies.length, invalid.length + valid.length);
+  invalid.forEach((_, id) => assert.equal(replies.find(row => row.id === id).error?.code, -32602));
+  assert.deepEqual(calls, valid);
 });
 
 function write(path, value = '') {

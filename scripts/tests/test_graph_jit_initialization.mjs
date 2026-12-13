@@ -139,13 +139,13 @@ test('failed status probes and an active writer never authorize initialization',
     const fx = fixture();
     t.after(() => fx.cleanup());
     const { logFile } = installMockGraph(fx);
-    if (activeWriter) write(join(fx.projectRoot, '.afyx-graph', 'writer.pid'), JSON.stringify({ pid: process.pid }));
+    if (activeWriter) write(join(fx.projectRoot, '.afyx-graph-g2', 'writer.pid'), JSON.stringify({ pid: process.pid }));
     else write(join(fx.installRoot, 'graph/current/lib/dist/bin/afyx-graph.js'), 'process.exit(1);');
     const result = await runInstalledAfyxWorkflow({ ...fx, provider: 'codex', authorizations: { 'afyx-graph': true },
       hostTimeoutMs: 30_000, task: relationalTask });
     assert.equal(result.metrics.toolCalls, 0);
     if (existsSync(logFile)) assert.ok(!readFileSync(logFile, 'utf8').includes('init'));
-    if (activeWriter) assert.equal(JSON.parse(readFileSync(join(fx.projectRoot, '.afyx-graph', 'writer.pid'))).pid, process.pid);
+    if (activeWriter) assert.equal(JSON.parse(readFileSync(join(fx.projectRoot, '.afyx-graph-g2', 'writer.pid'))).pid, process.pid);
   }
 });
 

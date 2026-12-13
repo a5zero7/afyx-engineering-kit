@@ -134,7 +134,7 @@ describe('afyx-graph index — full re-index keeps the graph populated (#874)', 
 
   it('refuses a live writer before mutating the database or sidecars, then succeeds after release', () => {
     runAfyxGraph(['init'], tempDir);
-    const db = path.join(tempDir, '.afyx-graph', 'afyx-graph.db');
+    const db = path.join(tempDir, '.afyx-graph-g2', 'afyx-graph.db');
     const wal = `${db}-wal`;
     const shm = `${db}-shm`;
     fs.writeFileSync(wal, 'wal-sentinel');
@@ -196,7 +196,7 @@ describe('afyx-graph index — full re-index keeps the graph populated (#874)', 
  */
 describe('afyx-graph index — recovers a stale/oversized prior index (#1067)', () => {
   let tempDir: string;
-  const dbPath = (dir: string) => path.join(dir, '.afyx-graph', 'afyx-graph.db');
+  const dbPath = (dir: string) => path.join(dir, '.afyx-graph-g2', 'afyx-graph.db');
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-index-recover-'));

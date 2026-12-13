@@ -47,7 +47,7 @@ describe('afyx-graph unlock — daemon artifact recovery (#1553)', () => {
   });
 
   it('removes indexing and phantom-daemon artifacts, then permits indexing', () => {
-    const graphDir = path.join(tempDir, '.afyx-graph');
+    const graphDir = path.join(tempDir, '.afyx-graph-g2');
     const pidPath = getDaemonPidPath(tempDir);
     const socketPath = getDaemonSocketPath(tempDir);
     fs.writeFileSync(path.join(graphDir, 'afyx-graph.lock'), 'stale\n');

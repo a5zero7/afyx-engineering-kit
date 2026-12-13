@@ -48,6 +48,21 @@ if ($PSBoundParameters.Count -eq 0 -and -not $env:CI -and $env:AFYX_INSTALL_UI_O
 }
 
 $packageRoot = $PSScriptRoot
+if ($UpdateInstalled) {
+    $saved = & node (Join-Path $packageRoot 'scripts/afyx-update-preferences.mjs') read $AfyxInstallRoot $WorkspaceRoot
+    if ($LASTEXITCODE -ne 0 -or !$saved) { throw 'AFYX_RECEIPT_UNVERIFIED' }
+    $preferences = $saved -split '\|'
+    if (!$Provider.Count -and $preferences[0]) { $Provider = $preferences[0] -split ',' }
+    if (!$PSBoundParameters.ContainsKey('ProviderScope')) { $ProviderScope = $preferences[2] }
+    if (!$Preset -and !$ComponentAction.Count -and !$Force -and !$InstallUsageTracker -and !$SkipUsageTracker) {
+        $Preset = $preferences[1]
+        if (!$CustomComponent.Count -and $preferences[3]) { $CustomComponent = $preferences[3] -split ';' }
+    }
+    if ($preferences[4] -eq 'true') { $SkipProviderConfiguration = $true }
+    if ($preferences[5] -eq 'true') { $SkipGraphMcp = $true }
+    if ($preferences[6] -eq 'true') { $PortableWorkspace = $true }
+    if ($preferences[7] -eq 'true') { $SkipGraphPathUpdate = $true }
+}
 Import-Module (Join-Path $packageRoot 'scripts\lib\AfyxInstallerProgress.psm1') -Force
 if ($env:AFYX_INSTALL_UI_OWNER -eq 'node') { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 if ($ComponentAction.Count) {
@@ -1370,7 +1385,7 @@ if ($states['Afyx Forge Core'] -eq 'HEALTHY' -or ($forgeAction -and $forgeAction
 }
 if ($wizardMode) { Show-AfyxStep -Current 5 -Terminal $terminal }
 Show-AfyxReceipt -Items $receipt -Terminal $terminal
-if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot) {
+if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot -and (!$UpdateInstalled -or $Preset)) {
     $receiptTmp = $null
     try {
         if (-not (Test-Path -LiteralPath $AfyxInstallRoot)) { New-Item -ItemType Directory -Path $AfyxInstallRoot -Force | Out-Null }
@@ -1381,6 +1396,12 @@ if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot) {
             ConvertTo-AfyxReceiptComponent -Name ([string]$row.Name) -Status ([string]$row.Status) -Detail ([string]$row.Detail) -DesiredComponents $desiredForReceipt
         }
         $durableReceipt = [ordered]@{
+        providerScope = $ProviderScope
+        installBinding = (& node (Join-Path $packageRoot 'scripts/afyx-update-preferences.mjs') binding $AfyxInstallRoot $WorkspaceRoot $ProviderScope)
+        skipProviderConfiguration = [bool]$SkipProviderConfiguration
+        skipGraphMcp = [bool]$SkipGraphMcp
+        portableWorkspace = [bool]$PortableWorkspace
+        skipGraphPathUpdate = [bool]$SkipGraphPathUpdate
             schema = 1
             contract = 'AfyxInstallReceipt/v1'
             owner = 'afyx'

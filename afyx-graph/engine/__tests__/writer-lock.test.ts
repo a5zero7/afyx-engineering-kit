@@ -35,7 +35,7 @@ describe('writer lock (#1740)', () => {
 
   function makeProject(): string {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg1740-lock-'));
-    fs.mkdirSync(path.join(dir, '.afyx-graph'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.afyx-graph-g2'), { recursive: true });
     return dir;
   }
 

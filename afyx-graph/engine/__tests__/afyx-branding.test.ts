@@ -35,16 +35,16 @@ describe('Afyx Graph native identity', () => {
   it('recognises only its own state directory', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-state-'));
     try {
-      const { getAfyxGraphDir, getDatabasePath, isInitialized } = await import('../src/directory');
-      expect(getAfyxGraphDir(root)).toBe(path.join(root, '.afyx-graph'));
+      const { COMPATIBILITY_GENERATION, getAfyxGraphDir, getDatabasePath, isInitialized } = await import('../src/directory');
+      expect(getAfyxGraphDir(root)).toBe(path.join(root, `.afyx-graph-${COMPATIBILITY_GENERATION}`));
 
       const foreign = path.join(root, '.foreign-state');
       fs.mkdirSync(foreign);
       fs.writeFileSync(path.join(foreign, 'index.db'), 'foreign-bytes');
-      expect(getAfyxGraphDir(root)).toBe(path.join(root, '.afyx-graph'));
+      expect(getAfyxGraphDir(root)).toBe(path.join(root, `.afyx-graph-${COMPATIBILITY_GENERATION}`));
       expect(isInitialized(root)).toBe(false);
 
-      fs.mkdirSync(getAfyxGraphDir(root));
+      fs.mkdirSync(getAfyxGraphDir(root), { recursive: true });
       fs.writeFileSync(getDatabasePath(root), '');
       expect(isInitialized(root)).toBe(true);
       expect(fs.readFileSync(path.join(foreign, 'index.db'), 'utf8')).toBe('foreign-bytes');

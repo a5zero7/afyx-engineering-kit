@@ -531,9 +531,9 @@ describe('AFYX_GRAPH_DIR override (#636)', () => {
     process.env.AFYX_GRAPH_DIR = '.afyx-graph-win';
     const cg = AfyxGraph.initSync(tempDir);
     try {
-      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win', 'afyx-graph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win-g2', 'afyx-graph.db'))).toBe(true);
       expect(fs.existsSync(path.join(tempDir, '.afyx-graph'))).toBe(false);
-      expect(getAfyxGraphDir(tempDir)).toBe(path.join(tempDir, '.afyx-graph-win'));
+      expect(getAfyxGraphDir(tempDir)).toBe(path.join(tempDir, '.afyx-graph-win-g2'));
       expect(AfyxGraph.isInitialized(tempDir)).toBe(true);
     } finally {
       cg.close();
@@ -550,11 +550,11 @@ describe('AFYX_GRAPH_DIR override (#636)', () => {
     // Windows side: override dir, same tree. Plant a decoy source file INSIDE
     // the WSL data dir — the override-side index must not pick it up.
     process.env.AFYX_GRAPH_DIR = '.afyx-graph-win';
-    fs.writeFileSync(path.join(tempDir, '.afyx-graph', 'decoy.ts'), 'export function decoyLeak() {}\n');
+    fs.writeFileSync(path.join(tempDir, '.afyx-graph-g2', 'decoy.ts'), 'export function decoyLeak() {}\n');
     const win = await AfyxGraph.init(tempDir, { index: true });
     try {
-      expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'afyx-graph.db'))).toBe(true);
-      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win', 'afyx-graph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-g2', 'afyx-graph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win-g2', 'afyx-graph.db'))).toBe(true);
       expect(win.searchNodes('onlyReal').length).toBeGreaterThan(0);
       expect(win.searchNodes('decoyLeak')).toEqual([]); // sibling data dir not indexed
     } finally {
