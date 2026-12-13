@@ -39,6 +39,12 @@ export { EnvPreflight, ENV_PREFLIGHT_CONTRACT } from './env-preflight.js';
 export { CliCompactor, CLI_COMPACTOR_CONTRACT, COMPACTED_OUTPUT_MARKER } from './cli-compactor.js';
 export { MassiveContextNavigator, MASSIVE_CONTEXT_CONTRACT, readStructuredDocument } from './massive-context.js';
 export {
+  SOURCE_INTELLIGENCE_CONTRACT,
+  extractSourceOutline,
+  outlineSources,
+  compositeSearchSources,
+} from './source-intelligence.js';
+export {
   TRACE_CONTRACT,
   defaultTracePath,
   isTraceEnabled,

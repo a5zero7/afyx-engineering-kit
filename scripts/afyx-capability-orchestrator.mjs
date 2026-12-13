@@ -371,7 +371,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     task.capability === 'afyx-db-inspector' || /\b(sqlite|database inspection|inspect database|schema inspection|inspeksi database|skema database)\b/i.test(intentText);
   const cliCompaction = taskType === 'cli-compaction' || task.needsCliCompaction === true ||
     task.capability === 'afyx-cli-compactor' || /\b(compact cli|cli compaction|compress output|terminal compaction)\b/i.test(intentText);
-  const massiveContext = taskType === 'massive-context' || task.needsMassiveContext === true ||
+  const massiveContext = ['massive-context', 'composite-search', 'source-outline'].includes(taskType) || task.needsMassiveContext === true ||
     task.capability === 'afyx-massive-context' || /\b(massive context|large file navigation|slice extraction)\b/i.test(intentText);
   const contractValidation = taskType === 'contract-validation' || task.needsContractValidation === true ||
     task.capability === 'afyx-api-contract-validator' || /\b(api contract|contract validation|openapi validation|graphql schema)\b/i.test(intentText);
@@ -418,7 +418,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const customComponentId = task.customComponentId ?? null;
   const explicitSharedNeed = task.needsRelationalEvidence === true || task.needsContextOptimization === true || hasUniversalContext;
   const explicitCapabilityType = ui || graphRelationshipTask || taskType.startsWith('odoo-') || specializedType || securityAudit || architecture ||
-    ['large-context', 'usage-telemetry', 'usage-analytics', 'impact-analysis', 'cross-asset', 'relationship-analysis', 'db-inspection', 'cli-compaction', 'massive-context', 'contract-validation', 'migration-planning', 'work-ledger', 'impact-simulation', 'env-preflight'].includes(taskType);
+    ['large-context', 'usage-telemetry', 'usage-analytics', 'impact-analysis', 'cross-asset', 'relationship-analysis', 'db-inspection', 'cli-compaction', 'massive-context', 'composite-search', 'source-outline', 'contract-validation', 'migration-planning', 'work-ledger', 'impact-simulation', 'env-preflight'].includes(taskType);
   const explicitTelemetry = task.needsTelemetry === true || task.telemetry === true || task.trackUsage === true;
   // Risk and required evidence override triviality when necessary.
   const directSource = directSourceCandidate && riskLevel !== 'HIGH' && !relational && !securityAudit && !ui && !explicitSharedNeed && !explicitCapabilityType && !manualSelection.length &&
@@ -833,19 +833,29 @@ function getBuiltinLazyAdapter(componentId, capability) {
         const out = compactor.compact(raw, typeof req.payload === 'object' ? req.payload : {});
         return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
       }
-      if (cap === 'afyx-massive-context' || req.taskType === 'massive-context') {
-        const { MassiveContextNavigator } = await importContextModule('massive-context.js');
+      if (cap === 'afyx-massive-context' || ['massive-context', 'composite-search', 'source-outline'].includes(req.taskType)) {
         let canonicalWorkspace = resolve(workspace);
         try { if (existsSync(canonicalWorkspace)) canonicalWorkspace = realpathSync.native(canonicalWorkspace); } catch { /* fallback to resolved */ }
+        const opts = typeof req.payload === 'object' && req.payload ? { ...req.payload } : {};
+        if (Number.isSafeInteger(req.budgetLimits?.maxContextBytes)) {
+          opts.maxContextBytes = Math.min(opts.maxContextBytes || req.budgetLimits.maxContextBytes, req.budgetLimits.maxContextBytes);
+        }
+        if (req.taskType === 'composite-search' || Array.isArray(opts.queries)) {
+          const { compositeSearchSources } = await importContextModule('source-intelligence.js');
+          const out = compositeSearchSources(canonicalWorkspace, opts.queries, opts);
+          return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
+        }
+        if (req.taskType === 'source-outline' || Array.isArray(opts.paths)) {
+          const { outlineSources } = await importContextModule('source-intelligence.js');
+          const out = outlineSources(canonicalWorkspace, opts.paths, opts);
+          return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
+        }
+        const { MassiveContextNavigator } = await importContextModule('massive-context.js');
         let nav = navigatorCache.get(canonicalWorkspace);
         if (!nav) {
           if (navigatorCache.size >= 8) navigatorCache.delete(navigatorCache.keys().next().value);
           nav = new MassiveContextNavigator(canonicalWorkspace);
           navigatorCache.set(canonicalWorkspace, nav);
-        }
-        const opts = typeof req.payload === 'object' && req.payload ? { ...req.payload } : {};
-        if (Number.isSafeInteger(req.budgetLimits?.maxContextBytes)) {
-          opts.maxContextBytes = Math.min(opts.maxContextBytes || req.budgetLimits.maxContextBytes, req.budgetLimits.maxContextBytes);
         }
         if (Array.isArray(opts.ranges) || Array.isArray(opts.files)) {
           const rangeReqs = Array.isArray(opts.files)

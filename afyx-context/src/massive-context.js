@@ -28,6 +28,7 @@ import {
 } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { assertPathContained, checkPathContainment } from './path-containment.js';
+import { extractSourceOutline } from './source-intelligence.js';
 
 export const MASSIVE_CONTEXT_CONTRACT = 'AfyxMassiveContext/v1';
 
@@ -648,23 +649,36 @@ export class MassiveContextNavigator {
     const boundedRequests = requests.slice(0, MAX_SLICE_REQUESTS);
     const omittedRequests = Math.max(0, requests.length - MAX_SLICE_REQUESTS);
 
-    // Group & coalesce requested ranges by logical path so each file is read at most once
+    // Group & coalesce requested ranges and symbol names by logical path so each file is read at most once
     const grouped = new Map();
     for (const item of boundedRequests) {
       if (!item || typeof item.path !== 'string' || !item.path.trim()) continue;
       const key = item.path.trim();
-      if (!grouped.has(key)) grouped.set(key, []);
+      if (!grouped.has(key)) grouped.set(key, { ranges: [], symbols: [] });
+      const bucket = grouped.get(key);
       const list = Array.isArray(item.ranges) ? item.ranges : [];
       for (const r of list) {
         if (!Array.isArray(r) || r.length < 2) continue;
         const s = Math.max(1, Math.floor(Number(r[0]) || 1));
         const e = Math.max(s, Math.floor(Number(r[1]) || s));
-        grouped.get(key).push([s, e]);
+        bucket.ranges.push([s, e]);
+      }
+      const symList = [];
+      if (typeof item.symbol === 'string' && item.symbol.trim()) symList.push(item.symbol.trim());
+      if (Array.isArray(item.symbols)) {
+        for (const sym of item.symbols) {
+          if (typeof sym === 'string' && sym.trim()) symList.push(sym.trim());
+        }
+      }
+      for (const sym of symList) {
+        if (!bucket.symbols.includes(sym)) bucket.symbols.push(sym);
       }
     }
 
     const slices = [];
     const errors = [];
+    const unresolvedSymbols = [];
+    const omittedSlices = [];
     let fileReadCount = 0;
     let totalBytesRead = 0;
     let usedBytes = 0;
@@ -683,10 +697,13 @@ export class MassiveContextNavigator {
       return text.slice(0, end);
     };
 
-    for (const [relPath, rawRanges] of grouped.entries()) {
+    for (const [relPath, reqSpec] of grouped.entries()) {
+      const rawRanges = reqSpec.ranges;
+      const requestedSymbols = reqSpec.symbols;
       if (usedBytes >= maxBytes) {
         truncated = true;
-        break;
+        omittedSlices.push({ path: relPath, reason: 'CONTEXT_BUDGET_EXCEEDED' });
+        continue;
       }
       let canonical;
       try {
@@ -738,9 +755,34 @@ export class MassiveContextNavigator {
         continue;
       }
 
-      const lines = rawBuf.toString('utf8').split(/\r?\n/);
+      const fileText = rawBuf.toString('utf8');
+      const lines = fileText.split(/\r?\n/);
       const totalLines = lines.length;
-      const targetRanges = rawRanges.length > 0 ? rawRanges : [[1, Math.min(totalLines, 50)]];
+      const resolvedSymbolRanges = [];
+      if (requestedSymbols.length > 0) {
+        const outline = extractSourceOutline(fileText, relPath);
+        if (outline.status === 'UNSUPPORTED') {
+          for (const symName of requestedSymbols) {
+            unresolvedSymbols.push({ path: relPath, symbol: symName, reason: 'UNSUPPORTED_LANGUAGE' });
+          }
+        } else {
+          for (const symName of requestedSymbols) {
+            const matchedSyms = outline.symbols.filter((sym) => sym.name === symName);
+            if (matchedSyms.length === 0) {
+              unresolvedSymbols.push({ path: relPath, symbol: symName, reason: 'SYMBOL_NOT_FOUND' });
+            } else {
+              for (const sym of matchedSyms) {
+                resolvedSymbolRanges.push([sym.startLine, sym.endLine]);
+              }
+            }
+          }
+        }
+      }
+
+      const combinedRanges = [...rawRanges, ...resolvedSymbolRanges];
+      const targetRanges = combinedRanges.length > 0
+        ? combinedRanges
+        : (requestedSymbols.length === 0 ? [[1, Math.min(totalLines, 50)]] : []);
       const clamped = [];
       for (const [s, e] of targetRanges) {
         if (s > totalLines || e < 1 || e < s) {
@@ -764,7 +806,8 @@ export class MassiveContextNavigator {
       for (const [startLine, endLine] of merged) {
         if (usedBytes >= maxBytes) {
           truncated = true;
-          break;
+          omittedSlices.push({ path: relPath, startLine, endLine, fileSha256: fileSha, reason: 'CONTEXT_BUDGET_EXCEEDED' });
+          continue;
         }
         const header = `--- ${relPath} L${startLine}-L${endLine} (of ${totalLines}) ---`;
         const numbered = [];
@@ -779,11 +822,13 @@ export class MassiveContextNavigator {
         if (blockBytes > remaining) {
           if (remaining < Buffer.byteLength(header, 'utf8') + 16) {
             truncated = true;
-            break;
+            omittedSlices.push({ path: relPath, startLine, endLine, fileSha256: fileSha, reason: 'CONTEXT_BUDGET_EXCEEDED' });
+            continue;
           }
           contentText = sliceUtf8(block, remaining);
           sliceTruncated = true;
           truncated = true;
+          omittedSlices.push({ path: relPath, startLine, endLine, fileSha256: fileSha, reason: 'SLICE_PARTIALLY_TRUNCATED' });
         }
         const actualBytes = Buffer.byteLength(contentText, 'utf8');
         usedBytes += actualBytes;
@@ -812,6 +857,8 @@ export class MassiveContextNavigator {
       withinBudget: usedBytes <= maxBytes,
       truncated,
       slices,
+      unresolvedSymbols,
+      omittedSlices,
       errors,
     };
   }

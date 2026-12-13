@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 560,
+  "totalProductionFiles": 561,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -109,7 +109,7 @@
     {
       "path": "afyx-context/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "48f65934f1e7bdbe8308eeed28c8b73334fd57bc7220db3d7f149906a8b3af58",
+      "reviewedSha256": "bb68c450d921091229f90b2391b401707cacc15d5aaff2a11e656c995e87754f",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -127,7 +127,7 @@
     {
       "path": "afyx-context/src/massive-context.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "023dcdb4a00ce7b7dd822467482c5974ad43efad37913d4349169b9837620cf0",
+      "reviewedSha256": "92e07d22a0ede99814d9606ea1daeb8bf90b064336ca6029e89079d3cd2ba852",
       "evidence": "Out-of-core massive context navigator with byte-accurate line offset tracking across CRLF/LF and multibyte UTF-8 boundaries, coarse metadata indexing, and path containment (AFYX-329)."
     },
     {
@@ -153,6 +153,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "0c57c6f29d43b7d8caa76771a0bf9c09d2bce3117d0297bcae3af57107985586",
       "evidence": "V1.2.0 Batch 1 native implementation extending existing AFYX contracts with bounded parsing and focused synthetic validation."
+    },
+    {
+      "path": "afyx-context/src/source-intelligence.js",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "7a91662fa06109f450223158fa7cd5057bcc0e1f085882eb1859c63519181344",
+      "evidence": "AWA-02 review: original AFYX-native composite source search, stateless outline, and unified symbol/range retrieval authored from AFYX requirements with path containment and zero external runtime dependencies."
     },
     {
       "path": "afyx-context/src/storage.js",
@@ -2803,7 +2809,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b4d9ad407cdab39a7aba64150e1dcb725d02a3e31603c61185f6a2660a26f57f",
+      "reviewedSha256": "0f6553e847b0fa8154bc7e944520f9966249262def0a5b580903fc1c9450f3c6",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it | T05: Explicit Work Ledger dispatch with mutation-free failure checks."
     },
     {
@@ -2913,6 +2919,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "d0a8ff5ca451ee34e85be2948db306400ade72b2e3c4703e762c2fb5179fe39a",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
+    },
+    {
+      "path": "scripts/afyx-graph-quiescence.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "8e5dfe32d58dd5de2352a43ceeb2f3575db068dd42e16317eb6296848dccba23",
+      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
     },
     {
       "path": "scripts/afyx-graph-targets.mjs",
@@ -3100,6 +3112,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "cd0fa5ed1d76c53f4222e26658d1e2f3beaaef5cf4b78617d8a3e3cd1f634cef",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1. | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
+    },
+    {
+      "path": "scripts/afyx-update-preferences.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "9ffd5f2c85d8f3c98b478c4ea7ed4dc2e853a3d246bf2c37f127f1945cef8a49",
+      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen."
     },
     {
       "path": "scripts/benchmark_capability_orchestrator.mjs",
@@ -3370,18 +3388,6 @@
       "reviewedSha256": "4cf608372304caa0e132368ed908839bf75ea2a1d319f68ad78728700c58986a",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository.",
       "sha256": "fe7bb3c37726ddcf6095c06dfe94ddaf5a72849d8884e2c52e3ec9e5d58bc7ee"
-    },
-    {
-      "path": "scripts/afyx-update-preferences.mjs",
-      "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9ffd5f2c85d8f3c98b478c4ea7ed4dc2e853a3d246bf2c37f127f1945cef8a49",
-      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen."
-    },
-    {
-      "path": "scripts/afyx-graph-quiescence.mjs",
-      "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8e5dfe32d58dd5de2352a43ceeb2f3575db068dd42e16317eb6296848dccba23",
-      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
     }
   ]
 }
