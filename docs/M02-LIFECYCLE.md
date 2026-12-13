@@ -61,3 +61,33 @@ Wrapper hilang atau tipe yang melanggar kontrak menghasilkan kesalahan
 JSON-RPC `-32602` sebelum orkestrasi. Skema tidak mewajibkan
 `taskType` untuk seluruh permintaan. Field ekstensi tetap diteruskan.
 Antarmuka langsung yang menerima JSON melalui string tetap tersedia.
+
+## Isolasi Generasi Kompatibilitas Graph (M02-R2)
+
+Penulis Graph generasi lama (`d769075`) menulis secara tetap ke berkas di
+akar `.afyx-graph/` (`afyx-graph.db`, `freshness.json`, `afyx-graph.lock`,
+`daemon.pid`, `daemon.sock`, `writer.pid`) dan tidak dapat dibatasi secara
+retroaktif oleh biner baru apabila dijalankan dari root instalasi lain atau
+dimulai setelah aktivasi.
+
+Untuk menegakkan batas isolasi fisik tanpa bergantung pada pemindaian proses
+semata:
+
+- **Direktori generasi aktif**: State mutable Graph generasi saat ini (`g2`)
+  diisolasi di `<base-state-dir>/g2/` (default `.afyx-graph/g2/`), sedangkan
+  mode `AFYX_GRAPH_STATE_DIR` tetap memakai direktori eksternal terikatnya.
+- **Konstanta produk tetap**: `STATE_DIR_NAME` (`.afyx-graph`) dan
+  `DATABASE_FILE_NAME` (`afyx-graph.db`) tetap dipertahankan; `.gitignore` di
+  `.afyx-graph/` otomatis mengabaikan `g2/`.
+- **Migrasi aman dan atomik**: Saat `init` / `sync` mendeteksi DB legacy di
+  `.afyx-graph/afyx-graph.db` tanpa `.afyx-graph/g2/afyx-graph.db`, migrasi
+  atau pembangunan ulang dilakukan ke direktori staging `.g2.staging.<pid>.*`,
+  divalidasi, lalu dipromosikan secara atomik ke `.afyx-graph/g2/` tanpa
+  mengubah atau menghapus state legacy. State tidak lengkap tidak pernah
+  diekspos sebagai `initialized`.
+- **Ketahanan terhadap symlink/reparse/alias**: Baik `.afyx-graph` maupun
+  `.afyx-graph/g2` menolak tautan simbolik, junction, atau reparse point.
+- **Konsumen diagnostik dan runtime**: `afyx-doctor.{ps1,sh}` membaca
+  `.afyx-graph/g2/` bila tersedia (dan hanya jatuh ke akar `.afyx-graph/`
+  untuk fixture legacy tanpa `g2`), sementara `afyx-universal-runtime.mjs`
+  memeriksa `writer.pid` di `.afyx-graph/g2/writer.pid`.
