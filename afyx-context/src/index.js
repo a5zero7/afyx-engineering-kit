@@ -61,6 +61,7 @@ export {
   createFinding,
   verifyEvidenceApplicability,
   transitionFinding,
+  createFindingVerifier,
   deduplicateFindings,
   evaluateCoveragePlan,
 } from './assurance.js';

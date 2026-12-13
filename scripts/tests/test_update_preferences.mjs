@@ -27,6 +27,9 @@ test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
           issuedAt:new Date().toISOString(),installBinding:binding(root,providerScope,root),
           skipProviderConfiguration:true,skipGraphMcp:true,portableWorkspace:false,skipGraphPathUpdate:true};
         write(receipt);
+        write({ ...receipt, kitVersion: '1.9.0-dev.2' });
+        assert.deepEqual(read(),[providers.join(','),preset,providerScope,customComponents.join(';'),true,true,false,true]);
+        write(receipt);
         assert.deepEqual(read(),[providers.join(','),preset,providerScope,customComponents.join(';'),true,true,false,true]);
         if (providerScope === 'workspace') assert.throws(()=>preferences(root,tmpdir()));
         for (const change of [{schema:2},{owner:'other'},{contract:null},{kitVersion:'2.0.0'},

@@ -26,7 +26,7 @@ export function preferences(root, workspace) {
   const r = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   const { providers, preset, providerScope, customComponents, effectiveComponents } = r;
   requireValid(r.schema === 1 && r.contract === 'AfyxInstallReceipt/v1' && r.owner === 'afyx' &&
-    typeof r.kitVersion === 'string' && /^1\.\d+\.\d+$/.test(r.kitVersion) &&
+    typeof r.kitVersion === 'string' && /^1\.\d+\.\d+(?:-dev\.[1-9]\d*)?$/.test(r.kitVersion) &&
     Array.isArray(r.components) && r.components.length && Number.isFinite(Date.parse(r.issuedAt)) &&
     ['workspace','global'].includes(providerScope) && r.installBinding === binding(root, providerScope, workspace) &&
     flags.every(key => typeof r[key] === 'boolean') &&

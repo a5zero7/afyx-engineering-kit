@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 563,
+  "totalProductionFiles": 564,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -13,8 +13,8 @@
     {
       "path": "afyx-context/src/assurance.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3701024b56e0dda7a0e2e9744a11fdfba23009bbe10abd34f7fd2c7a384fb262",
-      "evidence": "AQSA-02 review: original AFYX-native finding lifecycle, coverage intelligence, root-cause deduplication, and multi-dimensional evidence applicability authored from AFYX requirements with zero external runtime dependencies."
+      "reviewedSha256": "57162fffbe30ff37a4fd9df70f7930d4b9b76eadd969e7073068bdcabc8f2d4c",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "afyx-context/src/budget.js",
@@ -115,8 +115,8 @@
     {
       "path": "afyx-context/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "a491e2d3e2a64320f6c50cba8de6fd67431d7f1389027d76d82829278cbf0bb0",
-      "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
+      "reviewedSha256": "2eb900cabe531dc4aece6eb9eb7cf8134451b4710784f68cf7467c4b939929a2",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "afyx-context/src/integrations.js",
@@ -187,8 +187,8 @@
     {
       "path": "afyx-context/src/work-ledger.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "564aaaa93f8d7f04537a6e36dbf4c99d861bbac81eb06343b6e9735d40ef8578",
-      "evidence": "Universal AFYX task, decision, and evidence work ledger with deterministic receipt generation. | T05: Canonical workspace validation before ledger access and receipt binding."
+      "reviewedSha256": "981ead965ce0495a4705f7be30c20e52c389fbc59f0e6818f645567a7c982b7f",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "afyx-context/src/workspace-snapshot.js",
@@ -2801,15 +2801,15 @@
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "dc11b82aee615f33029d700e7ee702c7cb78a868372c52ba825d9963d7308fe3",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
+      "reviewedSha256": "3d0b9f60dc00074b4e66e284bd9cf9c1ad09338aeb186a4f5cb572f0970279d5",
+      "evidence": "AQSA-04: sinkronisasi metadata bundel lokal 1.9.0-dev.2.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6ea4115e82454701bfeb8be2fa65bee596fa92d08ebb63b4a24c6551969eba16",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
+      "reviewedSha256": "07e62619752c6b867fa33860174be2fce6d558d27fd71c4922e45c10199a0bba",
+      "evidence": "AQSA-04: sinkronisasi metadata bundel lokal 1.9.0-dev.2.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
     {
@@ -2953,14 +2953,20 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0765bf368e3be280ff36109b15ba830b63ce49456a605a951c667a27836c0ab1",
-      "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
+      "reviewedSha256": "2adce0e7653f74c720bee206b8115a9b66a4a89d695afafa261485e7c50c9e26",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "944ff6b63b65ea595294970d3958972a68e1bb437617335333737cce127dc2ba",
       "evidence": "M02: Validasi parameter workflow sebelum orkestrasi."
+    },
+    {
+      "path": "scripts/afyx-incremental-review.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "277dcf3da2233fc5edc79844ea5cc20d8a372fc8a77c140a9b174230e9bea873",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "scripts/afyx-install-backend.mjs",
@@ -3098,8 +3104,8 @@
     {
       "path": "scripts/afyx-security-auditor.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "fbc9bd4d38242d67208d458c6392b88b4a5aee31dd6af9b54781d9c9de1cf4b9",
-      "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
+      "reviewedSha256": "7ec4b7e1be6e4e455e0da8428cf14b2273492fbf8f2caf3ab2842a2389093b71",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "scripts/afyx-skill-catalog.mjs",
@@ -3128,8 +3134,8 @@
     {
       "path": "scripts/afyx-update-preferences.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9ffd5f2c85d8f3c98b478c4ea7ed4dc2e853a3d246bf2c37f127f1945cef8a49",
-      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen."
+      "reviewedSha256": "0b5a0f927ac4d2323df7914d30bfb6e719bc0e88ba3747c2e10bdcbd0cfd972f",
+      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
     },
     {
       "path": "scripts/benchmark_capability_orchestrator.mjs",

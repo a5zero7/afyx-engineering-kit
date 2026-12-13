@@ -43,7 +43,7 @@ AFYX distinguishes **6 primary engineering products** from **8 registered instal
 
 | Component | Classification | Version | Maturity | Default Presets | Entrypoint / Guide |
 |---|---|---|---|---|---|---|
-| [Graph](afyx-graph/engine/README.md) (`afyx-graph`) | Primary Product (Runtime) | `1.2.1` | Technical Alpha | `recommended`, `full` | [`afyx-graph/engine/README.md`](afyx-graph/engine/README.md) |
+| [Graph](afyx-graph/engine/README.md) (`afyx-graph`) | Primary Product (Runtime) | `2.0.0` (dev) | Technical Alpha | `recommended`, `full` | [`afyx-graph/engine/README.md`](afyx-graph/engine/README.md) |
 | [Forge](afyx-forge/README.md) (`afyx-forge`) | Primary Product (Runtime) | `0.1.0` | Technical Alpha (Assistive-only) | `recommended`, `full` | [`afyx-forge/README.md`](afyx-forge/README.md) |
 | [Context](afyx-context/README.md) (`afyx-context`) | Primary Product (Runtime) | `0.1.0` | Technical Alpha | `recommended`, `full` | [`afyx-context/README.md`](afyx-context/README.md) |
 | [Efficient Coding](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) (`afyx-efficient-coding`) | Primary Product (Skill) | `1.2.2` | Implemented | `minimal`, `recommended`, `full` | [Efficient Coding Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) |

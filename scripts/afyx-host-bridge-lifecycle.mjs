@@ -34,6 +34,7 @@ const LEGACY_HOST_BRIDGE_FILES = Object.freeze([
   'afyx-native-execution.mjs',
   'afyx-native-github.mjs',
   'afyx-security-auditor.mjs',
+  'afyx-incremental-review.mjs',
   'components.json',
 ]);
 

@@ -10,6 +10,7 @@ import {
   WorkLedger,
   computeEvidenceDigest,
   createFinding,
+  createFindingVerifier,
   deduplicateFindings,
   evaluateCoveragePlan,
   transitionFinding,
@@ -40,7 +41,7 @@ function makeEvidence(overrides = {}) {
   };
 }
 
-test('AQSA-02.1 Finding lifecycle: enforces valid transitions and blocks heuristic/unverified promotion', () => {
+test('AQSA-02.1 Finding lifecycle: enforces valid transitions and blocks heuristic/unverified promotion', async () => {
   const ctx = {
     workspaceRoot: '/repo/project',
     sourceDigest: 'src-sha-1',
@@ -91,17 +92,23 @@ test('AQSA-02.1 Finding lifecycle: enforces valid transitions and blocks heurist
   // Valid lifecycle: CANDIDATE -> NEEDS_VALIDATION -> CONFIRMED -> REMEDIATED -> VERIFIED_FIXED -> REGRESSED
   const s1 = transitionFinding(cand, 'NEEDS_VALIDATION', { reason: 'Queued for repro' });
   assert.equal(s1.ok, true);
-  const s2 = transitionFinding(s1.finding, 'CONFIRMED', { confidence: 'VERIFIED', evidence: makeEvidence(), context: ctx });
+  const verify = createFindingVerifier({ observe: async (finding, state) => ({
+    kind: state === 'VERIFIED_FIXED' ? 'regression-test' : 'reproduction',
+    rows: finding.locations.map(location => ({ location, outcome: state === 'VERIFIED_FIXED' ? 'ABSENT' : 'PRESENT', digest: 'a'.repeat(64) })),
+  }) });
+  const forged = transitionFinding(s1.finding, 'CONFIRMED', { confidence: 'VERIFIED', evidence: makeEvidence(), context: ctx });
+  assert.equal(forged.reason, 'TRUSTED_OBSERVATION_REQUIRED');
+  const s2 = transitionFinding(s1.finding, 'CONFIRMED', { confidence: 'VERIFIED', evidence: await verify(s1.finding, 'CONFIRMED', ctx), context: ctx });
   assert.equal(s2.ok, true);
   const s3 = transitionFinding(s2.finding, 'REMEDIATED', { reason: 'Replaced exec with execFile' });
   assert.equal(s3.ok, true);
   const s4 = transitionFinding(s3.finding, 'VERIFIED_FIXED', {
-    evidence: makeEvidence({ id: 'ev-fix', kind: 'regression-test' }),
+    evidence: await verify(s3.finding, 'VERIFIED_FIXED', ctx),
     context: ctx,
   });
   assert.equal(s4.ok, true);
   const s5 = transitionFinding(s4.finding, 'REGRESSED', {
-    evidence: makeEvidence({ id: 'ev-reg', kind: 'reproduction' }),
+    evidence: await verify(s4.finding, 'REGRESSED', ctx),
     context: ctx,
   });
   assert.equal(s5.ok, true);

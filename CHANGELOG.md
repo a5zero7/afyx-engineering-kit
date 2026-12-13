@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0-dev.2] - Belum dipublikasikan
+
+- AQSA-04 menambahkan reviu scope inkremental, invalidasi transitif dan ringkasan verifikasi di WorkLedger.
+- Context Engine naik dari `1.0.0` ke `2.0.0`. Transisi status terproteksi kini mewajibkan observasi dari host tepercaya yang berlaku untuk setiap lokasi.
+- Graph naik dari `1.2.1` ke `2.0.0`. Isolasi generasi M02 mengubah state default ke `.afyx-graph-g2` dan menolak state eksternal generasi lama. Graph tetap Technical Alpha.
+- Rilis bundel publik tetap `1.8.0`. Versi kontrak data dan protokol tetap berlaku.
+
 ## [1.9.0-dev.1] - Unreleased (dev)
 
 Versi pengembangan bundel (belum dipublikasikan; rilis publik dan npm `latest` tetap `1.8.0`).

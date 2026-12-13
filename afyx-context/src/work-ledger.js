@@ -563,6 +563,13 @@ export class WorkLedger {
         severity: f.severity,
         confidence: f.confidence,
         locationCount: Array.isArray(f.locations) ? f.locations.length : 0,
+        ...(f.evidence?.at(-1)?.observationDigest ? {
+          verification: {
+            id: f.evidence.at(-1).id,
+            digest: f.evidence.at(-1).evidenceDigest,
+            observationDigest: f.evidence.at(-1).observationDigest,
+          },
+        } : {}),
       })),
       applicabilityContext: applicabilityContext || null,
       recordedAt: new Date().toISOString(),

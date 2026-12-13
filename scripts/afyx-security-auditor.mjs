@@ -24,6 +24,21 @@ import {
   evaluateCoveragePlan,
 } from '../afyx-context/src/assurance.js';
 import { extractSourceOutline } from '../afyx-context/src/source-intelligence.js';
+import { createIncrementalReviewHost } from './afyx-incremental-review.mjs';
+
+/** Instans per workspace dengan scope dan kebijakan verifikasi milik host. */
+export function createIncrementalAssurance({ odoo = true, odooVersion = null, ...host } = {}) {
+  return createIncrementalReviewHost({
+    ...host,
+    policyIdentity: JSON.stringify(['AQSA-04', odoo, odooVersion, host.policyIdentity ?? null]),
+    analyze: (content, path) => [
+      ...auditContentAsFindings(content, path),
+      ...auditSemanticAndQuality(content, path),
+      ...(odoo ? auditOdooDomain(content, path, { odooVersion }) : []),
+    ],
+    report: createAssuranceAuditReport,
+  });
+}
 
 export const SECURITY_AUDITOR_CONTRACT = 'afyx-security-audit-v1';
 

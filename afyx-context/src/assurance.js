@@ -33,6 +33,7 @@ export const VERIFIED_EVIDENCE_KINDS = new Set([
 
 const SEVERITY_RANK = Object.freeze({ CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 });
 const CONFIDENCE_RANK = Object.freeze({ VERIFIED: 3, STRUCTURAL: 2, HEURISTIC: 1 });
+const CLOSED_FINDINGS = new Set(['REJECTED', 'VERIFIED_FIXED']);
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   CANDIDATE: new Set(['NEEDS_VALIDATION', 'CONFIRMED', 'REJECTED']),
@@ -74,6 +75,8 @@ export function computeEvidenceDigest(evidence) {
     envIdentity: evidence.envIdentity,
     contractVersion: evidence.contractVersion,
     summary: evidence.summary || '',
+    workspaceRoot: evidence.workspaceRoot === undefined ? undefined : normPath(evidence.workspaceRoot),
+    observationDigest: evidence.observationDigest,
   });
 }
 
@@ -144,7 +147,7 @@ export function verifyEvidenceApplicability(evidence, currentContext = {}) {
   if (evidence.evidenceDigest !== expectedDigest) {
     return { applicable: false, reason: 'EVIDENCE_TAMPERED' };
   }
-  if (currentContext.workspaceRoot && evidence.workspaceRoot && normPath(evidence.workspaceRoot) !== normPath(currentContext.workspaceRoot)) {
+  if (currentContext.workspaceRoot && (typeof evidence.workspaceRoot !== 'string' || normPath(evidence.workspaceRoot) !== normPath(currentContext.workspaceRoot))) {
     return { applicable: false, reason: 'FOREIGN_WORKSPACE' };
   }
   if (currentContext.sourceDigest && evidence.sourceDigest !== currentContext.sourceDigest) {
@@ -169,6 +172,39 @@ export function verifyEvidenceApplicability(evidence, currentContext = {}) {
  * Transition a finding through the AfyxAssurance/v1 lifecycle.
  * Rejects invalid transitions, heuristic auto-confirmation, and unverified/stale/tampered evidence.
  */
+const observations = new WeakMap();
+const protectedStates = new Set(['CONFIRMED', 'VERIFIED_FIXED', 'REGRESSED', 'REJECTED']);
+const contextFields = ['workspaceRoot', 'sourceDigest', 'scopeFingerprint', 'configDigest', 'envIdentity', 'contractVersion'];
+const locationKey = loc => JSON.stringify([normPath(loc.path), loc.line, loc.endLine ?? null, loc.symbol ?? null]);
+const claimKey = finding => digestJson([finding.ruleId, finding.rootCauseKey, finding.locations.map(locationKey).sort()]);
+const completeContext = context => contextFields.every(key => typeof context?.[key] === 'string' && context[key].trim());
+
+/** Port internal. Host tepercaya memasok observe dari luar input tugas. */
+export function createFindingVerifier({ observe }) {
+  return async (finding, state, context) => {
+    if (!protectedStates.has(state) || !Array.isArray(finding?.locations) || !finding.locations.length ||
+      finding.locations.length > 64 || !completeContext(context) || context.contractVersion !== ASSURANCE_CONTRACT ||
+      !finding.workspaceRoot || normPath(finding.workspaceRoot) !== normPath(context.workspaceRoot)) return null;
+    const bound = Object.freeze(Object.fromEntries(contextFields.map(key => [key, context[key]])));
+    const claim = claimKey(finding);
+    const required = finding.locations.map(locationKey).sort();
+    const result = await observe(structuredClone(finding), state, bound);
+    const outcome = state === 'VERIFIED_FIXED' || state === 'REJECTED' ? 'ABSENT' : 'PRESENT';
+    if (!VERIFIED_EVIDENCE_KINDS.has(result?.kind) || !Array.isArray(result.rows) ||
+      result.rows.length !== required.length || !result.rows.every(row =>
+        row?.outcome === outcome && typeof row.digest === 'string' && /^[a-f0-9]{64}$/.test(row.digest) &&
+        typeof row.location?.path === 'string')) return null;
+    const actual = result.rows.map(row => locationKey(row.location)).sort();
+    if (claimKey(finding) !== claim || required.some((key, i) => key !== actual[i])) return null;
+    const observationDigest = digestJson(result.rows.map(row => [locationKey(row.location), row.outcome, row.digest]).sort());
+    const evidence = { ...bound, id: 'observation-' + digestJson([claim, state, bound, observationDigest]).slice(0, 24),
+      kind: result.kind, observationDigest, verified: true };
+    evidence.evidenceDigest = computeEvidenceDigest(evidence);
+    observations.set(evidence, { claim, state });
+    return Object.freeze(evidence);
+  };
+}
+
 export function transitionFinding(finding, nextState, { reason = '', evidence = null, context = {}, confidence = null, at = null } = {}) {
   if (!finding || !FINDING_STATES.includes(finding.state)) {
     return { ok: false, reason: 'INVALID_FINDING_RECORD' };
@@ -183,20 +219,18 @@ export function transitionFinding(finding, nextState, { reason = '', evidence = 
 
   const effectiveConfidence = confidence && FINDING_CONFIDENCES.includes(confidence) ? confidence : finding.confidence;
 
-  if (nextState === 'CONFIRMED' || nextState === 'VERIFIED_FIXED') {
-    if (effectiveConfidence === 'HEURISTIC') {
+  if (protectedStates.has(nextState)) {
+    if (effectiveConfidence === 'HEURISTIC' && nextState !== 'REJECTED') {
       return { ok: false, reason: 'HEURISTIC_CANNOT_CONFIRM' };
     }
     if (!evidence || evidence.verified !== true || !VERIFIED_EVIDENCE_KINDS.has(evidence.kind)) {
       return { ok: false, reason: 'UNSUPPORTED_VERIFICATION_CLAIM' };
     }
-    const app = verifyEvidenceApplicability(evidence, context);
-    if (!app.applicable) {
-      return { ok: false, reason: app.reason };
+    const stamp = observations.get(evidence);
+    if (!stamp || !Array.isArray(finding.locations) || stamp.claim !== claimKey(finding) || stamp.state !== nextState) {
+      return { ok: false, reason: 'TRUSTED_OBSERVATION_REQUIRED' };
     }
-  }
-
-  if (nextState === 'REGRESSED' && evidence) {
+    if (!completeContext(context)) return { ok: false, reason: 'INCOMPLETE_CONTEXT' };
     const app = verifyEvidenceApplicability(evidence, context);
     if (!app.applicable) {
       return { ok: false, reason: app.reason };
@@ -247,6 +281,9 @@ export function deduplicateFindings(findings) {
       continue;
     }
     const existing = grouped.get(key);
+    if (CLOSED_FINDINGS.has(existing.state) && !CLOSED_FINDINGS.has(item.state)) {
+      existing.state = item.state;
+    }
     const seenLocs = new Set(existing.locations.map((l) => `${normPath(l.path)}:${l.line}:${l.symbol || ''}`));
     for (const loc of item.locations || []) {
       const token = `${normPath(loc.path)}:${loc.line}:${loc.symbol || ''}`;
@@ -290,7 +327,7 @@ export function evaluateCoveragePlan({
     : (unreviewed.length === 0 && blockedSet.size === 0 ? 'COMPLETE' : 'INCOMPLETE');
 
   const unresolvedFindings = (Array.isArray(findings) ? findings : []).filter((f) =>
-    ['CANDIDATE', 'NEEDS_VALIDATION', 'CONFIRMED', 'REGRESSED'].includes(f.state)
+    ['CANDIDATE', 'NEEDS_VALIDATION', 'CONFIRMED', 'REMEDIATED', 'REGRESSED'].includes(f.state)
   );
 
   // Never treat empty plan, incomplete coverage, or absence of findings alone as proof of safety.

@@ -130,10 +130,17 @@ test('AQSA-03.4 Versioning & maturity metadata consistency across kit, packages,
   const forgeMeta = JSON.parse(readFileSync('afyx-forge/afyx-forge.json', 'utf8'));
   const components = JSON.parse(readFileSync('scripts/components.json', 'utf8'));
 
-  assert.equal(pkg.version, '1.9.0-dev.1');
-  assert.equal(lock.version, '1.9.0-dev.1');
-  assert.equal(ctxPkg.version, '1.0.0');
-  assert.equal(ctxMeta.product_version, '1.0.0');
+  assert.equal(pkg.version, '1.9.0-dev.2');
+  assert.equal(lock.version, '1.9.0-dev.2');
+  assert.equal(ctxPkg.version, '2.0.0');
+  assert.equal(ctxMeta.product_version, '2.0.0');
+  const graphPkg = JSON.parse(readFileSync('afyx-graph/engine/package.json', 'utf8'));
+  const graphMeta = JSON.parse(readFileSync('afyx-graph/afyx-graph.json', 'utf8'));
+  const graphLock = JSON.parse(readFileSync('afyx-graph/engine/package-lock.json', 'utf8'));
+  assert.equal(graphPkg.version, '2.0.0');
+  assert.equal(graphMeta.product_version, graphPkg.version);
+  assert.equal(graphLock.packages[''].version, graphPkg.version);
+  assert.equal(graphLock.packages.ui.version, graphPkg.version);
   assert.equal(forgePkg.version, '1.0.0');
   assert.equal(forgeMeta.product_version, '1.0.0');
   assert.equal(forgeMeta.distribution_channel, 'stable');
