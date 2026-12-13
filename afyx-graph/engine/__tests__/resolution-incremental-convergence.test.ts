@@ -55,7 +55,7 @@ describe('resolution incremental R0-R9 convergence', () => {
     const freshRoot = makeRoot('afyx-resolution-r-fresh-');
     fs.cpSync(sourceRoot, freshRoot, {
       recursive: true,
-      filter: (source) => !source.split(path.sep).includes('.afyx-graph'),
+      filter: (source) => !source.split(path.sep).includes('.afyx-graph') && !source.split(path.sep).includes('.afyx-graph-g2'),
     });
     const fresh = AfyxGraph.initSync(freshRoot, {
       config: { include: ['**/*.ts'], exclude: [] },
