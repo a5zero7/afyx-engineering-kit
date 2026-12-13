@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 561,
+  "totalProductionFiles": 562,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -13,7 +13,7 @@
     {
       "path": "afyx-context/src/budget.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4cd56f64128a467c9e590fb56239090746eb201294fb8a266203b544efec7734",
+      "reviewedSha256": "052dcb0625edf31ed06fa5dce8b6969a84a855a180dd9779e65e8db399608fab",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -109,7 +109,7 @@
     {
       "path": "afyx-context/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "bb68c450d921091229f90b2391b401707cacc15d5aaff2a11e656c995e87754f",
+      "reviewedSha256": "ae6680d6762220fcbc29b206aa14e814bbd937f8db9086e62275beb70786f557",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -183,6 +183,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "deef11af3e9e7ab93aacc65b51ab6cd0d9058cae662d166b9d771f507fa10b26",
       "evidence": "Universal AFYX task, decision, and evidence work ledger with deterministic receipt generation. | T05: Canonical workspace validation before ledger access and receipt binding."
+    },
+    {
+      "path": "afyx-context/src/workspace-snapshot.js",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "50442f53a56d1747468fc5cbb94128128b949667acf884e8d9ae012deac65426",
+      "evidence": "AWA-03 review: original AFYX-native read-only workspace orientation snapshot with containment, TTL/fingerprint invalidation, and zero subprocess or external runtime dependencies."
     },
     {
       "path": "afyx-forge/src/classifier.js",
@@ -2809,7 +2815,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0f6553e847b0fa8154bc7e944520f9966249262def0a5b580903fc1c9450f3c6",
+      "reviewedSha256": "e8f257265aff031ec63cef0c19bb1b25b7b4804fde0efe697afc8415c6358a93",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it | T05: Explicit Work Ledger dispatch with mutation-free failure checks."
     },
     {
