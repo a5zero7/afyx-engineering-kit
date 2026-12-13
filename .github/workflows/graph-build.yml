@@ -41,6 +41,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -80,6 +82,8 @@ jobs:
       - name: CLI and MCP smoke
         working-directory: afyx-graph/engine
         run: npm run test:smoke
+      - name: Compatibility-generation state isolation (vs d769075)
+        run: node --test scripts/tests/test_graph_generation_isolation.mjs
       - name: Installer fallback, update and executable verification
         run: |
           export AFYX_GRAPH_RUNTIME_ROOT="$RUNNER_TEMP/afyx-graph-runtime"
@@ -104,6 +108,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -139,6 +145,8 @@ jobs:
       - name: CLI and MCP smoke
         working-directory: afyx-graph/engine
         run: npm run test:smoke
+      - name: Compatibility-generation state isolation (vs d769075)
+        run: node --test scripts/tests/test_graph_generation_isolation.mjs
       - name: Native PowerShell installer fallback, update and executable verification
         shell: pwsh
         run: |
@@ -158,6 +166,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -192,6 +202,8 @@ jobs:
       - name: CLI and MCP smoke
         working-directory: afyx-graph/engine
         run: npm run test:smoke
+      - name: Compatibility-generation state isolation (vs d769075)
+        run: node --test scripts/tests/test_graph_generation_isolation.mjs
       - name: Native macOS Full install, verify, MCP and uninstall (Bash 3.2)
         shell: bash
         run: |
