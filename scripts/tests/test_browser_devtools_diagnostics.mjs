@@ -83,7 +83,13 @@ test('BD-12 to BD-14: redacted diagnostics, verified source map and synthetic la
   await session.launch();
   await session.traceStart({ cpuRate: 2, latencyMs: 10, downloadBytes: 250000, uploadBytes: 250000 });
   await session.navigate(origin);
-  for (let attempt = 0; attempt < 40 && !session.getNetworkRequests().some(row => row.rpcError); attempt++) await delay(25);
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const ready = session.getNetworkRequests().some(
+      row => row.rpcError?.name === 'odoo.exceptions.ValidationError' && Number.isFinite(row.durationMs)
+    );
+    if (ready) break;
+    await delay(25);
+  }
   const network = session.getNetworkRequests();
   assert.ok(network.some(row => row.rpcError?.name === 'odoo.exceptions.ValidationError' && Number.isFinite(row.durationMs)));
   const console = await session.consoleEvidence();
@@ -100,4 +106,44 @@ test('BD-12 to BD-14: redacted diagnostics, verified source map and synthetic la
   assert.equal(trace.metrics.type, 'BOUNDED_LAB_OBSERVATION');
   assert.ok(Array.isArray(trace.slowest) && trace.resources.some(resource => resource.name.endsWith('/bundle.js')));
   assert.ok(trace.eventCount > 0);
+});
+
+test('concurrent and delayed RPC loadingFinished events preserve every redacted rpcError and reject invalid bodies', async () => {
+  const session = new AfyxBrowserSession({ inspectRpc: true });
+  session.send = async (method, params) => {
+    if (method !== 'Network.getResponseBody') return {};
+    if (params.requestId === 'rpc-1') {
+      await delay(30);
+      return { body: JSON.stringify({ jsonrpc: '2.0', error: { code: 200, message: 'fail token=secretA', data: { name: 'odoo.exceptions.ValidationError', debug: 'password=secretB' } } }), base64Encoded: false };
+    }
+    if (params.requestId === 'rpc-2') {
+      await delay(10);
+      return { body: JSON.stringify({ jsonrpc: '2.0', error: { code: 400, message: 'bad user', data: { name: 'odoo.exceptions.UserError' } } }), base64Encoded: false };
+    }
+    if (params.requestId === 'rpc-invalid') {
+      return { body: 'not-json', base64Encoded: false };
+    }
+    throw new Error('non-rpc body should not be fetched');
+  };
+
+  session._handleMessage({ method: 'Network.requestWillBeSent', sessionId: 'p1', params: { requestId: 'asset-1', request: { url: 'http://127.0.0.1/bundle.js', method: 'GET' }, type: 'Script', timestamp: 1.0 } });
+  session._handleMessage({ method: 'Network.loadingFinished', sessionId: 'p1', params: { requestId: 'asset-1', timestamp: 1.01, encodedDataLength: 50 } });
+  session._handleMessage({ method: 'Network.requestWillBeSent', sessionId: 'p1', params: { requestId: 'rpc-1', request: { url: 'http://127.0.0.1/web/dataset/call_kw/a/b', method: 'POST' }, type: 'Fetch', timestamp: 1.0 } });
+  session._handleMessage({ method: 'Network.requestWillBeSent', sessionId: 'p1', params: { requestId: 'rpc-2', request: { url: 'http://127.0.0.1/web/dataset/call_kw/c/d', method: 'POST' }, type: 'Fetch', timestamp: 1.0 } });
+  session._handleMessage({ method: 'Network.requestWillBeSent', sessionId: 'p1', params: { requestId: 'rpc-invalid', request: { url: 'http://127.0.0.1/web/dataset/call_kw/e/f', method: 'POST' }, type: 'Fetch', timestamp: 1.0 } });
+  session._handleMessage({ method: 'Network.loadingFinished', sessionId: 'p1', params: { requestId: 'rpc-1', timestamp: 1.05, encodedDataLength: 200 } });
+  session._handleMessage({ method: 'Network.loadingFinished', sessionId: 'p1', params: { requestId: 'rpc-2', timestamp: 1.08, encodedDataLength: 200 } });
+  session._handleMessage({ method: 'Network.loadingFinished', sessionId: 'p1', params: { requestId: 'rpc-invalid', timestamp: 1.09, encodedDataLength: 50 } });
+
+  await Promise.all([...(session._rpcPending ?? [])]);
+  const rows = session.getNetworkRequests();
+  const r1 = rows.find(r => r.requestId === 'rpc-1');
+  const r2 = rows.find(r => r.requestId === 'rpc-2');
+  const rInvalid = rows.find(r => r.requestId === 'rpc-invalid');
+  assert.equal(r1?.rpcError?.name, 'odoo.exceptions.ValidationError');
+  assert.ok(Number.isFinite(r1?.durationMs));
+  assert.doesNotMatch(JSON.stringify(r1), /secretA|secretB/);
+  assert.equal(r2?.rpcError?.name, 'odoo.exceptions.UserError');
+  assert.ok(Number.isFinite(r2?.durationMs));
+  assert.equal(rInvalid?.rpcError, undefined);
 });

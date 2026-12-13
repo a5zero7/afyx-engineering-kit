@@ -26,7 +26,7 @@ import { BrowserLocators } from './browser/locators.mjs';
 import { actionable, dispatchOnce } from './browser/actionability.mjs';
 import { runControl } from './browser/controls.mjs';
 import { assertBrowser, runScenario } from './browser/scenario-runner.mjs';
-import { captureRpcFailure, installLabObservers, labMetrics, mapStackFrame, stackFrames } from './browser/diagnostics.mjs';
+import { captureRpcFailure, installLabObservers, isRpcEndpoint, labMetrics, mapStackFrame, stackFrames } from './browser/diagnostics.mjs';
 import { redactSensitiveText } from './afyx-context-source.mjs';
 import { collectEditableBackendNodeIds, exportDownload, hideEditableNode, prepareMask, restoreEditableNode, saveScreenshot } from './browser/evidence.mjs';
 import { snapshotPayload } from './browser/snapshot-delta.mjs';
@@ -478,10 +478,14 @@ export class AfyxBrowserSession {
       const item = this.networkRequests.findLast(value => value.requestId === event.requestId && value.pageSession === message.sessionId);
       if (item) {
         item.durationMs = Math.max(0, (event.timestamp - item.timestamp) * 1000);
-        if (this.policy.inspectRpc && !this._rpcInFlight) {
-          this._rpcInFlight = true;
-          void captureRpcFailure(this.send.bind(this), item, event.encodedDataLength, value => redact(redactSensitiveText(value)))
-            .finally(() => { this._rpcInFlight = false; });
+        if (this.policy.inspectRpc && isRpcEndpoint(item.url) && item.method === 'POST') {
+          this._rpcPending ??= new Set();
+          if (this._rpcPending.size < 16) {
+            let pending;
+            pending = captureRpcFailure(this.send.bind(this), item, event.encodedDataLength, value => redact(redactSensitiveText(value)))
+              .finally(() => { this._rpcPending.delete(pending); });
+            this._rpcPending.add(pending);
+          }
         }
       }
     } else if (message.method === 'Browser.downloadWillBegin' || message.method === 'Browser.downloadProgress') {
