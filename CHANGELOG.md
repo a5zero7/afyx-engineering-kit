@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.0-dev.3] - Belum dipublikasikan
+
+- Menandai routing adaptif AQSA-06 sebagai penambahan kompatibel dalam target bundel `1.9.0`. CLI dan lifecycle membaca versi dari metadata paket.
+- Memulihkan fingerprint historis Campaign A dan memisahkan fixture readiness sumber. Komponen independen, maturitas, dan versi protokol tetap.
+
 ## [1.9.0-dev.2] - Belum dipublikasikan
 
 - AQSA-04 menambahkan reviu scope inkremental, invalidasi transitif dan ringkasan verifikasi di WorkLedger.

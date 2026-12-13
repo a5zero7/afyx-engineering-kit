@@ -139,7 +139,8 @@ verify_component_evaluate() {
   fi
 }
 
-printf 'Afyx Engineering Kit v1.9.0-dev.2 — readiness verification (Linux/macOS Bash)\n'
+kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/package.json" | head -n 1)"
+printf 'Afyx Engineering Kit v%s — readiness verification (Linux/macOS Bash)\n' "${kit_pkg_version:-UNKNOWN}"
 for provider_id in $(afyx_provider_ids); do
   result INFO "Provider adapter: $(afyx_provider_field "$provider_id" name)" "primary=$(afyx_provider_field "$provider_id" primary); ownership=$(afyx_provider_field "$provider_id" ownership_class); capabilities=$(afyx_provider_field "$provider_id" capabilities); policy=$(afyx_provider_field "$provider_id" configuration_policy)"
 done

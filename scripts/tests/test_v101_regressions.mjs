@@ -59,7 +59,8 @@ test('version parity across package metadata, CLI, scripts, and SECURITY.md (ind
 
   for (const rel of ['install.sh', 'verify.sh', 'update.sh', 'uninstall.sh', 'install.ps1', 'verify.ps1', 'update.ps1', 'uninstall.ps1']) {
     const text = fs.readFileSync(join(PACKAGE_ROOT, rel), 'utf8');
-    assert.ok(text.includes(version), rel);
+    assert.match(text, /package\.json/, `${rel} must read authoritative package metadata`);
+    assert.doesNotMatch(text, /v\d+\.\d+\.\d+(?:-dev\.\d+)?\s+[—|]/, `${rel} must not hardcode its lifecycle banner`);
     assert.doesNotMatch(text, /0\.1\.0-alpha\.12/, `${rel} must not contain stale 0.1.0-alpha.12`);
   }
 

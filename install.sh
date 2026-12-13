@@ -2,6 +2,8 @@
 set -euo pipefail
 
 PACKAGE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/package.json" | head -n 1)"
+kit_pkg_version="${kit_pkg_version:-UNKNOWN}"
 if [[ $# -eq 0 && -t 0 && -t 1 && -z "${CI:-}" && "${AFYX_INSTALL_UI_OWNER:-}" != node ]] && command -v node >/dev/null 2>&1; then
   exec node "$PACKAGE_ROOT/bin/afyx-engineering-kit.mjs" install
 fi
@@ -176,7 +178,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v1.9.0-dev.2 — Linux/macOS installer (Bash)\n'
+  printf 'Afyx Engineering Kit v%s — Linux/macOS installer (Bash)\n' "$kit_pkg_version"
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.
@@ -867,8 +869,6 @@ if ! "$skip_provider_configuration" && ! "$dry_run"; then
   fi
 fi
 
-kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/package.json" | head -n 1)"
-kit_pkg_version="${kit_pkg_version:-1.9.0-dev.2}"
 printf '\nInstallation Summary (v%s)\n[%s] Afyx Efficient Coding\n[%s] Afyx Odoo Engineering\n[%s] Afyx Engineering Expert\n[%s] Afyx Graph\n[%s] Afyx Context Engine\n[%s] Afyx Forge Core\n[NOT_APPLICABLE] Afyx Usage Intelligence (Windows-only)\n' "$kit_pkg_version" "$efficient_result" "$odoo_result" "$expert_result" "$graph_result" "$context_result" "$forge_result"
 printf '[%s] Afyx UI Architect\n' "$ui_architect_result"
 if [[ "$dry_run" != true && "$validate_only" != true && ( "$update_installed" != true || -n "$preset" ) ]]; then

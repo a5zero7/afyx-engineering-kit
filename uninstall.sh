@@ -27,7 +27,8 @@ gemini_home="${AFYX_GEMINI_HOME:-$HOME/.gemini}"
 claude_home="${CLAUDE_CONFIG_DIR:-${CLAUDE_HOME:-$HOME/.claude}}"
 claude_config_dir="${CLAUDE_CONFIG_DIR:-}"
 
-printf 'Afyx Engineering Kit v1.9.0-dev.2 — Linux/macOS uninstaller (Bash)\n'
+kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json" | head -n 1)"
+printf 'Afyx Engineering Kit v%s — Linux/macOS uninstaller (Bash)\n' "${kit_pkg_version:-UNKNOWN}"
 
 usage() {
   printf '%s\n' 'Usage: ./uninstall.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--component AFYX-SKILL-ID] [--remove-provider-configuration] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--remove-afyx-graph] [--remove-afyx-context] [--remove-afyx-forge] [--all] [--purge-backups | --prune-backups] [--non-interactive] [--dry-run]'

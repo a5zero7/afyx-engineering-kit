@@ -2787,29 +2787,29 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4a6b1e11148fede1c1542fbff540392142ca225efb396247fddfbeca54b01a1a",
-      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
+      "reviewedSha256": "dc8a57d9f5928accb06f0fb364412201f1ac28013260d2a2d2deaf7d095cc6da",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9760d4e08e47025c0e1d71e0f7ba09596bdd55f6a3aed2351c378de132e25389",
-      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
+      "reviewedSha256": "e68cbf75a9d8cfd2146a6c0e97a8a24fac8ca69bcd64cc8c7f9ca0836c259abb",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "313cc4e5343ab57c8660c82566ae3ff5b4c7bb05622c2b6c50b6c9bba7a44f25"
     },
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3d0b9f60dc00074b4e66e284bd9cf9c1ad09338aeb186a4f5cb572f0970279d5",
-      "evidence": "AQSA-04: sinkronisasi metadata bundel lokal 1.9.0-dev.2.",
+      "reviewedSha256": "94f2292d2430d7182627334e5aa03f099d913ce81bfe80cf26fe26c69c492e1d",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "07e62619752c6b867fa33860174be2fce6d558d27fd71c4922e45c10199a0bba",
-      "evidence": "AQSA-04: sinkronisasi metadata bundel lokal 1.9.0-dev.2.",
+      "reviewedSha256": "fc5087204c7930f75ed8ec9101dacc08fbd002dbe51b70d95c9a586a4da5d669",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
     {
@@ -3368,43 +3368,43 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9f341226dc552c6b7accc1533bb2e4b90ad66d1bccbd5219729094a645bb8552",
-      "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository.",
+      "reviewedSha256": "0136cea558ddf75584141b5487f804e68e226a6b65f0ec1f838bd969de6c4795",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "3c211bce99fc4292c161dd68f63a0aa5267e75d8a502bfa053ce7318ed091b52"
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8d3cb99ef98a157355789da3982c2fbaff1ff801f40d4f5c23053caf26a70426",
-      "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository.",
+      "reviewedSha256": "0dc7ef07ea41823a27fd3ebd9c3c0f70ad63eab33f5714d2ad5f5021342a0335",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3b4603196e77add509700f63ef0fd19608e552443f13c7b3af0fe46d5f5a1c68",
-      "evidence": "M02: Pewarisan preferensi installer dari receipt terikat dan validasi katalog komponen.",
+      "reviewedSha256": "9a13661cf53b4c595e85ba8a6397f81617de69721e46d2f0379f61d0b8c2aa45",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "92004228e2d609e3143fcb520ed27a4123f797b51552718e52ab64b649eeb8b1"
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "427b2d59437974d70e8aa59741e05cfcfcde33dee1b4d30eb68fea29f978c5ed",
-      "evidence": "AFYX native Kit lifecycle entrypoint maintained in this repository.",
+      "reviewedSha256": "7e6b1cc76643228c4d2a2ea3cb5b17c5f26cfefa4360e0834d1f5d92a87f0e08",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "99cf7cff43edd2654001cbfa3aea4a81f869e8d65dbc01191a4801442e2c464a"
     },
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "273a3131bcae3d48aa1cc69f234073a69231c6ae93d049943a4ba05d2eac8491",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
+      "reviewedSha256": "edcda1a0e2b8da99e1cd9f806f097290e68d6042cf230bf94636142e6b57e579",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "75272e6ef61d8f97d92de60a4888ed35a74b6833d0f75f9fb91b5612abe575bf"
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a3f45d514819e4d1447a46ff88665963d58cf89f3a38c8e8e446293b45062020",
-      "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository.",
+      "reviewedSha256": "eded0cf7775acf40579722840f19061190cc106adc4b99dd5ad6c858faf3b724",
+      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
       "sha256": "fe7bb3c37726ddcf6095c06dfe94ddaf5a72849d8884e2c52e3ec9e5d58bc7ee"
     }
   ]

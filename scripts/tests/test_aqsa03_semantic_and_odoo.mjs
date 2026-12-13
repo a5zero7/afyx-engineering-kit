@@ -130,8 +130,9 @@ test('AQSA-03.4 Versioning & maturity metadata consistency across kit, packages,
   const forgeMeta = JSON.parse(readFileSync('afyx-forge/afyx-forge.json', 'utf8'));
   const components = JSON.parse(readFileSync('scripts/components.json', 'utf8'));
 
-  assert.equal(pkg.version, '1.9.0-dev.2');
-  assert.equal(lock.version, '1.9.0-dev.2');
+  assert.match(pkg.version, /^1\.9\.0-dev\.[1-9]\d*$/);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
   assert.equal(ctxPkg.version, '2.0.0');
   assert.equal(ctxMeta.product_version, '2.0.0');
   const graphPkg = JSON.parse(readFileSync('afyx-graph/engine/package.json', 'utf8'));

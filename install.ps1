@@ -48,6 +48,7 @@ if ($PSBoundParameters.Count -eq 0 -and -not $env:CI -and $env:AFYX_INSTALL_UI_O
 }
 
 $packageRoot = $PSScriptRoot
+$kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version
 if ($UpdateInstalled) {
     $saved = & node (Join-Path $packageRoot 'scripts/afyx-update-preferences.mjs') read $AfyxInstallRoot $WorkspaceRoot
     if ($LASTEXITCODE -ne 0 -or !$saved) { throw 'AFYX_RECEIPT_UNVERIFIED' }
@@ -197,7 +198,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle 'Interactive Installer v1.9.0-dev.2 | Midnight Circuit'
+    Show-AfyxBanner -Terminal $terminal -Subtitle "Interactive Installer v$kitPkgVersion | Midnight Circuit"
 }
 
 try {
@@ -1389,7 +1390,6 @@ if (-not $WhatIfPreference -and -not $ValidateOnly -and $AfyxInstallRoot -and (!
     $receiptTmp = $null
     try {
         if (-not (Test-Path -LiteralPath $AfyxInstallRoot)) { New-Item -ItemType Directory -Path $AfyxInstallRoot -Force | Out-Null }
-        $kitPkgVersion = try { (Get-Content -Raw -LiteralPath (Join-Path $packageRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version } catch { '1.9.0-dev.2' }
         $desiredForReceipt = if ($controlPlan) { [string[]]@($controlPlan.DesiredComponents) } else { $null }
         $receiptItems = foreach ($row in $receipt) {
             if ([string]$row.Name -like 'Capability:*') { continue }

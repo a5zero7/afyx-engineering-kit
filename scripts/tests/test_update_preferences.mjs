@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { preferences, binding } from '../afyx-update-preferences.mjs';
 
+const currentVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
+
 test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
   const root = mkdtempSync(join(tmpdir(), 'afyx-update-'));
   const file = join(root, 'install-receipt.json');
@@ -27,7 +29,7 @@ test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
           issuedAt:new Date().toISOString(),installBinding:binding(root,providerScope,root),
           skipProviderConfiguration:true,skipGraphMcp:true,portableWorkspace:false,skipGraphPathUpdate:true};
         write(receipt);
-        write({ ...receipt, kitVersion: '1.9.0-dev.2' });
+        write({ ...receipt, kitVersion: currentVersion });
         assert.deepEqual(read(),[providers.join(','),preset,providerScope,customComponents.join(';'),true,true,false,true]);
         write(receipt);
         assert.deepEqual(read(),[providers.join(','),preset,providerScope,customComponents.join(';'),true,true,false,true]);

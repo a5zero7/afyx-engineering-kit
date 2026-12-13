@@ -33,7 +33,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Write-Host 'Afyx Engineering Kit v1.9.0-dev.2 — Windows updater (PowerShell)'
+$kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version
+Write-Host "Afyx Engineering Kit v$kitPkgVersion — Windows updater (PowerShell)"
 $installer = Join-Path $PSScriptRoot 'install.ps1'
 $root = $PSScriptRoot
 if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $ProviderScope -eq 'workspace' -and 'antigravity' -in $Provider) {
