@@ -202,6 +202,7 @@ jobs:
         run: |
           export HOME="$(mktemp -d "$RUNNER_TEMP/afyx-update.XXXXXX")"
           export CODEX_HOME="$HOME/.codex" PATH="/bin:$PATH"
+          /bin/bash ./install.sh --preset minimal --skip-provider-configuration
           /bin/bash ./update.sh --skip-self-update --dry-run --skip-provider-configuration
       - name: Installer ValidateOnly (system /bin/bash)
         run: /bin/bash ./install.sh --validate-only

@@ -319,23 +319,16 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.equal(existsSync(join(isoSkills, 'afyx-efficient-coding')), false);
   });
 
-  test('packaged CLI update --dry-run performs non-mutating preview', () => {
-    const res = spawnSync(process.execPath, [
+  test('packaged CLI update --dry-run fails closed without receipt and previews after install', () => {
+    const unverified = spawnSync(process.execPath, [
       cliPath,
       'update',
       '--dry-run',
-      '--preset', 'minimal',
       '--skills-root', isoSkills,
       '--skip-provider-configuration',
     ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
-
-    assert.equal(
-      res.status,
-      0,
-      `Exit: ${res.status}\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
-    );
-    const combined = res.stdout + res.stderr;
-    assert.match(combined, /whatif|planned|dry[- ]?run/i);
+    assert.notEqual(unverified.status, 0);
+    assert.match(unverified.stdout + unverified.stderr, /AFYX_RECEIPT_UNVERIFIED/);
   });
 
   test('packaged CLI performs actual isolated installation and respects foreign files', () => {
@@ -360,6 +353,20 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.ok(existsSync(join(isoSkills, 'afyx-odoo-engineering')), 'afyx-odoo-engineering must be installed');
     assert.ok(existsSync(join(isoSkills, 'afyx-ui-architect')), 'selected afyx-ui-architect must be installed');
     assert.ok(existsSync(join(foreignDir, 'SKILL.md')), 'Foreign skill must be preserved untouched');
+
+    const updatePreview = spawnSync(process.execPath, [
+      cliPath,
+      'update',
+      '--dry-run',
+      '--skills-root', isoSkills,
+      '--skip-provider-configuration',
+    ], { encoding: 'utf8', env: isolatedEnv, cwd: baseFixture.cwd, timeout: 120_000 });
+    assert.equal(
+      updatePreview.status,
+      0,
+      `Exit: ${updatePreview.status}\nSTDOUT:\n${updatePreview.stdout}\nSTDERR:\n${updatePreview.stderr}`
+    );
+    assert.match(updatePreview.stdout + updatePreview.stderr, /whatif|planned|dry[- ]?run/i);
   });
 
   test('packaged CLI verify checks installed isolated state with isolated mock host', () => {

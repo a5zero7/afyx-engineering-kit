@@ -315,8 +315,9 @@ function assertSafeStateDirectoryPath(targetPath: string, label: string): void {
     throw new Error(`${label} exists but is not a directory: ${targetPath}`);
   }
   const realTarget = fs.realpathSync(targetPath);
-  if (comparablePath(realTarget) !== comparablePath(path.resolve(targetPath))) {
-    throw new Error(`${label} must not resolve through a symlink or reparse-point ancestor: ${targetPath}`);
+  const realParent = fs.realpathSync(path.dirname(targetPath));
+  if (comparablePath(realTarget) !== comparablePath(path.join(realParent, path.basename(targetPath)))) {
+    throw new Error(`${label} must not resolve through a symlink or reparse-point: ${targetPath}`);
   }
 }
 
