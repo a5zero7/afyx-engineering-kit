@@ -3230,13 +3230,13 @@
     {
       "path": "scripts/install-afyx-forge.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "871c26a8cda084ad2c5b8ba5734f3f98724cde70cd65051a0406c2a069bcef9a",
+      "reviewedSha256": "a1bf4c70b157c7c151a8ce1c2714dd0189e1aea50fc79172af53aa3900df05bc",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "scripts/install-afyx-forge.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c7a099fafcc3bb896e5d1f8a8a77a370f9aa60d4d7087a1b9c7102c7460d4168",
+      "reviewedSha256": "48b22525234ad3db1ddbf174897aaac169db09d5a94f5ec40afafeb80157c323",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {

@@ -219,7 +219,7 @@ if "$validate_only" || "$verify"; then
     rev_out="$(json_value "$runtime_root/metadata.json" "source_revision")"
     digest_out="$(json_value "$runtime_root/metadata.json" "artifact_digest")"
   fi
-  printf 'Component: afyx-forge\nState: %s\nRuntimeRoot: %s\nVersion: 0.1.0\nSourceRevision: %s\nArtifactDigest: %s\n' "$state" "$runtime_root" "$rev_out" "$digest_out"
+  printf 'Component: afyx-forge\nState: %s\nRuntimeRoot: %s\nVersion: 1.0.0\nSourceRevision: %s\nArtifactDigest: %s\n' "$state" "$runtime_root" "$rev_out" "$digest_out"
   "$verify" && [[ "$state" != HEALTHY ]] && exit 1
   exit 0
 fi
@@ -299,5 +299,5 @@ fi
 
 [[ ! -e "$recovery_root" ]] || rm -rf -- "$recovery_root"
 
-printf 'Afyx Forge Core 0.1.0: successfully installed at %s (revision=%s)\n' "$runtime_root" "$resolved_revision"
+printf 'Afyx Forge Core 1.0.0: successfully installed at %s (revision=%s)\n' "$runtime_root" "$resolved_revision"
 exit 0

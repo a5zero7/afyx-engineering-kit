@@ -171,7 +171,7 @@ if ($ValidateOnly -or $Verify) {
         Component       = 'afyx-forge'
         State           = $currentState
         RuntimeRoot     = $RuntimeRoot
-        Version         = if ($metadata) { $metadata.product_version } else { '0.1.0' }
+        Version         = if ($metadata) { $metadata.product_version } else { '1.0.0' }
         SourceRevision  = if ($metadata -and $metadata.PSObject.Properties['source_revision']) { $metadata.source_revision } else { $null }
         ArtifactDigest  = if ($metadata -and $metadata.PSObject.Properties['artifact_digest']) { $metadata.artifact_digest } else { $null }
         BuildProvenance = if ($metadata -and $metadata.PSObject.Properties['build_provenance']) { $metadata.build_provenance } else { $null }
@@ -256,7 +256,7 @@ try {
             throw 'Installed Afyx Forge failed post-installation health check.'
         }
         $verifyOutput = (& (Join-Path $RuntimeRoot 'bin\afyx-forge.cmd') --version 2>&1) -join ' '
-        if ($LASTEXITCODE -ne 0 -or $verifyOutput -notmatch 'afyx-forge 0\.1\.0') {
+        if ($LASTEXITCODE -ne 0 -or $verifyOutput -notmatch 'afyx-forge 1\.0\.0') {
             throw "Installed Afyx Forge CLI verification failed: $verifyOutput"
         }
     } catch {
@@ -265,7 +265,7 @@ try {
         throw
     }
     if (Test-Path -LiteralPath $recoveryRoot) { Remove-Item -LiteralPath $recoveryRoot -Recurse -Force }
-    Write-Host "Afyx Forge Core 0.1.0: successfully installed at $RuntimeRoot (revision=$resolvedRevision)"
+    Write-Host "Afyx Forge Core 1.0.0: successfully installed at $RuntimeRoot (revision=$resolvedRevision)"
 } finally {
     if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force }
 }
