@@ -11,7 +11,7 @@ import { generateGuidance } from './guidance.js';
 import { runDoctor } from './doctor.js';
 import { extractRequirementIntelligence, buildExecutionPlan, recommendExecutionBudget, requiresInspectionPlan } from './planning.js';
 
-export const FORGE_CORE_VERSION = '0.1.0';
+export const FORGE_CORE_VERSION = '1.0.0';
 
 /**
  * Creates an actionable engineering plan from a task description or task file.

@@ -1,6 +1,6 @@
 # Afyx Forge Core
 
-**Standalone adaptive engineering guidance — Technical Alpha v0.1.0.**
+**Standalone adaptive engineering guidance — v1.0.0.**
 
 Forge Core is an Afyx-owned Node.js runtime that analyzes an engineering task and
 returns a bounded, actionable **plan**. Its primary job is to determine which
@@ -101,7 +101,7 @@ B0–B5 benchmark campaign under `evals/forge/`.
 
 | Boundary | Current state on the verified `dev` baseline |
 |---|---|
-| Forge Core CLI/API and deterministic guidance | Implemented as Technical Alpha v0.1.0 |
+| Forge Core CLI/API and deterministic guidance | Implemented as v1.0.0 |
 | Standalone ordinary task planning | Available; examine output against the task |
 | Autonomous source mutation or tool execution | Not provided |
 | Formal benchmark campaign | `0/36 NOT_RUN`; waived by owner for local-first scope |
@@ -118,7 +118,7 @@ relabelled as a formal campaign verdict. Follow the separate
 
 - Runtime: `src/`; launcher: `bin/`; plan schema: `contracts/`.
 - Validation from this directory: `npm test`.
-- Package: `@afyx/forge-core` v0.1.0, declaring `Apache-2.0` in
+- Package: `@afyx/forge-core` v1.0.0, declaring `Apache-2.0` in
   `package.json`. Review distribution-specific notices independently of the
   Kit root's MIT license.
 

@@ -31,7 +31,7 @@ describe('Afyx Forge Core — CLI Interface', () => {
 
       const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
       assert.equal(parsed.contract, 'afyx-forge-plan/v1');
-      assert.equal(parsed.version, '0.1.0');
+      assert.equal(parsed.version, '1.0.0');
       assert.equal(parsed.status, 'PLANNED');
       assert.ok(parsed.adaptivePolicy);
       assert.ok(parsed.guidance);

@@ -79,7 +79,7 @@ export function runDoctor() {
   };
 
   return {
-    forgeCoreVersion: '0.1.0',
+    forgeCoreVersion: '1.0.0',
     runtime: {
       nodeVersion,
       platform,

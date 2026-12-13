@@ -6,7 +6,7 @@ import { collectClaudeLocalUsage, collectAntigravityLocalUsage } from './collect
 import { AceError } from './errors.js';
 import { readCollectionStatus } from './storage.js';
 
-const VERSION = '0.1.0';
+const VERSION = '2.0.0';
 
 function usage() {
   return `Afyx Context Engine ${VERSION}

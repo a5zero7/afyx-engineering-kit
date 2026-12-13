@@ -9,7 +9,7 @@ import { runDoctor } from '../src/doctor.js';
 describe('Afyx Forge Core — Doctor Diagnostic', () => {
   it('returns valid diagnostic structure with governance gate', () => {
     const doc = runDoctor();
-    assert.equal(doc.forgeCoreVersion, '0.1.0');
+    assert.equal(doc.forgeCoreVersion, '1.0.0');
     assert.ok(doc.runtime.nodeVersion.startsWith('v'));
     assert.ok(doc.runtime.platform);
     assert.ok(typeof doc.agentSurfaces === 'object');

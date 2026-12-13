@@ -31,7 +31,7 @@
     {
       "path": "afyx-context/src/cli.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "dd6ba9b9762327717bb2308d78d3d1a22dbe52c62c855f566168e2d9929c4f18",
+      "reviewedSha256": "edf1f4d4863b82a2180eb3ee0aafdb89be508fc7bacda72fa452264b385e87c1",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -223,7 +223,7 @@
     {
       "path": "afyx-forge/src/doctor.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3b80d1dcb3aa1d34c2ec5ebd6e5cddc7801122ee8faa1c064f4552a1130cf2d7",
+      "reviewedSha256": "4d1cb238114119906c3eff8da1fec39a0007219674392527c1d7db00b0e4b4da",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -235,7 +235,7 @@
     {
       "path": "afyx-forge/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "e4ef5de3fc543626caacfab80686dda719953e6bafe9225d4637a094e31c3160",
+      "reviewedSha256": "6a1deb50427f3d31626502feae60a393252c75ba7f689344e1793a564ee9f999",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
