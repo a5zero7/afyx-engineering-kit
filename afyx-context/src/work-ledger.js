@@ -11,6 +11,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { sha256Bytes as sha256 } from './artifact-lineage.js';
+import { evaluateCoveragePlan, verifyEvidenceApplicability } from './assurance.js';
 import { StateCoordinator } from './coordination.js';
 import { canonicalizePath, checkPathContainment } from './path-containment.js';
 import { redactSensitiveRecord, redactSensitiveText } from './privacy.js';
@@ -540,5 +541,46 @@ export class WorkLedger {
     const hit = ledger.failedApproaches.find((f) => f.fingerprint === fingerprint);
     if (hit) return { allow: false, reason: 'IDENTICAL_FAILURE_NO_CHANGE', fingerprint, count: hit.count };
     return { allow: true, reason: 'CONDITIONS_CHANGED', fingerprint };
+  }
+
+  /**
+   * Attach bounded AfyxAssurance/v1 finding & coverage summary to an existing WorkLedger entry
+   * without creating a separate persistence store.
+   */
+  recordAssuranceSummary(ledgerId, { findings = [], coverage = null, applicabilityContext = null } = {}) {
+    const ledger = this.getLedger(ledgerId);
+    if (!ledger) throw new Error(`LEDGER_NOT_FOUND: ${ledgerId}`);
+    const evaluatedCoverage = coverage || evaluateCoveragePlan({ findings });
+    const summary = {
+      contract: 'AfyxAssurance/v1',
+      coverageStatus: evaluatedCoverage.coverageStatus,
+      safetyClaimAllowed: evaluatedCoverage.safetyClaimAllowed,
+      counts: evaluatedCoverage.counts,
+      findingFingerprints: findings.map((f) => ({
+        id: f.id,
+        fingerprint: f.fingerprint,
+        state: f.state,
+        severity: f.severity,
+        confidence: f.confidence,
+        locationCount: Array.isArray(f.locations) ? f.locations.length : 0,
+      })),
+      applicabilityContext: applicabilityContext || null,
+      recordedAt: new Date().toISOString(),
+    };
+    return this.recordEntry({
+      ledgerId: ledger.ledgerId,
+      taskObjective: ledger.taskObjective,
+      scope: ledger.scope,
+      evidence: [{
+        type: 'assurance',
+        summary: `AfyxAssurance/v1 coverage=${summary.coverageStatus} findings=${summary.findingFingerprints.length}`,
+        detail: summary,
+      }],
+    });
+  }
+
+  /** Verify whether an attached assurance evidence item remains applicable under currentContext. */
+  verifyAssuranceApplicability(evidence, currentContext = {}) {
+    return verifyEvidenceApplicability(evidence, { ...currentContext, workspaceRoot: this.workspaceRoot });
   }
 }

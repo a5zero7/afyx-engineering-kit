@@ -40,6 +40,7 @@ const LEGACY_HOST_BRIDGE_FILES = Object.freeze([
 const CONTEXT_FILES = Object.freeze([
   'afyx-context/package.json',
   'afyx-context/src/artifact-lineage.js',
+  'afyx-context/src/assurance.js',
   'afyx-context/src/budget.js',
   'afyx-context/src/cli-compactor.js',
   'afyx-context/src/coordination.js',

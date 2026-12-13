@@ -52,6 +52,19 @@ export {
   hydrateDiagnosticLocations,
 } from './source-intelligence.js';
 export {
+  ASSURANCE_CONTRACT,
+  FINDING_STATES,
+  FINDING_SEVERITIES,
+  FINDING_CONFIDENCES,
+  computeFindingFingerprint,
+  computeEvidenceDigest,
+  createFinding,
+  verifyEvidenceApplicability,
+  transitionFinding,
+  deduplicateFindings,
+  evaluateCoveragePlan,
+} from './assurance.js';
+export {
   TRACE_CONTRACT,
   defaultTracePath,
   isTraceEnabled,

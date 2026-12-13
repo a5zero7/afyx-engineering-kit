@@ -17,6 +17,12 @@ import { createHash } from 'node:crypto';
 import { extname, join, relative, resolve, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import {
+  ASSURANCE_CONTRACT,
+  createFinding,
+  deduplicateFindings,
+  evaluateCoveragePlan,
+} from '../afyx-context/src/assurance.js';
 
 export const SECURITY_AUDITOR_CONTRACT = 'afyx-security-audit-v1';
 
@@ -164,6 +170,52 @@ export function auditContent(content, filePath = 'unknown') {
     }
   }
   return findings;
+}
+
+/**
+ * Convert heuristic auditContent() matches into AfyxAssurance/v1 CANDIDATE findings
+ * grouped by root cause while preserving distinct affected locations.
+ */
+export function auditContentAsFindings(content, filePath = 'unknown', options = {}) {
+  const raw = auditContent(content, filePath);
+  const candidates = raw.map((hit) => createFinding({
+    ruleId: hit.ruleId,
+    category: hit.category,
+    severity: hit.severity,
+    confidence: 'HEURISTIC',
+    state: 'CANDIDATE',
+    title: hit.title,
+    rootCauseKey: options.rootCauseKey || `${hit.ruleId}:${hit.category}`,
+    workspaceRoot: options.workspaceRoot || null,
+    sourceIdentity: options.sourceIdentity || null,
+    locations: [{ path: hit.filePath, line: hit.lineNumber }],
+  }));
+  return deduplicateFindings(candidates);
+}
+
+/**
+ * Assemble a unified AfyxAssurance/v1 audit report with coverage intelligence.
+ */
+export function createAssuranceAuditReport({
+  expectedScope = [],
+  reviewedScope = [],
+  blockedOrDeferredScope = [],
+  notApplicableScope = [],
+  findings = [],
+} = {}) {
+  const deduplicated = deduplicateFindings(findings);
+  const coverage = evaluateCoveragePlan({
+    expectedScope,
+    reviewedScope,
+    blockedOrDeferredScope,
+    notApplicableScope,
+    findings: deduplicated,
+  });
+  return {
+    contract: ASSURANCE_CONTRACT,
+    findings: deduplicated,
+    coverage,
+  };
 }
 
 export function loadDispositionLedger(ledgerPath) {

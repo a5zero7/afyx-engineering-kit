@@ -2,13 +2,19 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 562,
+  "totalProductionFiles": 563,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "4aed1ece2e0f66859a874f86a3a76014b0c2e210fb8ba56774444c2a03fbd4f2",
       "evidence": "AFYX-378: Shared native SHA-256 and content lineage, with integrity verification and unknown authenticity. Authored from the AFYX provenance contract."
+    },
+    {
+      "path": "afyx-context/src/assurance.js",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "3701024b56e0dda7a0e2e9744a11fdfba23009bbe10abd34f7fd2c7a384fb262",
+      "evidence": "AQSA-02 review: original AFYX-native finding lifecycle, coverage intelligence, root-cause deduplication, and multi-dimensional evidence applicability authored from AFYX requirements with zero external runtime dependencies."
     },
     {
       "path": "afyx-context/src/budget.js",
@@ -109,7 +115,7 @@
     {
       "path": "afyx-context/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "f2baeb639004e942a80abf9faa866a87e2049d8e8bfdc512f694528e00d3914f",
+      "reviewedSha256": "a491e2d3e2a64320f6c50cba8de6fd67431d7f1389027d76d82829278cbf0bb0",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -181,7 +187,7 @@
     {
       "path": "afyx-context/src/work-ledger.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "deef11af3e9e7ab93aacc65b51ab6cd0d9058cae662d166b9d771f507fa10b26",
+      "reviewedSha256": "564aaaa93f8d7f04537a6e36dbf4c99d861bbac81eb06343b6e9735d40ef8578",
       "evidence": "Universal AFYX task, decision, and evidence work ledger with deterministic receipt generation. | T05: Canonical workspace validation before ledger access and receipt binding."
     },
     {
@@ -2947,7 +2953,7 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8e0991ad5dac9a65f7c0c98234342c58e6b967c6668f2d4800a47f5ddbf9a492",
+      "reviewedSha256": "0765bf368e3be280ff36109b15ba830b63ce49456a605a951c667a27836c0ab1",
       "evidence": "MB18 AFYX-105/347: reviewed complete installed flat bundle includes browser manager, optional host boundary and five native document modules; verified installed conversion and selective uninstall in disposable fixtures."
     },
     {
@@ -3092,7 +3098,7 @@
     {
       "path": "scripts/afyx-security-auditor.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "98648e9efff66154f48a70a206716d7e10f979d951d0d5df5e20ce64a175b5c1",
+      "reviewedSha256": "11127c392b5ef4610e6082252ec829d94135e3c832c1b135dec941b5e72d6186",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
