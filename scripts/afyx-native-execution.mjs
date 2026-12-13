@@ -4,6 +4,8 @@ import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export const NATIVE_EXECUTION_CONTRACT = 'AfyxNativeExecution/v1';
+export const COMPOSITE_EXECUTION_CONTRACT = 'AfyxCompositeExecution/v1';
+const WATCH_MODE_ARG_RE = /^(?:--watch(?:All)?|--watch-path(?:=.*)?|-w)$/i;
 /** Upper bound for owned process-tree termination after a forced stop. */
 export const TREE_TERMINATION_BOUND_MS = 3000;
 const delay = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -338,5 +340,210 @@ export function createNativeExecution({ projectRoot, catalog, authorize, environ
       });
     });
   }
-  return Object.freeze({ contract: NATIVE_EXECUTION_CONTRACT, discover, execute });
+  return Object.freeze({ contract: NATIVE_EXECUTION_CONTRACT, discover, execute, executeComposite });
+
+  function isWatchModeInvocation(entry, args) {
+    if (entry && Array.isArray(entry.argv)) {
+      for (const part of entry.argv) {
+        if (typeof part === 'string' && WATCH_MODE_ARG_RE.test(part.trim())) return true;
+      }
+    }
+    if (args && typeof args === 'object') {
+      for (const val of Object.values(args)) {
+        if (typeof val === 'string' && WATCH_MODE_ARG_RE.test(val.trim())) return true;
+      }
+    }
+    return false;
+  }
+
+  function validateCompositePlan(steps) {
+    if (!Array.isArray(steps) || steps.length === 0 || steps.length > 16) {
+      return { valid: false, reason: 'INVALID_COMPOSITE_PLAN' };
+    }
+    const byId = new Map();
+    for (const step of steps) {
+      if (!plain(step) || typeof step.id !== 'string' || !step.id.trim()) {
+        return { valid: false, reason: 'INVALID_STEP_ID' };
+      }
+      if (byId.has(step.id)) return { valid: false, reason: 'DUPLICATE_STEP_ID', stepId: step.id };
+      if (typeof step.capabilityId !== 'string' || !step.capabilityId.trim()) {
+        return { valid: false, reason: 'INVALID_CAPABILITY_ID', stepId: step.id };
+      }
+      if (step.dependsOn !== undefined && (!Array.isArray(step.dependsOn) || step.dependsOn.some((d) => typeof d !== 'string'))) {
+        return { valid: false, reason: 'INVALID_DEPENDENCY_REF', stepId: step.id };
+      }
+      const entry = entries.get(step.capabilityId);
+      if (isWatchModeInvocation(entry, step.arguments)) {
+        return { valid: false, reason: 'WATCH_MODE_DENIED', stepId: step.id };
+      }
+      byId.set(step.id, step);
+    }
+    for (const step of steps) {
+      for (const dep of step.dependsOn ?? []) {
+        if (!byId.has(dep) || dep === step.id) {
+          return { valid: false, reason: 'INVALID_DEPENDENCY_REF', stepId: step.id, dependency: dep };
+        }
+      }
+    }
+    // 3-color DFS cycle check
+    const color = new Map();
+    const visit = (id) => {
+      const state = color.get(id) ?? 0;
+      if (state === 1) return true;
+      if (state === 2) return false;
+      color.set(id, 1);
+      for (const dep of byId.get(id).dependsOn ?? []) {
+        if (visit(dep)) return true;
+      }
+      color.set(id, 2);
+      return false;
+    };
+    for (const step of steps) {
+      if (visit(step.id)) return { valid: false, reason: 'CYCLIC_DEPENDENCY_PLAN', stepId: step.id };
+    }
+    return { valid: true, byId };
+  }
+
+  async function executeComposite(steps, { concurrency = 2, failFast = false, signal } = {}) {
+    const started = performance.now();
+    const plan = validateCompositePlan(steps);
+    if (!plan.valid) {
+      return Object.freeze({
+        contract: COMPOSITE_EXECUTION_CONTRACT,
+        status: 'DENIED',
+        reason: plan.reason,
+        stepId: plan.stepId ?? null,
+        results: Object.freeze([]),
+        summary: Object.freeze({ total: Array.isArray(steps) ? steps.length : 0, executed: 0, failed: 0, denied: 0, skipped: 0, cancelled: 0, maxConcurrentObserved: 0 }),
+        durationMs: Number((performance.now() - started).toFixed(2)),
+      });
+    }
+
+    const maxConcurrency = Number.isSafeInteger(concurrency) ? Math.min(Math.max(1, concurrency), 3) : 2;
+    const compositeAbort = new AbortController();
+    const onOuterAbort = () => compositeAbort.abort();
+    if (signal?.aborted) compositeAbort.abort();
+    else signal?.addEventListener('abort', onOuterAbort, { once: true });
+
+    const outcomes = new Map();
+    const pending = new Set(steps.map((s) => s.id));
+    const running = new Map();
+    let maxConcurrentObserved = 0;
+    let failFastTriggered = false;
+
+    const conflictsWithRunning = (step) => {
+      const entry = entries.get(step.capabilityId);
+      const isMutating = entry ? (entry.effect === 'mutation' || entry.privileged) : false;
+      const scope = typeof step.mutableScope === 'string' ? step.mutableScope : null;
+      for (const active of running.values()) {
+        if (isMutating && active.isMutating) return true;
+        if (scope && active.scope === scope) return true;
+      }
+      return false;
+    };
+
+    const recordSkipped = (step, reason) => {
+      pending.delete(step.id);
+      outcomes.set(step.id, Object.freeze({
+        id: step.id,
+        capabilityId: step.capabilityId,
+        status: 'SKIPPED',
+        reason,
+        output: { stdout: '', stderr: '' },
+        receipt: Object.freeze({ contract: NATIVE_EXECUTION_CONTRACT, capabilityId: step.capabilityId, status: 'SKIPPED', exitCode: null, durationMs: 0 }),
+      }));
+    };
+
+    try {
+      while (pending.size > 0 || running.size > 0) {
+        if (compositeAbort.signal.aborted && !failFastTriggered) {
+          for (const id of [...pending]) recordSkipped(plan.byId.get(id), 'HOST_CANCELLED');
+          break;
+        }
+        if (failFastTriggered) {
+          for (const id of [...pending]) recordSkipped(plan.byId.get(id), 'SKIPPED_BY_FAIL_FAST');
+        }
+
+        // Mark steps whose dependencies failed/skipped/denied
+        let markedSkipped = false;
+        for (const id of [...pending]) {
+          const step = plan.byId.get(id);
+          const deps = step.dependsOn ?? [];
+          const badDep = deps.find((d) => outcomes.has(d) && outcomes.get(d).status !== 'SUCCESS');
+          if (badDep) {
+            recordSkipped(step, 'DEPENDENCY_FAILED');
+            markedSkipped = true;
+          }
+        }
+        if (markedSkipped) continue;
+
+        // Launch eligible steps up to maxConcurrency
+        let launched = false;
+        for (const id of [...pending]) {
+          if (running.size >= maxConcurrency) break;
+          if (failFastTriggered || compositeAbort.signal.aborted) break;
+          const step = plan.byId.get(id);
+          const deps = step.dependsOn ?? [];
+          if (!deps.every((d) => outcomes.get(d)?.status === 'SUCCESS')) continue;
+          if (conflictsWithRunning(step)) continue;
+
+          pending.delete(id);
+          const entry = entries.get(step.capabilityId);
+          const isMutating = entry ? (entry.effect === 'mutation' || entry.privileged) : false;
+          const scope = typeof step.mutableScope === 'string' ? step.mutableScope : null;
+          const req = {
+            capabilityId: step.capabilityId,
+            ...(step.arguments !== undefined ? { arguments: step.arguments } : {}),
+            ...(step.cwd !== undefined ? { cwd: step.cwd } : {}),
+          };
+          const promise = execute(req, { signal: compositeAbort.signal }).then((res) => {
+            running.delete(id);
+            outcomes.set(id, Object.freeze({ id, capabilityId: step.capabilityId, ...res }));
+            if (failFast && res.status !== 'SUCCESS') {
+              failFastTriggered = true;
+              compositeAbort.abort();
+            }
+          });
+          running.set(id, { promise, isMutating, scope });
+          maxConcurrentObserved = Math.max(maxConcurrentObserved, running.size);
+          launched = true;
+        }
+
+        if (running.size > 0) {
+          await Promise.race([...running.values()].map((r) => r.promise));
+        } else if (!launched && pending.size > 0) {
+          for (const id of [...pending]) recordSkipped(plan.byId.get(id), 'UNSCHEDULABLE_PLAN');
+        }
+      }
+    } finally {
+      signal?.removeEventListener('abort', onOuterAbort);
+    }
+
+    const orderedResults = steps.map((s) => outcomes.get(s.id));
+    const summary = {
+      total: orderedResults.length,
+      executed: orderedResults.filter((r) => r.status === 'SUCCESS').length,
+      failed: orderedResults.filter((r) => r.status === 'FAILED' || r.status === 'TIMEOUT' || r.status === 'OUTPUT_LIMIT').length,
+      denied: orderedResults.filter((r) => r.status === 'DENIED').length,
+      skipped: orderedResults.filter((r) => r.status === 'SKIPPED').length,
+      cancelled: orderedResults.filter((r) => r.status === 'CANCELLED').length,
+      maxConcurrentObserved,
+    };
+
+    const status = summary.executed === summary.total
+      ? 'PASSED'
+      : summary.denied > 0 && summary.executed === 0
+        ? 'DENIED'
+        : summary.executed > 0
+          ? 'PARTIAL'
+          : 'FAILED';
+
+    return Object.freeze({
+      contract: COMPOSITE_EXECUTION_CONTRACT,
+      status,
+      results: Object.freeze(orderedResults),
+      summary: Object.freeze(summary),
+      durationMs: Number((performance.now() - started).toFixed(2)),
+    });
+  }
 }

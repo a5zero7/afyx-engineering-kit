@@ -360,7 +360,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const directSourceCandidate = task.exactKnownSource === true || task.knownFile === true || task.localizedDeterministic === true || isFastPath ||
     ['known-file', 'string-replacement', 'exact-source'].includes(taskType) ||
     /\b(exact source|known file|string replacement)\b/.test(intentText);
-  const specializedType = ['github-operation', 'documentation-search', 'documentation-research', 'multi-agent-workflow', 'workflow-execution', 'cli-automation'].includes(taskType);
+  const specializedType = ['github-operation', 'documentation-search', 'documentation-research', 'multi-agent-workflow', 'workflow-execution', 'cli-automation', 'composite-checks'].includes(taskType);
   const odoo = (!domain || domain === 'odoo') && !ambiguousDomain && (domain === 'odoo' || !specializedType && (framework === 'odoo' ||
     task.project?.isOdoo === true || task.explicitOdooEvidence === true || taskType.startsWith('odoo-') || /\bodoo\b/.test(intentText)));
   const graphRelationshipTask = ['callers', 'caller-analysis', 'impact', 'symbol-impact'].includes(taskType);
@@ -400,8 +400,8 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     /\b(telemetry|usage tracking|usage report)\b/.test(intentText);
   const documentation = ['documentation-search', 'documentation-research'].includes(taskType) || domain === 'documentation';
   const usageAnalytics = taskType === 'usage-analytics';
-  const github = taskType !== 'cli-automation' && (taskType === 'github-operation' || domain === 'github');
-  const nativeExecution = taskType === 'cli-automation' || domain === 'local-cli';
+  const github = !['cli-automation', 'composite-checks'].includes(taskType) && (taskType === 'github-operation' || domain === 'github');
+  const nativeExecution = ['cli-automation', 'composite-checks'].includes(taskType) || domain === 'local-cli';
   const securityAudit = taskType === 'security-audit' || task.needsSecurityAudit === true ||
     /\b(security\s+audit|vulnerability\s+scan|audit\s+keamanan|celah\s+keamanan)\b/i.test(intentText);
   const highRiskIntent = securityAudit || migrationPlanning || dbInspection ||
@@ -418,7 +418,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const customComponentId = task.customComponentId ?? null;
   const explicitSharedNeed = task.needsRelationalEvidence === true || task.needsContextOptimization === true || hasUniversalContext;
   const explicitCapabilityType = ui || graphRelationshipTask || taskType.startsWith('odoo-') || specializedType || securityAudit || architecture ||
-    ['large-context', 'usage-telemetry', 'usage-analytics', 'impact-analysis', 'cross-asset', 'relationship-analysis', 'db-inspection', 'cli-compaction', 'massive-context', 'composite-search', 'source-outline', 'workspace-snapshot', 'contract-validation', 'migration-planning', 'work-ledger', 'impact-simulation', 'env-preflight'].includes(taskType);
+    ['large-context', 'usage-telemetry', 'usage-analytics', 'impact-analysis', 'cross-asset', 'relationship-analysis', 'db-inspection', 'cli-compaction', 'massive-context', 'composite-search', 'source-outline', 'workspace-snapshot', 'composite-checks', 'contract-validation', 'migration-planning', 'work-ledger', 'impact-simulation', 'env-preflight'].includes(taskType);
   const explicitTelemetry = task.needsTelemetry === true || task.telemetry === true || task.trackUsage === true;
   // Risk and required evidence override triviality when necessary.
   const directSource = directSourceCandidate && riskLevel !== 'HIGH' && !relational && !securityAudit && !ui && !explicitSharedNeed && !explicitCapabilityType && !manualSelection.length &&

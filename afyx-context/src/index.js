@@ -49,6 +49,7 @@ export {
   extractSourceOutline,
   outlineSources,
   compositeSearchSources,
+  hydrateDiagnosticLocations,
 } from './source-intelligence.js';
 export {
   TRACE_CONTRACT,

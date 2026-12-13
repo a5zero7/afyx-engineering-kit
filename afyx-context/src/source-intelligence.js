@@ -11,6 +11,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, real
 import { extname, join, relative, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { sha256Bytes } from './artifact-lineage.js';
+import { MassiveContextNavigator } from './massive-context.js';
 import { assertPathContained } from './path-containment.js';
 
 export const SOURCE_INTELLIGENCE_CONTRACT = 'AfyxSourceIntelligence/v1';
@@ -789,5 +790,100 @@ export function compositeSearchSources(workspaceRoot, queries, options = {}) {
     truncated,
     elapsedMs: Number((performance.now() - startMs).toFixed(2)),
     queryResults,
+  };
+}
+
+/**
+ * Extract, deduplicate, and selectively hydrate bounded source locations from
+ * untrusted subprocess diagnostic output using MassiveContextNavigator.
+ */
+export function hydrateDiagnosticLocations(diagnosticsText, workspaceRoot, options = {}) {
+  if (typeof diagnosticsText !== 'string') {
+    throw new TypeError('diagnosticsText must be a string.');
+  }
+  const { logicalRoot, canonicalRoot } = resolveCanonicalRoots(workspaceRoot);
+  const contextLines = Number.isSafeInteger(options.contextLines) && options.contextLines >= 0
+    ? Math.min(options.contextLines, 10)
+    : 2;
+  const maxLocations = Number.isSafeInteger(options.maxLocations) && options.maxLocations > 0
+    ? Math.min(options.maxLocations, 20)
+    : 8;
+  const maxContextBytes = Number.isSafeInteger(options.maxContextBytes) && options.maxContextBytes > 0
+    ? options.maxContextBytes
+    : 4096;
+
+  const locationMap = new Map();
+  const rejectedLocations = [];
+  const patterns = [
+    /(?:^|[\s(])((?:[A-Za-z]:[\\/])?[^\s():"']+\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx|py|go|rs|c|h|cpp|hpp|java|cs|json|yml|yaml)):(\d+)(?::\d+)?/g,
+    /File\s+"([^"]+)",\s+line\s+(\d+)/g,
+  ];
+
+  const lines = diagnosticsText.split(/\r?\n/);
+  for (const rawLine of lines) {
+    if (locationMap.size >= maxLocations) break;
+    for (const re of patterns) {
+      re.lastIndex = 0;
+      let match;
+      while ((match = re.exec(rawLine)) !== null) {
+        if (locationMap.size >= maxLocations) break;
+        const rawPath = match[1];
+        const lineNo = Math.max(1, Number.parseInt(match[2], 10) || 1);
+        if (rawPath.includes('node_modules')) continue;
+        let canonical;
+        try {
+          const opts = { expectFile: true, mustExist: true };
+          const logicalCandidate = assertPathContained(resolve(logicalRoot, rawPath), logicalRoot, opts);
+          canonical = assertPathContained(logicalCandidate, canonicalRoot, opts);
+        } catch (err) {
+          rejectedLocations.push({ path: rawPath, line: lineNo, reason: err?.code || 'PATH_NOT_CONTAINED' });
+          continue;
+        }
+        const relPath = toPosix(relative(canonicalRoot, canonical));
+        if (!relPath || isPrivateRelativePath(relPath)) {
+          rejectedLocations.push({ path: rawPath, line: lineNo, reason: 'PRIVATE_PATH_EXCLUDED' });
+          continue;
+        }
+        const key = `${relPath}:${lineNo}`;
+        if (locationMap.has(key)) continue;
+        locationMap.set(key, { path: relPath, line: lineNo });
+      }
+    }
+  }
+
+  if (locationMap.size === 0) {
+    return {
+      contract: SOURCE_INTELLIGENCE_CONTRACT,
+      mode: 'ERROR_SITE_HYDRATION',
+      locationsExtracted: 0,
+      fileReadCount: 0,
+      slices: [],
+      rejectedLocations,
+      truncated: false,
+    };
+  }
+
+  const byFile = new Map();
+  for (const loc of locationMap.values()) {
+    if (!byFile.has(loc.path)) byFile.set(loc.path, []);
+    byFile.get(loc.path).push([Math.max(1, loc.line - contextLines), loc.line + contextLines]);
+  }
+
+  const requests = [...byFile.entries()].map(([path, ranges]) => ({ path, ranges }));
+  const nav = new MassiveContextNavigator(canonicalRoot);
+  const retrieved = nav.retrieveLineRanges(requests, { maxContextBytes, mergeGap: 1 });
+
+  return {
+    contract: SOURCE_INTELLIGENCE_CONTRACT,
+    mode: 'ERROR_SITE_HYDRATION',
+    locationsExtracted: locationMap.size,
+    fileReadCount: retrieved.fileReadCount,
+    totalBytesReturned: retrieved.totalBytesReturned,
+    withinBudget: retrieved.withinBudget,
+    truncated: retrieved.truncated,
+    slices: retrieved.slices,
+    omittedSlices: retrieved.omittedSlices,
+    rejectedLocations,
+    errors: retrieved.errors,
   };
 }

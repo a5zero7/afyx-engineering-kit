@@ -109,7 +109,7 @@
     {
       "path": "afyx-context/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "ae6680d6762220fcbc29b206aa14e814bbd937f8db9086e62275beb70786f557",
+      "reviewedSha256": "f2baeb639004e942a80abf9faa866a87e2049d8e8bfdc512f694528e00d3914f",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -157,7 +157,7 @@
     {
       "path": "afyx-context/src/source-intelligence.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7a91662fa06109f450223158fa7cd5057bcc0e1f085882eb1859c63519181344",
+      "reviewedSha256": "76b120c4a9c445dff39f12a95c3ca4675375f6573670d16426b4811d50dd393f",
       "evidence": "AWA-02 review: original AFYX-native composite source search, stateless outline, and unified symbol/range retrieval authored from AFYX requirements with path containment and zero external runtime dependencies."
     },
     {
@@ -2815,7 +2815,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e8f257265aff031ec63cef0c19bb1b25b7b4804fde0efe697afc8415c6358a93",
+      "reviewedSha256": "1631f30f1a9949b6353c7218cb6999c10de0ba966ecf97cafe275bc0b5d86cce",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it | T05: Explicit Work Ledger dispatch with mutation-free failure checks."
     },
     {
@@ -3031,7 +3031,7 @@
     {
       "path": "scripts/afyx-native-execution.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "67063f26dea402a100de134d3d7a443dd281c16abb164357044ddbabc2c98dd6",
+      "reviewedSha256": "1d43c279acbb609b263867928e71bd739a216607bf64aa07a3772ed9912bba97",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
