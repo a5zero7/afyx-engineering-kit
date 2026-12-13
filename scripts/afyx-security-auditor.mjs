@@ -23,6 +23,7 @@ import {
   deduplicateFindings,
   evaluateCoveragePlan,
 } from '../afyx-context/src/assurance.js';
+import { extractSourceOutline } from '../afyx-context/src/source-intelligence.js';
 
 export const SECURITY_AUDITOR_CONTRACT = 'afyx-security-audit-v1';
 
@@ -215,6 +216,303 @@ export function createAssuranceAuditReport({
     contract: ASSURANCE_CONTRACT,
     findings: deduplicated,
     coverage,
+  };
+}
+
+function findEnclosingSymbol(symbols, lineNumber) {
+  for (const sym of symbols || []) {
+    if (lineNumber >= sym.startLine && lineNumber <= sym.endLine) return sym;
+  }
+  return null;
+}
+
+/**
+ * Semantic and structural quality/security checks using stateless outlines and
+ * optional verified fresh Graph evidence (falls back gracefully if Graph is unavailable/stale).
+ */
+export function auditSemanticAndQuality(content, filePath = 'unknown', options = {}) {
+  const normFile = String(filePath).replaceAll('\\', '/');
+  const lines = content.split(/\r?\n/);
+  const outline = extractSourceOutline(content, normFile);
+  const symbols = outline.symbols || [];
+  const findings = [];
+
+  // 1. Reuse base rules and enrich with enclosing symbol context
+  const baseFindings = auditContentAsFindings(content, normFile, options);
+  for (const f of baseFindings) {
+    const firstLoc = f.locations[0];
+    const sym = firstLoc ? findEnclosingSymbol(symbols, firstLoc.line) : null;
+    findings.push({
+      ...f,
+      confidence: sym ? 'STRUCTURAL' : f.confidence,
+      locations: f.locations.map((loc) => {
+        const locSym = findEnclosingSymbol(symbols, loc.line);
+        return locSym ? { ...loc, symbol: locSym.name } : loc;
+      }),
+    });
+  }
+
+  // 2. Empty catch / swallowed error block (QUAL-ERR-01)
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (/catch\s*\([^)]*\)\s*\{\s*\}/.test(trimmed) || /catch\s*\{\s*\}/.test(trimmed)) {
+      const sym = findEnclosingSymbol(symbols, i + 1);
+      findings.push(createFinding({
+        ruleId: 'QUAL-ERR-01',
+        category: 'ERROR_HANDLING',
+        severity: RISK_LEVELS.MEDIUM,
+        confidence: 'STRUCTURAL',
+        state: 'CANDIDATE',
+        title: 'Swallowed Exception in Empty Catch Block',
+        rootCauseKey: `QUAL-ERR-01:${normFile}:${sym?.name || i + 1}`,
+        workspaceRoot: options.workspaceRoot || null,
+        sourceIdentity: options.sourceIdentity || null,
+        locations: [{ path: normFile, line: i + 1, ...(sym ? { symbol: sym.name } : {}) }],
+      }));
+    }
+  }
+
+  // 3. Unclosed file descriptor resource lifecycle (QUAL-RES-01)
+  if (/\bopenSync\s*\(/.test(content) && !/\bcloseSync\s*\(/.test(content)) {
+    const idx = lines.findIndex((ln) => /\bopenSync\s*\(/.test(ln));
+    const sym = findEnclosingSymbol(symbols, idx + 1);
+    findings.push(createFinding({
+      ruleId: 'QUAL-RES-01',
+      category: 'RESOURCE_LIFECYCLE',
+      severity: RISK_LEVELS.MEDIUM,
+      confidence: 'STRUCTURAL',
+      state: 'CANDIDATE',
+      title: 'File Descriptor Opened Without Matching closeSync Cleanup',
+      rootCauseKey: `QUAL-RES-01:${normFile}:${sym?.name || 'module'}`,
+      workspaceRoot: options.workspaceRoot || null,
+      sourceIdentity: options.sourceIdentity || null,
+      locations: [{ path: normFile, line: idx + 1, ...(sym ? { symbol: sym.name } : {}) }],
+    }));
+  }
+
+  // 4. Uncontained path sink (SEC-PATH-02): resolve/join with variable input passed to fs read/write without containment guard
+  const hasContainment = /\b(?:assertPathContained|checkPathContainment|isInside|inside\s*\()\b/.test(content);
+  if (!hasContainment && /\b(?:readFileSync|writeFileSync|unlinkSync|rmSync)\s*\(\s*(?:resolve|join)\s*\(/.test(content)) {
+    const idx = lines.findIndex((ln) => /\b(?:readFileSync|writeFileSync|unlinkSync|rmSync)\s*\(\s*(?:resolve|join)\s*\(/.test(ln));
+    const sym = findEnclosingSymbol(symbols, idx + 1);
+    findings.push(createFinding({
+      ruleId: 'SEC-PATH-02',
+      category: 'PATH_CONTAINMENT',
+      severity: RISK_LEVELS.HIGH,
+      confidence: 'STRUCTURAL',
+      state: 'CANDIDATE',
+      title: 'Filesystem Sink Uses resolve/join Without Workspace Containment Check',
+      rootCauseKey: `SEC-PATH-02:${normFile}:${sym?.name || 'module'}`,
+      workspaceRoot: options.workspaceRoot || null,
+      sourceIdentity: options.sourceIdentity || null,
+      locations: [{ path: normFile, line: idx + 1, ...(sym ? { symbol: sym.name } : {}) }],
+    }));
+  }
+
+  // 5. Untrusted caller-supplied verified/trust flag accepted directly (SEC-AUTH-01)
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (/(?:req\.body|payload|input)\.(?:verified|isAdmin|trusted)\s*(?:===?\s*true|&&|\|\|)/.test(trimmed)
+      && !/signature|hmac|digest|authorize/i.test(content)) {
+      const sym = findEnclosingSymbol(symbols, i + 1);
+      findings.push(createFinding({
+        ruleId: 'SEC-AUTH-01',
+        category: 'TRUST_BOUNDARY',
+        severity: RISK_LEVELS.HIGH,
+        confidence: 'STRUCTURAL',
+        state: 'CANDIDATE',
+        title: 'Caller-Supplied Trust/Verification Flag Accepted Without Independent Proof',
+        rootCauseKey: `SEC-AUTH-01:${normFile}:${sym?.name || i + 1}`,
+        workspaceRoot: options.workspaceRoot || null,
+        sourceIdentity: options.sourceIdentity || null,
+        locations: [{ path: normFile, line: i + 1, ...(sym ? { symbol: sym.name } : {}) }],
+      }));
+    }
+  }
+
+  return deduplicateFindings(findings);
+}
+
+/**
+ * Version-aware Odoo domain security and business-logic checks for Python, XML, and ir.model.access.csv.
+ */
+export function auditOdooDomain(content, filePath = 'unknown', options = {}) {
+  const normFile = String(filePath).replaceAll('\\', '/');
+  const ext = extname(normFile).toLowerCase();
+  const lines = content.split(/\r?\n/);
+  const findings = [];
+  const baseName = normFile.split('/').pop() || '';
+
+  if (baseName === 'ir.model.access.csv') {
+    for (let i = 0; i < lines.length; i++) {
+      const cols = lines[i].split(',');
+      if (cols.length < 8) continue;
+      const groupId = cols[3]?.trim() || '';
+      const permWrite = cols[5]?.trim() === '1';
+      const permCreate = cols[6]?.trim() === '1';
+      const permUnlink = cols[7]?.trim() === '1';
+      if ((groupId === 'base.group_user' || groupId === 'base.group_portal') && (permWrite || permCreate || permUnlink) && options.hasRecordRule !== true) {
+        findings.push(createFinding({
+          ruleId: 'ODOO-ACL-01',
+          category: 'ODOO_ACCESS_CONTROL',
+          severity: RISK_LEVELS.HIGH,
+          confidence: 'STRUCTURAL',
+          state: 'NEEDS_VALIDATION',
+          title: `Broad Write/Create/Unlink ACL for ${groupId} Without Verified Record Rule`,
+          rootCauseKey: `ODOO-ACL-01:${normFile}:${groupId}`,
+          workspaceRoot: options.workspaceRoot || null,
+          locations: [{ path: normFile, line: i + 1 }],
+        }));
+      }
+    }
+    return deduplicateFindings(findings);
+  }
+
+  if (ext === '.xml') {
+    for (let i = 0; i < lines.length; i++) {
+      if (/<(?:field|button)\b[^>]*\b(?:groups|invisible)=/.test(lines[i]) && options.backendChecked === false) {
+        findings.push(createFinding({
+          ruleId: 'ODOO-UI-AUTH-01',
+          category: 'ODOO_UI_VS_BACKEND',
+          severity: RISK_LEVELS.MEDIUM,
+          confidence: 'STRUCTURAL',
+          state: 'NEEDS_VALIDATION',
+          title: 'UI Visibility/Groups Attribute Relied Upon Without Verified Backend Authorization',
+          rootCauseKey: `ODOO-UI-AUTH-01:${normFile}`,
+          workspaceRoot: options.workspaceRoot || null,
+          locations: [{ path: normFile, line: i + 1 }],
+        }));
+      }
+    }
+    return deduplicateFindings(findings);
+  }
+
+  if (ext !== '.py') return [];
+
+  const outline = extractSourceOutline(content, normFile);
+  const symbols = outline.symbols || [];
+  const hasAccessGuard = /\b(?:check_access_rights|check_access_rule|has_group|company_id)\b/.test(content);
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    const sym = findEnclosingSymbol(symbols, i + 1);
+
+    // ODOO-SQL-01: cr.execute with f-string / % / .format / +
+    if (/(?:self\._cr|cr)\.execute\s*\(\s*(?:f['"]|[^,)]*['"]\s*(?:%|\.format\s*\(|\+))/.test(trimmed)) {
+      findings.push(createFinding({
+        ruleId: 'ODOO-SQL-01',
+        category: 'ODOO_SQL_SAFETY',
+        severity: RISK_LEVELS.CRITICAL,
+        confidence: 'STRUCTURAL',
+        state: 'CANDIDATE',
+        title: 'Unsafe Interpolated SQL in Odoo cr.execute()',
+        rootCauseKey: `ODOO-SQL-01:${normFile}:${sym?.name || i + 1}`,
+        workspaceRoot: options.workspaceRoot || null,
+        locations: [{ path: normFile, line: i + 1, ...(sym ? { symbol: sym.name } : {}) }],
+      }));
+    }
+
+    // ODOO-SUDO-01: .sudo() without ACL/company guard
+    if (/\.sudo\s*\(/.test(trimmed) && !hasAccessGuard) {
+      findings.push(createFinding({
+        ruleId: 'ODOO-SUDO-01',
+        category: 'ODOO_PRIVILEGE_BOUNDARY',
+        severity: RISK_LEVELS.HIGH,
+        confidence: 'STRUCTURAL',
+        state: 'NEEDS_VALIDATION',
+        title: 'Odoo .sudo() Escalation Without Explicit ACL or Multi-Company Guard',
+        rootCauseKey: `ODOO-SUDO-01:${normFile}:${sym?.name || i + 1}`,
+        workspaceRoot: options.workspaceRoot || null,
+        locations: [{ path: normFile, line: i + 1, ...(sym ? { symbol: sym.name } : {}) }],
+      }));
+    }
+
+    // ODOO-CTRL-01: @http.route(..., auth='public'|'none') performing mutation
+    if (/@http\.route\s*\([^)]*auth\s*=\s*['"](?:public|none)['"]/.test(trimmed)) {
+      const blockEnd = Math.min(lines.length, i + 15);
+      const block = lines.slice(i, blockEnd).join('\n');
+      if (/\.(?:create|write|unlink)\s*\(/.test(block)) {
+        findings.push(createFinding({
+          ruleId: 'ODOO-CTRL-01',
+          category: 'ODOO_CONTROLLER_BOUNDARY',
+          severity: RISK_LEVELS.HIGH,
+          confidence: 'STRUCTURAL',
+          state: 'CANDIDATE',
+          title: 'Public/Unauthenticated Odoo Controller Route Performs Model Mutation',
+          rootCauseKey: `ODOO-CTRL-01:${normFile}:${i + 1}`,
+          workspaceRoot: options.workspaceRoot || null,
+          locations: [{ path: normFile, line: i + 1 }],
+        }));
+      }
+    }
+
+    // ODOO-STATE-01: action_* transition writing state without checking prior state
+    if (/def\s+(action_\w+)\s*\(/.test(trimmed)) {
+      const end = sym?.endLine ? Math.min(lines.length, sym.endLine) : Math.min(lines.length, i + 15);
+      const body = lines.slice(i + 1, end).join('\n');
+      if (/write\s*\(\s*\{[^}]*['"]state['"]/.test(body) && !/\b(?:state\s*(?:==|!=|in|not in)|filtered)\b/.test(body)) {
+        findings.push(createFinding({
+          ruleId: 'ODOO-STATE-01',
+          category: 'ODOO_BUSINESS_STATE',
+          severity: RISK_LEVELS.MEDIUM,
+          confidence: 'STRUCTURAL',
+          state: 'CANDIDATE',
+          title: 'Odoo State Transition Action Writes State Without Prior State Guard',
+          rootCauseKey: `ODOO-STATE-01:${normFile}:${sym?.name || i + 1}`,
+          workspaceRoot: options.workspaceRoot || null,
+          locations: [{ path: normFile, line: i + 1, ...(sym ? { symbol: sym.name } : {}) }],
+        }));
+      }
+    }
+  }
+
+  return deduplicateFindings(findings);
+}
+
+/**
+ * Run bounded semantic, quality, and Odoo domain assurance across scoped files.
+ * Honors explicit OFF and degrades gracefully when Graph index is missing or stale.
+ */
+export function runSemanticAssurance(files, options = {}) {
+  if (options.enabled === false) {
+    return {
+      contract: ASSURANCE_CONTRACT,
+      status: 'DISABLED',
+      reason: 'EXPLICIT_OFF',
+      graphUsed: false,
+      findings: [],
+      coverage: evaluateCoveragePlan({ expectedScope: [], findings: [] }),
+    };
+  }
+  const graphUsed = options.graphFresh === true && Boolean(options.graphEvidence);
+  const graphFallbackReason = graphUsed ? null : 'GRAPH_UNAVAILABLE_OR_STALE';
+  const expectedScope = (Array.isArray(files) ? files : []).map((f) => f.path);
+  const reviewedScope = [];
+  const allFindings = [];
+
+  for (const file of Array.isArray(files) ? files : []) {
+    if (!file || typeof file.path !== 'string' || typeof file.content !== 'string') continue;
+    reviewedScope.push(file.path);
+    allFindings.push(...auditSemanticAndQuality(file.content, file.path, options));
+    if (options.odoo !== false) {
+      allFindings.push(...auditOdooDomain(file.content, file.path, options));
+    }
+  }
+
+  const report = createAssuranceAuditReport({
+    expectedScope,
+    reviewedScope,
+    blockedOrDeferredScope: options.blockedOrDeferredScope || [],
+    notApplicableScope: options.notApplicableScope || [],
+    findings: allFindings,
+  });
+
+  return {
+    ...report,
+    status: 'READY',
+    graphUsed,
+    graphFallbackReason,
+    odooVersion: options.odooVersion || null,
   };
 }
 

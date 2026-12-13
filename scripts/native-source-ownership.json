@@ -2801,14 +2801,14 @@
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d1b63fdca714c69c11cbcc07101b99a489584fd678496a80cceeaf5bf2f2bcac",
+      "reviewedSha256": "dc11b82aee615f33029d700e7ee702c7cb78a868372c52ba825d9963d7308fe3",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "04ff4a5f9e529f27454519a5be5721b7b30113cfdab8db61d6b29b0be60da96a",
+      "reviewedSha256": "6ea4115e82454701bfeb8be2fa65bee596fa92d08ebb63b4a24c6551969eba16",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
@@ -3098,7 +3098,7 @@
     {
       "path": "scripts/afyx-security-auditor.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "11127c392b5ef4610e6082252ec829d94135e3c832c1b135dec941b5e72d6186",
+      "reviewedSha256": "fbc9bd4d38242d67208d458c6392b88b4a5aee31dd6af9b54781d9c9de1cf4b9",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -3200,7 +3200,7 @@
     {
       "path": "scripts/components.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "37a11e64174c3957dc8bc2c359a1388f47c830a7bed0e64215c2b18b12e65813",
+      "reviewedSha256": "3aa355c75b3fa498c05c6ef6f0895d3a0934c3a0733fe3da985efb06814a7b43",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
