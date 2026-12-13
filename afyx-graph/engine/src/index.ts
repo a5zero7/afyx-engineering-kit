@@ -6,6 +6,7 @@ import { crossRepoContractImpact } from './impact/cross-repo-contract';
  * knowledge graph from any codebase.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
 import {
   Node,
@@ -27,6 +28,7 @@ import {
   UnresolvedReference,
 } from './types';
 import { DatabaseConnection, getDatabasePath, removeDatabaseFiles } from './db';
+import { createDatabase } from './db/sqlite-adapter';
 import { WalCheckpointValve, resolveWalValveMb } from './db/wal-valve';
 import { QueryBuilder } from './db/queries';
 import {
@@ -34,7 +36,12 @@ import {
   createDirectory,
   removeDirectory,
   validateDirectory,
+  getAfyxGraphBaseDir,
+  hasLegacyState,
+  usesExternalStateDir,
+  writeGenerationMetadata,
 } from './directory';
+import { DATABASE_FILE_NAME } from './product';
 import {
   ExtractionOrchestrator,
   IndexProgress,
@@ -75,11 +82,14 @@ export { getDatabasePath, DatabaseConnection } from './db';
 export { QueryBuilder } from './db/queries';
 export {
   getAfyxGraphDir,
+  getAfyxGraphBaseDir,
+  hasLegacyState,
   isInitialized,
   findNearestAfyxGraphRoot,
   AFYX_GRAPH_DIR,
   EXTERNAL_STATE_DIR_ENV,
   usesExternalStateDir,
+  COMPATIBILITY_GENERATION,
 } from './directory';
 export { IndexProgress, IndexResult, SyncResult } from './extraction';
 export { detectLanguage, isLanguageSupported, getSupportedLanguages } from './extraction';
@@ -275,6 +285,69 @@ export class AfyxGraph {
   // ===========================================================================
 
   /**
+   * Safely migrate a legacy (pre-g2) database into an atomic staging directory
+   * and promote to `.afyx-graph/g2` without modifying or deleting legacy state.
+   * Returns true if `g2` was populated via migration, false otherwise.
+   */
+  private static migrateLegacyStateIfPresent(resolvedRoot: string): boolean {
+    if (usesExternalStateDir() || !hasLegacyState(resolvedRoot)) return false;
+    const baseDir = getAfyxGraphBaseDir(resolvedRoot);
+    const g2Dir = getAfyxGraphDir(resolvedRoot);
+    if (g2Dir === baseDir) return false;
+
+    // Clean up any abandoned staging directories from interrupted migrations.
+    try {
+      for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
+        if (entry.name.startsWith('.g2.staging.') && entry.isDirectory() && !entry.isSymbolicLink()) {
+          fs.rmSync(path.join(baseDir, entry.name), { recursive: true, force: true });
+        }
+      }
+    } catch { /* best-effort cleanup */ }
+
+    const legacyDbPath = path.join(baseDir, DATABASE_FILE_NAME);
+    const stagingDir = path.join(baseDir, `.g2.staging.${process.pid}.${Date.now()}`);
+    const stagingDbPath = path.join(stagingDir, DATABASE_FILE_NAME);
+    try {
+      fs.mkdirSync(stagingDir, { recursive: true });
+      const { db: legacyConn } = createDatabase(legacyDbPath, { readOnly: true });
+      try {
+        const check = legacyConn.pragma('quick_check', { simple: true });
+        if (check !== 'ok') throw new Error(`Legacy quick_check failed: ${String(check)}`);
+        const escaped = stagingDbPath.replace(/'/g, "''");
+        legacyConn.exec(`VACUUM INTO '${escaped}'`);
+      } finally {
+        legacyConn.close();
+      }
+      const migratedConn = DatabaseConnection.open(stagingDbPath);
+      try {
+        const check = migratedConn.getDb().pragma('quick_check', { simple: true });
+        if (check !== 'ok') throw new Error(`Migrated quick_check failed: ${String(check)}`);
+      } finally {
+        migratedConn.close();
+      }
+      writeGenerationMetadata(stagingDir, 'legacy');
+
+      // If an empty g2 dir was pre-created, remove it so renameSync succeeds atomically.
+      if (fs.existsSync(g2Dir)) {
+        const stat = fs.lstatSync(g2Dir);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          throw new Error(`Refusing to replace unsafe ${g2Dir}`);
+        }
+        if (fs.readdirSync(g2Dir).length === 0) {
+          fs.rmdirSync(g2Dir);
+        } else {
+          throw new Error(`Target generation directory already non-empty: ${g2Dir}`);
+        }
+      }
+      fs.renameSync(stagingDir, g2Dir);
+      return true;
+    } catch {
+      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      return false;
+    }
+  }
+
+  /**
    * Initialize a new Afyx Graph project
    *
    * Creates the .Afyx Graph directory, database, and configuration.
@@ -291,12 +364,16 @@ export class AfyxGraph {
       throw new Error(`Afyx Graph already initialized in ${resolvedRoot}`);
     }
 
-    // Create directory structure
-    createDirectory(resolvedRoot);
+    const migrated = AfyxGraph.migrateLegacyStateIfPresent(resolvedRoot);
+    if (!migrated) {
+      createDirectory(resolvedRoot);
+    } else {
+      validateDirectory(resolvedRoot);
+    }
 
-    // Initialize database
+    // Initialize or open migrated database
     const dbPath = getDatabasePath(resolvedRoot);
-    const db = DatabaseConnection.initialize(dbPath);
+    const db = migrated ? DatabaseConnection.open(dbPath) : DatabaseConnection.initialize(dbPath);
     const queries = new QueryBuilder(db.getDb());
 
     const instance = new AfyxGraph(db, queries, resolvedRoot);
@@ -327,12 +404,15 @@ export class AfyxGraph {
       throw new Error(`Afyx Graph already initialized in ${resolvedRoot}`);
     }
 
-    // Create directory structure
-    createDirectory(resolvedRoot);
+    const migrated = AfyxGraph.migrateLegacyStateIfPresent(resolvedRoot);
+    if (!migrated) {
+      createDirectory(resolvedRoot);
+    } else {
+      validateDirectory(resolvedRoot);
+    }
 
-    // Initialize database
     const dbPath = getDatabasePath(resolvedRoot);
-    const db = DatabaseConnection.initialize(dbPath);
+    const db = migrated ? DatabaseConnection.open(dbPath) : DatabaseConnection.initialize(dbPath);
     const queries = new QueryBuilder(db.getDb());
 
     return new AfyxGraph(db, queries, resolvedRoot);

@@ -47,13 +47,13 @@ describe('afyx-graph index <path> (#1524)', () => {
   });
 
   it('refuses an explicit path that has no index of its own, naming the ancestor it would have rebuilt', () => {
-    const before = fs.statSync(path.join(parent, '.afyx-graph', 'afyx-graph.db')).mtimeMs;
+    const before = fs.statSync(path.join(parent, '.afyx-graph', 'g2', 'afyx-graph.db')).mtimeMs;
     const r = run(root, ['index', child, '--quiet']);
     expect(r.status).toBe(1);
     expect(r.out).toContain(`not initialized in ${child}`);
     expect(r.out).toContain(parent);
     // The parent's index was not touched.
-    expect(fs.statSync(path.join(parent, '.afyx-graph', 'afyx-graph.db')).mtimeMs).toBe(before);
+    expect(fs.statSync(path.join(parent, '.afyx-graph', 'g2', 'afyx-graph.db')).mtimeMs).toBe(before);
     expect(fs.existsSync(path.join(child, '.afyx-graph'))).toBe(false);
   });
 

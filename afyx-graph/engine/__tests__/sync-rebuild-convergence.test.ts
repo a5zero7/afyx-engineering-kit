@@ -59,7 +59,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', () => {
    * which is what makes the two sets directly comparable.
    */
   const edgeSet = (): Set<string> => {
-    const { db } = createDatabase(path.join(testDir, '.afyx-graph', 'afyx-graph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(testDir, '.afyx-graph', 'g2', 'afyx-graph.db'), { readOnly: true });
     try {
       const rows = db.prepare('SELECT source, target, kind FROM edges').all() as Array<{
         source: string;
@@ -79,7 +79,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', () => {
    * and a synthesized dispatch edge.
    */
   const withDb = <T>(fn: (db: ReturnType<typeof createDatabase>['db']) => T): T => {
-    const { db } = createDatabase(path.join(testDir, '.afyx-graph', 'afyx-graph.db'));
+    const { db } = createDatabase(path.join(testDir, '.afyx-graph', 'g2', 'afyx-graph.db'));
     try {
       return fn(db);
     } finally {

@@ -190,7 +190,7 @@ describe('index completeness marker (index_state)', () => {
     // (require, not import: vite tries to bundle a dynamic import specifier.)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(tempDir, '.afyx-graph', 'afyx-graph.db'));
+    const db = new DatabaseSync(path.join(tempDir, '.afyx-graph', 'g2', 'afyx-graph.db'));
     db.prepare(
       "INSERT INTO project_metadata (key, value, updated_at) VALUES ('index_state', 'indexing', 0) " +
         "ON CONFLICT(key) DO UPDATE SET value = 'indexing'"

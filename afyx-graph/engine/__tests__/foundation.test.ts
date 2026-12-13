@@ -58,7 +58,7 @@ describe('Afyx Graph Foundation', () => {
     it('should create .gitignore in .Afyx Graph directory', () => {
       const cg = AfyxGraph.initSync(tempDir);
 
-      const gitignorePath = path.join(getAfyxGraphDir(tempDir), '.gitignore');
+      const gitignorePath = path.join(path.dirname(getAfyxGraphDir(tempDir)), '.gitignore');
       expect(fs.existsSync(gitignorePath)).toBe(true);
 
       const content = fs.readFileSync(gitignorePath, 'utf-8');
@@ -288,7 +288,7 @@ describe('Afyx Graph Foundation', () => {
       const cg = AfyxGraph.initSync(tempDir);
       cg.close();
 
-      const gitignorePath = path.join(getAfyxGraphDir(tempDir), '.gitignore');
+      const gitignorePath = path.join(path.dirname(getAfyxGraphDir(tempDir)), '.gitignore');
       // A .gitignore written by an older version (<= 0.9.9): an explicit
       // allowlist that never ignored daemon.pid, so the daemon's runtime
       // pidfile got committed.
@@ -313,7 +313,7 @@ describe('Afyx Graph Foundation', () => {
       const cg = AfyxGraph.initSync(tempDir);
       cg.close();
 
-      const gitignorePath = path.join(getAfyxGraphDir(tempDir), '.gitignore');
+      const gitignorePath = path.join(path.dirname(getAfyxGraphDir(tempDir)), '.gitignore');
       // No Afyx Graph header → user-authored → must not be rewritten.
       const custom = '# my own rules\n*.db\n!keep-this.json\n';
       fs.writeFileSync(gitignorePath, custom, 'utf-8');
@@ -531,9 +531,9 @@ describe('AFYX_GRAPH_DIR override (#636)', () => {
     process.env.AFYX_GRAPH_DIR = '.afyx-graph-win';
     const cg = AfyxGraph.initSync(tempDir);
     try {
-      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win', 'afyx-graph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win', 'g2', 'afyx-graph.db'))).toBe(true);
       expect(fs.existsSync(path.join(tempDir, '.afyx-graph'))).toBe(false);
-      expect(getAfyxGraphDir(tempDir)).toBe(path.join(tempDir, '.afyx-graph-win'));
+      expect(getAfyxGraphDir(tempDir)).toBe(path.join(tempDir, '.afyx-graph-win', 'g2'));
       expect(AfyxGraph.isInitialized(tempDir)).toBe(true);
     } finally {
       cg.close();
@@ -553,8 +553,8 @@ describe('AFYX_GRAPH_DIR override (#636)', () => {
     fs.writeFileSync(path.join(tempDir, '.afyx-graph', 'decoy.ts'), 'export function decoyLeak() {}\n');
     const win = await AfyxGraph.init(tempDir, { index: true });
     try {
-      expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'afyx-graph.db'))).toBe(true);
-      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win', 'afyx-graph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'g2', 'afyx-graph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.afyx-graph-win', 'g2', 'afyx-graph.db'))).toBe(true);
       expect(win.searchNodes('onlyReal').length).toBeGreaterThan(0);
       expect(win.searchNodes('decoyLeak')).toEqual([]); // sibling data dir not indexed
     } finally {

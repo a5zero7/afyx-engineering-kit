@@ -148,14 +148,14 @@ function isAlive(pid: number): boolean {
 
 function readLockPid(root: string): number | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.afyx-graph', 'daemon.pid'), 'utf8');
+    const raw = fs.readFileSync(path.join(root, '.afyx-graph', 'g2', 'daemon.pid'), 'utf8');
     const info = JSON.parse(raw);
     return typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
 }
 
 function readDaemonLog(root: string): string {
-  try { return fs.readFileSync(path.join(root, '.afyx-graph', 'daemon.log'), 'utf8'); }
+  try { return fs.readFileSync(path.join(root, '.afyx-graph', 'g2', 'daemon.log'), 'utf8'); }
   catch { return ''; }
 }
 
@@ -215,7 +215,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // Model OS PID reuse without risking another process: the stale lock now
     // names this live vitest worker, but no daemon answers the leftover socket.
     fs.writeFileSync(
-      path.join(realRoot, '.afyx-graph', 'daemon.pid'),
+      path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid'),
       JSON.stringify({
         pid: process.pid,
         version: AfyxGraphPackageVersion,

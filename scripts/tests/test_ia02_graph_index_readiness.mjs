@@ -100,7 +100,7 @@ test('IA-02: Graph internal index readiness contract (complete, missing metadata
   assert.equal(syncRes.status, 0, syncRes.stderr);
   assert.equal(probeState(projectA).indexFresh, true);
 
-  const dbPath = join(projectA, '.afyx-graph', 'afyx-graph.db');
+  const dbPath = join(projectA, '.afyx-graph', 'g2', 'afyx-graph.db');
 
   // 3. Incompatible extraction version -> fail closed (indexReady: false, indexFresh: false)
   runSqliteMutation(dbPath, "UPDATE project_metadata SET value = '28' WHERE key = 'indexed_with_extraction_version'");

@@ -154,7 +154,7 @@ function isAlive(pid: number): boolean {
 
 function readLockPid(root: string): number | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.afyx-graph', 'daemon.pid'), 'utf8');
+    const raw = fs.readFileSync(path.join(root, '.afyx-graph', 'g2', 'daemon.pid'), 'utf8');
     const info = JSON.parse(raw);
     return typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
@@ -162,7 +162,7 @@ function readLockPid(root: string): number | null {
 
 function readLockIdentity(root: string): { pid: number; startedAt: number } | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.afyx-graph', 'daemon.pid'), 'utf8');
+    const raw = fs.readFileSync(path.join(root, '.afyx-graph', 'g2', 'daemon.pid'), 'utf8');
     const info = JSON.parse(raw);
     return typeof info.pid === 'number' && typeof info.startedAt === 'number'
       ? { pid: info.pid, startedAt: info.startedAt }
@@ -171,7 +171,7 @@ function readLockIdentity(root: string): { pid: number; startedAt: number } | nu
 }
 
 function readDaemonLog(root: string): string {
-  try { return fs.readFileSync(path.join(root, '.afyx-graph', 'daemon.log'), 'utf8'); }
+  try { return fs.readFileSync(path.join(root, '.afyx-graph', 'g2', 'daemon.log'), 'utf8'); }
   catch { return ''; }
 }
 
@@ -253,7 +253,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     await waitFor(() => first.stderr.some((l) => l.includes('Attached to shared daemon')), 8000);
 
     // A detached daemon came up and recorded itself.
-    await waitFor(() => fs.existsSync(path.join(realRoot, '.afyx-graph', 'daemon.pid')), 8000);
+    await waitFor(() => fs.existsSync(path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid')), 8000);
     await waitFor(() => countListeningLines(realRoot) >= 1, 8000);
     const daemonPid = readLockPid(realRoot);
     expect(daemonPid).toBeTruthy();
@@ -383,14 +383,14 @@ describe('Shared MCP daemon (issue #411)', () => {
     await waitFor(() => findResponse(first.stdout, 1), 10000);
     // Direct mode — no daemon machinery touched.
     expect(first.stderr.some((l) => l.includes('Attached to shared daemon'))).toBe(false);
-    expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'daemon.pid'))).toBe(false);
-    expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'daemon.log'))).toBe(false);
+    expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'g2', 'daemon.log'))).toBe(false);
   }, 20000);
 
   it('clears a stale (dead-pid) lockfile and a fresh daemon takes over', async () => {
     // Plant a lockfile pointing at a definitely-dead pid + the real socket path.
     fs.writeFileSync(
-      path.join(realRoot, '.afyx-graph', 'daemon.pid'),
+      path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid'),
       JSON.stringify({
         pid: 999_999,
         version: '0.0.0-fake',
@@ -428,8 +428,8 @@ describe('Shared MCP daemon (issue #411)', () => {
 
     // Model OS PID reuse without risking another process: the stale lock now
     // names this live vitest worker, but no daemon answers the leftover socket.
-    const daemonPath = path.join(realRoot, '.afyx-graph', 'daemon.pid');
-    const writerPath = path.join(realRoot, '.afyx-graph', 'writer.pid');
+    const daemonPath = path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid');
+    const writerPath = path.join(realRoot, '.afyx-graph', 'g2', 'writer.pid');
     const staleDaemonLock = JSON.stringify({
       pid: process.pid,
       version: AfyxGraphPackageVersion,
@@ -477,7 +477,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   }, 50000);
 
   it('does not replace a live legacy lock with a second daemon', async () => {
-    const pidPath = path.join(realRoot, '.afyx-graph', 'daemon.pid');
+    const pidPath = path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid');
     fs.writeFileSync(pidPath, `${process.pid}\n`);
 
     const server = spawnServer(tempDir, { AFYX_GRAPH_DAEMON_IDLE_TIMEOUT_MS: '15000' });
@@ -513,7 +513,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   }, 30000);
 
   it('does not start a fallback writer when the daemon lock is unreadable', async () => {
-    const pidPath = path.join(realRoot, '.afyx-graph', 'daemon.pid');
+    const pidPath = path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid');
     fs.mkdirSync(pidPath);
 
     const server = spawnServer(tempDir);
@@ -544,7 +544,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // Plant a live-pid lockfile so the launcher treats the lock as held, and a
     // mini-server that answers with a mismatched-version hello.
     fs.writeFileSync(
-      path.join(realRoot, '.afyx-graph', 'daemon.pid'),
+      path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid'),
       JSON.stringify({ pid: process.pid, version: '0.0.0-mismatch', socketPath: sockPath, startedAt: Date.now() }),
     );
     const miniServer = net.createServer((sock) => {
@@ -581,7 +581,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       expect(toolResponse).toMatchObject({
         error: { message: expect.stringContaining('live daemon') },
       });
-      expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'writer.pid'))).toBe(false);
+      expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'g2', 'writer.pid'))).toBe(false);
     } finally {
       await new Promise<void>((resolve) => miniServer.close(() => resolve()));
     }
@@ -640,7 +640,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     server.child.stdin.end();
 
     expect(await waitProcessExit(daemonPid, 10000)).toBe(true);
-    expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'daemon.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(realRoot, '.afyx-graph', 'g2', 'daemon.pid'))).toBe(false);
   }, 30000);
 
   it('proxy survives the daemon dying mid-session and keeps serving (#662)', async () => {
@@ -664,7 +664,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       // This is the wait that historically flaked — surface WHERE the request
       // died: proxy side (stderr) or daemon side (daemon.log).
       let daemonLog = '<no daemon.log>';
-      try { daemonLog = fs.readFileSync(path.join(realRoot, '.afyx-graph', 'daemon.log'), 'utf8').split('\n').slice(-25).join('\n'); } catch { /* absent */ }
+      try { daemonLog = fs.readFileSync(path.join(realRoot, '.afyx-graph', 'g2', 'daemon.log'), 'utf8').split('\n').slice(-25).join('\n'); } catch { /* absent */ }
       throw new Error(
         `${(e as Error).message}\ndaemonAlive=${isAlive(daemonPid)} proxyAlive=${isAlive(server.child.pid!)}\n` +
         `--- proxy stderr tail ---\n${server.stderr.slice(-15).join('')}\n--- daemon.log tail ---\n${daemonLog}`

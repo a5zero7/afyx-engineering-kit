@@ -259,7 +259,7 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d66b444d42199f4fa4e965943d4ff4ff9e8629487fb44e71f7b74f929981e6f8",
+      "reviewedSha256": "a576773d1e07230ae68b1d703d9d99b70d832a4764eefc09e2725d7c0663e7be",
       "evidence": "Independently authored AFYX native component implementing command-line interface and query orchestration."
     },
     {
@@ -607,7 +607,7 @@
     {
       "path": "afyx-graph/engine/src/directory.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "bc60be172f0653791063d7f331644e47dab8645a3d53d8951af743b34031ddce",
+      "reviewedSha256": "0a1cf0c74dee6d6c3c749ee7e66071d7049322c549ee878e1d5bdecf9d54cfea",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1244,7 +1244,7 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "77b4ecb9215e357f8d926eda91e14daa2e0f7ac1e5ecacc6f5f318d1cab1d374",
+      "reviewedSha256": "3199768ff1525b6a8a599f3dafd27e1a8e7ffa1fd686adc974cf9167d222aaf4",
       "evidence": "MB15 Graph lifecycle: reviewed failed asynchronous initialization closing its unpublished database and file lock while preserving the original rejection; existing index ownership and success behavior unchanged."
     },
     {
@@ -2845,13 +2845,13 @@
     {
       "path": "scripts/afyx-doctor.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "623eb27e68f451a69cea1e66a61b23bdd44c7148f3f07022a4484ef3fbb5ef01",
+      "reviewedSha256": "c96bd36ed9c796dae7b060a49f16debc8108fee109b9be5a1e979b199c87b746",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "abf731057a12630a59c34f5883c2d0faa7f759ccaecedf5f12ff83e304725a97",
+      "reviewedSha256": "675ee06ab5f24176ce197461e96dc200ab88e5bb812b7cc835fe7e4ddad65e63",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -3098,7 +3098,7 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3fb54624b47839716875d39cd5535a43bdc5adf0e89ebbf990529e331da2ff69",
+      "reviewedSha256": "e1cb25775ab0006a081b63c0d155deaf781cc7781c6777de8ee6205366816e55",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1. | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
     },
     {

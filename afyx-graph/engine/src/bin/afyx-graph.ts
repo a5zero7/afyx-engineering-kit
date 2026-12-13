@@ -44,7 +44,7 @@ try {
 import { AfyxCli } from './cli-parser';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getAfyxGraphDir, isInitialized, unsafeIndexRootReason, findNearestAfyxGraphRoot, planFrontload, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, usesExternalStateDir } from '../directory';
+import { getAfyxGraphDir, hasLegacyState, isInitialized, unsafeIndexRootReason, findNearestAfyxGraphRoot, planFrontload, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, usesExternalStateDir } from '../directory';
 import { extractProseCandidates } from '../search/identifier-segments';
 import { detectWorktreeIndexMismatch, worktreeMismatchWarning } from '../sync/worktree';
 import { createShimmerProgress } from '../ui/shimmer-progress';
@@ -787,15 +787,20 @@ program
     const projectPath = resolveProjectPath(pathArg);
 
     try {
-      if (!isInitialized(projectPath)) {
-        if (!options.quiet) {
-          error(`Afyx Graph not initialized in ${projectPath}`);
-        }
-        process.exit(1);
-      }
-
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      let cg;
+      if (!isInitialized(projectPath)) {
+        if (hasLegacyState(projectPath)) {
+          cg = await AfyxGraph.init(projectPath, { index: false });
+        } else {
+          if (!options.quiet) {
+            error(`Afyx Graph not initialized in ${projectPath}`);
+          }
+          process.exit(1);
+        }
+      } else {
+        cg = await AfyxGraph.open(projectPath);
+      }
 
       if (options.quiet) {
         await cg.sync();

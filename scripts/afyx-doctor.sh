@@ -39,7 +39,14 @@ tool_version() { command -v "$1" >/dev/null 2>&1 || return 1; "$@" 2>/dev/null |
 #     "embedded_git_heads": { "<embedded-root>/": "<sha>"|"" } | null }
 # The same rules as src/freshness.ts in the engine.
 graph_freshness() {
-  local root="$1" state_dir="$1/${AFYX_GRAPH_DIR:-.afyx-graph}" db meta head recorded
+  local root="$1" base_dir="$1/${AFYX_GRAPH_DIR:-.afyx-graph}" gen_dir state_dir db meta head recorded
+  gen_dir="$base_dir/g2"
+  if [[ -L "$base_dir" || -L "$gen_dir" ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='state directory is a symlink'; return 0; fi
+  if [[ -f "$gen_dir/afyx-graph.db" || ! -f "$base_dir/afyx-graph.db" ]]; then
+    state_dir="$gen_dir"
+  else
+    state_dir="$base_dir"
+  fi
   db="$state_dir/afyx-graph.db"; meta="$state_dir/freshness.json"
   if [[ ! -f "$db" ]]; then FRESH_STATE=MISSING; FRESH_DETAIL='no .afyx-graph/afyx-graph.db; run "afyx-graph init"'; return 0; fi
   if [[ "$(LC_ALL=C head -c 15 "$db" 2>/dev/null || true)" != 'SQLite format 3' ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='database is not a SQLite file'; return 0; fi

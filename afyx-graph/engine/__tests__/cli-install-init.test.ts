@@ -73,7 +73,7 @@ describe('afyx-graph install --init / init --yes (#1578)', () => {
     expect(r.stdout).toContain('No agent targets selected');
     // … and the init ran afterwards, in cwd.
     expect(r.stdout).toContain(`Initialized in ${fs.realpathSync(tempDir)}`);
-    expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'afyx-graph.db'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'g2', 'afyx-graph.db'))).toBe(true);
   });
 
   it('install --init on an already-initialized project reports that and still exits 0', () => {
@@ -97,7 +97,7 @@ describe('afyx-graph install --init / init --yes (#1578)', () => {
     const r = runAfyxGraph(['init', '--yes'], tempDir);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('Initialized in');
-    expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'afyx-graph.db'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, '.afyx-graph', 'g2', 'afyx-graph.db'))).toBe(true);
   });
 
   it('documents the new flags in --help', () => {
