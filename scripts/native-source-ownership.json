@@ -2821,7 +2821,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1631f30f1a9949b6353c7218cb6999c10de0ba966ecf97cafe275bc0b5d86cce",
+      "reviewedSha256": "467093e289478179d214f6b74f0eac53f03fa1cd89121bc3938cae76a34d29d1",
       "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it | T05: Explicit Work Ledger dispatch with mutation-free failure checks."
     },
     {

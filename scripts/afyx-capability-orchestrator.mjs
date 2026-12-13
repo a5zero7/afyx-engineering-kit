@@ -333,6 +333,21 @@ export function discoverAfyxCapabilities({
   });
 }
 
+export function resolveAssuranceLevel(task = {}, classification = {}) {
+  const requested = typeof task?.assuranceLevel === 'string' ? task.assuranceLevel.toUpperCase() : null;
+  if (requested && ['L0', 'L1', 'L2', 'L3', 'L4'].includes(requested)) {
+    if (requested === 'L0' && classification.riskLevel === 'HIGH') return 'L3';
+    return requested;
+  }
+  if (classification.directSource) return 'L0';
+  if (task?.comprehensiveAudit === true) return 'L4';
+  if (task?.verifyFindings === true || (classification.riskLevel === 'HIGH' && classification.securityAudit)) return 'L3';
+  if (classification.securityAudit || classification.relational || classification.odoo || classification.architecture || classification.riskLevel === 'MEDIUM') {
+    return 'L2';
+  }
+  return 'L1';
+}
+
 /** Cheap deterministic task classification. */
 export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   // Host observations are routing hints, never authorization grants. Task JSON
@@ -424,10 +439,19 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const directSource = directSourceCandidate && riskLevel !== 'HIGH' && !relational && !securityAudit && !ui && !explicitSharedNeed && !explicitCapabilityType && !manualSelection.length &&
     !forgeAdvice && !forgeAutonomous && !explicitTelemetry && !customCapability && !customComponentId && !hasUniversalContext && !hasUniversalForge;
   const executionDepth = directSource ? 'DIRECT' : ((riskLevel === 'HIGH' || architecture || (relational && contextOptimization) || forgeAdvice) ? 'DEEP' : 'FOCUSED');
+  const assuranceLevel = resolveAssuranceLevel(task, {
+    directSource,
+    riskLevel,
+    securityAudit,
+    relational,
+    odoo,
+    architecture,
+  });
 
   return Object.freeze({
     directSource,
     executionDepth,
+    assuranceLevel,
     riskLevel,
     dbInspection,
     odoo,
@@ -689,6 +713,7 @@ export function resolveAfyxCapabilityRoute(options = {}) {
     status: blocked ? 'BLOCKED' : (degradations.length ? 'DEGRADED' : 'READY'),
     executionStatus: 'NOT_RUN',
     directSourceFastPath: classification.directSource,
+    assuranceLevel: classification.assuranceLevel,
     classification,
     discovery,
     domainAuthorities: Object.freeze(owners),
@@ -1027,6 +1052,23 @@ function getBuiltinLazyAdapter(componentId, capability) {
         mode: 'PASSIVE_OBSERVABILITY_ONLY',
         taskSummary: summary,
       };
+      return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
+    };
+  }
+  if (componentId === 'afyx-security-auditor') {
+    return async (req) => {
+      const workspace = req.workspaceIdentity || process.cwd();
+      const cap = req.capability || capability;
+      const p = typeof req.payload === 'object' && req.payload ? req.payload : {};
+      const { runSemanticAssurance } = await import('./afyx-security-auditor.mjs');
+      const out = runSemanticAssurance(Array.isArray(p.files) ? p.files : [], {
+        enabled: p.enabled !== false,
+        graphFresh: p.graphFresh === true,
+        graphEvidence: p.graphEvidence || null,
+        odooVersion: p.odooVersion || null,
+        workspaceRoot: workspace,
+        sourceIdentity: req.sourceIdentity || null,
+      });
       return { status: 'SUCCESS', output: out, evidence: compactEvidenceRef(cap, out) };
     };
   }

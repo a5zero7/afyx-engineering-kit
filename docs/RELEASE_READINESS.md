@@ -1,13 +1,24 @@
 # AFYX Engineering Kit — Catatan rilis dan verifikasi
 
-## Versioning Definition of Done (AQSA-03)
+## Tata Kelola Pengembangan Permanen & Versioning Definition of Done (AQSA-03 / AQSA-06)
 
+Aturan berikut berlaku permanen sebagai bagian dari *Definition of Done* pada repositori AFYX:
+
+### 1. Universal Compatibility
+- Implementasi, uji unit, dan uji integrasi umum harus bersifat **provider-agnostic, model-agnostic, dan agent-agnostic** secara default (pemilihan tool berbasis kapabilitas, tanpa mewajibkan model, reasoning effort, atau provider tertentu).
+- Bila validasi interoperabilitas coding-agent nyata diperlukan, target eksplisit wajib mencakup **Antigravity**, **Codex**, dan **Claude Code** dengan bukti aktual per host (eksekusi mock tidak boleh menggantikan penerimaan host nyata).
+
+### 2. Risk-Based Development
+- **Development First**: gunakan validasi terdampak minimum yang memadai, reuse bukti yang masih valid, dan gerbang integrasi wajib pada batas integrasi (`dev`).
+- Hindari audit ulang atau lapisan penerimaan yang redundan; benchmark produk komprehensif tetap berada pada agenda evaluasi akhir.
+
+### 3. Independent Component Semantic Versioning
 Setiap perubahan material pada komponen atau bundel AFYX wajib memenuhi gerbang berikut sebelum commit integrasi:
 
-1. **Klasifikasi SemVer**: `PATCH` (perbaikan bug/keamanan kompatibel), `MINOR` (fitur aditif kompatibel), `MAJOR` (perubahan kontrak publik tidak kompatibel atau promosi stabil awal `1.0.0`). Komponen yang tidak berubah material tidak dinaikkan versinya.
-2. **Sinkronisasi Metadata**: Perbarui `package.json`, `package-lock.json` (bila ada), `skills/*/SKILL.md#metadata.version`, `afyx-context.json`/`afyx-forge.json`/`metadata.json`, `scripts/components.json`, dan `CHANGELOG.md` secara bersamaan.
+1. **Klasifikasi SemVer (`MAJOR.MINOR.PATCH`)**: `PATCH` (perbaikan bug/keamanan/optimasi internal kompatibel), `MINOR` (fitur aditif kompatibel), `MAJOR` (perubahan kontrak publik yang tidak kompatibel atau promosi stabil awal). Komponen yang tidak berubah material tidak dinaikkan versinya, dan pekerjaan validasi-saja tidak memicu kenaikan versi ulang.
+2. **Sinkronisasi Metadata**: Perbarui `package.json`, `package-lock.json` (bila ada), `skills/*/SKILL.md#metadata.version`, `afyx-context.json`/`afyx-forge.json`/`afyx-graph.json`/`metadata.json`, `scripts/components.json`, dan `CHANGELOG.md` secara bersamaan sambil menjaga versi skema/protokol tetap independen.
 3. **Pelabelan Maturitas Jujur**: Label `Preview` / `technical-alpha` hanya dihapus bila bukti uji & CI lintas OS terverifikasi memadai; rilis publik yang sudah terbit (`v1.8.0`) dan tag historis tetap *immutable*.
-4. **Identitas Pengembangan**: Gunakan versi pengembangan belum terbit (mis. `1.9.0-dev.1`) di `dev` sebelum rilis resmi.
+4. **Identitas Pengembangan & Konsolidasi Rilis**: Gunakan versi pengembangan belum terbit (mis. `1.9.0-dev.2`) di `dev` sebelum rilis resmi; kenaikan versi pengembangan tidak memberi otorisasi rilis publik. Konsolidasikan perubahan ke rilis bundel terencana (gunakan PATCH terpisah hanya bila terjustifikasi dan diotorisasi).
 
 ## V1.6.0 — AIEO & Konsolidasi Universal Usage Intelligence (`AFYX-408`–`AFYX-413`)
 
