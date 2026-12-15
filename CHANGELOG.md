@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.0-dev.4] - Belum dipublikasikan
+
+- Context Engine naik dari `2.0.0` ke `2.0.1` (PATCH): klasifikasi proteksi kini menjaga diagnostik (kelas Error/Exception, `npm ERR!`, panic/fatal, segfault, TAP `not ok`, tes gagal, stack frame, exit status non-nol) dan bukti keamanan (kebijakan rahasia bersama, kegagalan otorisasi, HTTP 401/403/407, CVE) tetap inline, tidak menjadi referensi buram. Kontrak `ace.result/v1` dan `ace.session/v1` tetap.
+- Komponen lain, maturitas, dan versi protokol tetap.
+
 ## [1.9.0-dev.3] - Belum dipublikasikan
 
 - Menandai routing adaptif AQSA-06 sebagai penambahan kompatibel dalam target bundel `1.9.0`. CLI dan lifecycle membaca versi dari metadata paket.

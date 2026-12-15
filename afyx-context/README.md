@@ -21,7 +21,7 @@ Gemini CLI mencerminkan counter yang diserialisasi oleh host. Biaya tidak
 dihitung. Saat cakupan parsial, event terverifikasi tetap dilaporkan dan total
 tidak diterbitkan. Artefak dengan operasi patch atau rewind diabaikan.
 
-**Standalone local context optimization — v2.0.0.**
+**Standalone local context optimization — v2.0.1.**
 
 Afyx Context Engine (ACE) is an Afyx-owned, standalone Node.js component for
 conservative context reduction with byte-exact original recovery. It does not
