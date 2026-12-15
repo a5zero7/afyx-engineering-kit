@@ -33,7 +33,8 @@ const run = (fx, mode, extra = {}, options = {}) => createInstalledHostAdapters(
 test('route selection honours explicit values and keeps the default otherwise', () => {
   assert.equal(resolveContextExecutionMode({ AFYX_CONTEXT_EXECUTION: 'in-process' }), 'in-process');
   assert.equal(resolveContextExecutionMode({ AFYX_CONTEXT_EXECUTION: ' Subprocess ' }), 'subprocess');
-  assert.equal(resolveContextExecutionMode({ AFYX_CONTEXT_EXECUTION: 'bogus' }), resolveContextExecutionMode({}));
+  assert.equal(resolveContextExecutionMode({}), 'in-process');
+  assert.equal(resolveContextExecutionMode({ AFYX_CONTEXT_EXECUTION: 'bogus' }), 'in-process');
 });
 
 test('in-process and subprocess routes deliver identical reductions with exact recovery', async () => {

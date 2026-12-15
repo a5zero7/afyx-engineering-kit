@@ -2953,8 +2953,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1452a7c6a767d6b542e679fb006ee18dbc9353e6fbd4813e1dd8f9ce6cb96d04",
-      "evidence": "TP03 C2/Phase E: Context adapter requests ACO projection and defers store initialization into the reduction lock."
+      "reviewedSha256": "3b3f9dd92e699c16bae08d3b1894812c46cc18eb967e545709860402087e9729",
+      "evidence": "TP03 Phase B/C2/E: in-process Context route is the default after parity, safety and performance gates; ACO projection requested; subprocess stays selectable."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",

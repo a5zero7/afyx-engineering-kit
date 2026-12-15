@@ -164,11 +164,11 @@ function isNonEmptyString(val) {
 const CONTEXT_OUTPUT_LIMIT_BYTES = 1_048_576;
 
 /**
- * Context execution route. `subprocess` spawns the installed CLI per call; `in-process` runs the
- * same installed engine module inside this process. Explicit values win; anything else uses the
- * default route.
+ * Context execution route. `in-process` (default since the TP03 gates passed) runs the installed
+ * engine module inside this process; `subprocess` spawns the installed CLI per call for callers
+ * that need process isolation (AFYX_CONTEXT_EXECUTION=subprocess). Other values use the default.
  */
-export const CONTEXT_EXECUTION_DEFAULT = 'subprocess';
+export const CONTEXT_EXECUTION_DEFAULT = 'in-process';
 export function resolveContextExecutionMode(environment) {
   const requested = String(environment?.AFYX_CONTEXT_EXECUTION ?? '').trim().toLowerCase();
   return requested === 'in-process' || requested === 'subprocess' ? requested : CONTEXT_EXECUTION_DEFAULT;
