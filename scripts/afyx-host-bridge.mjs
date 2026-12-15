@@ -38,6 +38,7 @@ export const AFYX_HOST_BRIDGE_CONTRACT = 'AfyxHostBridge/v1';
  * @param {Object} [options.budgetLimits] - Budget limits override
  * @param {Object} [options.environment] - Environment variables
  * @param {Object} [options.trustedSkillEngineering] - Host-supplied plan and approval callback; never MCP tool input
+ * @param {'compact'|'full'} [options.detail] - Envelope detail; 'full' returns complete discovery, tool inventories and classification
  * @returns {Promise<Object>} Workflow execution result with host bridge envelope
  */
 export async function invokeHostWorkflow({
@@ -54,7 +55,11 @@ export async function invokeHostWorkflow({
   trustedCapabilities = {},
   hostMetadata = {},
   loadCapabilityDetails,
+  detail = 'compact',
 } = {}) {
+  if (!WORKFLOW_DETAIL_LEVELS.includes(detail)) {
+    throw new TypeError(`INVALID_DETAIL: detail must be one of ${WORKFLOW_DETAIL_LEVELS.join(', ')}`);
+  }
   const parsedTask = typeof task === 'string' ? JSON.parse(task) : task;
   if (invalidGraphSymbol(parsedTask)) {
     throw new TypeError('INVALID_GRAPH_SYMBOL: task.payload.symbol must be a non-empty string');
@@ -84,7 +89,7 @@ export async function invokeHostWorkflow({
   });
 
   return {
-    ...workflowResult,
+    ...projectWorkflowEnvelope(workflowResult, detail),
     bridgeContract: AFYX_HOST_BRIDGE_CONTRACT,
     host: {
       provider,
@@ -92,6 +97,76 @@ export async function invokeHostWorkflow({
       timestamp: new Date().toISOString(),
     },
   };
+}
+
+export const WORKFLOW_DETAIL_LEVELS = Object.freeze(['compact', 'full']);
+
+function involvedComponentIds(result) {
+  const ids = new Set();
+  const add = (value) => { if (typeof value === 'string' && value) ids.add(value); };
+  for (const request of result.requests ?? []) add(request?.targetComponentId);
+  for (const entry of [...(result.results ?? []), ...(result.degradations ?? []), ...(result.diagnostics ?? [])]) add(entry?.componentId);
+  for (const value of Object.values(result.domainAuthorities ?? {})) add(value);
+  for (const key of ['selectedTools', 'invokedTools', 'loadedTools']) for (const value of result.metrics?.[key] ?? []) add(value);
+  add(result.classification?.customComponentId);
+  for (const value of result.classification?.manualSelection ?? []) add(value);
+  return ids;
+}
+
+/**
+ * Delivery projection of the workflow envelope (TP03 Phase D).
+ * Compact keeps every top-level key and the discovery shape, but lists only the
+ * components this task involved (with registered/available/omitted counts),
+ * replaces per-tool inventories with counts, states a uniform observationSource
+ * once, omits null fields and classification flags that hold their default
+ * (false/null/empty) value, and rounds millisecond timings to microseconds.
+ * `detail: 'full'` returns the workflow result unchanged.
+ */
+export function projectWorkflowEnvelope(result, detail = 'compact') {
+  if (detail === 'full' || !result || typeof result !== 'object') return result;
+  const projected = { ...result, envelopeDetail: 'compact' };
+  const discovery = result.discovery;
+  if (discovery && typeof discovery === 'object' && discovery.capabilities && typeof discovery.capabilities === 'object') {
+    const involved = involvedComponentIds(result);
+    const entries = Object.entries(discovery.capabilities);
+    const available = entries.filter(([, entry]) => entry?.available === true).length;
+    const kept = entries.filter(([id]) => involved.has(id));
+    const sources = new Set(kept.map(([, entry]) => entry?.observationSource));
+    const sharedSource = sources.size === 1 && typeof [...sources][0] === 'string' ? [...sources][0] : null;
+    projected.discovery = {
+      ...discovery,
+      // componentId equals its key; a uniform observationSource is stated once.
+      ...(sharedSource ? { observationSource: sharedSource } : {}),
+      capabilities: Object.fromEntries(kept.map(([id, entry]) => {
+        if (!entry || typeof entry !== 'object') return [id, entry];
+        const { componentId, observationSource, ...rest } = entry;
+        return [id, {
+          ...(componentId === id ? {} : { componentId }),
+          ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== null)),
+          ...(sharedSource ? {} : { observationSource }),
+        }];
+      })),
+      summary: { registered: entries.length, available, omitted: entries.length - kept.length },
+    };
+  }
+  if (result.metrics && typeof result.metrics === 'object') {
+    const { registeredTools, discoveredTools, ...metrics } = result.metrics;
+    // Millisecond timings keep microsecond resolution; the dropped digits are float noise.
+    for (const [key, value] of Object.entries(metrics)) {
+      if (key.endsWith('Ms') && typeof value === 'number' && Number.isFinite(value)) metrics[key] = Math.round(value * 1000) / 1000;
+    }
+    projected.metrics = {
+      ...metrics,
+      ...(Array.isArray(registeredTools) ? { registeredToolCount: registeredTools.length } : {}),
+      ...(Array.isArray(discoveredTools) ? { discoveredToolCount: discoveredTools.length } : {}),
+    };
+  }
+  if (result.classification && typeof result.classification === 'object') {
+    projected.classification = Object.fromEntries(Object.entries(result.classification)
+      .filter(([key, value]) => value !== false && value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0)
+        && !(key === 'assuranceLevel' && value === result.assuranceLevel)));
+  }
+  return projected;
 }
 
 function parseFileUri(uri) {
@@ -401,6 +476,11 @@ export function serveHostMcpBridge(serverOptions = {}) {
                         then: { properties: { payload: { type: 'object', properties: { symbol: { type: 'string', minLength: 1 } } } } },
                       }],
                     },
+                    detail: {
+                      type: 'string',
+                      enum: ['compact', 'full'],
+                      description: 'Envelope detail. Default compact lists only involved components with summary counts; full returns complete discovery, tool inventories and classification.',
+                    },
                   },
                   required: ['task'],
                 },
@@ -455,7 +535,8 @@ export function serveHostMcpBridge(serverOptions = {}) {
 
         try {
           const args = params.arguments || {};
-            const invalid = invalidWorkflowField(args.task);
+            const invalid = invalidWorkflowField(args.task)
+              ?? (args.detail !== undefined && !WORKFLOW_DETAIL_LEVELS.includes(args.detail) ? 'detail must be compact or full' : null);
             if (invalid) {
               sendResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid afyx_workflow parameter: ' + invalid } });
               break;
@@ -470,6 +551,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
           const result = await invokeWorkflow({
             task: args.task,
             ...serverOptions,
+            ...(args.detail !== undefined ? { detail: args.detail } : {}),
             projectRoot: effectiveProjectRoot,
           });
 
@@ -728,6 +810,7 @@ async function main() {
     task,
     provider,
     authorizations,
+    detail: argumentValue('--detail') ?? 'compact',
   });
 
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

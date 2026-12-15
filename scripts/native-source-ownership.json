@@ -2959,8 +2959,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "944ff6b63b65ea595294970d3958972a68e1bb437617335333737cce127dc2ba",
-      "evidence": "M02: Validasi parameter workflow sebelum orkestrasi."
+      "reviewedSha256": "fceb93bb8cd19f1b7acc413298e18b6a245591d3798d742d36171ce03cddd757",
+      "evidence": "TP03 Phase D: compact workflow envelope projection at the Host Bridge boundary with explicit full detail; provider-neutral, no external code."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",

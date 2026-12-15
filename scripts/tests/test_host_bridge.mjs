@@ -418,7 +418,9 @@ test('host bridge MCP: stdio MCP server supports initialize, tools/list, and too
     assert.ok(Array.isArray(tools));
     const workflowTool = tools.find((t) => t.name === 'afyx_workflow');
     assert.ok(workflowTool, 'afyx_workflow tool must be present');
-    assert.deepEqual(Object.keys(workflowTool.inputSchema.properties), ['task']);
+    assert.deepEqual(Object.keys(workflowTool.inputSchema.properties), ['task', 'detail']);
+    assert.deepEqual(workflowTool.inputSchema.properties.detail.enum, ['compact', 'full']);
+    assert.deepEqual(workflowTool.inputSchema.required, ['task']);
     assert.equal(workflowTool.inputSchema.properties.task.allOf[0].then.properties.payload.properties.symbol.type, 'string');
 
     // 4. Tools call direct source
