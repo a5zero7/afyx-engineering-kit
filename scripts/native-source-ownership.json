@@ -175,8 +175,8 @@
     {
       "path": "afyx-context/src/storage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a6d5525981010d1a150d3e5e308864e9a703568aea78ddc16e0466dc9098208e",
-      "evidence": "TP03 Fase A: optimasi algoritmik ACE (satu transaksi lock per reduce, suffix-sum O(n), satu digest per segmen, compressContextItems inkremental) dan request null menjadi INVALID_INPUT; paritas byte vs 87a6a8e pada korpus TP02."
+      "reviewedSha256": "4569fa247c708324b9e07d900c12d926a8c0385188c9793f2bcca476261acb82",
+      "evidence": "TP03 Phase A/B: one lock and one session read per reduction, no redundant temporary cleanup; durability and ownership checks unchanged."
     },
     {
       "path": "afyx-context/src/temp-artifacts.js",
@@ -2953,8 +2953,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "67949aeeacec879121bc2464bec403334e83cefe105c707695e15be50ef88e20",
-      "evidence": "TP03 C2/Phase E: Context adapter requests ACO projection; Graph payload superseded by the recoverable projection."
+      "reviewedSha256": "1452a7c6a767d6b542e679fb006ee18dbc9353e6fbd4813e1dd8f9ce6cb96d04",
+      "evidence": "TP03 C2/Phase E: Context adapter requests ACO projection and defers store initialization into the reduction lock."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",

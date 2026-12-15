@@ -199,7 +199,7 @@ async function reduceContextInProcess(moduleDir, input, { state, owner, session,
     const request = JSON.parse(input);
     validateContextRequest(request);
     // The lock wait is the only blocking wait in a reduction; bound it by the request budget.
-    const engine = new AfyxContextEngine({ stateDir: state, ownerId: owner, sessionId: session,
+    const engine = new AfyxContextEngine({ stateDir: state, ownerId: owner, sessionId: session, deferInitialization: true,
       lockTimeoutMs: Math.max(1, Math.min(timeoutMs, 5_000)) });
     const stdout = `${JSON.stringify(engine.reduce(request))}\n`;
     if (Buffer.byteLength(stdout, 'utf8') > CONTEXT_OUTPUT_LIMIT_BYTES) {

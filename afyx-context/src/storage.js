@@ -41,9 +41,11 @@ export function atomicText(file, content) {
     fs.closeSync(handle);
     handle = undefined;
     fs.renameSync(temporary, file);
-  } finally {
+  } catch (error) {
+    // A successful rename consumed the temporary; only a failed publication leaves one behind.
     if (handle !== undefined) fs.closeSync(handle);
     fs.rmSync(temporary, { force: true });
+    throw error;
   }
 }
 
@@ -99,7 +101,8 @@ export function readCollectionStatus(stateDir) {
 
 export class ContextStore {
   constructor({ stateDir, ownerId, sessionId, lockTimeoutMs, lockRetryMs, contentTtlMs = CONTENT_TTL_MS,
-    maxLifetimeMs = MAX_LIFETIME_MS, gcMinIntervalMs = GC_MIN_INTERVAL_MS, clock = Date.now } = {}) {
+    maxLifetimeMs = MAX_LIFETIME_MS, gcMinIntervalMs = GC_MIN_INTERVAL_MS, clock = Date.now,
+    deferInitialization = false } = {}) {
     assertNonEmpty(stateDir, 'stateDir');
     assertNonEmpty(ownerId, 'ownerId');
     assertNonEmpty(sessionId, 'sessionId');
@@ -133,16 +136,22 @@ export class ContextStore {
       lockRetryMs,
     });
     ensureDirectory(this.stateDir);
-    this.coordinator.withLock(({ recovered }) => {
-      this.#recoverStateManifestTemporary();
-      this.#initialize();
-      if (recovered) this.#recoverOwnedTemporaries();
-    });
+    // Deferred initialization runs the same checks inside the first exclusive operation, so a
+    // construct-then-use caller takes one lock instead of two. Ownership errors then surface there.
+    this.#initializationPending = true;
+    if (!deferInitialization) this.withExclusiveAccess(() => {});
   }
+
+  #initializationPending = false;
 
   withExclusiveAccess(action) {
     if (typeof action !== 'function') throw new AceError('INVALID_INPUT', 'exclusive action must be a function');
     return this.coordinator.withLock(({ recovered }) => {
+      if (this.#initializationPending) {
+        this.#recoverStateManifestTemporary();
+        this.#initialize();
+        this.#initializationPending = false;
+      }
       if (recovered) this.#recoverOwnedTemporaries();
       return action();
     });
@@ -357,10 +366,11 @@ export class ContextStore {
     if (typeof action !== 'function') throw new AceError('INVALID_INPUT', 'reduction action must be a function');
     return this.withExclusiveAccess(() => {
       let view = null;
+      let session = null;
       let persisted = false;
       const snapshot = () => {
         if (view) return view;
-        const session = this.#readSession();
+        session = this.#readSession();
         const now = this.clock();
         const known = new Set(session.content.filter((digest) => (session.expiresAt?.[digest] ?? Infinity) > now));
         const retired = new Set();
@@ -370,7 +380,13 @@ export class ContextStore {
         view = { known, retired };
         return view;
       };
-      const persist = (segments) => { persisted = true; return this.#persist(segments); };
+      // The session read for the snapshot is still current: this lock is exclusive.
+      const persist = (segments) => {
+        persisted = true;
+        const current = session ?? this.#readSession();
+        session = null;
+        return this.#persist(segments, current);
+      };
       const result = action({ snapshot, persist });
       if (persisted && !this.#collecting) {
         this.#collecting = true;
@@ -421,8 +437,7 @@ export class ContextStore {
     atomicJson(file, manifest, MAX_STATE_METADATA_BYTES);
   }
 
-  #persist(segments) {
-    const session = this.#readSession();
+  #persist(segments, session = this.#readSession()) {
     const known = new Set(session.content);
     const records = { ...session.records };
     const expiresAt = { ...session.expiresAt };
