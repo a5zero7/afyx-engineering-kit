@@ -2947,8 +2947,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "cc2ad2342b2998cff8014128823df18aa28b75b2bfaf2b2383cfcef58baf0231",
-      "evidence": "MB16 AFYX-283: reviewed bounded Engineering Expert selection, lexical domain hints, and host ceiling consumption; no external logic imported."
+      "reviewedSha256": "15fd50cc6ad9cd9ebacb9579ab9eb35292b743735a80eb2a54f77d863d73ddc1",
+      "evidence": "TP03 Fase B: rute Context in-process memakai modul engine terpasang yang sama, fallback CLI hanya bila modul tidak tersedia, tanpa fallback setelah kegagalan engine, pembatalan sebelum mutasi, batas lock/output; flag AFYX_CONTEXT_EXECUTION."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",

@@ -161,6 +161,58 @@ function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
 }
 
+const CONTEXT_OUTPUT_LIMIT_BYTES = 1_048_576;
+
+/**
+ * Context execution route. `subprocess` spawns the installed CLI per call; `in-process` runs the
+ * same installed engine module inside this process. Explicit values win; anything else uses the
+ * default route.
+ */
+export const CONTEXT_EXECUTION_DEFAULT = 'subprocess';
+export function resolveContextExecutionMode(environment) {
+  const requested = String(environment?.AFYX_CONTEXT_EXECUTION ?? '').trim().toLowerCase();
+  return requested === 'in-process' || requested === 'subprocess' ? requested : CONTEXT_EXECUTION_DEFAULT;
+}
+
+/**
+ * Runs one bounded reduction with the installed engine module in this process. Returns
+ * { unavailable } when the module cannot be loaded (nothing executed, so the subprocess route is
+ * a safe fallback), otherwise { stdout } or { failure } exactly as the CLI route would report it.
+ */
+async function reduceContextInProcess(moduleDir, input, { state, owner, session, timeoutMs, signal }) {
+  const engineFile = join(moduleDir, 'engine.js');
+  const errorsFile = join(moduleDir, 'errors.js');
+  if (!existsSync(engineFile) || !existsSync(errorsFile)) return { unavailable: 'CONTEXT_ENGINE_MODULE_NOT_FOUND' };
+  let engineModule, errorsModule;
+  try {
+    [engineModule, errorsModule] = await Promise.all([import(pathToFileURL(engineFile).href), import(pathToFileURL(errorsFile).href)]);
+  } catch {
+    return { unavailable: 'CONTEXT_ENGINE_MODULE_UNLOADABLE' };
+  }
+  const { AfyxContextEngine, validateContextRequest } = engineModule;
+  const { AceError } = errorsModule;
+  if (typeof AfyxContextEngine !== 'function' || typeof validateContextRequest !== 'function' || typeof AceError !== 'function') {
+    return { unavailable: 'CONTEXT_ENGINE_MODULE_INCOMPATIBLE' };
+  }
+  if (signal?.aborted) return { failure: 'CONTEXT_REDUCTION_CANCELLED' };
+  try {
+    const request = JSON.parse(input);
+    validateContextRequest(request);
+    // The lock wait is the only blocking wait in a reduction; bound it by the request budget.
+    const engine = new AfyxContextEngine({ stateDir: state, ownerId: owner, sessionId: session,
+      lockTimeoutMs: Math.max(1, Math.min(timeoutMs, 5_000)) });
+    const stdout = `${JSON.stringify(engine.reduce(request))}\n`;
+    if (Buffer.byteLength(stdout, 'utf8') > CONTEXT_OUTPUT_LIMIT_BYTES) {
+      return { failure: `CONTEXT_REDUCTION_FAILED: output exceeds the ${CONTEXT_OUTPUT_LIMIT_BYTES} byte limit` };
+    }
+    return { stdout };
+  } catch (error) {
+    const code = error instanceof AceError ? error.code : 'INTERNAL';
+    const message = error instanceof Error ? error.message : String(error);
+    return { failure: `CONTEXT_REDUCTION_FAILED: afyx-context: ${code}: ${message}` };
+  }
+}
+
 function requestTimeout(request, ceilingMs) {
   const requested = request?.budgetLimits?.maxExecutionMs;
   return Number.isSafeInteger(requested) && requested > 0
@@ -210,6 +262,7 @@ export function createInstalledHostAdapters({
   // Path resolution for installed artifacts
   const graphEntrypoint = join(resolvedInstallRoot, 'graph', 'current', 'lib', 'dist', 'bin', 'afyx-graph.js');
   const contextCliEntrypoint = join(resolvedInstallRoot, 'context', 'current', 'dist', 'cli.js');
+  const contextModuleDir = join(resolvedInstallRoot, 'context', 'current', 'dist');
   const forgeEntrypoint = join(resolvedInstallRoot, 'forge', 'current', 'bin', 'afyx-forge.js');
   const odooSkillDir = skillRoots['odoo-engineering'] ?? skillRoots['afyx-odoo-engineering'] ?? (existsSync(join(resolvedInstallRoot, 'skills', 'afyx-odoo-engineering')) ? join(resolvedInstallRoot, 'skills', 'afyx-odoo-engineering') : join(resolvedInstallRoot, 'skills', 'odoo-engineering'));
   const uiSkillDir = skillRoots['afyx-ui-architect'] ?? join(resolvedInstallRoot, 'skills', 'afyx-ui-architect');
@@ -400,7 +453,7 @@ export function createInstalledHostAdapters({
     /**
      * Real host adapter for Afyx Context Engine
      */
-    'afyx-context': async (request) => {
+    'afyx-context': async (request, { signal } = {}) => {
       if (['documentation-search', 'documentation-research', 'usage-analytics'].includes(request.taskType)) {
         const contextModule = await import(pathToFileURL(join(resolvedInstallRoot, 'context', 'current', 'dist', 'index.js')).href);
         if (request.taskType === 'usage-analytics') {
@@ -419,7 +472,8 @@ export function createInstalledHostAdapters({
         return { status: 'FAILED', reason: 'EXPLICITLY_DISABLED', output: null };
       }
 
-      if (!existsSync(contextCliEntrypoint)) {
+      const executionMode = resolveContextExecutionMode(environment);
+      if (!existsSync(contextCliEntrypoint) && !(executionMode === 'in-process' && existsSync(join(contextModuleDir, 'engine.js')))) {
         return { status: 'FAILED', reason: 'CONTEXT_ENTRYPOINT_NOT_FOUND', output: null };
       }
 
@@ -486,20 +540,37 @@ export function createInstalledHostAdapters({
             projectRoot: resolvedProjectRoot, sourceIdentity: source?.provenance?.componentSourceIdentity ?? null },
         }],
       });
-      const runResult = spawnSync(nodePath, [contextCliEntrypoint, 'reduce',
-        '--state', contextState, '--owner', owner, '--session', session, '--input', '-'], {
-        input,
-        encoding: 'utf8',
-        timeout: requestTimeout(request, 5_000),
-        windowsHide: true,
-        maxBuffer: 1_048_576,
-      });
-
-      if (runResult.status !== 0 || runResult.error) {
-        return { status: 'FAILED', reason: `CONTEXT_REDUCTION_FAILED: ${runResult.error?.message || runResult.stderr?.trim() || runResult.status}`, output: null };
+      const timeoutMs = requestTimeout(request, 5_000);
+      let route = 'subprocess';
+      let stdout;
+      if (executionMode === 'in-process') {
+        const inProcess = await reduceContextInProcess(contextModuleDir, input, { state: contextState, owner, session, timeoutMs, signal });
+        if (inProcess.failure) return { status: 'FAILED', reason: inProcess.failure, output: null };
+        if (inProcess.stdout !== undefined) {
+          route = 'in-process';
+          stdout = inProcess.stdout;
+        } else if (!existsSync(contextCliEntrypoint)) {
+          return { status: 'FAILED', reason: inProcess.unavailable, output: null };
+        }
+        // Otherwise the engine module was unavailable and nothing ran: the CLI route is safe.
+      }
+      if (route === 'subprocess') {
+        if (signal?.aborted) return { status: 'FAILED', reason: 'CONTEXT_REDUCTION_CANCELLED', output: null };
+        const runResult = spawnSync(nodePath, [contextCliEntrypoint, 'reduce',
+          '--state', contextState, '--owner', owner, '--session', session, '--input', '-'], {
+          input,
+          encoding: 'utf8',
+          timeout: timeoutMs,
+          windowsHide: true,
+          maxBuffer: CONTEXT_OUTPUT_LIMIT_BYTES,
+        });
+        if (runResult.status !== 0 || runResult.error) {
+          return { status: 'FAILED', reason: `CONTEXT_REDUCTION_FAILED: ${runResult.error?.message || runResult.stderr?.trim() || runResult.status}`, output: null };
+        }
+        stdout = runResult.stdout;
       }
       let reduced;
-      try { reduced = JSON.parse(runResult.stdout); } catch {
+      try { reduced = JSON.parse(stdout); } catch {
         return { status: 'FAILED', reason: 'CONTEXT_RESULT_INVALID', output: null };
       }
       if (reduced.contract !== 'ace.result/v1' || typeof reduced.renderedContext !== 'string') {
@@ -511,7 +582,7 @@ export function createInstalledHostAdapters({
           items: reduced.items, metrics: reduced.metrics, recovery: { stateRoot: contextState, owner, session } },
         contextBytes: Buffer.byteLength(reduced.renderedContext, 'utf8'),
         evidence: [{ kind: 'graph-result-digest', value: digest },
-          { kind: 'context-mode', value: reduced.mode }],
+          { kind: 'context-mode', value: reduced.mode }, { kind: 'context-execution', value: route }],
         followUpRequests: [],
       };
     },
