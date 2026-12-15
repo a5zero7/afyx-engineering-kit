@@ -1,6 +1,6 @@
 import { AceError, assertNonEmpty } from './errors.js';
 import { ContextStore, sha256 } from './storage.js';
-import { canPersistSegment } from './privacy.js';
+import { canPersistSegment, containsSecretText } from './privacy.js';
 import { isTraceEnabled, recordInvocationTrace } from './invocation-trace.js';
 
 const CLASSIFICATIONS = new Set(['normal', 'diagnostic', 'security', 'source-evidence']);
@@ -14,6 +14,24 @@ export const ACE_LIMITS = Object.freeze({
   maxCliInputBytes: 10_485_760,
 });
 
+// Protection signals. Keywords alone are not trusted: secret material (shared privacy
+// policy), stack frames, test-runner failures and exit statuses are recognized by shape.
+// Every quantifier is bounded so classification stays linear on adversarial input.
+const SECURITY_SIGNALS = [
+  /\b(?:SECURITY|UNAUTHORI[SZ]ED|NOT AUTHORI[SZ]ED|FORBIDDEN|PERMISSION DENIED|ACCESS DENIED|CREDENTIALS?|SECRETS?|VULNERAB(?:LE|ILITY|ILITIES)|EACCES|EPERM)\b/i,
+  /\b(?:AUTHENTICATION|AUTHORI[SZ]ATION|AUTH) (?:FAILED|FAILURE|ERROR|REQUIRED|DENIED)\b/i,
+  /\bINVALID (?:TOKEN|CREDENTIALS?|SIGNATURE|API KEY)\b/i,
+  /\bHTTP\/\d(?:\.\d)?[ \t]{1,4}40[137]\b|\bCVE-\d{4}-\d{4,7}\b/i,
+];
+const DIAGNOSTIC_SIGNALS = [
+  /\b(?:ERROR|FAIL(?:ED|S|URES?|ING)?|EXCEPTION|TRACEBACK|FATAL|PANIC(?:KED)?|ABORT(?:ED)?|ASSERTION|E_[A-Z0-9_]+)\b/i,
+  /\b[A-Z][A-Za-z0-9]{0,63}(?:Error|Exception)\b|\bERR!|\bERR_[A-Z0-9_]{2,64}\b/,
+  /\b(?:SEGMENTATION FAULT|SIG(?:SEGV|ABRT|BUS|ILL|FPE)|CORE DUMPED|STACK OVERFLOW|OUT OF MEMORY)\b/i,
+  /^(?:not ok\b|Bail out!)|\b[1-9]\d{0,8} (?:failing|failed|failures?|errors?)\b/im,
+  /^[ \t]{1,16}at [^\r\n]{1,512}?:\d{1,9}(?::\d{1,9})?\)?[ \t]*$|^[ \t]*File "[^"\r\n]{1,1024}", line \d{1,9}|^goroutine \d{1,9} \[/m,
+  /\bexit(?:ed)?(?: with)?(?: code| status)[ \t]{0,4}[:=]?[ \t]{0,4}-?[1-9]\d{0,9}\b|\bnon-?zero exit\b/i,
+];
+
 /** Conservative classification: false positives retain bytes instead of losing them. */
 export function classifyContent(content, hint, provenance = {}) {
   if (hint !== undefined) {
@@ -21,8 +39,8 @@ export function classifyContent(content, hint, provenance = {}) {
     if (hint !== 'normal') return hint;
   }
   if (provenance.exactSource === true) return 'source-evidence';
-  if (/\b(?:SECURITY|UNAUTHORIZED|PERMISSION DENIED|ACCESS DENIED|CREDENTIAL|SECRET)\b/i.test(content)) return 'security';
-  if (/\b(?:ERROR|FAIL(?:ED|URE)?|EXCEPTION|TRACEBACK|E_[A-Z0-9_]+)\b/i.test(content)) return 'diagnostic';
+  if (containsSecretText(content) || SECURITY_SIGNALS.some((signal) => signal.test(content))) return 'security';
+  if (DIAGNOSTIC_SIGNALS.some((signal) => signal.test(content))) return 'diagnostic';
   return 'normal';
 }
 

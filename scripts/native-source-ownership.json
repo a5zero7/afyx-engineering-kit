@@ -73,8 +73,8 @@
     {
       "path": "afyx-context/src/engine.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "bc61ca74871c97cfd89920441d4cd8f9a30bb437a1749e3e657f76ad7c5fe99f",
-      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
+      "reviewedSha256": "b84ba97248a7ccd0a08fec991532199bea8540b0598d65ac4cebc3b00bcf5a79",
+      "evidence": "TP02: klasifikasi proteksi konservatif memakai kebijakan rahasia bersama serta sinyal bentuk diagnostik/otorisasi yang dibatasi; authored from AFYX functional requirements, tanpa impor kode pihak ketiga."
     },
     {
       "path": "afyx-context/src/env-preflight.js",
