@@ -61,7 +61,7 @@ original content in `passthrough` mode.
 `projection: true` (or `{ focus: [...], maxChars }`) lets a normal segment that
 was replaced only for budget carry a bounded readable view. It applies to
 positively recognized structures: JSON whose numbers round-trip and whose keys
-are unique, uniform delimited tables, `path:line:` search results, and prefixed
+are unique and not integer-like, uniform delimited tables, `path:line:` search results, and prefixed
 log lines. Kept records are unchanged and in order, omitted records are counted,
 and the stored original stays retrievable through the reference. Records with
 anomaly wording are always shown; if they do not fit, only the reference is

@@ -157,7 +157,7 @@
     {
       "path": "afyx-context/src/projection.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2a012636e4856379ff6a3875f657def93b469dd175748cf7cb6155c5d3b3b86e",
+      "reviewedSha256": "b8be0b80de80e3fa4e0039ba11690d71ab82c7e3edca69e8c8d789f4e88b3ea2",
       "evidence": "TP03 Phase E: ACO bounded recoverable projection inside the ACE engine; structural eligibility, no foreign source."
     },
     {

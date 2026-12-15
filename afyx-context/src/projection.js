@@ -53,8 +53,11 @@ function nonEmptyLines(text) {
   return text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line)).filter((line) => line.trim() !== '');
 }
 
-/** True when some object in already-valid JSON text repeats a key (JSON.parse keeps only the last). */
-function hasDuplicateJsonKey(text) {
+/**
+ * True when JSON.parse would not preserve an object's keys in already-valid JSON text:
+ * a repeated key (only the last survives) or an integer-like key (moved to the front).
+ */
+function hasUnfaithfulJsonKey(text) {
   const scopes = [];
   let index = 0;
   while (index < text.length) {
@@ -67,7 +70,7 @@ function hasDuplicateJsonKey(text) {
       const scope = scopes.at(-1);
       if (text[next] === ':' && scope) {
         const key = JSON.parse(text.slice(index, end + 1));
-        if (scope.has(key)) return true;
+        if (scope.has(key) || /^(?:0|[1-9]\d*)$/.test(key)) return true;
         scope.add(key);
       }
       index = end + 1;
@@ -94,7 +97,7 @@ function jsonStructure(text) {
       return item;
     });
   } catch { return null; }
-  if (!faithful || hasDuplicateJsonKey(trimmed)) return null;
+  if (!faithful || hasUnfaithfulJsonKey(trimmed)) return null;
   if (Array.isArray(value)) {
     return { kind: 'json', header: `JSON array of ${value.length} items`, records: value.map((item) => JSON.stringify(item)) };
   }

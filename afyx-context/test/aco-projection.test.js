@@ -104,8 +104,9 @@ test('eligibility is positive and structural; absence of keywords is not enough'
   const bigInt = JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ id: i }))).replace('{"id":0}', '{"id":12345678901234567890}');
   const decimal = JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ v: i }))).replace('{"v":0}', '{"v":1.0}');
   const duplicateKey = JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ a: i }))).replace('{"a":0}', '{"a":0,"a":5}');
+  const integerKeys = `[${Array.from({ length: 20 }, () => '{"2":"b","1":"a"}').join(',')}]`;
   const multilineCsv = ['id,note', ...Array.from({ length: 20 }, (_, i) => `${i},"line one\nline two"`)].join('\n');
-  for (const [name, text] of Object.entries({ prose, source, markdown, short, bigInt, decimal, duplicateKey, multilineCsv })) {
+  for (const [name, text] of Object.entries({ prose, source, markdown, short, bigInt, decimal, duplicateKey, integerKeys, multilineCsv })) {
     assert.equal(detectStructure(text), null, name);
   }
   assert.equal(detectStructure(JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ a: i, nested: { a: i } })))).kind, 'json');
