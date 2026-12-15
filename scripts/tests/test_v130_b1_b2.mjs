@@ -144,7 +144,9 @@ test('installed runtime loads only the authorized UI skill across provider contr
   writeFileSync(join(destination, 'SKILL.md'), readFileSync(join(repo, 'skills', id, 'SKILL.md')));
   let approved = 0;
   const trustedCapabilities = { ui: { authorize: () => { approved++; return true; } } };
-  const options = { installRoot: root, projectRoot: root, trustedCapabilities, authorizations: { [id]: true } };
+  // Isolate provider skill roots: skills installed for the real user must not be discovered here.
+  const providerSkillRoots = Object.fromEntries(['codex', 'antigravity', 'claude'].map((provider) => [provider, join(root, 'no-provider-skills')]));
+  const options = { installRoot: root, projectRoot: root, trustedCapabilities, providerSkillRoots, authorizations: { [id]: true } };
   for (const provider of ['codex', 'antigravity', 'claude']) {
     const result = await runInstalledAfyxWorkflow({ ...options, provider, task: { taskType: 'ui-review' } });
     const ui = result.results.find((item) => item.componentId === id);

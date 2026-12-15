@@ -20,6 +20,8 @@ function fixture(t, shell) {
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const extension = shell === 'bash' ? 'sh' : 'ps1';
   copyFileSync(join(root, `update.${extension}`), join(temp, `update.${extension}`));
+  // The updater prints the kit version from the package.json next to it, as every real package ships one.
+  copyFileSync(join(root, 'package.json'), join(temp, 'package.json'));
   writeFileSync(join(temp, `install.${extension}`), shell === 'bash'
     ? '#!/usr/bin/env bash\nprintf "FIXTURE_INSTALLER_ONLY\\n"\n'
     : 'Write-Output "FIXTURE_INSTALLER_ONLY"\nexit 0\n');
@@ -96,7 +98,7 @@ test('Bash packaged updater does not pull an enclosing unrelated repository',
     const temp = fixture(t, 'bash');
     const packageDir = join(temp, 'node_modules', 'kit');
     mkdirSync(packageDir, { recursive: true });
-    for (const file of ['update.sh', 'install.sh']) copyFileSync(join(temp, file), join(packageDir, file));
+    for (const file of ['update.sh', 'install.sh', 'package.json']) copyFileSync(join(temp, file), join(packageDir, file));
     assert.equal(run('git', ['init', '-q', temp], temp).status, 0);
     writeFileSync(join(temp, 'owner-file'), 'uncommitted user data');
     const result = run(bash, ['update.sh'], packageDir);
