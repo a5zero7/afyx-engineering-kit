@@ -2,6 +2,7 @@ import { AceError, assertNonEmpty } from './errors.js';
 import { ContextStore, sha256 } from './storage.js';
 import { canPersistSegment, containsSecretText } from './privacy.js';
 import { isTraceEnabled, recordInvocationTrace } from './invocation-trace.js';
+import { normalizeProjectionOption, projectStructuredContent } from './projection.js';
 
 const CLASSIFICATIONS = new Set(['normal', 'diagnostic', 'security', 'source-evidence']);
 const PRESERVED = new Set(['diagnostic', 'security', 'source-evidence']);
@@ -141,7 +142,7 @@ function normalizeRequest(request = {}) {
   if (!Number.isSafeInteger(budgetChars) || budgetChars < 1) {
     throw new AceError('INVALID_INPUT', 'budgetChars must be a positive safe integer');
   }
-  return { normalized, budgetChars };
+  return { normalized, budgetChars, projection: normalizeProjectionOption(request.projection) };
 }
 
 export function validateContextRequest(request) {
@@ -159,7 +160,7 @@ export class AfyxContextEngine {
     const tracing = isTraceEnabled();
     const startMs = tracing ? performance.now() : 0;
     try {
-      const { normalized, budgetChars } = normalizeRequest(request);
+      const { normalized, budgetChars, projection } = normalizeRequest(request);
 
       // reservedAfter[i] = characters still reserved for protected segments at index >= i (O(n) once,
       // instead of re-filtering the remaining segments for every item).
@@ -216,7 +217,7 @@ export class AfyxContextEngine {
           const reservedLater = reservedAfter[items.length + 1];
           const mayReference = eligible && reduced.length < original.length;
           const chooseReference = mayReference && (repeated || used + separator + original.length + reservedLater > budgetChars);
-          const selected = chooseReference ? reduced : original;
+          let selected = chooseReference ? reduced : original;
           if (used + separator + selected.length + reservedLater > budgetChars) {
             const out = passthrough(normalized, 'safe-budget-fallback', { includeItemContent: !benefitAware });
             if (tracing) {
@@ -239,6 +240,17 @@ export class AfyxContextEngine {
           }
           if (benefitAware ? chooseReference : eligible) eligibleToPersist.push(segment);
           const emitReference = benefitAware ? chooseReference : eligible;
+          // ACO: a budgeted reference to positively eligible structured output may carry a
+          // bounded readable projection. The original is persisted in this transaction.
+          let projected = null;
+          if (projection && chooseReference && refReason === 'budgeted' && segment.classification === 'normal') {
+            const room = budgetChars - used - separator - reservedLater - selected.length - 1;
+            const maxChars = Math.min(projection.maxChars, room);
+            projected = maxChars > 0
+              ? projectStructuredContent(segment.content, { reference, focus: projection.focus, maxChars })
+              : null;
+            if (projected) selected = `${selected}\n${projected.text}`;
+          }
           rendered.push(selected);
           used += separator + selected.length;
           items.push({
@@ -247,6 +259,7 @@ export class AfyxContextEngine {
             disposition: chooseReference ? 'reference' : 'original',
             digest,
             ...(emitReference && reference ? { reference } : {}),
+            ...(projected ? { projection: projected.meta } : {}),
             provenance: segment.provenance,
             ...(chooseReference ? { reason: refReason } : (benefitAware ? {} : { content: segment.content })),
           });

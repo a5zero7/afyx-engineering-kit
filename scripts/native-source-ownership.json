@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 564,
+  "totalProductionFiles": 565,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -73,8 +73,8 @@
     {
       "path": "afyx-context/src/engine.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "db1ab9ac66ff3c80e402db97e781a7007e7abda64cbcff6951e5de2ab0d28831",
-      "evidence": "TP03 Fase A: optimasi algoritmik ACE (satu transaksi lock per reduce, suffix-sum O(n), satu digest per segmen, compressContextItems inkremental) dan request null menjadi INVALID_INPUT; paritas byte vs 87a6a8e pada korpus TP02."
+      "reviewedSha256": "661e6cc2065b53995df7f3e0c64fcee748a71e422ceafe59ce72a2cba7afa9f0",
+      "evidence": "TP03 Phase E: ACO bounded recoverable projection inside the ACE engine; structural eligibility, no foreign source."
     },
     {
       "path": "afyx-context/src/env-preflight.js",
@@ -153,6 +153,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "f74fc8efd8e5a7ccfb383a9bb3fb12ee50edc225e08a181316da2c19a7f74a04",
       "evidence": "AFYX-383: Native Context admission policy rejects credential-bearing segments from persistent storage."
+    },
+    {
+      "path": "afyx-context/src/projection.js",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "2a012636e4856379ff6a3875f657def93b469dd175748cf7cb6155c5d3b3b86e",
+      "evidence": "TP03 Phase E: ACO bounded recoverable projection inside the ACE engine; structural eligibility, no foreign source."
     },
     {
       "path": "afyx-context/src/provider-usage.js",
@@ -2821,8 +2827,8 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "467093e289478179d214f6b74f0eac53f03fa1cd89121bc3938cae76a34d29d1",
-      "evidence": "Universal capability orchestrator supporting all 8 modular tools with lazy activation, SCHEMA_INSPECTED / HEADER_ONLY_FALLBACK interop, and strict single primary domain budget (AFYX-329). | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation | AEO-04 AFYX-426: unreduced Context passthrough references the identical inline Graph result by SHA-256 instead of repeating it | T05: Explicit Work Ledger dispatch with mutation-free failure checks."
+      "reviewedSha256": "ddd2422de03ea2700151c28f98594f75bfadfd4aa6eba27b7753a0cb16f8e2cf",
+      "evidence": "TP03 C2/Phase E: Context adapter requests ACO projection; Graph payload superseded by the recoverable projection."
     },
     {
       "path": "scripts/afyx-claude-desktop.mjs",
@@ -2947,8 +2953,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "15fd50cc6ad9cd9ebacb9579ab9eb35292b743735a80eb2a54f77d863d73ddc1",
-      "evidence": "TP03 Fase B: rute Context in-process memakai modul engine terpasang yang sama, fallback CLI hanya bila modul tidak tersedia, tanpa fallback setelah kegagalan engine, pembatalan sebelum mutasi, batas lock/output; flag AFYX_CONTEXT_EXECUTION."
+      "reviewedSha256": "67949aeeacec879121bc2464bec403334e83cefe105c707695e15be50ef88e20",
+      "evidence": "TP03 C2/Phase E: Context adapter requests ACO projection; Graph payload superseded by the recoverable projection."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",

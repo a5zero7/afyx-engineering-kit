@@ -805,6 +805,36 @@ function referenceUnreducedContext(result, delivered) {
   });
 }
 
+/**
+ * Graph+Context supersede (TP03 C2): when Context returns a readable ACO projection of
+ * the exact delivered Graph string (matching digest, stored reference, recovery identity),
+ * the projection becomes the one authoritative representation. The Graph entry keeps its
+ * status and provenance but its inline payload is replaced by a recovery pointer.
+ * Without a projection, an unmatched digest or missing recovery, nothing changes.
+ */
+function supersedeGraphPayload(contextResult, delivered) {
+  const out = contextResult.output;
+  if (contextResult.componentId !== 'afyx-context' || contextResult.status !== 'EXECUTED' || !out || typeof out !== 'object' ||
+      out.mode !== 'optimized' || typeof out.renderedContext !== 'string' || !out.recovery || !Array.isArray(out.items)) return null;
+  const digest = contextResult.evidence?.find((item) => item?.kind === 'graph-result-digest')?.value;
+  if (typeof digest !== 'string') return null;
+  const projected = out.items.find((item) => item?.digest === digest && item.disposition === 'reference' &&
+    typeof item.reference === 'string' && item.projection && out.renderedContext.includes(item.reference));
+  if (!projected) return null;
+  const index = delivered.findLastIndex((item) => item.componentId === 'afyx-graph' && item.status === 'EXECUTED' &&
+    typeof item.output === 'string' && createHash('sha256').update(item.output).digest('hex') === digest);
+  if (index < 0) return null;
+  const source = delivered[index];
+  const pointer = Object.freeze({
+    supersededBy: Object.freeze({ componentId: contextResult.componentId, capability: contextResult.capability }),
+    sha256: digest,
+    bytes: Buffer.byteLength(source.output, 'utf8'),
+    reference: projected.reference,
+  });
+  const replacement = Object.freeze({ ...source, output: pointer, contextBytes: Buffer.byteLength(JSON.stringify(pointer), 'utf8') });
+  return { index, source, replacement };
+}
+
 function nonExecutedResult(request, status, reason) {
   return Object.freeze({
     contract: AFYX_CAPABILITY_RESULT_CONTRACT,
@@ -1145,6 +1175,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
   let contextBytes = 0;
   let envelopeBytes = 0;
   let duplicateInvocationsAvoided = 0;
+  let graphPayloadsSuperseded = 0;
   let toolCalls = 0;
   let batchDispatches = 0;
   let contextBudgetExceeded = false;
@@ -1481,6 +1512,13 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       envelopeBytes += resultEnvelopeBytes;
       results.push(finalResult);
       contextBytes += finalResult.contextBytes;
+      const superseded = supersedeGraphPayload(finalResult, results);
+      if (superseded) {
+        envelopeBytes += Buffer.byteLength(JSON.stringify(superseded.replacement), 'utf8') - Buffer.byteLength(JSON.stringify(superseded.source), 'utf8');
+        contextBytes += superseded.replacement.contextBytes - (superseded.source.contextBytes ?? 0);
+        results[superseded.index] = superseded.replacement;
+        graphPayloadsSuperseded += 1;
+      }
     } else {
       runtimeDegradations.push(Object.freeze({
         componentId: finalResult.componentId,
@@ -1632,6 +1670,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
       envelopeBytes,
       contextBudgetExceeded,
       duplicateInvocationsAvoided,
+      ...(graphPayloadsSuperseded ? { graphPayloadsSuperseded } : {}),
       elapsedMs: performance.now() - startedAt,
     }),
   });

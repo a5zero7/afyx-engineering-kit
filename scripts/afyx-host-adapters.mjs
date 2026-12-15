@@ -532,6 +532,8 @@ export function createInstalledHostAdapters({
 
       const input = JSON.stringify({
         benefitAware: true,
+        // ACO: positively eligible structured output gains a bounded readable projection.
+        projection: true,
         budgetChars: Math.max(1_024, Math.min(16_000, Math.ceil(contentToReduce.length / 2))),
         segments: [{
           id: 'graph-structure', content: contentToReduce,
