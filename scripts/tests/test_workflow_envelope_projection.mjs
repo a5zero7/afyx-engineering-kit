@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 
-import { invokeHostWorkflow, projectWorkflowEnvelope, serveHostMcpBridge } from '../afyx-host-bridge.mjs';
+import { invokeHostWorkflow, projectWorkflowEnvelope, resolveWorkflowDetail, serveHostMcpBridge } from '../afyx-host-bridge.mjs';
 
 const entry = (componentId, overrides = {}) => ({
   componentId, capability: `${componentId}-capability`, installed: true, enabled: true, healthy: true,
@@ -35,7 +35,7 @@ function rawResult() {
 
 test('compact keeps every top-level key and lists only involved components with counts', () => {
   const raw = rawResult();
-  const compact = projectWorkflowEnvelope(raw);
+  const compact = projectWorkflowEnvelope(raw, 'compact');
   assert.deepEqual(Object.keys(compact).filter((key) => key !== 'envelopeDetail'), Object.keys(raw));
   assert.equal(compact.envelopeDetail, 'compact');
   assert.deepEqual(Object.keys(compact.discovery.capabilities).sort(),
@@ -61,18 +61,22 @@ test('mixed observation sources and foreign component ids stay explicit per entr
   const raw = rawResult();
   raw.discovery.capabilities['afyx-context'].observationSource = 'HOST_REPORTED';
   raw.discovery.capabilities['afyx-graph'].componentId = 'afyx-graph-alias';
-  const compact = projectWorkflowEnvelope(raw);
+  const compact = projectWorkflowEnvelope(raw, 'compact');
   assert.equal('observationSource' in compact.discovery, false);
   assert.equal(compact.discovery.capabilities['afyx-context'].observationSource, 'HOST_REPORTED');
   assert.equal(compact.discovery.capabilities['afyx-graph'].componentId, 'afyx-graph-alias');
 });
 
-test('full detail returns the workflow result unchanged', () => {
+test('full detail is the default and returns the workflow result unchanged', () => {
   const raw = rawResult();
+  assert.equal(projectWorkflowEnvelope(raw), raw);
   assert.equal(projectWorkflowEnvelope(raw, 'full'), raw);
+  assert.equal(resolveWorkflowDetail({}), 'full');
+  assert.equal(resolveWorkflowDetail({ AFYX_WORKFLOW_DETAIL: 'bogus' }), 'full');
+  assert.equal(resolveWorkflowDetail({ AFYX_WORKFLOW_DETAIL: ' Compact ' }), 'compact');
 });
 
-test('invokeHostWorkflow defaults to compact, honours full and rejects unknown detail', async () => {
+test('invokeHostWorkflow keeps the documented v1 envelope by default and compacts on request', async () => {
   const root = mkdtempSync(join(tmpdir(), 'afyx-envelope-'));
   try {
     const home = join(root, 'home');
@@ -86,8 +90,16 @@ test('invokeHostWorkflow defaults to compact, honours full and rejects unknown d
       installRoot: join(home, 'install'),
       environment: { ...process.env, HOME: home, USERPROFILE: home, AFYX_TRACE_ENABLED: '0' },
     };
-    const compact = await invokeHostWorkflow(options);
-    const full = await invokeHostWorkflow({ ...options, detail: 'full' });
+    const full = await invokeHostWorkflow(options);
+    const compact = await invokeHostWorkflow({ ...options, detail: 'compact' });
+    const optedIn = { ...options, environment: { ...options.environment, AFYX_WORKFLOW_DETAIL: 'compact' } };
+    assert.equal((await invokeHostWorkflow(optedIn)).envelopeDetail, 'compact');
+    assert.equal('envelopeDetail' in await invokeHostWorkflow({ ...optedIn, detail: 'full' }), false);
+    // Metrics named by docs/AFYX_SMART_SCOPING_CONTRACT.md.
+    for (const key of ['registeredTools', 'discoveredTools', 'selectedTools', 'loadedTools', 'invokedTools', 'schemaBytes',
+      'schemaLatencyMs', 'planningMs', 'contextBytes', 'elapsedMs', 'unnecessaryInvocationCount', 'blockedOutOfScopeRequests']) {
+      assert.ok(key in full.metrics, key);
+    }
     assert.equal(compact.envelopeDetail, 'compact');
     assert.equal('envelopeDetail' in full, false);
     assert.ok(Array.isArray(full.metrics.registeredTools));

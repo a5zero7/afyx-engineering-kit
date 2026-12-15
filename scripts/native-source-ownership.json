@@ -2965,8 +2965,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "fceb93bb8cd19f1b7acc413298e18b6a245591d3798d742d36171ce03cddd757",
-      "evidence": "TP03 Phase D: compact workflow envelope projection at the Host Bridge boundary with explicit full detail; provider-neutral, no external code."
+      "reviewedSha256": "83386b516bf87aba0363aa21910b7b5a263dff003280576f36e2b5f1e6a6d24c",
+      "evidence": "TP03 Phase D: opt-in compact workflow envelope projection; the complete v1 envelope stays the default."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",

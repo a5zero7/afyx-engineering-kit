@@ -38,7 +38,7 @@ export const AFYX_HOST_BRIDGE_CONTRACT = 'AfyxHostBridge/v1';
  * @param {Object} [options.budgetLimits] - Budget limits override
  * @param {Object} [options.environment] - Environment variables
  * @param {Object} [options.trustedSkillEngineering] - Host-supplied plan and approval callback; never MCP tool input
- * @param {'compact'|'full'} [options.detail] - Envelope detail; 'full' returns complete discovery, tool inventories and classification
+ * @param {'compact'|'full'} [options.detail] - Envelope detail; defaults to AFYX_WORKFLOW_DETAIL, then 'full' (the v1 contract)
  * @returns {Promise<Object>} Workflow execution result with host bridge envelope
  */
 export async function invokeHostWorkflow({
@@ -55,7 +55,7 @@ export async function invokeHostWorkflow({
   trustedCapabilities = {},
   hostMetadata = {},
   loadCapabilityDetails,
-  detail = 'compact',
+  detail = resolveWorkflowDetail(environment),
 } = {}) {
   if (!WORKFLOW_DETAIL_LEVELS.includes(detail)) {
     throw new TypeError(`INVALID_DETAIL: detail must be one of ${WORKFLOW_DETAIL_LEVELS.join(', ')}`);
@@ -101,6 +101,11 @@ export async function invokeHostWorkflow({
 
 export const WORKFLOW_DETAIL_LEVELS = Object.freeze(['compact', 'full']);
 
+/** Host-wide opt-in. The complete envelope stays the default because v1 consumers may read any of it. */
+export function resolveWorkflowDetail(environment) {
+  return String(environment?.AFYX_WORKFLOW_DETAIL ?? '').trim().toLowerCase() === 'compact' ? 'compact' : 'full';
+}
+
 function involvedComponentIds(result) {
   const ids = new Set();
   const add = (value) => { if (typeof value === 'string' && value) ids.add(value); };
@@ -114,7 +119,7 @@ function involvedComponentIds(result) {
 }
 
 /**
- * Delivery projection of the workflow envelope (TP03 Phase D).
+ * Opt-in delivery projection of the workflow envelope (TP03 Phase D).
  * Compact keeps every top-level key and the discovery shape, but lists only the
  * components this task involved (with registered/available/omitted counts),
  * replaces per-tool inventories with counts, states a uniform observationSource
@@ -122,8 +127,8 @@ function involvedComponentIds(result) {
  * (false/null/empty) value, and rounds millisecond timings to microseconds.
  * `detail: 'full'` returns the workflow result unchanged.
  */
-export function projectWorkflowEnvelope(result, detail = 'compact') {
-  if (detail === 'full' || !result || typeof result !== 'object') return result;
+export function projectWorkflowEnvelope(result, detail = 'full') {
+  if (detail !== 'compact' || !result || typeof result !== 'object') return result;
   const projected = { ...result, envelopeDetail: 'compact' };
   const discovery = result.discovery;
   if (discovery && typeof discovery === 'object' && discovery.capabilities && typeof discovery.capabilities === 'object') {
@@ -479,7 +484,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
                     detail: {
                       type: 'string',
                       enum: ['compact', 'full'],
-                      description: 'Envelope detail. Default compact lists only involved components with summary counts; full returns complete discovery, tool inventories and classification.',
+                      description: 'Envelope detail. Prefer compact: it lists only involved components with summary counts and keeps results complete. Use full (the default) when complete discovery, tool inventories or classification are needed.',
                     },
                   },
                   required: ['task'],
@@ -810,7 +815,7 @@ async function main() {
     task,
     provider,
     authorizations,
-    detail: argumentValue('--detail') ?? 'compact',
+    detail: argumentValue('--detail') ?? undefined,
   });
 
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

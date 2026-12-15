@@ -80,6 +80,8 @@ A capability is an explicitly versioned operation advertised by one installed co
 
 **Evidence carried once (AEO-04):** when ACE returns a `passthrough` that saved nothing and its `renderedContext` is a Graph result already delivered intact in the same workflow envelope (matched by its `graph-result-digest` SHA-256), the Context result carries `renderedContextRef: { componentId, capability, sha256, prefix }` instead of a second copy; `renderedContext` equals `prefix` followed by that result's `output`. A reduced, foreign, stale or trimmed source is never referenced, and the Graph evidence itself is never shortened. The MCP response still carries the same JSON value in both `structuredContent` and text content.
 
+**Superseded Graph evidence (TP03):** when ACE instead returns a readable `projection` of that same Graph result, the Graph entry keeps its status and provenance while its `output` becomes `{ supersededBy, sha256, bytes, reference }`. The original is retrievable byte for byte with `afyx-context get` and the `recovery` identity in the Context result. Without a projection the Graph output stays inline.
+
 ## 3. Six-component capability and collaboration matrix
 
 | Component | Authority and standalone output | Available collaborations when *relevant* (logical requests both directions) |

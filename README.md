@@ -91,7 +91,7 @@ AFYX distinguishes **6 primary engineering products** from **8 registered instal
 | **Native Telemetry** | Codex local telemetry supported; Antigravity native telemetry is `NOT_AVAILABLE` (never fabricated). |
 | **Explicit OFF** | `AFYX_CONTEXT_OPT_IN=0`, `AFYX_GRAPH_OPT_IN=0`, `AFYX_FORGE_OPT_IN=0`, `AFYX_CONTEXT_MEMORY=0` disable components cleanly. |
 | **Context execution** | In-process by default; `AFYX_CONTEXT_EXECUTION=subprocess` runs each reduction in its own CLI process. |
-| **Workflow envelope** | `afyx_workflow` returns a compact envelope; `detail: "full"` (or CLI `--detail full`) returns complete discovery, tool inventories, and classification. |
+| **Workflow envelope** | `afyx_workflow` returns the complete envelope by default. `detail: "compact"`, CLI `--detail compact`, or host-wide `AFYX_WORKFLOW_DETAIL=compact` lists only involved components with counts; results stay complete. |
 
 ---
 

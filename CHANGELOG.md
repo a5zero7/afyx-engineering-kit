@@ -5,7 +5,7 @@
 - Context Engine naik dari `2.0.1` ke `2.1.0` (MINOR, kontrak `ace.result/v1` dan `ace.session/v1` tetap): opsi `projection` memberi tampilan terbatas yang dapat dipulihkan untuk JSON, tabel, hasil pencarian, dan log; opsi `deferInitialization`; `compressContextItems` inkremental; reduksi memakai satu transaksi lock. Request `null` kini `INVALID_INPUT` (exit 2), bukan error internal.
 - Lock Context di Windows mengulang penolakan sementara saat direktori lock sedang dihapus, dalam batas timeout yang sama, dan melaporkan `LOCK_TIMEOUT` yang sesuai keadaan akhir.
 - Reduksi Context oleh host adapter kini berjalan in-process; `AFYX_CONTEXT_EXECUTION=subprocess` mengembalikan eksekusi CLI per panggilan. Kegagalan engine tidak diulang lewat rute lain.
-- Envelope `afyx_workflow` default ringkas: hanya komponen yang terlibat dengan jumlah yang dihilangkan. `detail: "full"` atau `--detail full` mengembalikan discovery, inventaris tool, dan classification lengkap.
+- Envelope `afyx_workflow` ringkas sebagai pilihan: `detail: "compact"`, `--detail compact`, atau `AFYX_WORKFLOW_DETAIL=compact` hanya memuat komponen yang terlibat dengan jumlah yang dihilangkan. Default tetap envelope lengkap sesuai kontrak v1.
 - Payload Graph yang sudah diwakili proyeksi Context diganti penunjuk pemulihan, sehingga tidak dikirim dua kali.
 
 ## [1.9.0-dev.4] - Belum dipublikasikan
