@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.9.0-dev.4.** The Kit version is `1.9.0-dev.4`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
+**Kit version 1.9.0-dev.5.** The Kit version is `1.9.0-dev.5`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
 
 > **Individually Reliable. Collectively Solid.**
 > **Evidence-Led Guidance. Bounded Scopes. Strict Integrity. Reproducible Acceptance.**
@@ -90,6 +90,8 @@ AFYX distinguishes **6 primary engineering products** from **8 registered instal
 | **Expert Skill** | Opt-in Preview (`0.1.1`); comparative acceptance pending. |
 | **Native Telemetry** | Codex local telemetry supported; Antigravity native telemetry is `NOT_AVAILABLE` (never fabricated). |
 | **Explicit OFF** | `AFYX_CONTEXT_OPT_IN=0`, `AFYX_GRAPH_OPT_IN=0`, `AFYX_FORGE_OPT_IN=0`, `AFYX_CONTEXT_MEMORY=0` disable components cleanly. |
+| **Context execution** | In-process by default; `AFYX_CONTEXT_EXECUTION=subprocess` runs each reduction in its own CLI process. |
+| **Workflow envelope** | `afyx_workflow` returns a compact envelope; `detail: "full"` (or CLI `--detail full`) returns complete discovery, tool inventories, and classification. |
 
 ---
 

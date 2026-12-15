@@ -31,8 +31,8 @@
     {
       "path": "afyx-context/src/cli.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "77c6e69ece884b3830005d855bff15c05ee676eebee6ed2a640ef14fa406c5a9",
-      "evidence": "TP02: versi PATCH Context 2.0.1 dan bundel pengembangan 1.9.0-dev.4 untuk perbaikan klasifikasi proteksi."
+      "reviewedSha256": "ec7b5dd4a0e9de753a0d20f13baf58d7a4324b2052f16911929767fc1682be8d",
+      "evidence": "TP03: Context 2.1.0 (MINOR aditif) dan bundel pengembangan 1.9.0-dev.5."
     },
     {
       "path": "afyx-context/src/collector.js",
@@ -2807,15 +2807,15 @@
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "033d88e4ff6ac37b240a3dc2dc6bba96c723ad9d050912fd013b071541bcdf74",
-      "evidence": "TP02: versi PATCH Context 2.0.1 dan bundel pengembangan 1.9.0-dev.4 untuk perbaikan klasifikasi proteksi.",
+      "reviewedSha256": "9f2afa7e1f6d59e20154fb9fcec4d0af1e37f97a400535031c8d56bf88a3db1c",
+      "evidence": "TP03: Context 2.1.0 (MINOR aditif) dan bundel pengembangan 1.9.0-dev.5.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3d366ba6e9765a4c3169c94943fe9c3a2490a5b990d8ab8eef52e4496f9640ae",
-      "evidence": "TP02: versi PATCH Context 2.0.1 dan bundel pengembangan 1.9.0-dev.4 untuk perbaikan klasifikasi proteksi.",
+      "reviewedSha256": "86326687573132e03f11dfddea3475a12f68d15c9991873f4adebcb9858fe6eb",
+      "evidence": "TP03: Context 2.1.0 (MINOR aditif) dan bundel pengembangan 1.9.0-dev.5.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
     {

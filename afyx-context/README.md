@@ -21,7 +21,7 @@ Gemini CLI mencerminkan counter yang diserialisasi oleh host. Biaya tidak
 dihitung. Saat cakupan parsial, event terverifikasi tetap dilaporkan dan total
 tidak diterbitkan. Artefak dengan operasi patch atau rewind diabaikan.
 
-**Standalone local context optimization — v2.0.1.**
+**Standalone local context optimization — v2.1.0.**
 
 Afyx Context Engine (ACE) is an Afyx-owned, standalone Node.js component for
 conservative context reduction with byte-exact original recovery. It does not
@@ -57,6 +57,19 @@ const original = engine.retrieve(result.items[2].reference);
 only replaces normal content when the stable reference is smaller. If the
 budget cannot safely represent the complete selection, ACE returns all
 original content in `passthrough` mode.
+
+`projection: true` (or `{ focus: [...], maxChars }`) lets a normal segment that
+was replaced only for budget carry a bounded readable view. It applies to
+positively recognized structures: JSON whose numbers round-trip and whose keys
+are unique, uniform delimited tables, `path:line:` search results, and prefixed
+log lines. Kept records are unchanged and in order, omitted records are counted,
+and the stored original stays retrievable through the reference. Records with
+anomaly wording are always shown; if they do not fit, only the reference is
+returned. Prose, source, and unrecognized content are never projected.
+
+`deferInitialization: true` moves state creation and ownership checks from the
+constructor into the first operation, so one lock covers both. Ownership errors
+then surface from that operation.
 
 The state directory must be absolute, empty or already bound to the same
 owner, and not itself a symbolic link. References are bound to both owner and
