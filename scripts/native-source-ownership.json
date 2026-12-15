@@ -49,8 +49,8 @@
     {
       "path": "afyx-context/src/coordination.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eb7c8121bd2cb05d123b5822e1cf17b215fb605ca49ef392b5ed116784f16d67",
-      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
+      "reviewedSha256": "14353faed7bef2c342cff3614f778787cab593a8ec2acb74f78fafd0fa6f2c42",
+      "evidence": "TP03 Fase C: retry terbatas EPERM/EACCES mkdir lock (delete-pending Windows) dalam timeout yang ada, tanpa inspeksi/recovery direktori delete-pending; evaluasi ulang recovery saat timeout agar kontensi dilaporkan LOCK_TIMEOUT dan kondisi tidak aman persisten tetap LOCK_RECOVERY_UNSAFE."
     },
     {
       "path": "afyx-context/src/db-inspector.js",

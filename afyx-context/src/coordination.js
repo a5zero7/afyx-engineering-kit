@@ -20,6 +20,7 @@ const INCOMPLETE_LOCK_STALE_MS = 30_000;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const ABANDONED = new RegExp(`^\\.ace-lock\\.abandoned\\.(${UUID})$`, 'i');
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
+const TRANSIENT_DENIAL_PLATFORM = process.platform === 'win32';
 
 class MissingCoordinationError extends Error {}
 
@@ -231,10 +232,19 @@ export class StateCoordinator {
 
   #tryAcquire() {
     const owner = this.#identity(LOCK_FORMAT);
+    this.lastTransientDenial = null;
     try {
       fs.mkdirSync(this.lockPath, { mode: 0o700 });
     } catch (error) {
       if (error?.code === 'EEXIST') return null;
+      // Windows: a lock directory that its owner just removed stays delete-pending while any
+      // handle (e.g. another waiter inspecting it) is open, and mkdir then fails with
+      // EPERM/EACCES. Treat it as "lock busy" and retry within the existing timeout; nothing
+      // is removed or claimed. If the denial persists, #acquire rethrows the original error.
+      if (TRANSIENT_DENIAL_PLATFORM && (error?.code === 'EPERM' || error?.code === 'EACCES')) {
+        this.lastTransientDenial = error;
+        return null;
+      }
       throw error;
     }
     const temporary = path.join(this.lockPath, `.owner.${owner.token}.tmp`);
@@ -464,7 +474,8 @@ export class StateCoordinator {
       }
       let recoveryError;
       try {
-        if (this.#recoverAbandonedLock()) {
+        // A delete-pending lock directory has nothing to recover; only wait (bounded below).
+        if (!this.lastTransientDenial && this.#recoverAbandonedLock()) {
           recovered = true;
           continue;
         }
@@ -473,7 +484,16 @@ export class StateCoordinator {
         recoveryError = error;
       }
       if (Date.now() - started >= this.timeoutMs) {
-        if (recoveryError) throw recoveryError;
+        if (this.lastTransientDenial) throw this.lastTransientDenial;
+        if (recoveryError) {
+          // Re-evaluate once against the current lock: a persistent unsafe condition (e.g. an
+          // owner whose liveness cannot be verified) is reported again, while an observation of a
+          // live lock mid-acquire/release under contention is reported as LOCK_TIMEOUT below.
+          if (this.#recoverAbandonedLock()) {
+            recovered = true;
+            continue;
+          }
+        }
         const metadata = this.#readDirectory(this.lockPath, { allowMissing: true });
         const detail = metadata
           ? `host ${metadata.owner.host}, pid ${metadata.owner.pid}`
