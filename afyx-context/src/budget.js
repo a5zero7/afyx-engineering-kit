@@ -16,6 +16,54 @@ export function detectRedundancy(lines, { minRepeatCount = 3 } = {}) {
   for (const line of lines) { const value = line.trim(); if (value.length > 10) counts.set(value, (counts.get(value) || 0) + 1); }
   return new Set([...counts].filter(([, count]) => count >= minRepeatCount).map(([line]) => line));
 }
+// Incremental measurement for compressContextItems: `rendered + "\n\n" + candidate` is measured in
+// O(1) from running stats and code-point prefix sums instead of re-joining and re-measuring all
+// rendered text on every binary-search step. Results are identical to full re-measurement.
+const WS = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff]);
+const isWs = (cp) => WS.has(cp) || (cp >= 0x2000 && cp <= 0x200a);
+const utf8Len = (cp) => (cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4);
+const EMPTY = Object.freeze({ b: 0, u: 0, nl: 0, r: 0, cp: 0, empty: true, fw: false, lw: false });
+
+function ofStr(s) {
+  if (!s) return EMPTY;
+  let b = 0, u = 0, nl = 0, r = 0, count = 0, fw = false, prev = true, first = true;
+  for (const ch of s) {
+    const cp = ch.codePointAt(0);
+    const ws = isWs(cp);
+    if (first) { fw = ws; first = false; }
+    b += utf8Len(cp); u += ch.length; count += 1; if (cp === 10) nl += 1;
+    if (!ws && prev) r += 1;
+    prev = ws;
+  }
+  return { b, u, nl, r, cp: count, empty: false, fw, lw: prev };
+}
+function cat(a, z) {
+  if (a.empty) return z;
+  if (z.empty) return a;
+  return { b: a.b + z.b, u: a.u + z.u, nl: a.nl + z.nl, r: a.r + z.r - (!a.lw && !z.fw ? 1 : 0), empty: false, fw: a.fw, lw: z.lw };
+}
+const measure = (s) => (s.empty ? { bytes: 0, tokens: 0, lines: 0 } : { bytes: s.b, tokens: Math.max(s.r, Math.ceil(s.u / 4)), lines: s.nl + 1 });
+
+function prefix(chars) {
+  const n = chars.length;
+  const ws = new Uint8Array(n), pb = new Float64Array(n + 1), pu = new Float64Array(n + 1), pn = new Float64Array(n + 1), pr = new Float64Array(n + 1);
+  for (let i = 0; i < n; i += 1) {
+    const cp = chars[i].codePointAt(0);
+    ws[i] = isWs(cp) ? 1 : 0;
+    pb[i + 1] = pb[i] + utf8Len(cp); pu[i + 1] = pu[i] + chars[i].length; pn[i + 1] = pn[i] + (cp === 10 ? 1 : 0);
+    pr[i + 1] = pr[i] + (!ws[i] && (i === 0 || ws[i - 1]) ? 1 : 0);
+  }
+  return {
+    head(k) { return k === 0 ? EMPTY : { b: pb[k], u: pu[k], nl: pn[k], r: pr[k], empty: false, fw: ws[0] === 1, lw: ws[k - 1] === 1 }; },
+    tail(t) {
+      if (t === 0) return EMPTY;
+      const s = n - t, carry = s > 0 && !ws[s] && !ws[s - 1] ? 1 : 0;
+      return { b: pb[n] - pb[s], u: pu[n] - pu[s], nl: pn[n] - pn[s], r: pr[n] - pr[s] + carry, empty: false, fw: ws[s] === 1, lw: ws[n - 1] === 1 };
+    },
+  };
+}
+const SEP = ofStr('\n\n');
+
 export function compressContextItems(items, budget = {}, { allowPartial = true } = {}) {
   const limits = {};
   for (const [key, fallback] of Object.entries(DEFAULT_CONTEXT_BUDGET)) {
@@ -25,31 +73,36 @@ export function compressContextItems(items, budget = {}, { allowPartial = true }
   if (!Array.isArray(items) || items.some((item) => !item || typeof item.id !== 'string' || !item.id || typeof item.text !== 'string')) throw new Error('Context items require a non-empty id and text string');
   const admitted = [], truncated = [], omitted = [];
   const preservedReferences = new Set();
-  let rendered = '';
-  const measure = (text) => ({ bytes: estimateBytes(text), tokens: estimateTokens(text), lines: text ? text.split('\n').length : 0 });
-  const fits = (text) => { const size = measure((admitted.length ? `${rendered}\n\n` : '') + text); return size.bytes <= limits.maxBytes && size.tokens <= limits.maxTokens && size.lines <= limits.maxLines; };
+  let rendered = EMPTY;
+  const fits = (cand) => { const size = measure(admitted.length ? cat(cat(rendered, SEP), cand) : cand); return size.bytes <= limits.maxBytes && size.tokens <= limits.maxTokens && size.lines <= limits.maxLines; };
   for (const item of [...items].sort((a, b) => (b.priority || 0) - (a.priority || 0))) {
-    let text = item.text, status = 'FULL';
-    if (!fits(text)) {
-      if (!allowPartial) {
-        omitted.push({ id: item.id, originalBytes: estimateBytes(text), references: item.references || [] });
+    const orig = ofStr(item.text);
+    let text = item.text, textStats = orig, status = 'FULL';
+    if (!fits(orig)) {
+      if (!allowPartial) { omitted.push({ id: item.id, originalBytes: orig.b, references: item.references || [] }); continue; }
+      // Size is monotone non-decreasing in `keep` (each kept character adds at least as much as
+      // the marker's digit count can shrink, and the newline-delimited marker never merges word
+      // runs), so when the bare marker does not fit, no truncation fits: omit without slicing.
+      if (!item.text || !fits(ofStr(`\n<!-- AFYX-TRUNCATED: ${orig.cp} characters omitted -->\n`))) {
+        omitted.push({ id: item.id, originalBytes: orig.b, references: item.references || [] });
         continue;
       }
-      const chars = Array.from(text);
+      const chars = Array.from(item.text);
+      const p = prefix(chars);
       let low = 0, high = chars.length - 1, selected = null;
-      // Slice code points so UTF-8 never contains a split surrogate.
       while (low <= high) {
         const keep = Math.floor((low + high) / 2), head = Math.ceil(keep / 2), tail = Math.floor(keep / 2);
-        const candidate = chars.slice(0, head).join('') + `\n<!-- AFYX-TRUNCATED: ${chars.length - keep} characters omitted -->\n` + (tail ? chars.slice(-tail).join('') : '');
-        if (fits(candidate)) { selected = candidate; low = keep + 1; } else high = keep - 1;
+        const cand = cat(cat(p.head(head), ofStr(`\n<!-- AFYX-TRUNCATED: ${chars.length - keep} characters omitted -->\n`)), p.tail(tail));
+        if (fits(cand)) { selected = { head, tail, keep, cand }; low = keep + 1; } else high = keep - 1;
       }
-      if (selected === null) { omitted.push({ id: item.id, originalBytes: estimateBytes(item.text), references: item.references || [] }); continue; }
-      text = selected; status = 'PARTIAL'; truncated.push(item.id);
+      if (selected === null) { omitted.push({ id: item.id, originalBytes: orig.b, references: item.references || [] }); continue; }
+      text = chars.slice(0, selected.head).join('') + `\n<!-- AFYX-TRUNCATED: ${chars.length - selected.keep} characters omitted -->\n` + (selected.tail ? chars.slice(-selected.tail).join('') : '');
+      textStats = selected.cand; status = 'PARTIAL'; truncated.push(item.id);
     }
     const references = Array.isArray(item.references) ? [...new Set(item.references.filter((ref) => typeof ref === 'string'))] : [];
-    admitted.push({ id: item.id, text, status, references, originalBytes: estimateBytes(item.text), originalTokens: estimateTokens(item.text), ...(status === 'PARTIAL' ? { compressedBytes: estimateBytes(text) } : {}) });
+    admitted.push({ id: item.id, text, status, references, originalBytes: orig.b, originalTokens: measure(orig).tokens, ...(status === 'PARTIAL' ? { compressedBytes: textStats.b } : {}) });
     for (const reference of references) preservedReferences.add(reference);
-    rendered += (admitted.length > 1 ? '\n\n' : '') + text;
+    rendered = admitted.length > 1 ? cat(cat(rendered, SEP), textStats) : cat(rendered, textStats);
   }
   const size = measure(rendered);
   return { contract: 'afyx-context-budget-v1', budget: limits,
@@ -60,21 +113,13 @@ export function compressContextItems(items, budget = {}, { allowPartial = true }
 function sliceUtf8Safe(text, maxBytes) {
   if (maxBytes <= 0 || !text) return '';
   if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
-  const chars = Array.from(text);
-  let low = 0;
-  let high = chars.length;
-  let best = '';
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2);
-    const candidate = chars.slice(0, mid).join('');
-    if (Buffer.byteLength(candidate, 'utf8') <= maxBytes) {
-      best = candidate;
-      low = mid + 1;
-    } else {
-      high = mid - 1;
-    }
+  let bytes = 0, end = 0;
+  for (const ch of text) {
+    const n = utf8Len(ch.codePointAt(0));
+    if (bytes + n > maxBytes) break;
+    bytes += n; end += ch.length;
   }
-  return best;
+  return text.slice(0, end);
 }
 
 /**

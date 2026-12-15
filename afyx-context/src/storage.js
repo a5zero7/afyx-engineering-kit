@@ -347,36 +347,78 @@ export class ContextStore {
     return result;
   }
 
+  /**
+   * One exclusive transaction for a reduction: `snapshot()` reads known-active and retired
+   * digests once, `persist(segments)` stores reference-eligible originals, and bounded
+   * collection runs in the same lock after a persist. Replaces three to four separate lock
+   * cycles per reduce with one.
+   */
+  reductionTransaction(action) {
+    if (typeof action !== 'function') throw new AceError('INVALID_INPUT', 'reduction action must be a function');
+    return this.withExclusiveAccess(() => {
+      let view = null;
+      let persisted = false;
+      const snapshot = () => {
+        if (view) return view;
+        const session = this.#readSession();
+        const now = this.clock();
+        const known = new Set(session.content.filter((digest) => (session.expiresAt?.[digest] ?? Infinity) > now));
+        const retired = new Set();
+        for (const [digest, firstSeen] of Object.entries(session.firstSeenAt ?? {})) {
+          if (firstSeen + this.maxLifetimeMs <= now) retired.add(digest);
+        }
+        view = { known, retired };
+        return view;
+      };
+      const persist = (segments) => { persisted = true; return this.#persist(segments); };
+      const result = action({ snapshot, persist });
+      if (persisted && !this.#collecting) {
+        this.#collecting = true;
+        try {
+          this.#collectWithinLock();
+        } catch (error) {
+          this.lastCollection = { error: error instanceof AceError ? error.code : 'GC_METADATA_IO_ERROR', removed: 0 };
+        } finally {
+          this.#collecting = false;
+        }
+      }
+      return result;
+    });
+  }
+
   #runBoundedCollection() {
     if (this.#collecting) return;
     this.#collecting = true;
     try {
-      this.withExclusiveAccess(() => {
-        const file = path.join(this.stateDir, 'state.json');
-        const manifest = this.#readJson(file, 'INVALID_STATE', MAX_STATE_METADATA_BYTES);
-        if (manifest.format !== STATE_FORMAT || manifest.ownerHash !== this.ownerHash) throw new AceError('FOREIGN_STATE', 'ACE state receipt is unverified');
-        const now = this.clock();
-        // A recorded time in the future (clock moved backwards, or a skewed writer) must
-        // not suppress collection until real time catches up.
-        const last = manifest.gc?.timestampMs;
-        if (Number.isSafeInteger(last) && last <= now && now - last < this.gcMinIntervalMs) return;
-        const started = { status: 'RUNNING', timestampMs: now };
-        atomicJson(file, { ...manifest, gc: started }, MAX_STATE_METADATA_BYTES);
-        try {
-          this.lastCollection = this.#collectExpired(16);
-          manifest.gc = { ...started, status: 'PASS', ...this.lastCollection };
-        } catch (error) {
-          const code = error instanceof AceError ? error.code : 'GC_IO_ERROR';
-          this.lastCollection = { error: code, removed: 0 };
-          manifest.gc = { ...started, status: 'FAIL', code };
-        }
-        atomicJson(file, manifest, MAX_STATE_METADATA_BYTES);
-      });
+      this.withExclusiveAccess(() => this.#collectWithinLock());
     } catch (error) {
       this.lastCollection = { error: error instanceof AceError ? error.code : 'GC_METADATA_IO_ERROR', removed: 0 };
     } finally {
       this.#collecting = false;
     }
+  }
+
+  // Must run while holding the coordinator lock.
+  #collectWithinLock() {
+    const file = path.join(this.stateDir, 'state.json');
+    const manifest = this.#readJson(file, 'INVALID_STATE', MAX_STATE_METADATA_BYTES);
+    if (manifest.format !== STATE_FORMAT || manifest.ownerHash !== this.ownerHash) throw new AceError('FOREIGN_STATE', 'ACE state receipt is unverified');
+    const now = this.clock();
+    // A recorded time in the future (clock moved backwards, or a skewed writer) must
+    // not suppress collection until real time catches up.
+    const last = manifest.gc?.timestampMs;
+    if (Number.isSafeInteger(last) && last <= now && now - last < this.gcMinIntervalMs) return;
+    const started = { status: 'RUNNING', timestampMs: now };
+    atomicJson(file, { ...manifest, gc: started }, MAX_STATE_METADATA_BYTES);
+    try {
+      this.lastCollection = this.#collectExpired(16);
+      manifest.gc = { ...started, status: 'PASS', ...this.lastCollection };
+    } catch (error) {
+      const code = error instanceof AceError ? error.code : 'GC_IO_ERROR';
+      this.lastCollection = { error: code, removed: 0 };
+      manifest.gc = { ...started, status: 'FAIL', code };
+    }
+    atomicJson(file, manifest, MAX_STATE_METADATA_BYTES);
   }
 
   #persist(segments) {
@@ -485,7 +527,11 @@ export class ContextStore {
   }
 
   reference(content) {
-    return `ace:v1:${this.ownerHash.slice(0, 16)}:${this.sessionHash.slice(0, 16)}:${sha256(content)}`;
+    return this.referenceForDigest(sha256(content));
+  }
+
+  referenceForDigest(digest) {
+    return `ace:v1:${this.ownerHash.slice(0, 16)}:${this.sessionHash.slice(0, 16)}:${digest}`;
   }
 
   retrieve(reference) {

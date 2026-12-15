@@ -7,6 +7,12 @@ import { ContextStore, readCollectionStatus, sha256 } from '../src/storage.js';
 import { AfyxContextEngine } from '../src/engine.js';
 import { CliCompactor } from '../src/cli-compactor.js';
 
+// reduce() persists inside one reduction transaction; simulate persist outcomes at that seam.
+function stubReductionPersist(store, fake) {
+  const original = store.reductionTransaction.bind(store);
+  store.reductionTransaction = (action) => original(({ snapshot, persist }) => action({ snapshot, persist: (segs) => fake(segs, persist) }));
+}
+
 test('B3: absolute expiry, no-op persistence, and shared bounded collection use an injected clock', () => {
   const stateDir = mkdtempSync(join(tmpdir(), 'afyx-v135-retention-'));
   try {
@@ -138,11 +144,10 @@ test('F-06: ContextStore#persist returns skippedExpiredDigests atomically and en
       stateDir, ownerId: 'owner-1', sessionId: 'sess-f06-eng',
       contentTtlMs: 200, maxLifetimeMs: 300, gcMinIntervalMs: 40, clock: () => now,
     });
-    const origPersist = engine.store.persist.bind(engine.store);
-    engine.store.persist = (segs) => {
-      const res = origPersist(segs);
+    stubReductionPersist(engine.store, (segs, persist) => {
+      persist(segs);
       return { persisted: [], skippedExpiredDigests: [sha256(text)] };
-    };
+    });
     const out = engine.reduce({
       segments: [
         { id: 'a1', provenance: { source: 'test' }, content: text },
@@ -165,7 +170,7 @@ test('AFYX-400: engine re-checks budgetChars after expanding skippedExpiredDiges
     const engine = new AfyxContextEngine({
       stateDir, ownerId: 'owner-1', sessionId: 'sess-afyx400-budget',
     });
-    engine.store.persist = () => ({ persisted: [], skippedExpiredDigests: [sha256(longText)] });
+    stubReductionPersist(engine.store, () => ({ persisted: [], skippedExpiredDigests: [sha256(longText)] }));
     const out = engine.reduce({
       segments: [
         { id: 'b1', provenance: { source: 'test' }, content: longText },

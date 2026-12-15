@@ -19,8 +19,8 @@
     {
       "path": "afyx-context/src/budget.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "052dcb0625edf31ed06fa5dce8b6969a84a855a180dd9779e65e8db399608fab",
-      "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
+      "reviewedSha256": "3e049c0de016e319a3d727afbbf6c4ab8af44e01232d563a2b0502f8c5b834e2",
+      "evidence": "TP03 Fase A: optimasi algoritmik ACE (satu transaksi lock per reduce, suffix-sum O(n), satu digest per segmen, compressContextItems inkremental) dan request null menjadi INVALID_INPUT; paritas byte vs 87a6a8e pada korpus TP02."
     },
     {
       "path": "afyx-context/src/cli-compactor.js",
@@ -73,8 +73,8 @@
     {
       "path": "afyx-context/src/engine.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b84ba97248a7ccd0a08fec991532199bea8540b0598d65ac4cebc3b00bcf5a79",
-      "evidence": "TP02: klasifikasi proteksi konservatif memakai kebijakan rahasia bersama serta sinyal bentuk diagnostik/otorisasi yang dibatasi; authored from AFYX functional requirements, tanpa impor kode pihak ketiga."
+      "reviewedSha256": "db1ab9ac66ff3c80e402db97e781a7007e7abda64cbcff6951e5de2ab0d28831",
+      "evidence": "TP03 Fase A: optimasi algoritmik ACE (satu transaksi lock per reduce, suffix-sum O(n), satu digest per segmen, compressContextItems inkremental) dan request null menjadi INVALID_INPUT; paritas byte vs 87a6a8e pada korpus TP02."
     },
     {
       "path": "afyx-context/src/env-preflight.js",
@@ -169,8 +169,8 @@
     {
       "path": "afyx-context/src/storage.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c9757feeefb83977786793d2ba724bfa08d1da003f1099f08882668b904e766e",
-      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
+      "reviewedSha256": "a6d5525981010d1a150d3e5e308864e9a703568aea78ddc16e0466dc9098208e",
+      "evidence": "TP03 Fase A: optimasi algoritmik ACE (satu transaksi lock per reduce, suffix-sum O(n), satu digest per segmen, compressContextItems inkremental) dan request null menjadi INVALID_INPUT; paritas byte vs 87a6a8e pada korpus TP02."
     },
     {
       "path": "afyx-context/src/temp-artifacts.js",

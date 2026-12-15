@@ -89,7 +89,8 @@ function normalizeSegments(segments) {
       throw new AceError('INVALID_INPUT', `segments[${index}].provenance must be JSON-serializable`);
     }
     const classification = classifyContent(segment.content, segment.classification, provenance);
-    return { id, content: segment.content, classification, provenance };
+    // The digest is computed once per segment and reused for references, items and passthrough.
+    return { id, content: segment.content, classification, provenance, digest: sha256(segment.content) };
   });
 }
 
@@ -112,7 +113,7 @@ function passthrough(segments, reason, { includeItemContent = true } = {}) {
       id: segment.id,
       classification: segment.classification,
       disposition: 'original',
-      digest: sha256(segment.content),
+      digest: segment.digest,
       provenance: segment.provenance,
       ...(includeItemContent ? { content: segment.content } : {}),
     })),
@@ -132,7 +133,10 @@ function isReferenceEligible(segment, reference, { benefitAware = false } = {}) 
     < Buffer.byteLength(originalLine(segment), 'utf8');
 }
 
-function normalizeRequest({ segments, budgetChars = 32_000 } = {}) {
+function normalizeRequest(request = {}) {
+  // `null` is not a request object; reject it as invalid input instead of leaking a runtime TypeError.
+  if (request === null) throw new AceError('INVALID_INPUT', 'request must be an object');
+  const { segments, budgetChars = 32_000 } = request;
   const normalized = normalizeSegments(segments);
   if (!Number.isSafeInteger(budgetChars) || budgetChars < 1) {
     throw new AceError('INVALID_INPUT', 'budgetChars must be a positive safe integer');
@@ -157,9 +161,14 @@ export class AfyxContextEngine {
     try {
       const { normalized, budgetChars } = normalizeRequest(request);
 
-      const mandatoryChars = normalized
-        .filter((segment) => PRESERVED.has(segment.classification))
-        .reduce((total, segment) => total + originalLine(segment).length + 2, 0);
+      // reservedAfter[i] = characters still reserved for protected segments at index >= i (O(n) once,
+      // instead of re-filtering the remaining segments for every item).
+      const reservedAfter = new Array(normalized.length + 1).fill(0);
+      for (let i = normalized.length - 1; i >= 0; i -= 1) {
+        reservedAfter[i] = reservedAfter[i + 1]
+          + (PRESERVED.has(normalized[i].classification) ? originalLine(normalized[i]).length + 2 : 0);
+      }
+      const mandatoryChars = reservedAfter[0];
       if (mandatoryChars > budgetChars) {
         const out = passthrough(normalized, 'protected-content-exceeds-budget', { includeItemContent: !benefitAware });
         if (tracing) {
@@ -181,34 +190,114 @@ export class AfyxContextEngine {
         return out;
       }
 
-      // Inspect known active digests read-only first; persist only reference-eligible
-      // normal segments after confirming we will not fall back to passthrough.
-      const knownBefore = this.store.knownActiveDigests();
-      // Content past its absolute retention lifetime is never stored again, so it must
-      // stay inline: a reference to it would be unresolvable the moment it is issued.
-      const retired = this.store.retiredDigests();
-      const seen = new Set();
-      const rendered = [];
-      const items = [];
-      const eligibleToPersist = [];
-      let used = 0;
-      for (const segment of normalized) {
-        const digest = sha256(segment.content);
-        const candidateRef = canPersistSegment(segment) && !retired.has(digest) ? this.store.reference(segment.content) : undefined;
-        const eligible = isReferenceEligible(segment, candidateRef, { benefitAware });
-        const reference = eligible ? candidateRef : undefined;
-        const original = originalLine(segment);
-        const repeated = seen.has(digest) || knownBefore.has(digest);
-        const refReason = repeated ? 'repeated' : 'budgeted';
-        const reduced = reference ? referenceLine(segment, reference, refReason) : original;
-        const separator = rendered.length === 0 ? 0 : 2;
-        const reservedLater = normalized.slice(items.length + 1)
-          .filter((candidate) => PRESERVED.has(candidate.classification))
-          .reduce((total, candidate) => total + originalLine(candidate).length + 2, 0);
-        const mayReference = eligible && reduced.length < original.length;
-        const chooseReference = mayReference && (repeated || used + separator + original.length + reservedLater > budgetChars);
-        const selected = chooseReference ? reduced : original;
-        if (used + separator + selected.length + reservedLater > budgetChars) {
+      // One coordinator lock covers snapshot, persistence and bounded collection.
+      return this.store.reductionTransaction(({ snapshot, persist }) => {
+        // Inspect known active digests read-only first; persist only reference-eligible
+        // normal segments after confirming we will not fall back to passthrough.
+        const knownBefore = snapshot().known;
+        // Content past its absolute retention lifetime is never stored again, so it must
+        // stay inline: a reference to it would be unresolvable the moment it is issued.
+        const retired = snapshot().retired;
+        const seen = new Set();
+        const rendered = [];
+        const items = [];
+        const eligibleToPersist = [];
+        let used = 0;
+        for (const segment of normalized) {
+          const { digest } = segment;
+          const candidateRef = canPersistSegment(segment) && !retired.has(digest) ? this.store.referenceForDigest(digest) : undefined;
+          const eligible = isReferenceEligible(segment, candidateRef, { benefitAware });
+          const reference = eligible ? candidateRef : undefined;
+          const original = originalLine(segment);
+          const repeated = seen.has(digest) || knownBefore.has(digest);
+          const refReason = repeated ? 'repeated' : 'budgeted';
+          const reduced = reference ? referenceLine(segment, reference, refReason) : original;
+          const separator = rendered.length === 0 ? 0 : 2;
+          const reservedLater = reservedAfter[items.length + 1];
+          const mayReference = eligible && reduced.length < original.length;
+          const chooseReference = mayReference && (repeated || used + separator + original.length + reservedLater > budgetChars);
+          const selected = chooseReference ? reduced : original;
+          if (used + separator + selected.length + reservedLater > budgetChars) {
+            const out = passthrough(normalized, 'safe-budget-fallback', { includeItemContent: !benefitAware });
+            if (tracing) {
+              const origBytes = Buffer.byteLength(out.renderedContext, 'utf8');
+              const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
+              const dur = performance.now() - startMs;
+              recordInvocationTrace({
+                component: 'afyx-context',
+                operation: 'reduce',
+                status: 'success',
+                durationMs: dur,
+                inputBytes: origBytes,
+                outputBytes: origBytes,
+                payloadBytes: payBytes,
+                cache: 'bypass',
+                aceCost: { retrievedBytes: 0, originalBytes: origBytes, renderedBytes: origBytes, savedBytes: 0, durationMs: dur },
+              });
+            }
+            return out;
+          }
+          if (benefitAware ? chooseReference : eligible) eligibleToPersist.push(segment);
+          const emitReference = benefitAware ? chooseReference : eligible;
+          rendered.push(selected);
+          used += separator + selected.length;
+          items.push({
+            id: segment.id,
+            classification: segment.classification,
+            disposition: chooseReference ? 'reference' : 'original',
+            digest,
+            ...(emitReference && reference ? { reference } : {}),
+            provenance: segment.provenance,
+            ...(chooseReference ? { reason: refReason } : (benefitAware ? {} : { content: segment.content })),
+          });
+          seen.add(digest);
+        }
+
+        if (benefitAware && eligibleToPersist.length === 0) {
+          const out = passthrough(normalized, 'no-net-reduction', { includeItemContent: false });
+          if (tracing) {
+            const origBytes = Buffer.byteLength(out.renderedContext, 'utf8');
+            const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
+            const dur = performance.now() - startMs;
+            recordInvocationTrace({
+              component: 'afyx-context',
+              operation: 'reduce',
+              status: 'success',
+              durationMs: dur,
+              inputBytes: origBytes,
+              outputBytes: origBytes,
+              payloadBytes: payBytes,
+              cache: 'bypass',
+              aceCost: { retrievedBytes: 0, originalBytes: origBytes, renderedBytes: origBytes, savedBytes: 0, durationMs: dur },
+            });
+          }
+          return out;
+        }
+
+        if (eligibleToPersist.length > 0) {
+          const { skippedExpiredDigests = [] } = persist(eligibleToPersist) ?? {};
+          if (skippedExpiredDigests.length > 0) {
+            const skippedSet = new Set(skippedExpiredDigests);
+            for (let i = 0; i < items.length; i++) {
+              if (items[i].disposition === 'reference' && skippedSet.has(items[i].digest)) {
+                const original = originalLine(normalized[i]);
+                rendered[i] = original;
+                items[i] = {
+                  id: normalized[i].id,
+                  classification: normalized[i].classification,
+                  disposition: 'original',
+                  digest: items[i].digest,
+                  provenance: normalized[i].provenance,
+                  ...(benefitAware ? {} : { content: normalized[i].content }),
+                };
+              }
+            }
+          }
+        }
+
+        const rawContext = normalized.map(originalLine).join('\n\n');
+        const renderedContext = rendered.join('\n\n');
+        if (renderedContext.length > budgetChars) {
           const out = passthrough(normalized, 'safe-budget-fallback', { includeItemContent: !benefitAware });
           if (tracing) {
             const origBytes = Buffer.byteLength(out.renderedContext, 'utf8');
@@ -228,126 +317,47 @@ export class AfyxContextEngine {
           }
           return out;
         }
-        if (benefitAware ? chooseReference : eligible) eligibleToPersist.push(segment);
-        const emitReference = benefitAware ? chooseReference : eligible;
-        rendered.push(selected);
-        used += separator + selected.length;
-        items.push({
-          id: segment.id,
-          classification: segment.classification,
-          disposition: chooseReference ? 'reference' : 'original',
-          digest,
-          ...(emitReference && reference ? { reference } : {}),
-          provenance: segment.provenance,
-          ...(chooseReference ? { reason: refReason } : (benefitAware ? {} : { content: segment.content })),
-        });
-        seen.add(digest);
-      }
-
-      if (benefitAware && eligibleToPersist.length === 0) {
-        const out = passthrough(normalized, 'no-net-reduction', { includeItemContent: false });
-        if (tracing) {
-          const origBytes = Buffer.byteLength(out.renderedContext, 'utf8');
-          const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
-          const dur = performance.now() - startMs;
-          recordInvocationTrace({
-            component: 'afyx-context',
-            operation: 'reduce',
-            status: 'success',
-            durationMs: dur,
-            inputBytes: origBytes,
-            outputBytes: origBytes,
-            payloadBytes: payBytes,
-            cache: 'bypass',
-            aceCost: { retrievedBytes: 0, originalBytes: origBytes, renderedBytes: origBytes, savedBytes: 0, durationMs: dur },
-          });
-        }
-        return out;
-      }
-
-      if (eligibleToPersist.length > 0) {
-        const { skippedExpiredDigests = [] } = this.store.persist(eligibleToPersist) ?? {};
-        if (skippedExpiredDigests.length > 0) {
-          const skippedSet = new Set(skippedExpiredDigests);
-          for (let i = 0; i < items.length; i++) {
-            if (items[i].disposition === 'reference' && skippedSet.has(items[i].digest)) {
-              const original = originalLine(normalized[i]);
-              rendered[i] = original;
-              items[i] = {
-                id: normalized[i].id,
-                classification: normalized[i].classification,
-                disposition: 'original',
-                digest: items[i].digest,
-                provenance: normalized[i].provenance,
-                ...(benefitAware ? {} : { content: normalized[i].content }),
-              };
-            }
-          }
-        }
-      }
-
-      const rawContext = normalized.map(originalLine).join('\n\n');
-      const renderedContext = rendered.join('\n\n');
-      if (renderedContext.length > budgetChars) {
-        const out = passthrough(normalized, 'safe-budget-fallback', { includeItemContent: !benefitAware });
-        if (tracing) {
-          const origBytes = Buffer.byteLength(out.renderedContext, 'utf8');
-          const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
-          const dur = performance.now() - startMs;
-          recordInvocationTrace({
-            component: 'afyx-context',
-            operation: 'reduce',
-            status: 'success',
-            durationMs: dur,
-            inputBytes: origBytes,
-            outputBytes: origBytes,
-            payloadBytes: payBytes,
-            cache: 'bypass',
-            aceCost: { retrievedBytes: 0, originalBytes: origBytes, renderedBytes: origBytes, savedBytes: 0, durationMs: dur },
-          });
-        }
-        return out;
-      }
-      const out = {
-        contract: 'ace.result/v1',
-        mode: 'optimized',
-        renderedContext,
-        items,
-        metrics: {
-          rawChars: rawContext.length,
-          outputChars: renderedContext.length,
-          savedChars: rawContext.length - renderedContext.length,
-          reductionRatio: rawContext.length === 0 ? 0 : (rawContext.length - renderedContext.length) / rawContext.length,
-        },
-      };
-      if (tracing) {
-        const dur = performance.now() - startMs;
-        const origBytes = Buffer.byteLength(rawContext, 'utf8');
-        const rendBytes = Buffer.byteLength(renderedContext, 'utf8');
-        const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
-        const repeatedRefs = items.filter((i) => i.disposition === 'reference' && i.reason === 'repeated').length;
-        const budgetedRefs = items.filter((i) => i.disposition === 'reference' && i.reason === 'budgeted').length;
-        const cacheState = repeatedRefs > 0 && budgetedRefs === 0 ? 'hit'
-          : (repeatedRefs > 0 ? 'partial' : 'miss');
-        recordInvocationTrace({
-          component: 'afyx-context',
-          operation: 'reduce',
-          status: 'success',
-          durationMs: dur,
-          inputBytes: origBytes,
-          outputBytes: rendBytes,
-          payloadBytes: payBytes,
-          cache: cacheState,
-          aceCost: {
-            retrievedBytes: 0,
-            originalBytes: origBytes,
-            renderedBytes: rendBytes,
-            savedBytes: origBytes - rendBytes,
-            durationMs: dur,
+        const out = {
+          contract: 'ace.result/v1',
+          mode: 'optimized',
+          renderedContext,
+          items,
+          metrics: {
+            rawChars: rawContext.length,
+            outputChars: renderedContext.length,
+            savedChars: rawContext.length - renderedContext.length,
+            reductionRatio: rawContext.length === 0 ? 0 : (rawContext.length - renderedContext.length) / rawContext.length,
           },
-        });
-      }
-      return out;
+        };
+        if (tracing) {
+          const dur = performance.now() - startMs;
+          const origBytes = Buffer.byteLength(rawContext, 'utf8');
+          const rendBytes = Buffer.byteLength(renderedContext, 'utf8');
+          const payBytes = Buffer.byteLength(JSON.stringify(out), 'utf8');
+          const repeatedRefs = items.filter((i) => i.disposition === 'reference' && i.reason === 'repeated').length;
+          const budgetedRefs = items.filter((i) => i.disposition === 'reference' && i.reason === 'budgeted').length;
+          const cacheState = repeatedRefs > 0 && budgetedRefs === 0 ? 'hit'
+            : (repeatedRefs > 0 ? 'partial' : 'miss');
+          recordInvocationTrace({
+            component: 'afyx-context',
+            operation: 'reduce',
+            status: 'success',
+            durationMs: dur,
+            inputBytes: origBytes,
+            outputBytes: rendBytes,
+            payloadBytes: payBytes,
+            cache: cacheState,
+            aceCost: {
+              retrievedBytes: 0,
+              originalBytes: origBytes,
+              renderedBytes: rendBytes,
+              savedBytes: origBytes - rendBytes,
+              durationMs: dur,
+            },
+          });
+        }
+        return out;
+      });
     } catch (err) {
       if (tracing) {
         recordInvocationTrace({
