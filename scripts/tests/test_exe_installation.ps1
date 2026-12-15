@@ -95,6 +95,13 @@ my_custom_env = "production"
         (Get-FileHash -LiteralPath $sourceLicense -Algorithm SHA256).Hash) {
         throw "Embedded kit LICENSE is missing or differs from the repository LICENSE."
     }
+    # Every root script reads its version from package.json at startup.
+    $payloadPackage = Join-Path $extractedPayload 'package.json'
+    if (-not (Test-Path -LiteralPath $payloadPackage -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $payloadPackage -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath (Join-Path $repoRoot 'package.json') -Algorithm SHA256).Hash) {
+        throw "Embedded kit package.json is missing or differs from the repository package.json."
+    }
     foreach ($skill in @('efficient-coding', 'odoo-engineering', 'afyx-engineering-expert', 'afyx-ui-architect', 'afyx-forge', 'afyx-context')) {
         $sourceSkill = Join-Path $repoRoot "skills\\$skill\\SKILL.md"
         if (-not (Test-Path -LiteralPath $sourceSkill -PathType Leaf)) { continue }
