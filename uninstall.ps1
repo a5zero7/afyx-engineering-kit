@@ -40,7 +40,7 @@ if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Cl
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 
 $kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version
-Write-Host "Afyx Engineering Kit v$kitPkgVersion — Windows uninstaller (PowerShell)"
+Write-Host "AFYX Engineering Kit v$kitPkgVersion — Windows uninstaller (PowerShell)"
 if ($All) {
     $RemoveProviderConfiguration = $true
     $RemoveUsageTracker = $true
@@ -74,7 +74,7 @@ $additionalSkillRoots = @($providerSkillRoots |
 
 # One component truth: scripts/components.json. Only Afyx-owned skills are removable.
 Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxComponents.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxSkillLifecycle.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxSkillLifecycle.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxTerminal.psm1') -Force
 $providerIds = @(Get-AfyxProviderRegistry | ForEach-Object { [string]$_.provider })
 $unknownProviders = @($Provider | Where-Object { $_ -notin $providerIds })
@@ -117,6 +117,7 @@ if ($PurgeBackups -and -not $WhatIfPreference -and -not $NonInteractive -and $en
     if (-not $PSCmdlet.ShouldContinue('Remove all completed, verified AFYX backups in scope?', 'Backup purge')) { return }
 }
 if ($PurgeBackups -or $PruneBackups) { Assert-AfyxBackupPurgeRoot }
+$plannedSkills = @($targets | Where-Object { Test-Path -LiteralPath $_.Target }).Count
 foreach ($entry in $targets) {
     Remove-AfyxSkillSafely -SkillsRoot $SkillsRoot -Component $entry.Component -Target $entry.Target -ExpectedOwner $entry.Owner -Confirm:$false -WhatIf:$WhatIfPreference
 }
@@ -124,6 +125,7 @@ foreach ($additionalRoot in $additionalSkillRoots) {
     foreach ($component in $contract | Where-Object { $_.type -eq 'skill' -and $_.ownership -eq 'afyx' }) {
         if ($SelectedComponent.Count -and [string]$component.id -notin $SelectedComponent) { continue }
         $target = Join-Path $additionalRoot ([string]$component.install_path)
+        if (Test-Path -LiteralPath $target) { $plannedSkills++ }
         Remove-AfyxSkillSafely -SkillsRoot $additionalRoot -Component ([string]$component.id) -Target $target -ExpectedOwner ([string]$component.ownership) -Confirm:$false -WhatIf:$WhatIfPreference
     }
 }
@@ -269,7 +271,8 @@ if ($RemoveAfyxForge) {
 if ($RemoveHostBridge) {
     $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
     if (-not $nodeCommand) { throw 'Node.js is required to remove the owned host bridge runtime.' }
-    if ($WhatIfPreference) { Write-Host "WhatIf: would remove owned host bridge runtime at $HostBridgeRuntimeRoot" }
+    if (-not (Test-Path -LiteralPath $HostBridgeRuntimeRoot)) { Write-Host 'Afyx Host Bridge: not installed' }
+    elseif ($WhatIfPreference) { Write-Host "WhatIf: would remove owned host bridge runtime at $HostBridgeRuntimeRoot" }
     else {
         & $nodeCommand.Source (Join-Path $PSScriptRoot 'scripts\afyx-host-bridge-lifecycle.mjs') `
             '--uninstall' '--runtime-root' $HostBridgeRuntimeRoot
@@ -303,6 +306,9 @@ $preservedDirs = @(@($graphRoot, $ContextRuntimeRoot, $ForgeRuntimeRoot, $backup
 if ($preservedDirs.Count -gt 0) {
     Write-Host "Preserved directories: $($preservedDirs -join ', ')"
     Write-Host 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups'
+}
+if ($WhatIfPreference) {
+    Write-Host "WhatIf complete: $plannedSkills installed skill(s) would be backed up and removed. Runtimes and provider entries are kept unless selected with --all or a --remove option. Nothing was changed."
 }
 Write-Host 'ACE user state, project indexes, external software, and unrelated Codex configuration were not changed.'
 if ($codexRemovalBlocked -or $providerRemovalBlocked) {

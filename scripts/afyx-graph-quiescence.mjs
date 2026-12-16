@@ -6,7 +6,8 @@ import { existsSync, realpathSync } from 'node:fs';
 // Launcher, daemon dan fallback resmi menjalankan entry JS yang sama.
 // Pemeriksaan dilakukan setelah runtime lama dipindahkan, sebelum publikasi.
 function commands() {
-  const opts = { encoding:'utf8', windowsHide:true, timeout:5000, maxBuffer:8*1024*1024 };
+  // Starting PowerShell with CIM takes 2-3 s on an idle machine and longer on a busy one.
+  const opts = { encoding:'utf8', windowsHide:true, timeout:30000, maxBuffer:8*1024*1024 };
   if (process.platform === 'win32') {
     const script = String.raw`
       $ErrorActionPreference='Stop'
@@ -38,10 +39,17 @@ export function assertQuiescent(root, rows = commands()) {
   }
 }
 
+/** Why the runtime may not be replaced. Every reason refuses; none is treated as proof of an idle runtime. */
+export function refusalReason(error) {
+  if (error?.message === 'writer') return 'a Graph process of this installation is still running';
+  if (error?.code === 'ETIMEDOUT') return 'the process list did not arrive in time';
+  return 'the process list could not be read completely';
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try { assertQuiescent(process.argv[2]); }
-  catch {
-    console.error('GRAPH_RESTART_REQUIRED: tutup host, daemon dan CLI Graph secara normal, periksa visibilitas proses lalu ulangi update.');
+  catch (error) {
+    console.error(`GRAPH_RESTART_REQUIRED: ${refusalReason(error)}. The runtime was not replaced. Close hosts, daemons and Graph CLI sessions normally, then run the update again.`);
     process.exitCode = 1;
   }
 }

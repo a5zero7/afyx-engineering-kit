@@ -240,6 +240,6 @@ if [[ -f "$historical_ws_mcp" ]]; then
 fi
 
 printf '\n'
-if ((failures > 0)); then printf 'NOT READY\n'; exit 1; fi
+if ((failures > 0)); then printf 'NOT READY\n%s\n' 'Next: resolve the [FAIL] items. To install the missing components, preview first: afyx-engineering-kit install --preset recommended --dry-run'; exit 1; fi
 if ((warnings > 0)); then printf 'READY (with warnings)\n'; exit 0; fi
 printf 'READY\n'

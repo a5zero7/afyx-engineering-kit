@@ -178,7 +178,7 @@ elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]];
   [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
 fi
 
-  printf 'Afyx Engineering Kit v%s — Linux/macOS installer (Bash)\n' "$kit_pkg_version"
+  printf 'AFYX Engineering Kit v%s — Linux/macOS installer (Bash)\n' "$kit_pkg_version"
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
 # One component truth: scripts/components.json, read through the shared library.

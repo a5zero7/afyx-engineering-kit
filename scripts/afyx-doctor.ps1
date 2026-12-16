@@ -259,7 +259,7 @@ if (Test-Path -LiteralPath $historicalWorkspaceMcp -PathType Leaf) {
 }
 
 Write-Host ''
-if ($script:Failures -gt 0) { Write-Host 'NOT READY'; exit 1 }
+if ($script:Failures -gt 0) { Write-Host 'NOT READY'; Write-Host 'Next: resolve the [FAIL] items. To install the missing components, preview first: afyx-engineering-kit install --preset recommended --dry-run'; exit 1 }
 if ($script:Warnings -gt 0) { Write-Host 'READY (with warnings)'; exit 0 }
 Write-Host 'READY'
 exit 0

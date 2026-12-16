@@ -11,6 +11,7 @@ remove_afyx_forge=false
 context_root="${AFYX_CONTEXT_RUNTIME_ROOT:-$HOME/.afyx/context}"
 forge_root="${AFYX_FORGE_RUNTIME_ROOT:-$HOME/.afyx/forge}"
 dry_run=false
+planned_skills=0
 non_interactive=false
 purge_backups=false
 prune_backups=false
@@ -28,7 +29,7 @@ claude_home="${CLAUDE_CONFIG_DIR:-${CLAUDE_HOME:-$HOME/.claude}}"
 claude_config_dir="${CLAUDE_CONFIG_DIR:-}"
 
 kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json" | head -n 1)"
-printf 'Afyx Engineering Kit v%s — Linux/macOS uninstaller (Bash)\n' "${kit_pkg_version:-UNKNOWN}"
+printf 'AFYX Engineering Kit v%s — Linux/macOS uninstaller (Bash)\n' "${kit_pkg_version:-UNKNOWN}"
 
 usage() {
   printf '%s\n' 'Usage: ./uninstall.sh [--skills-root PATH] [--context-runtime-root PATH] [--forge-runtime-root PATH] [--component AFYX-SKILL-ID] [--remove-provider-configuration] [--provider codex|antigravity|claude|claude-desktop[,..]] [--provider-scope global|workspace] [--workspace-root PATH] [--gemini-home PATH] [--claude-home PATH] [--claude-config-dir PATH] [--remove-afyx-graph] [--remove-afyx-context] [--remove-afyx-forge] [--all] [--purge-backups | --prune-backups] [--non-interactive] [--dry-run]'
@@ -159,7 +160,7 @@ for component_id in $(afyx_component_ids); do
       afyx_classify_skill "$target" "$component_id" "$ownership"
       case "$AFYX_OWNERSHIP_STATE" in
         NOT_INSTALLED) ;;
-        AFYX_OWNED_UNMODIFIED|EXTERNAL_UPSTREAM) printf '+ ownership-verified remove %q\n' "$target" ;;
+        AFYX_OWNED_UNMODIFIED|EXTERNAL_UPSTREAM) printf '+ ownership-verified remove %q\n' "$target"; planned_skills=$((planned_skills + 1)) ;;
         *) printf 'Refusing to remove %s because installed ownership is %s.\n' "$target" "$AFYX_OWNERSHIP_STATE" >&2; exit 1 ;;
       esac
     else
@@ -174,7 +175,7 @@ for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}
     target="$additional_root/$(afyx_component_field "$component_id" install_path)"
     if "$dry_run"; then
       afyx_classify_skill "$target" "$component_id" afyx
-      case "$AFYX_OWNERSHIP_STATE" in NOT_INSTALLED) ;; AFYX_OWNED_UNMODIFIED) printf '+ ownership-verified remove %q\n' "$target" ;; *) printf 'Refusing to remove %s because installed ownership is %s.\n' "$target" "$AFYX_OWNERSHIP_STATE" >&2; exit 1 ;; esac
+      case "$AFYX_OWNERSHIP_STATE" in NOT_INSTALLED) ;; AFYX_OWNED_UNMODIFIED) printf '+ ownership-verified remove %q\n' "$target"; planned_skills=$((planned_skills + 1)) ;; *) printf 'Refusing to remove %s because installed ownership is %s.\n' "$target" "$AFYX_OWNERSHIP_STATE" >&2; exit 1 ;; esac
     else (skills_root="$additional_root"; afyx_remove_skill "$component_id" "$target" afyx); fi
   done
 done
@@ -330,6 +331,9 @@ if [[ ",$provider_list," == *,claude,* && "$provider_scope" == global ]] && "$re
   node "$root/scripts/afyx-global-routing.mjs" --providers claude --claude-home "$claude_home" --apply --uninstall
 fi
 
+if "$dry_run"; then
+  printf 'Dry-run complete: %s installed skill(s) would be backed up and removed. Runtimes and provider entries are kept unless selected with --all or a --remove option. Nothing was changed.\n' "$planned_skills"
+fi
 printf 'ACE user state, project indexes, external software, and Codex configuration were not changed.\n'
 if "$codex_removal_blocked" || "$provider_removal_blocked"; then
   printf 'PARTIAL: some provider entries were blocked (%s); independent cleanup completed.\n' "${blocked_provider_details:-e.g. Codex CLI unavailable or Claude Desktop running}" >&2

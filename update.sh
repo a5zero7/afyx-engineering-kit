@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 kit_pkg_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json" | head -n 1)"
-printf 'Afyx Engineering Kit v%s — Linux/macOS updater (Bash)\n' "${kit_pkg_version:-UNKNOWN}"
+printf 'AFYX Engineering Kit v%s — Linux/macOS updater (Bash)\n' "${kit_pkg_version:-UNKNOWN}"
 skip_self_update=false
 dry_run=false
 offline=false

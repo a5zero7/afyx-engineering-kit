@@ -206,7 +206,7 @@ export function renderFrame({ stage = 0, providers = [], providerSummary, select
   }
   const screen = [
     paintLine('AFYX / ENGINEERING KIT', 'cyan', color, safeWidth),
-    paintLine(fit(`Unified Installer | ${runtime || `v${getPackageVersion()}`} | I choose my path.`, safeWidth), 'purple', color, safeWidth),
+    paintLine(fit(`Unified Installer | ${runtime || `v${getPackageVersion()}`} | Quality First. Efficiency by Design.`, safeWidth), 'purple', color, safeWidth),
     ...identity.map((line) => paintLine(line, 'muted', color, safeWidth)),
     stepLine,
     paintLine('─'.repeat(safeWidth), 'indigo', color, safeWidth),

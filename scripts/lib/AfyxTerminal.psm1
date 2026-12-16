@@ -105,7 +105,7 @@ function Show-AfyxBanner {
     $top = if ($Terminal.Ansi) { [string][char]0x256D + ([string][char]0x2500 * $width) + [char]0x256E } else { '+' + ('-' * $width) + '+' }
     $bottom = if ($Terminal.Ansi) { [string][char]0x2570 + ([string][char]0x2500 * $width) + [char]0x256F } else { '+' + ('-' * $width) + '+' }
     Write-Host (Get-AfyxStyledText -Text $top -Tone Primary -Terminal $Terminal)
-    $lines = @('  A F Y X  /  ENGINEERING KIT', "  $Subtitle", '  I choose my path, even in the unknown.')
+    $lines = @('  A F Y X  /  ENGINEERING KIT', "  $Subtitle", '  Quality First. Efficiency by Design.')
     foreach ($line in $lines) {
         foreach ($part in @(Format-AfyxWrappedText -Text $line -Width ($width - 2))) {
             $edge = if ($Terminal.Ansi) { [string][char]0x2502 } else { '|' }

@@ -9,7 +9,7 @@ const aliases = new Map([['efficient-coding','afyx-efficient-coding'], ['odoo-en
 const unique = values => Array.isArray(values) && new Set(values).size === values.length;
 const flags = ['skipProviderConfiguration', 'skipGraphMcp', 'portableWorkspace', 'skipGraphPathUpdate'];
 function requireValid(ok) {
-  if (!ok) throw Error('Preferensi instalasi tidak dapat diverifikasi. Jalankan install dengan pilihan eksplisit.');
+  if (!ok) throw Error('Installation preferences could not be verified. Run install with explicit choices.');
 }
 
 export function binding(root, scope, workspace) {
@@ -50,8 +50,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [, , mode, root, workspace, scope] = process.argv;
   try {
     console.log(mode === 'binding' ? binding(root, scope, workspace) : preferences(root, workspace).join('|'));
-  } catch {
-    console.error('AFYX_RECEIPT_UNVERIFIED: periksa root dan workspace atau jalankan install dengan preferensi eksplisit.');
+  } catch (error) {
+    console.error(error?.code === 'ENOENT'
+      ? 'AFYX_RECEIPT_UNVERIFIED: no installation receipt was found, so there is nothing to update. Nothing was changed. Run "afyx-engineering-kit install" first.'
+      : 'AFYX_RECEIPT_UNVERIFIED: the installation receipt does not match this root and workspace. Nothing was changed. Check both paths, or run "afyx-engineering-kit install" with explicit choices.');
     process.exitCode = 2;
   }
 }

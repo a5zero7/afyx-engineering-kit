@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { assertQuiescent } from '../afyx-graph-quiescence.mjs';
+import { assertQuiescent, refusalReason } from '../afyx-graph-quiescence.mjs';
 
 test('Graph menolak inventaris kosong dan jalur ambigu', () => {
   const root = resolve('fixture');
@@ -21,7 +21,7 @@ test('Proses lama masih bisa menulis setelah pemindahan, aktivasi harus menunggu
   const entry = join(bin,'afyx-graph.js');
   writeFileSync(entry,"process.send('ready');process.once('message',()=>{require('node:fs').writeFileSync('sidecar','legacy');process.disconnect()})");
   const child = spawn(process.execPath,[entry,'serve','--mcp'],{cwd:dir,stdio:['ignore','ignore','inherit','ipc']});
-  const check = () => spawnSync(process.execPath,['scripts/afyx-graph-quiescence.mjs',root],{encoding:'utf8',timeout:10000});
+  const check = () => spawnSync(process.execPath,['scripts/afyx-graph-quiescence.mjs',root],{encoding:'utf8',timeout:40000});
   try {
     await once(child,'message');
     renameSync(root,backup);
@@ -38,4 +38,11 @@ test('Proses lama masih bisa menulis setelah pemindahan, aktivasi harus menunggu
     if (child.connected) child.disconnect();
     rmSync(dir,{recursive:true,force:true});
   }
+});
+
+test('Penolakan menyebut sebabnya dan tidak pernah dianggap aman', () => {
+  assert.match(refusalReason(Error('writer')), /still running/);
+  assert.match(refusalReason(Object.assign(Error('spawnSync'), { code:'ETIMEDOUT' })), /in time/);
+  assert.match(refusalReason(Error('inventory')), /could not be read/);
+  assert.match(refusalReason(undefined), /could not be read/);
 });

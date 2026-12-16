@@ -187,6 +187,7 @@ function Update-VSCodeTaskDocument {
 }
 
 if ($Uninstall) {
+    $trackerPresent = @($runtimeFiles | Where-Object { Test-Path -LiteralPath (Join-Path $toolsRoot $_) -PathType Leaf }).Count -gt 0
     Update-HooksDocument -Remove
     if (-not $SkipVSCodeTask) { Update-VSCodeTaskDocument -Remove }
     foreach ($file in $runtimeFiles) {
@@ -195,7 +196,8 @@ if ($Uninstall) {
             Remove-Item -LiteralPath $target -Force
         }
     }
-    Write-Host 'Codex Usage Tracking: removed (unrelated hooks and tasks preserved)'
+    $trackerOutcome = if (-not $trackerPresent) { 'not installed' } elseif ($WhatIfPreference) { 'would be removed' } else { 'removed' }
+    Write-Host "Codex Usage Tracking: $trackerOutcome (unrelated hooks and tasks preserved)"
     return
 }
 

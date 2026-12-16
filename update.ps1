@@ -34,7 +34,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version
-Write-Host "Afyx Engineering Kit v$kitPkgVersion — Windows updater (PowerShell)"
+Write-Host "AFYX Engineering Kit v$kitPkgVersion — Windows updater (PowerShell)"
 $installer = Join-Path $PSScriptRoot 'install.ps1'
 $root = $PSScriptRoot
 if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $ProviderScope -eq 'workspace' -and 'antigravity' -in $Provider) {
@@ -56,8 +56,6 @@ foreach ($specification in $ComponentAction) {
         throw "Component '$($Matches[1])' is retired from Afyx Kit and remains externally/user managed; no changes were made."
     }
 }
-
-Write-Host 'Afyx Engineering Kit — Windows updater (PowerShell)'
 
 if ($Offline -and -not $SkipSelfUpdate) {
     Write-Host 'Offline mode: self-update skipped; using the current local source intentionally.'

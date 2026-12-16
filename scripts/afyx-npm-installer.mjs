@@ -173,7 +173,7 @@ const OPTION_NAMES = new Map(Object.entries(OPTIONS).flatMap(([name, spec]) =>
 
 export function getHelpText() {
   const version = getPackageVersion();
-  return `AFYX Engineering Kit — Universal Cross-Platform CLI Installer v${version}
+  return `AFYX Engineering Kit v${version} — Quality First. Efficiency by Design.
 
 Usage:
   afyx-engineering-kit <command> [options]
@@ -187,6 +187,7 @@ Commands:
                 (no network self-update; run a newer pinned package to move forward)
   uninstall     Safely remove AFYX-managed components and provider entries
   clean         Remove inactive, verified AFYX temporary artifacts
+  trace         Show local invocation records; "trace summary" for counts and timings
 
 Universal Native Capabilities (library / Host Bridge APIs — not CLI subcommands):
   afyx-work-ledger             Cryptographic task ledger and execution receipts
@@ -230,7 +231,10 @@ Options:
   --no-build-fallback             Fail if pre-packaged binary archive is unavailable
   --verify-attestation            Require GitHub provenance before Graph installation
   --max-age-hours <hours>         Clean retention (default and minimum 6 hours)
-  --json                          Output cleanup counts as JSON
+  --json                          Output clean or trace results as JSON
+  --limit <count>                 Maximum number of records to read (trace only)
+  --trace-component <id>          Read records of one component (trace only)
+  --trace-file <path>             Read this trace file instead of the default (trace only)
   --non-interactive, -y, --yes    Bypass interactive confirmations
   --project <path>                Target directory for doctor inspection
   --version, -v                   Display package version

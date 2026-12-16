@@ -51,7 +51,8 @@ $packageRoot = $PSScriptRoot
 $kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version
 if ($UpdateInstalled) {
     $saved = & node (Join-Path $packageRoot 'scripts/afyx-update-preferences.mjs') read $AfyxInstallRoot $WorkspaceRoot
-    if ($LASTEXITCODE -ne 0 -or !$saved) { throw 'AFYX_RECEIPT_UNVERIFIED' }
+    # The reader has already explained the refusal; a PowerShell stack would only hide it.
+    if ($LASTEXITCODE -ne 0 -or !$saved) { exit 2 }
     $preferences = $saved -split '\|'
     if (!$Provider.Count -and $preferences[0]) { $Provider = $preferences[0] -split ',' }
     if (!$PSBoundParameters.ContainsKey('ProviderScope')) { $ProviderScope = $preferences[2] }
@@ -746,6 +747,7 @@ if ($controlPlan) {
             elseif ($item.Drift -eq 'ABSENT') { 'NOT_SELECTED' }
             else { 'SKIPPED' }
         $planDetail = "action=$decidedAction; desired=$($item.Desired); actual=$($item.ActualState); drift=$($item.Drift); ownership=$($item.ActualOwnership); repair=$($item.Repair)"
+        if ($decidedAction -eq 'skip' -and $item.Desired -and $item.Id -in @('afyx-usage-intelligence', 'codex-usage-tracking') -and 'codex' -notin $Provider) { $planDetail += '; applies only when Codex is a selected provider' }
         if ($planStatus -eq 'EXTRA') { $planDetail += '; installed optional component is outside this desired preset and will be preserved' }
         Write-AfyxStatus -Status $planStatus -Name $item.Id -Detail $planDetail -Terminal $terminal
     }

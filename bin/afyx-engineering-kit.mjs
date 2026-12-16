@@ -52,7 +52,7 @@ async function main() {
     const report = cleanTempArtifacts({ root: tmpdir(), dryRun: parsed.options.dryRun, maxAgeHours:
       parsed.options.maxAgeHours === undefined ? undefined : Number(parsed.options.maxAgeHours) });
     console.log(parsed.options.json ? JSON.stringify(report) :
-      `AFYX clean${report.dryRun ? ' (dry-run)' : ''}: ${report.discovered} discovered, ${report.eligible} eligible, ${report.removed} removed, ${report.skipped} skipped, ${report.failed} failed`);
+      `AFYX clean${report.dryRun ? ' (dry-run)' : ''}: ${report.discovered} discovered, ${report.eligible} eligible, ${report.removed} removed, ${report.skipped} skipped, ${report.failed} failed${Object.keys(report.reasons).length ? ` (${Object.entries(report.reasons).map(([reason, count]) => `${reason}=${count}`).join(', ')})` : ''}`);
     process.exitCode = report.failed ? 1 : 0;
     return;
   }
@@ -68,7 +68,7 @@ async function main() {
     if (parsed.options.json) {
       console.log(JSON.stringify(report));
     } else if (isSummary) {
-      console.log(`AFYX trace summary (${report.status}): ${report.count} invocations, p50=${report.durationMs.p50 ?? 'unavailable'}ms, p95=${report.durationMs.p95 ?? 'unavailable'}ms, cache(hit=${report.cache.hit}, miss=${report.cache.miss})`);
+      console.log(`AFYX trace summary (${report.status}): ${report.count} invocations, ${['p50', 'p95'].map(key => `${key}=${report.durationMs[key] == null ? 'unavailable' : `${report.durationMs[key]}ms`}`).join(', ')}, cache(hit=${report.cache.hit}, miss=${report.cache.miss})`);
     } else {
       console.log(`AFYX trace (${report.status}): ${report.count} record(s)`);
     }
