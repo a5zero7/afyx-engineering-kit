@@ -150,7 +150,7 @@ test('AQSA-03.4 Versioning & maturity metadata consistency across kit, packages,
   assert.equal(expertComp.display_name, 'Afyx Engineering Expert');
 
   assert.match(readFileSync('skills/afyx-engineering-expert/SKILL.md', 'utf8'), /version:\s*"1\.0\.0"/);
-  assert.match(readFileSync('skills/afyx-ui-architect/SKILL.md', 'utf8'), /version:\s*"1\.0\.0"/);
+  assert.match(readFileSync('skills/afyx-ui-architect/SKILL.md', 'utf8'), /version:\s*"1\.1\.0"/);
   assert.match(readFileSync('skills/afyx-odoo-engineering/SKILL.md', 'utf8'), /version:\s*"1\.3\.0"/);
   assert.match(readFileSync('skills/afyx-efficient-coding/SKILL.md', 'utf8'), /version:\s*"1\.2\.2"/);
 });

@@ -1,6 +1,6 @@
 # AFYX Engineering Kit
 
-**Kit version 1.9.0-dev.5.** The Kit version is `1.9.0-dev.5`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
+**Kit version 1.9.0-dev.6.** The Kit version is `1.9.0-dev.6`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
 
 > **Individually Reliable. Collectively Solid.**
 > **Evidence-Led Guidance. Bounded Scopes. Strict Integrity. Reproducible Acceptance.**
@@ -49,7 +49,7 @@ AFYX distinguishes **6 primary engineering products** from **8 registered instal
 | [Efficient Coding](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) (`afyx-efficient-coding`) | Primary Product (Skill) | `1.2.2` | Implemented | `minimal`, `recommended`, `full` | [Efficient Coding Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) |
 | [Odoo Engineering](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) (`afyx-odoo-engineering`) | Primary Product (Skill) | `1.2.0` | Implemented | `full` (or opt-in) | [Odoo Engineering Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) |
 | [Engineering Expert](skills/afyx-engineering-expert/README.md) (`afyx-engineering-expert`) | Primary Product (Skill) | `0.1.1` | Opt-in Preview | `full` (or opt-in) | [`skills/afyx-engineering-expert/README.md`](skills/afyx-engineering-expert/README.md) |
-| [UI Architect](skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | Registered Component (Skill) | `0.1.0` | Opt-in | `full` (or opt-in) | [`skills/afyx-ui-architect/SKILL.md`](skills/afyx-ui-architect/SKILL.md) |
+| [UI Architect](skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | Registered Component (Skill) | `1.1.0` | Opt-in | `full` (or opt-in) | [`skills/afyx-ui-architect/SKILL.md`](skills/afyx-ui-architect/SKILL.md) |
 | [Usage Intelligence](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_USAGE_INTELLIGENCE.md) (`afyx-usage-intelligence`) | Registered Component (Toolset) | `1.0.0` | Optional (Windows) | `recommended`, `full` (Windows) | [Usage Intelligence Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_USAGE_INTELLIGENCE.md) |
 
 > **Universal Preset Contract (1 / 5 / 8):**

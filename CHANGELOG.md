@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.9.0-dev.6] - Belum dipublikasikan
+
+- UI Assurance (AUA): tugas `ui-review` yang menyebut berkasnya kini memeriksa 27 aturan UI, aksesibilitas, dan Odoo secara deterministik lewat `afyx-security-auditor`, dengan bukti yang dipakai ulang untuk berkas yang tidak berubah. Nilai dinamis dilaporkan `unresolved`, bukan temuan.
+- `payload.baselineRef` atau `payload.baseline` membandingkan wiring sebelum dan sesudah perubahan: handler, route, field, validasi, API, props, test id, binding Odoo, dan CSRF.
+- Kontrak desain proyek opsional `afyx-design.json` (`AfyxDesignContract/v1`). Pengecualian hanya berlaku untuk aturan estetika dan performa.
+- Aksi browser `inspectUi` mengukur nama aksesibel, kontras, ukuran target, kontrol tertutup, overflow, dan bila diminta keyboard, responsif, serta performa. Kontrak `AfyxBrowser/v1` bertambah secara kompatibel.
+- UI Architect naik dari `1.0.0` ke `1.1.0` (MINOR): langkah verifikasi memakai kemampuan di atas.
+- `afyx-security-auditor` dan reviu inkremental kini dapat dimuat dari Host Bridge terpasang. Sebelumnya keduanya gagal dengan `ERR_MODULE_NOT_FOUND` karena mencari Context di luar bundel.
+- Matikan dengan `AFYX_UI_ASSURANCE=0`. Tugas non-UI dan jalur cepat tidak berubah. Lihat `docs/AFYX_UI_ASSURANCE.md`.
+
 ## [1.9.0-dev.5] - Belum dipublikasikan
 
 - Context Engine naik dari `2.0.1` ke `2.1.0` (MINOR, kontrak `ace.result/v1` dan `ace.session/v1` tetap): opsi `projection` memberi tampilan terbatas yang dapat dipulihkan untuk JSON, tabel, hasil pencarian, dan log; opsi `deferInitialization`; `compressContextItems` inkremental; reduksi memakai satu transaksi lock. Request `null` kini `INVALID_INPUT` (exit 2), bukan error internal.

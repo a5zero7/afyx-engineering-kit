@@ -21,7 +21,7 @@ All six products are first-class parts of Afyx Engineering Kit. "Core" and
 | [**Afyx Efficient Coding**](tool-guides/AFYX_EFFICIENT_CODING.md) (`afyx-efficient-coding`) | Agent instruction skill | `minimal`, `recommended`, `full` | `1.2.2`, Implemented; source-backed coding workflow |
 | [**Afyx Odoo Engineering**](tool-guides/AFYX_ODOO_ENGINEERING.md) (`afyx-odoo-engineering`) | Version-aware agent skill | `full` (or opt-in `custom`) | `1.2.0`, Implemented; references for Odoo 10–20 (optional for non-Odoo users) |
 | [**Afyx Engineering Expert**](../skills/afyx-engineering-expert/README.md) (`afyx-engineering-expert`) | Cross-disciplinary agent skill | `full` (or opt-in `custom`) | `0.1.1`, Opt-in Preview; adaptive guidance across 13 disciplines |
-| [**Afyx UI Architect**](../skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | UI/UX & accessibility agent skill | `full` (or opt-in `custom`) | `0.1.0`, Opt-in skill; explicit user/host activation |
+| [**Afyx UI Architect**](../skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | UI/UX & accessibility agent skill | `full` (or opt-in `custom`) | `1.1.0`, Opt-in skill; explicit user/host activation |
 | [**Afyx Usage Intelligence**](AFYX_USAGE_INTELLIGENCE.md) (`afyx-usage-intelligence`) | Windows PowerShell/JSON toolset | `recommended`, `full` (Windows) | `1.0.0`, Windows-only (`NOT_APPLICABLE` on Unix); passive observability |
 
 > **Preset Selection vs. Activation:** Installing `full` (8 components) does **not** load all skills unconditionally, grant blanket MCP authorization, or enable autonomous execution. Existing `afyx-odoo-engineering` from older `recommended` installs is preserved as `EXTRA` during upgrades unless explicitly uninstalled.
@@ -44,6 +44,7 @@ All six products are first-class parts of Afyx Engineering Kit. "Core" and
 | Migration Planner & API Contract Validator | [`afyx-forge/README.md`](../afyx-forge/README.md) | Node API / CLI (`afyx-forge`) | Alpha; Assistive-only | `npm test` in `afyx-forge` | Covered |
 | Host Bridge & Capability Orchestrator | [`AFYX_UNIVERSAL_COMPONENT_INTEROPERABILITY.md`](AFYX_UNIVERSAL_COMPONENT_INTEROPERABILITY.md) | Node API (`scripts/`) | Implemented; Auth-gated | `executeAfyxCapabilityRoute` | Covered |
 | Engineering Assurance | [`AFYX_PHASE7_ENGINEERING_ASSURANCE.md`](AFYX_PHASE7_ENGINEERING_ASSURANCE.md) | Node API (`scripts/`) | Implemented | `test_engineering_assurance.mjs` | Covered |
+| UI Assurance (AUA) | [`AFYX_UI_ASSURANCE.md`](AFYX_UI_ASSURANCE.md) | Host Bridge (`ui-review`), `afyx_browser` (`inspectUi`) | Alpha; Auth-gated, read-only | `test_ui_assurance.mjs`, `test_ui_runtime_inspection.mjs` | Covered |
 | Browser DevTools, Document Intelligence, GitHub, Execution, Security, Docs, Credential, Skill Host | [`AFYX_MB12_NATIVE_CAPABILITIES.md`](AFYX_MB12_NATIVE_CAPABILITIES.md), [`AFYX_BROWSER_CAPABILITY_MATRIX.md`](AFYX_BROWSER_CAPABILITY_MATRIX.md), [`AFYX_DOCUMENT_FORMAT_MATRIX.md`](AFYX_DOCUMENT_FORMAT_MATRIX.md), [`AFYX_NATIVE_SKILL_CREDENTIAL.md`](AFYX_NATIVE_SKILL_CREDENTIAL.md), [`AFYX_NATIVE_SKILL_HOST_ADAPTER.md`](AFYX_NATIVE_SKILL_HOST_ADAPTER.md) | Opt-in Host Bridge adapters | Opt-in; Explicit auth required | Contract & hermetic suites | Covered |
 
 ### Shared infrastructure and optional tooling

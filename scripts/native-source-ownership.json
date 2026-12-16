@@ -2807,15 +2807,15 @@
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9f2afa7e1f6d59e20154fb9fcec4d0af1e37f97a400535031c8d56bf88a3db1c",
-      "evidence": "TP03: Context 2.1.0 (MINOR aditif) dan bundel pengembangan 1.9.0-dev.5.",
+      "reviewedSha256": "0f887732527121ace107e69816eec428b6fe9121be99588581ef08559d73cf2f",
+      "evidence": "TP04: bundel pengembangan 1.9.0-dev.6.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "86326687573132e03f11dfddea3475a12f68d15c9991873f4adebcb9858fe6eb",
-      "evidence": "TP03: Context 2.1.0 (MINOR aditif) dan bundel pengembangan 1.9.0-dev.5.",
+      "reviewedSha256": "d9356b728314108807461203353c63032e70481e74a28203cffbccbf59544ce2",
+      "evidence": "TP04: bundel pengembangan 1.9.0-dev.6.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
     {
