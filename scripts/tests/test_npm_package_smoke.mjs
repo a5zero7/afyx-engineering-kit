@@ -288,7 +288,7 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
       0,
       `Exit: ${res.status}\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
     );
-    assert.match(res.stdout, /AFYX Engineering Kit — Universal Cross-Platform CLI Installer/);
+    assert.match(res.stdout, /^AFYX Engineering Kit v\S+ — Quality First\. Efficiency by Design\.\r?\n/);
     assert.match(res.stdout, /Commands:/);
   });
 

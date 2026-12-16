@@ -246,6 +246,8 @@ test('AWA-04.5 Orchestrator integration preserves explicit OFF, fast path, and m
     const t0 = performance.now();
     const routed = await executeAfyxCapabilityRoute({
       provider: 'codex',
+      // Order and hydration are under test, not speed: each Windows step also waits for a process probe.
+      budgetLimits: { maxExecutionMs: 20000 },
       task: {
         id: 'awa04-comp',
         taskType: 'composite-checks',

@@ -3055,8 +3055,8 @@
     {
       "path": "scripts/afyx-native-execution.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1d43c279acbb609b263867928e71bd739a216607bf64aa07a3772ed9912bba97",
-      "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
+      "reviewedSha256": "0f327a9c4962a35f6079978d677a9019ddbdc08e9c22dd2df62821c17989f403",
+      "evidence": "TP05: probe proses tanpa modul PowerShell; tidak ada sumber asing"
     },
     {
       "path": "scripts/afyx-native-github.mjs",

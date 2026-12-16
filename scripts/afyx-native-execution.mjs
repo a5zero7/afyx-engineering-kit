@@ -14,20 +14,23 @@ const IS_WINDOWS = process.platform === 'win32';
 // child plus processes linked to it by parent PID whose creation time is not earlier than their
 // parent's; each identity is re-checked by creation time before termination so a reused PID is
 // never terminated. Descendants re-parented outside this ancestry cannot be observed.
-// Module autoloading is off and the two built-in modules are imported from $PSHOME: without a
-// module analysis cache, autoload scans every installed module (seconds on module-heavy hosts),
-// and a third-party module on PSModulePath can never shadow the cmdlets used here.
+// Module autoloading is off and no module is imported: only language features and .NET types are
+// used. Autoload would scan every installed module, importing even the built-in ones costs over
+// half a second on a slow host, and nothing on PSModulePath can shadow a cmdlet used here.
 const WINDOWS_TREE_SCRIPT = String.raw`$ErrorActionPreference = 'Stop'
 $PSModuleAutoLoadingPreference = 'None'
-foreach ($m in 'Microsoft.PowerShell.Utility', 'CimCmdlets') { Import-Module "$PSHOME\Modules\$m" }
 $rootPid = __ROOT__; $notBefore = [long]__NOT_BEFORE__; $rootExited = __ROOT_EXITED__; $terminate = __TERMINATE__
 $all = @{}
-foreach ($p in Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId, CreationDate) {
-  if ($null -ne $p.CreationDate) { $all[[int]$p.ProcessId] = @([int]$p.ParentProcessId, $p.CreationDate.ToFileTimeUtc()) }
+foreach ($p in ([wmisearcher]'SELECT ProcessId, ParentProcessId, CreationDate FROM Win32_Process').Get()) {
+  if ($null -ne $p['CreationDate']) {
+    # The converter returns local time with an unspecified kind; state the conversion to UTC.
+    $born = [System.Management.ManagementDateTimeConverter]::ToDateTime($p['CreationDate']).ToUniversalTime()
+    $all[[int]$p['ProcessId']] = @([int]$p['ParentProcessId'], $born.ToFileTimeUtc())
+  }
 }
 $out = [ordered]@{ linkable = $false; rootObserved = $false; observed = 0; terminated = 0; remaining = 0 }
-$tree = New-Object System.Collections.Generic.List[object]
-$queue = New-Object System.Collections.Generic.Queue[object]
+$tree = [System.Collections.Generic.List[object]]::new()
+$queue = [System.Collections.Generic.Queue[object]]::new()
 $root = $all[$rootPid]
 # While the host holds the live child's handle its PID cannot be reused, so a live root is ours.
 if (-not $rootExited -and $null -ne $root -and $root[1] -ge $notBefore) {
@@ -46,13 +49,17 @@ while ($queue.Count -gt 0) {
     }
   }
 }
+function Write-Result {
+  $pairs = foreach ($k in $out.Keys) { '"' + $k + '":' + ([string]$out[$k]).ToLowerInvariant() }
+  [Console]::Out.WriteLine('{' + ($pairs -join ',') + '}')
+}
 function Test-Owned([int]$id, [long]$created) {
   try { $q = [System.Diagnostics.Process]::GetProcessById($id); return [Math]::Abs($q.StartTime.ToFileTimeUtc() - $created) -lt 10 } catch { return $false }
 }
 $out.observed = $tree.Count
 if (-not $terminate) {
   $alive = 0; foreach ($t in $tree) { if (Test-Owned $t[0] $t[1]) { $alive++ } }
-  $out.remaining = $alive; [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress)); exit 0
+  $out.remaining = $alive; Write-Result; exit 0
 }
 for ($i = $tree.Count - 1; $i -ge 0; $i--) {
   $id = [int]$tree[$i][0]; $created = [long]$tree[$i][1]
@@ -62,10 +69,10 @@ for ($i = $tree.Count - 1; $i -ge 0; $i--) {
 $deadline = [DateTime]::UtcNow.AddMilliseconds(1000)
 do {
   $alive = 0; foreach ($t in $tree) { if (Test-Owned $t[0] $t[1]) { $alive++ } }
-  if ($alive -eq 0) { break }; Start-Sleep -Milliseconds 25
+  if ($alive -eq 0) { break }; [System.Threading.Thread]::Sleep(25)
 } while ([DateTime]::UtcNow -lt $deadline)
 $out.remaining = $alive
-[Console]::Out.WriteLine(($out | ConvertTo-Json -Compress))`;
+Write-Result`;
 
 /** Exported for ownership regression tests; production callers use execute(). */
 export async function terminateWindowsTree(rootPid, rootExited, spawnedAtMs, hostEnvironment = process.env, terminate = true) {
