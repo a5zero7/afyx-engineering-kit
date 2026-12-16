@@ -2971,8 +2971,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4f20bfcb9f0807467391ff638c0ecf5ad1eb832c9d7df8eff8f3d740fcd8d2f3",
-      "evidence": "TP07: hasil ringkas sebagai nilai dan diagnosis indeks tertinggal."
+      "reviewedSha256": "2868d7fcd084ef98ba9fdd5cdb734e05874e7fe6c6f45c6e1e98ed8a1cfaad77",
+      "evidence": "TP07: deskripsi kapabilitas opsional mengikuti kontrak MB18."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",

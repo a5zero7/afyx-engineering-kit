@@ -497,7 +497,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
                   required: ['task'],
                 },
               },
-              { name: 'afyx_capabilities', description: 'List the optional capabilities this host authorized (browser, document-conversion), with their tools and argument schemas. Starts nothing.',
+              { name: 'afyx_capabilities', description: 'List the optional capabilities this host authorized (browser, document-conversion): canonical tool names, supported actions and argument schemas. Starts nothing.',
                 inputSchema: { type: 'object', additionalProperties: false, properties: { intent: { type: 'string', enum: ['browser', 'document-conversion'] } }, required: ['intent'] } },
               ...optional.tools(),
             ],
