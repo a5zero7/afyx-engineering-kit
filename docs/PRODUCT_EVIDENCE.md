@@ -26,10 +26,11 @@ nothing here is a billed cost.**
 | It works in a real Antigravity session | Same | The CLI run stopped on quota, then on a permission denial | Needs an interactive session by the owner | BLOCKED |
 
 **Host note.** Claude Code 2.1.346 and Codex 0.177.3 were tested on commit `1dad157`.
-Since then the Host Bridge changed in three places only: rendered-page inspection
-(`inspectUi`), local trace records, and the Windows process check after a native
-command. None was part of that session. Routing,
-source rules, envelopes, and authorization are unchanged.
+Since then the Host Bridge changed in four places: rendered-page inspection
+(`inspectUi`), local trace records, the Windows process check after a native
+command, and the routing of cross-repository impact requests that ask for Forge
+advice. None was part of that session. Other routing, source rules, envelopes,
+and authorization are unchanged.
 
 ## Planned live comparison
 

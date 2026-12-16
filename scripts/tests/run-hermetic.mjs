@@ -9,7 +9,7 @@ const exclusions = new Map([
   ['test_browser_engineering.mjs', 'Real Chromium fixture in MB12.'],
   ['test_browser_temp_alias.mjs', 'Real Chromium fixture in MB12.'],
   ['test_browser_mcp_ergonomics_budget.mjs', 'Browser MCP capability acceptance with optional Chromium.'],
-  ['test_cross_repo_forge_integration.mjs', 'Requires compiled Graph and isolated peer runtimes. Graph and Forge acceptance exercise native contracts.'],
+  ['test_cross_repo_forge_integration.mjs', 'Requires compiled Graph. Graph Build runs it on Linux, Windows, and macOS; test_cross_repo_forge_routing.mjs covers the routing here.'],
   ['test_legacy_skill_migration_and_multiprovider.mjs', 'Requires a release archive and provider runtime installation. Installer UX validates a staged candidate.'],
   ['test_mb10_integrated_scenario.mjs', 'Requires compiled Graph. Graph integration and Context tests exercise the active contract.'],
   ['test_mock_ide_agent_session.mjs', 'Requires compiled Graph. Graph build workflow exercises the real CLI and MCP.'],

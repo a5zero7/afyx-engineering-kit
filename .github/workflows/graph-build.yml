@@ -83,7 +83,7 @@ jobs:
         working-directory: afyx-graph/engine
         run: npm run test:smoke
       - name: Compatibility-generation state isolation (vs d769075)
-        run: node --test scripts/tests/test_graph_generation_isolation.mjs
+        run: node --test scripts/tests/test_graph_generation_isolation.mjs scripts/tests/test_cross_repo_forge_integration.mjs
       - name: Installer fallback, update and executable verification
         run: |
           export AFYX_GRAPH_RUNTIME_ROOT="$RUNNER_TEMP/afyx-graph-runtime"
@@ -146,7 +146,7 @@ jobs:
         working-directory: afyx-graph/engine
         run: npm run test:smoke
       - name: Compatibility-generation state isolation (vs d769075)
-        run: node --test scripts/tests/test_graph_generation_isolation.mjs
+        run: node --test scripts/tests/test_graph_generation_isolation.mjs scripts/tests/test_cross_repo_forge_integration.mjs
       - name: Native PowerShell installer fallback, update and executable verification
         shell: pwsh
         run: |
@@ -203,7 +203,7 @@ jobs:
         working-directory: afyx-graph/engine
         run: npm run test:smoke
       - name: Compatibility-generation state isolation (vs d769075)
-        run: node --test scripts/tests/test_graph_generation_isolation.mjs
+        run: node --test scripts/tests/test_graph_generation_isolation.mjs scripts/tests/test_cross_repo_forge_integration.mjs
       - name: Native macOS Full install, verify, MCP and uninstall (Bash 3.2)
         shell: bash
         run: |

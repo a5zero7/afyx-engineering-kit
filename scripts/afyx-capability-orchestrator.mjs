@@ -563,8 +563,12 @@ function selectionCandidates(task, classification, modularRuntimePlan, discovery
   }
   supportingScored.sort((a, b) => b.score - a.score);
 
-  // Bounded supporting budget: at most 2 supporting modules per turn
-  for (const supp of supportingScored.slice(0, 2)) {
+  // Bounded supporting budget: at most 2 supporting modules per turn. In a cross-repository
+  // impact request Context is never scheduled up front: it only follows an executed Graph
+  // result. It stays selected, so its absence is still reported, but takes no planning slot.
+  const deferred = classification.peerImpact ? supportingScored.filter((item) => item.id === 'afyx-context') : [];
+  const ranked = supportingScored.filter((item) => !deferred.includes(item));
+  for (const supp of [...ranked.slice(0, 2), ...deferred]) {
     selectedByPlanner.add(supp.id);
   }
 
@@ -728,6 +732,11 @@ export function resolveAfyxCapabilityRoute(options = {}) {
       ? Object.freeze({ ...request, uiAssurance: true, payload: request.payload !== null && typeof request.payload === 'object' && (request.payload.paths ?? request.payload.files)
         ? request.payload : Object.freeze({ ...(typeof request.payload === 'object' ? request.payload : {}), paths: [task.filePath] }) })
       : request);
+  }
+
+  if (classification.forgeAdvice && !classification.forgeAutonomous && !seenCapabilities.has('afyx-forge')) {
+    // Advice was asked for but lost its supporting slot: say so instead of omitting it silently.
+    diagnostics.push({ code: 'SUPPORTING_LIMIT_REACHED', componentId: 'afyx-forge', severity: 'INFO' });
   }
 
   const blocked = !discovery.providerKnown || classification.forgeAutonomous || inheritedBlockingDiagnostics.length > 0 ||

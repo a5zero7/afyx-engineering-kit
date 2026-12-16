@@ -2833,8 +2833,8 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3abf5b69cdc6fc3071486349bb0138dbc8114bb8160615d5b829cf47c2311ffa",
-      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+      "reviewedSha256": "fec7fb6c6ec362a90d8f108d2b9b00b915139e09e3edbc5aa292d13d7361b8cb",
+      "evidence": "TP06: perutean impact lintas repositori tidak lagi membuang Forge tanpa pesan; Context yang menunggu hasil Graph tidak memakai slot pendukung, dan slot yang habis dilaporkan sebagai SUPPORTING_LIMIT_REACHED."
     },
     {
       "path": "scripts/afyx-claude-desktop.mjs",
