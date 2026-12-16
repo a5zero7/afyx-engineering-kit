@@ -70,7 +70,8 @@ tests cover it. Give file and line."* Open one of the lines to check the answer.
 
 - `callers` lists functions. A call inside an anonymous test callback has no
   function name, so use `affected` to find tests.
-- After editing, run `afyx-graph sync` if `status` says the index is stale.
+- After editing, run `afyx-graph sync` if `status` shows pending files. You do not need
+  to commit first.
 - Graph reads source. It cannot see runtime dispatch or database state.
 
 **Large output** is Context's job. Pass the repeated or oversized text through it

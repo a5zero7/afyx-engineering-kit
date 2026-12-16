@@ -19,6 +19,9 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 ### Perbaikan
 - Saran Forge pada permintaan dampak lintas repositori tidak lagi hilang tanpa pesan.
 - Hasil `callers` dan `impact` dari Graph dikirim tanpa indentasi lewat `afyx_workflow`: 69 KB menjadi 45 KB untuk simbol dengan 41 pemanggil, dengan isi yang sama. Sebelumnya Claude Code memindahkan hasil sebesar itu ke berkas, sehingga model hanya melihat cuplikannya.
+- Graph kini dapat dipakai lewat `afyx_workflow` saat ada perubahan yang belum di-commit, selama isinya sudah terindeks. Sebelumnya pohon kerja yang kotor selalu menolak Graph. Bila indeks tertinggal, hasilnya menyebut perintah `afyx-graph sync`. `affected --explain` memakai aturan yang sama.
+- Mode `compact` memberi hasil `callers` dan `impact` per berkas tanpa pengulangan dan ID, serta sampai 200 pemanggil, bukan 20. Untuk simbol dengan 40 pemanggil: `impact` 44,9 KB menjadi 12,1 KB, `callers` 14,8 KB menjadi 8,6 KB. Mode `full` tidak berubah.
+- Instruksi dan deskripsi tool MCP menyebut kapan tool berguna dan kapan tidak, dan 17% lebih pendek bersama deskripsi skill.
 - Instalasi global untuk Claude Code yang belum pernah dijalankan kini berhasil. Sebelumnya catatan awal yang ditulis Claude Code sendiri dianggap perubahan asing, sehingga instalasi dibatalkan. Nilai yang sudah ada dan server MCP lain tetap wajib tidak berubah.
 - Profil sementara browser yang ditulis ulang proses pembantu Chromium setelah crash kini ikut terhapus. Sebelumnya folder itu dapat tertinggal di direktori sementara meski dilaporkan sudah dihapus.
 - Catatan workflow `trace` benar-benar ditulis, dan `uninstall --all` menghapus receipt instalasi.
@@ -30,8 +33,8 @@ Graph `2.1.0` (Technical Alpha), Context Engine `2.1.0`, Forge Core `1.0.0`, UI 
 ### Batasan yang diketahui
 - Akurasi UI Assurance pada kode React nyata belum diukur: label independen belum tersedia.
 - Envelope `full` dan envelope dengan temuan UI melampaui target ukuran 2.500 dan 5.500 byte. Owner menerima pengecualian ini.
-- Lewat `afyx_workflow`, Graph hanya dipakai bila berkas terlacak tidak punya perubahan yang belum di-commit. Tool `afyx_graph_explore` dan CLI tetap bekerja dan menyebut keadaannya.
-- Pada perbandingan langsung dengan delapan tugas kecil, agen tanpa AFYX sama tepatnya dan 8% lebih murah daripada kandidat ini. Manfaat pada proyek besar belum diukur. Rincian: `docs/PRODUCT_EVIDENCE.md`.
+- `afyx_workflow` tidak memperbarui indeks Graph yang tertinggal secara otomatis. Jalankan `afyx-graph sync`; server MCP Graph yang aktif biasanya memperbaruinya sendiri.
+- Pada perbandingan langsung dengan delapan tugas kecil, agen tanpa AFYX sama tepatnya dan 8% lebih murah daripada kandidat saat itu. Perbaikan sesudahnya belum dibandingkan ulang. Manfaat pada proyek besar belum diukur. Rincian: `docs/PRODUCT_EVIDENCE.md`.
 - macOS diuji di CI, belum oleh pengguna eksternal.
 
 ## [1.9.0-dev.7] - Belum dipublikasikan

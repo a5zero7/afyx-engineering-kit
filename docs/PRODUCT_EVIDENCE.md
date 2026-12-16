@@ -21,22 +21,24 @@ nothing here is a billed cost.**
 | A simple edit starts no component | The same request with components authorized | 0 components executed | Router decision only. A host may still choose a tool | MEASURED |
 | UI Assurance finds known defects | Synthetic labelled set, first run | Rules: 172 found, 0 missed, 0 wrong. Wiring: 97.2% precision, 94.6% recall | The labels were written by the same project. Not evidence of accuracy on real code | MEASURED |
 | UI Assurance is accurate on real React code | Independent labels on 89 files and 40 wiring changes | None yet: no independent labels exist, and the tool has not been run on the sample | Target: precision at least 90%, recall at least 85% | BLOCKED |
-| Workflow results fit the frozen size limits | 2,500 and 5,500 bytes | Default `full` result without UI findings: 9,066 bytes | Accepted exception: `full` stays the default, and `compact` (2,106 bytes) is opt-in. A broad impact result is larger still: about 45,000 bytes for 41 callers | NOT_MET |
+| Workflow results fit the frozen size limits | 2,500 and 5,500 bytes | Default `full` result without UI findings: 9,066 bytes | Accepted exception: `full` stays the default, and `compact` (2,106 bytes) is opt-in. A broad impact result is larger: 51,525 bytes `full` and 12,082 bytes `compact` for 40 callers | NOT_MET |
+| Graph works while files have uncommitted changes | The previous 2.0.0 candidate, both installed | Edited and indexed: 40 of 40 callers; the previous candidate did not use Graph. Edited but not indexed: refused, with the command to run | Generated JavaScript project, no model called | MEASURED |
+| AFYX adds less fixed text to every session | The previous 2.0.0 candidate | Server instructions, tool list, and skill descriptions: 6,624 bytes against 7,951 | Bytes, not tokens. The managed `CLAUDE.md` text is not included | MEASURED |
 | AFYX makes an agent more correct, faster, or cheaper | Native agent and released 1.8.0 | Correct: 24 of 24 in every arm. The candidate cost 8% more than the native agent and 4% less than 1.8.0; time about equal | Eight small tasks; see [Live comparison](#live-comparison) | NOT_MET |
 | It works in real Claude Code, Codex, and Antigravity sessions | Direct output of the same build | Same results in all six requests per host: simple edit, impact, cross-repository advice, UI review, OFF, and repeated log | One passing session per host on Windows | MEASURED |
 
 **Host sessions.** Claude Code 2.1.346, Codex 0.177.3, and Antigravity CLI 1.5.31,
 2026-12-16. The AFYX server was registered for the test only, and each host's
 configuration was unchanged afterwards. The sessions ran in prepared sample
-projects whose tracked files had no uncommitted changes. With uncommitted changes,
-the workflow skips Graph and reports its index as stale; the Graph tools and commands
-still work.
+projects on an earlier 2.0.0 candidate. Tool descriptions, compact Graph results, and
+the check for a current index have changed since, and were not repeated in a host.
 
 ## Live comparison
 
 2026-12-16, Claude Code with `claude-sonnet-5-5` at medium effort, 87 runs. Three
 runs per cell, interleaved, with a fresh copy and session each time. Checks did not
-use a model.
+use a model. It measured the earlier candidate; the changes above were made because of
+its result and have not been compared again.
 
 | Arm, 24 runs each | Correct | API-equivalent cost | Input tokens, cached included | Output tokens | Time |
 |---|---:|---:|---:|---:|---:|
