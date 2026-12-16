@@ -19,6 +19,8 @@ const PAGES = {
     <div id="secret" data-testid="token=${CANARY}">x</div>`),
   '/trap': page('', `<button id="a">A</button><input id="b" aria-label="b" onkeydown="if(event.key==='Tab'){event.preventDefault()}"><button id="c">C</button>`),
   '/reflow': page('#w{min-width:700px;height:20px;background:#ddd}', '<div id="w">Wide card</div>'),
+  '/scroller': page('#list{margin-top:80px;height:120px;overflow:auto}#list button{display:block;height:40px}#over{position:absolute;left:8px;top:150px;width:200px;height:40px;background:#eee}',
+    `<div id="list">${Array.from({ length: 12 }, (_, i) => `<button id="r${i}">Row ${i}</button>`).join('')}</div><div id="over"></div><script>document.getElementById('list').scrollTop=80</script>`),
   '/hostile': page('', `<button>Ok</button><script>window.__calls=0;Element.prototype.getBoundingClientRect=function(){window.__calls++;return {x:0,y:0,width:999,height:999,right:0,bottom:0}};
     document.title='x';</script>`),
   '/empty': '<!doctype html><title>e</title>',
@@ -73,6 +75,13 @@ test('runtime UI inspection on real pages', { timeout: 90_000 }, async (t) => {
       assert.deepEqual(codes(reflow), ['REFLOW_REQUIRED:w']);
       assert.equal(await session.evaluate('innerWidth'), 900);
       assert.equal(await session.evaluate('typeof globalThis.__afyxUi'), 'undefined');
+    });
+
+    await t.test('a row scrolled out of its container is out of view, a covered row is still obscured', async () => {
+      await session.navigate(`${origin}/scroller`);
+      const check = (await session.inspectUi({ checks: ['actionability'] })).checks.actionability;
+      assert.deepEqual(codes(check), ['TARGET_OBSCURED:r4']);
+      assert.ok(check.outsideViewport >= 8);
     });
 
     await t.test('page scripts cannot observe or falsify the measurement', async () => {

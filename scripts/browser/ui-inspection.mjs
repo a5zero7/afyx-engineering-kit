@@ -50,6 +50,19 @@ function scanPage({ maxElements, limit, minTarget }) {
   const all = elements.filter((element) => element.matches(interactive) && visible(element) && !element.closest('[aria-hidden="true"],[inert]'));
   const controls = all.slice(0, limit);
   const boxes = controls.map((element) => element.getBoundingClientRect());
+  // A point scrolled out of its own scroll container is out of view, not covered: scrolling brings it back.
+  const scrolledAway = (element, x, y) => {
+    let position = getComputedStyle(element).position;
+    for (let parent = element.parentElement; parent && position !== 'fixed'; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (position === 'absolute' && style.position === 'static') continue;
+      const box = parent.getBoundingClientRect(), scrolls = (value) => value === 'auto' || value === 'scroll';
+      if (scrolls(style.overflowY) && parent.scrollHeight > parent.clientHeight && (y < box.top || y >= box.bottom)) return true;
+      if (scrolls(style.overflowX) && parent.scrollWidth > parent.clientWidth && (x < box.left || x >= box.right)) return true;
+      position = style.position;
+    }
+    return false;
+  };
   const look = (element) => {
     const read = (target, pseudo) => {
       const s = getComputedStyle(target, pseudo);
@@ -85,6 +98,7 @@ function scanPage({ maxElements, limit, minTarget }) {
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       if (style.pointerEvents === 'none') row.pointer = 'POINTER_EVENTS_NONE';
       else if (!box.width || !box.height || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) row.pointer = 'OUTSIDE_VIEWPORT';
+      else if (scrolledAway(element, x, y)) row.pointer = 'OUTSIDE_VIEWPORT';
       else {
         const hit = element.getRootNode().elementFromPoint?.(x, y) ?? null;
         const labels = [...(element.labels ?? [])];
