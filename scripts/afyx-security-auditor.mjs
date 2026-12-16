@@ -22,8 +22,8 @@ import {
   createFinding,
   deduplicateFindings,
   evaluateCoveragePlan,
-} from '../afyx-context/src/assurance.js';
-import { extractSourceOutline } from '../afyx-context/src/source-intelligence.js';
+  extractSourceOutline,
+} from './afyx-context-source.mjs';
 import { createIncrementalReviewHost } from './afyx-incremental-review.mjs';
 
 /** Instans per workspace dengan scope dan kebijakan verifikasi milik host. */

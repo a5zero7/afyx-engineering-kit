@@ -2851,8 +2851,8 @@
     {
       "path": "scripts/afyx-context-source.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "84f7c010bb3f75c64b13e6d2230b0eae475575ea000bc1fcd119fd9fb6b8bb6b",
-      "evidence": "AFYX-376/379: Resolves the shared AFYX Context sources in the Git checkout or the owned atomic host bridge bundle."
+      "reviewedSha256": "a1fe876e0fa1513dc9d972e08dc60266b852d4ceed1bfbe08515c1b1f17a616d",
+      "evidence": "TP04/AUA: memuat modul Context dari bundel terpasang atau checkout lewat afyx-context-source; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-credential-broker.mjs",
@@ -2971,8 +2971,8 @@
     {
       "path": "scripts/afyx-incremental-review.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "277dcf3da2233fc5edc79844ea5cc20d8a372fc8a77c140a9b174230e9bea873",
-      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
+      "reviewedSha256": "ba24fbf2d446e28cd7f65b2832691b568eefb526162b767400f4aacd49934f0a",
+      "evidence": "TP04/AUA: memuat modul Context dari bundel terpasang atau checkout lewat afyx-context-source; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-install-backend.mjs",
@@ -3110,8 +3110,8 @@
     {
       "path": "scripts/afyx-security-auditor.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7ec4b7e1be6e4e455e0da8428cf14b2273492fbf8f2caf3ab2842a2389093b71",
-      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
+      "reviewedSha256": "8b29c5d68a4b9e31c55c2a652ceabbbce5464421f868e6a473dd26c24a0553ef",
+      "evidence": "TP04/AUA: memuat modul Context dari bundel terpasang atau checkout lewat afyx-context-source; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-skill-catalog.mjs",

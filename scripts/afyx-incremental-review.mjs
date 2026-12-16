@@ -2,7 +2,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpat
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { ASSURANCE_CONTRACT, computeEvidenceDigest, createFindingVerifier, transitionFinding,
-  verifyEvidenceApplicability } from '../afyx-context/src/assurance.js';
+  verifyEvidenceApplicability } from './afyx-context-source.mjs';
 import { createNativeExecution, unsettledExecutionCount } from './afyx-native-execution.mjs';
 
 const MAX_FILES = 128;
@@ -17,14 +17,14 @@ const off = enabled => enabled === false;
 const tally = findings => Object.fromEntries(Object.entries(Object.groupBy(findings, finding => finding.state))
   .map(([state, rows]) => [state, rows.length]));
 
-function scopedPath(path) {
+export function scopedPath(path) {
   if (typeof path !== 'string' || !path || path.length > 1024 || /[\\:\x00-\x1f]/.test(path) ||
     path.split('/').some(part => !part || part === '.' || part === '..' || part === '.git' ||
       part === 'node_modules' || part.startsWith('.afyx-graph'))) throw new TypeError('INVALID_REVIEW_PATH');
   return path;
 }
 
-function readSource(root, path, remaining) {
+export function readSource(root, path, remaining = MAX_FILE_BYTES) {
   const full = resolve(root, path);
   const canonical = realpathSync(full);
   const rel = relative(root, canonical).split(sep).join('/');
@@ -167,6 +167,7 @@ export function createIncrementalReviewHost({ workspaceRoot, analyze, report, re
       }
     });
     let analyzed = 0, reused = 0, totalFindings = 0;
+    const notes = [];
     for (const path of paths) {
       if (blocked.includes(path)) continue;
       const scope = edges ? transitive(path, edges) : paths;
@@ -184,7 +185,16 @@ export function createIncrementalReviewHost({ workspaceRoot, analyze, report, re
         reused++;
         continue;
       }
-      const raw = analyze(source.files.get(path).content, path);
+      // Analyzer boleh mengembalikan daftar temuan, atau { findings, note, blocked } agar hasil yang belum
+      // terselesaikan ikut tersimpan bersama unitnya dan unit yang tidak teranalisis tidak dihitung ditinjau.
+      const output = analyze(source.files.get(path).content, path);
+      const raw = Array.isArray(output) ? output : output.findings;
+      const note = Array.isArray(output) ? undefined : output.note;
+      if (output.blocked) {
+        blocked.push(path);
+        if (note) notes.push([path, note]);
+        continue;
+      }
       if (totalFindings + raw.length > MAX_FINDINGS) {
         blocked.push(path);
         continue;
@@ -192,9 +202,9 @@ export function createIncrementalReviewHost({ workspaceRoot, analyze, report, re
       totalFindings += raw.length;
       const findings = raw.map(finding => ({ ...finding, workspaceRoot: root }));
       const evidence = { ...context, id: 'scope-' + hash([path, context]).slice(0, 24), kind: 'scoped-analysis',
-        observationDigest: hash(findings) };
+        observationDigest: hash(note ? [findings, note] : findings) };
       evidence.evidenceDigest = computeEvidenceDigest(evidence);
-      units.set(path, { evidence, findings });
+      units.set(path, { evidence, findings, note });
       analyzed++;
     }
     const oldFindings = new Map([...previousUnits.values()].flatMap(unit => unit.findings)
@@ -212,6 +222,7 @@ export function createIncrementalReviewHost({ workspaceRoot, analyze, report, re
       }
       return { ...finding, origin };
     });
+    for (const [path, unit] of units) if (unit.note) notes.push([path, unit.note]);
     const grouped = report({ expectedScope: paths, reviewedScope: [...units.keys()], blockedOrDeferredScope: blocked, findings });
     const keyFor = finding => JSON.stringify([finding.ruleId, finding.rootCauseKey]);
     const nextHistory = new Map();
@@ -236,6 +247,7 @@ export function createIncrementalReviewHost({ workspaceRoot, analyze, report, re
     const closure = { ...result, status: result.coverage.coverageStatus === 'COMPLETE' ? 'READY' : 'INCOMPLETE',
       findingStates: tally(result.findings),
       graphUsed: Boolean(edges), limitation: edges ? null : 'BOUNDED_DIRECT_SCOPE_NO_VERIFIED_RELATIONSHIPS',
+      ...(notes.length ? { notes: Object.fromEntries(notes) } : {}),
       changes: { ...diff, removedFromScope }, metrics: { analyzed, reused, bytesRead: source.bytes },
       applicabilityContext: binding };
     if (ledger && ledgerId) ledger.recordAssuranceSummary(ledgerId, closure);
