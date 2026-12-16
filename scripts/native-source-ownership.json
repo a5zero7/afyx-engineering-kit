@@ -2971,8 +2971,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d3ef3f026025f4fed08a0c902d51067648b9d661eb47299e0183f7dbdb355abc",
-      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
+      "reviewedSha256": "4f20bfcb9f0807467391ff638c0ecf5ad1eb832c9d7df8eff8f3d740fcd8d2f3",
+      "evidence": "TP07: hasil ringkas sebagai nilai dan diagnosis indeks tertinggal."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",
@@ -3164,8 +3164,8 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6f9d7a684a57ec1db2251bce9ae8148c3450c259b949c6197b2e2805c9047e9e",
-      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
+      "reviewedSha256": "17c264c18a31fb745668999e8003330f7f0c173ac6cceb6b6d73417209d2956a",
+      "evidence": "TP07: hasil ringkas sebagai nilai dan diagnosis indeks tertinggal."
     },
     {
       "path": "scripts/afyx-update-preferences.mjs",

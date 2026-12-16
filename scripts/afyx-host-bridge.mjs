@@ -132,6 +132,11 @@ function involvedComponentIds(result) {
 export function projectWorkflowEnvelope(result, detail = 'full') {
   if (detail !== 'compact' || !result || typeof result !== 'object') return result;
   const projected = { ...result, envelopeDetail: 'compact' };
+  if (Array.isArray(result.results)) {
+    // A JSON text inside JSON escapes every quote; the compact Graph result is delivered as the value itself.
+    projected.results = result.results.map((item) => (typeof item?.output === 'string'
+      && item.evidence?.some?.((entry) => entry?.kind === 'graph-compact-result') ? { ...item, output: JSON.parse(item.output) } : item));
+  }
   const discovery = result.discovery;
   if (discovery && typeof discovery === 'object' && discovery.capabilities && typeof discovery.capabilities === 'object') {
     const involved = involvedComponentIds(result);

@@ -681,5 +681,8 @@ test('an uncommitted tree blocks Graph only when no filesystem scan proved the i
     const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
     assert.deepEqual([state.indexReady, state.indexFresh], [true, expected], markers.join());
     assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status'], 'never reindexes');
+    const result = await runInstalledAfyxWorkflow({ ...fx, provider: 'codex', authorizations: { 'afyx-graph': true }, task: relationalTask });
+    assert.equal(result.results.some((item) => item.componentId === 'afyx-graph' && item.status === 'EXECUTED'), expected);
+    assert.equal(result.diagnostics.some((item) => item.code === 'GRAPH_INDEX_BEHIND' && /afyx-graph sync/.test(item.detail)), !expected);
   }
 });

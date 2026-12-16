@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { compactGraphResult, compactJsonText, createInstalledHostAdapters } from '../afyx-host-adapters.mjs';
+import { projectWorkflowEnvelope } from '../afyx-host-bridge.mjs';
 
 const value = { symbol: 'a "quoted" name', affected: [{ filePath: 'src/a b.js', startLine: 2 }], note: 'two  spaces\nand a line', empty: [], none: null };
 
@@ -91,4 +92,11 @@ test('the adapter compacts only when asked, and names the full result', async (t
   assert.equal(compact.output, compactGraphResult(full.output));
   const note = compact.evidence.find((item) => item.kind === 'graph-compact-result');
   assert.deepEqual([note.fullBytes, note.fullSha256], [Buffer.byteLength(full.output), full64]);
+});
+
+test('the compact envelope delivers the compact Graph result as a value; full and other output stay text', () => {
+  const output = compactGraphResult(JSON.stringify(impact()));
+  const results = [{ componentId: 'afyx-graph', output, evidence: [{ kind: 'graph-compact-result' }] }, { componentId: 'afyx-graph', output: '{"a":1}', evidence: [] }];
+  assert.deepEqual(projectWorkflowEnvelope({ results }, 'compact').results.map((item) => item.output), [JSON.parse(output), '{"a":1}']);
+  assert.equal(projectWorkflowEnvelope({ results }, 'full').results, results);
 });

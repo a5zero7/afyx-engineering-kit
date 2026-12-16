@@ -726,6 +726,8 @@ export async function runInstalledAfyxWorkflow(options = {}) {
       preparationElapsedMs: performance.now() - startedAt,
     });
     const incomplete = cold && !result.results.some((item) => item.componentId === 'afyx-graph' && item.executionStatus === 'EXECUTED');
+    const behind = classification.relational && graph?.authorized && graph.indexReady === true && graph.indexFresh === false
+      && !result.results.some((item) => item.componentId === 'afyx-graph');
     const requestElapsedMs = performance.now() - startedAt;
     const traceEnv = String(process.env.AFYX_TRACE_ENABLED || '').trim().toLowerCase();
     if (traceEnv === '1' || traceEnv === 'true' || traceEnv === 'yes' || traceEnv === 'on') {
@@ -795,6 +797,8 @@ export async function runInstalledAfyxWorkflow(options = {}) {
         code: 'GRAPH_COLD_START_INCOMPLETE', severity: 'WARNING',
         detail: runtime.preparationError ?? 'Graph initialization/query did not complete within the authorized deadline; no query success is claimed.',
       }] } : {}),
+      ...(behind ? { diagnostics: [...result.diagnostics, { code: 'GRAPH_INDEX_BEHIND', severity: 'WARNING',
+        detail: 'Files changed since the index was built, so Graph was not used. Run "afyx-graph sync" in the project and repeat, or read the source directly.' }] } : {}),
       metrics: { ...result.metrics, runtimeDiscoveryMs: discoveryMs, graphPreparationTimings: runtime.preparationTimings,
       requestElapsedMs, runtimeDiscoveryToolCalls: runtime.preparationEvents.length,
       runtimeDiscoveryInvocations: [...runtime.preparationEvents] } };
