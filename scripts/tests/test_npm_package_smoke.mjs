@@ -631,4 +631,20 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.equal(existsSync(join(isoSkills, 'afyx-ui-architect')), false, 'selected afyx-ui-architect must be removed');
     assert.ok(existsSync(join(foreignDir, 'SKILL.md')), 'Foreign skill must remain untouched');
   });
+
+  test('packaged CLI names the way forward from a 1.8.0 receipt, and a complete uninstall drops the receipt', () => {
+    const f = fixture(join(tempRoot, 'legacy-receipt'), tools);
+    runLifecycle(f, 'install', ['--preset', 'minimal', '--skills-root', f.skills, ...standaloneSelection, ...installSafety]);
+    const file = join(f.env.AFYX_INSTALL_ROOT, 'install-receipt.json');
+    const receipt = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    // 1.8.0 wrote neither the scope nor the opt-outs.
+    for (const key of ['installBinding', 'providerScope', 'skipProviderConfiguration', 'skipGraphMcp', 'portableWorkspace', 'skipGraphPathUpdate']) delete receipt[key];
+    writeFileSync(file, JSON.stringify({ ...receipt, kitVersion: '1.8.0' }));
+    const refused = runLifecycle(f, 'update', ['--skills-root', f.skills, ...installSafety], 2);
+    assert.match(refused, /AFYX_RECEIPT_UNVERIFIED: this installation was made by version 1\.8\.0/);
+    assert.match(refused, /install --preset minimal /);
+    const removed = runLifecycle(f, 'uninstall', ['--all', '--purge-backups', '--skills-root', f.skills, '--workspace-root', f.workspace, '--non-interactive']);
+    assert.equal(existsSync(file), false, 'Receipt survived a complete uninstall');
+    assert.doesNotMatch(removed, /For a complete wipe, run/);
+  });
 });

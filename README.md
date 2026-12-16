@@ -178,7 +178,7 @@ The package has no external runtime dependencies. Installers reject symlinked or
 | You see | Do this |
 |---|---|
 | `NOT READY` from `doctor` | Resolve the `[FAIL]` lines, then run it again |
-| `AFYX_RECEIPT_UNVERIFIED` from `update` | There is no matching installation; run `install` |
+| `AFYX_RECEIPT_UNVERIFIED` from `update` | There is no matching installation, or it was made by 1.8.0 or earlier; run the `install` command in the message once |
 | `DRIFTED` from `verify` | Run `update` to restore the packaged files |
 | `WORKSPACE_TRUST_REQUIRED` | Trust the workspace folder in Claude Code |
 | `GRAPH_RESTART_REQUIRED` | Close hosts and Graph sessions normally, then update again |

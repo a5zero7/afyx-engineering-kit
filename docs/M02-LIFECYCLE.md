@@ -20,7 +20,8 @@ preferensi. Komponen yang berlaku tetap mengikuti batas platform dan host.
 
 Jika receipt hilang, rusak, tidak kompatibel, tidak sesuai katalog atau
 belum menyimpan scope dan pembatas konfigurasi, update berhenti dengan
-`AFYX_RECEIPT_UNVERIFIED`. Ini termasuk receipt v1.8.0 sebelum M02.
+`AFYX_RECEIPT_UNVERIFIED`. Ini termasuk receipt v1.8.0 sebelum M02; untuk
+receipt itu pesannya memuat satu perintah `install` yang siap dijalankan.
 Periksa konfigurasi dan cadangan. Pulihkan receipt yang valid dari root
 yang sama atau jalankan `install` dengan provider, scope, preset, root,
 komponen kustom dan pembatas yang memang dikehendaki. Periksa dahulu

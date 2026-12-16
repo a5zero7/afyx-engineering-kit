@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { preferences, binding } from '../afyx-update-preferences.mjs';
+import { preferences, binding, legacyAdvice, forget } from '../afyx-update-preferences.mjs';
 
 const currentVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
@@ -34,7 +34,7 @@ test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
         write(receipt);
         assert.deepEqual(read(),[providers.join(','),preset,providerScope,customComponents.join(';'),true,true,false,true]);
         if (providerScope === 'workspace') assert.throws(()=>preferences(root,tmpdir()));
-        for (const change of [{schema:2},{owner:'other'},{contract:null},{kitVersion:'2.0.0'},
+        for (const change of [{schema:2},{owner:'other'},{contract:null},{kitVersion:'3.0.0'},
           {installBinding:undefined},{providerScope:null},{providers:['x']},{effectiveComponents:[]},
           {skipGraphMcp:'false'},{providers:[],skipProviderConfiguration:false},{customComponents:['unknown']},{preset:''}]) {
           write({...receipt,...change});
@@ -43,4 +43,33 @@ test('Receipt update terikat ke instalasi dan pilihan komponen', () => {
       }
     }
   } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
+test('Receipt rilis lama mendapat satu perintah pasti, dan uninstall penuh menghapus receipt', () => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-legacy-'));
+  const file = join(root, 'install-receipt.json');
+  const write = r => writeFileSync(file, JSON.stringify(r), { mode: 0o600 });
+  const old = { schema: 1, contract: 'AfyxInstallReceipt/v1', owner: 'afyx', kitVersion: '1.8.0', preset: 'recommended',
+    effectiveComponents: ['afyx-graph'], customComponents: [], providers: ['codex', 'claude'], issuedAt: new Date().toISOString(), components: [{}] };
+  try {
+    assert.equal(legacyAdvice(root), null);
+    write(old);
+    assert.throws(() => preferences(root, root), 'receipt lama tetap ditolak');
+    assert.ok(legacyAdvice(root).includes(`npx afyx-engineering-kit@${currentVersion} install --preset recommended --provider codex,claude (`));
+    write({ ...old, preset: 'custom', customComponents: ['efficient-coding'], providers: [] });
+    assert.match(legacyAdvice(root), /install --preset custom --skip-provider-configuration --custom-component afyx-efficient-coding \(/);
+    // Nothing unknown from the file reaches a command the user is told to run.
+    for (const change of [{ providers: ['codex; whoami'] }, { preset: 'x && y' }, { kitVersion: '1.8.0 && z' }, { owner: 'other' },
+      { installBinding: 'x' }, { preset: 'custom', customComponents: ['$(id)'] }]) {
+      write({ ...old, ...change });
+      assert.equal(legacyAdvice(root), null);
+    }
+    write({ ...old, owner: 'other' });
+    assert.equal(forget(root), false);
+    assert.ok(existsSync(file), 'berkas pihak lain dipertahankan');
+    write(old);
+    assert.equal(forget(root), true);
+    assert.equal(existsSync(file), false);
+    assert.equal(forget(root), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

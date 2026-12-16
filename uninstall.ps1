@@ -305,7 +305,8 @@ $backupRootDir = if ($env:AFYX_BACKUP_ROOT) { [IO.Path]::GetFullPath($env:AFYX_B
 $preservedDirs = @(@($graphRoot, $ContextRuntimeRoot, $ForgeRuntimeRoot, $backupRootDir) | Where-Object { Test-Path -LiteralPath $_ })
 if ($preservedDirs.Count -gt 0) {
     Write-Host "Preserved directories: $($preservedDirs -join ', ')"
-    Write-Host 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups'
+    if ($All -and $PurgeBackups) { Write-Host 'What is left there was not verified as AFYX-owned. Review it before removing it yourself.' }
+    else { Write-Host 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups' }
 }
 if ($WhatIfPreference) {
     Write-Host "WhatIf complete: $plannedSkills installed skill(s) would be backed up and removed. Runtimes and provider entries are kept unless selected with --all or a --remove option. Nothing was changed."
@@ -316,4 +317,7 @@ if ($codexRemovalBlocked -or $providerRemovalBlocked) {
     if ($codexRemovalBlocked) { $reasons += "Codex MCP removal requires a native Codex CLI because AFYX entries remain in $codexConfigFile" }
     if ($providerRemovalBlocked) { $reasons += "Some provider entries were blocked ($($providerBlockedDetail -join ', '))" }
     throw "PARTIAL: $($reasons -join '; '); independent cleanup completed."
+}
+if ($All -and -not $WhatIfPreference -and (Get-Command node -ErrorAction SilentlyContinue)) {
+    & node (Join-Path $PSScriptRoot 'scripts\afyx-update-preferences.mjs') forget $AfyxInstallRoot
 }

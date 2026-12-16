@@ -3170,8 +3170,8 @@
     {
       "path": "scripts/afyx-update-preferences.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "42f2eeac7075b3e1c0609341c9a6d9b6429c34239e0f4f39fbe3b990d4cfd5b4",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "475724f07d872929d7e6109f7dd99188ac2a6a3997b0ab6951f72c7e4a1d0cf2",
+      "evidence": "TP06: receipt rilis lama ditolak dengan satu perintah install yang pasti, uninstall penuh menghapus receipt milik AFYX, dan saran purge tidak diulang setelah purge."
     },
     {
       "path": "scripts/benchmark_capability_orchestrator.mjs",
@@ -3410,15 +3410,15 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "497848c3c74bc0b661b588786fe8b23831b996606e3432cb67b6f7ca1d9c5c92",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
+      "reviewedSha256": "ad0f914c77bb25a12379bd88819a1afdb01e70865f0010136626355e8f1f155f",
+      "evidence": "TP06: receipt rilis lama ditolak dengan satu perintah install yang pasti, uninstall penuh menghapus receipt milik AFYX, dan saran purge tidak diulang setelah purge.",
       "sha256": "3c211bce99fc4292c161dd68f63a0aa5267e75d8a502bfa053ce7318ed091b52"
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b009596ec04310f8b16594acc30144dfcf9daa600511c23ff9b1c885e4d502da",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
+      "reviewedSha256": "65b488d2a8f7b73a13365ad320afc6ed341c6f472cc5e7f4ac98900015f089fc",
+      "evidence": "TP06: receipt rilis lama ditolak dengan satu perintah install yang pasti, uninstall penuh menghapus receipt milik AFYX, dan saran purge tidak diulang setelah purge.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {

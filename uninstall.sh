@@ -317,7 +317,11 @@ preserved_dirs=()
 [[ -e "$afyx_backup_root" ]] && preserved_dirs+=("$afyx_backup_root")
 if ((${#preserved_dirs[@]} > 0)); then
   printf 'Preserved directories: %s\n' "${preserved_dirs[*]}"
-  printf 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups\n'
+  if "$uninstall_all" && "$purge_backups"; then
+    printf 'What is left there was not verified as AFYX-owned. Review it before removing it yourself.\n'
+  else
+    printf 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups\n'
+  fi
 fi
 
 if [[ ",$provider_list," == *,claude-desktop,* ]] && ! "$dry_run"; then
@@ -338,4 +342,8 @@ printf 'ACE user state, project indexes, external software, and Codex configurat
 if "$codex_removal_blocked" || "$provider_removal_blocked"; then
   printf 'PARTIAL: some provider entries were blocked (%s); independent cleanup completed.\n' "${blocked_provider_details:-e.g. Codex CLI unavailable or Claude Desktop running}" >&2
   exit 1
+fi
+
+if "$uninstall_all" && ! "$dry_run" && command -v node >/dev/null 2>&1; then
+  node "$root/scripts/afyx-update-preferences.mjs" forget "${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
 fi

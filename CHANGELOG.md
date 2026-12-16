@@ -14,6 +14,8 @@
 - Pemeriksaan proses sebelum Graph diganti menunggu hingga 30 detik dan menyebut alasan penolakan. Semua keraguan tetap menolak penggantian.
 - Pemeriksaan proses turunan pada eksekusi native di Windows tidak lagi memuat modul PowerShell, sehingga selesai lebih cepat. Aturan kepemilikan dan batas 3 detik tetap.
 - Permintaan dampak lintas repositori yang meminta saran Forge kini benar-benar menjadwalkan Forge bila terpasang dan diizinkan. Sebelumnya Context yang hanya menunggu hasil Graph menghabiskan slot, sehingga Forge hilang tanpa pesan. Bila slot habis karena alasan lain, hasilnya memuat diagnostik `SUPPORTING_LIMIT_REACHED`.
+- `update` pada instalasi 1.8.0 atau lebih lama kini menyebut sebab penolakan dan memberi satu perintah `install` yang siap dijalankan. Sebelumnya pesannya menyalahkan root dan workspace.
+- `uninstall --all` kini menghapus receipt instalasi, sehingga `update` sesudahnya tidak memasang ulang dari pilihan lama. Saran `--purge-backups` tidak lagi muncul setelah purge dijalankan.
 - `inspectUi` tidak lagi menandai kontrol yang ter-scroll keluar dari kontainernya sebagai tertutup.
 - Nama produk "AFYX Engineering Kit" dan motto "Quality First. Efficiency by Design." dipakai di CLI, installer, dan dokumentasi. Perintah, nama paket, dan nama tool tidak berubah.
 - README, panduan komponen, dan panduan instalasi diselaraskan dengan metadata, dengan panduan pemakaian pertama (`docs/GETTING_STARTED.md`) dan matriks bukti (`docs/PRODUCT_EVIDENCE.md`) yang baru. Sebuah tes menjaga versi dan preset di dokumen tetap sama dengan metadata.
