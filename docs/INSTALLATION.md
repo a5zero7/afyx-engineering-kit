@@ -1,27 +1,29 @@
 # Installation and Lifecycle Guide
 
-This guide covers tested Kit onboarding on Windows x64 and Linux x64, plus
-standalone Graph and ACE development. macOS and ARM Full runtime installation
-are unverified and have no bundled Graph archive. Preview first: installation changes
-only selected Afyx-owned destinations, but those changes are real.
+For a short guided path, use [First use](GETTING_STARTED.md). This is the full
+reference for Windows x64, Linux x64, macOS ARM64, and macOS Intel, whose Graph
+archives are part of the npm package and are exercised in CI. macOS has had no
+external pilot. Other architectures have no bundled Graph archive. Preview first:
+installation changes only selected Afyx-owned destinations, but those changes are
+real.
 
 ## Install AFYX Engineering Kit — Windows & WSL2
 
-### Public npm Alpha (pending release clearance)
+### Public npm package
 
-The intended public command after release clearance requires Node.js 22.5 or newer:
+Requires Node.js 22.5 or newer. Pin the version you intend to install:
 
 ```bash
-npx afyx-engineering-kit install
+npx afyx-engineering-kit@1.8.0 install
 ```
 
-In a release containing Midnight Circuit, an interactive ANSI terminal shows
+An interactive ANSI terminal shows
 **Detect → Select → Configure → Review/Apply → Finish**. Narrow terminals,
 `NO_COLOR`, piped output, and CI use the text flow. Use `--ui plain` to request
 text output or `--ui tui` to require a capable interactive terminal. Core skills
 can be installed without a provider; an explicitly requested provider must be
-available. macOS and Linux architectures without a verified Graph archive do
-not support the Full preset. `--preset` and `--non-interactive` retain the
+available. Architectures without a Graph archive do not support presets that
+include Graph. `--preset` and `--non-interactive` retain the
 deterministic CLI path.
 
 The interactive Review screen reads the platform backend plan, including current
@@ -32,11 +34,9 @@ and exposes component versions and individual checks in a navigable receipt.
 Use Tab to focus long activity details, arrow keys to scroll, and Esc to close the
 receipt. A failed required component or verification returns a nonzero exit code.
 
-Use `--preset recommended` for skills or `--preset full` on Windows x64 and
-Linux x64 for the bundled Graph runtime, Context, and Forge. Installation of
-Context or Forge does not authorize autonomous execution and respects explicit
-OFF. Check the registry version with `npm view afyx-engineering-kit@latest version`.
-Until a cleared release is listed, use the GitHub tarball below.
+Installation of Context or Forge does not authorize autonomous execution and
+respects explicit OFF. Check the registry version with
+`npm view afyx-engineering-kit@latest version`.
 
 ### Local Developer Setup (Bare NPX Offline Resolution)
 
@@ -65,35 +65,7 @@ To unlink:
 .\scripts\link-global-dev.ps1 -Uninstall
 ```
 
-### GitHub prerelease tarball fallback
-
-The ordinary GitHub `dev.zip` is source-only for the Full preset: it does not
-bundle a revision-matched prebuilt Graph runtime. The official Windows x64
-Full ZIP is a separate immutable-commit package with a checked Graph archive
-and `.afyx-source-revision`. Until a public release URL and anonymous download
-test are recorded, use the published prerelease tarball below or a locally
-verified package. Full on Windows requires Node.js 22.5+; PowerShell 5.1 and 7
-compatibility must be verified against the exact release ZIP. ARM and macOS
-have no bundled Full Graph archive.
-
-Alternatively, use the prebuilt tarball distributed through the [v0.1.0-alpha.2 GitHub prerelease](https://github.com/a5zero7/afyx-engineering-kit/releases/tag/v0.1.0-alpha.2):
-
-```bash
-npm exec --yes --package="https://github.com/a5zero7/afyx-engineering-kit/releases/download/v0.1.0-alpha.2/afyx-engineering-kit-0.1.0-alpha.2.tgz" -- afyx-engineering-kit install --preset full --no-build-fallback --non-interactive --skip-provider-configuration
-```
-
-The example keeps provider settings untouched. To configure an AI coding host,
-repeat `install` with an explicit supported `--provider` and scope after checking
-its native host prerequisites. Verify with the same `npm exec --package=... --`
-prefix followed by `afyx-engineering-kit verify --preset full`. The same prefix
-supports `doctor`, `update`, and selective `uninstall --component <id>`; preview
-changes with `--dry-run` where supported. Keep the exact tarball URL when updating
-so the installed source revision remains identifiable. Graph uses the bundled
-Windows or Linux archive; no consumer source build is needed. Context remains
-optional and respects explicit OFF. Forge provides assistive planning only.
-
-The GitHub Release tarball is a secondary fallback. Local `file:` tarballs remain
-for recovery and development only.
+### WSL2 and the platform wrapper
 
 On WSL2, keep the isolated profile, npm cache, installed Graph runtime, and
 Graph state on the Linux filesystem (for example under `/home`), even when
@@ -111,13 +83,13 @@ All canonical CLI commands (`install`, `verify`, `doctor`, `update`, `uninstall`
 
 ### Packaged Component Asset Scope & Runtime Boundaries
 
-The universal npm package bundles runtime source code and definitions for 6 core AFYX products:
-- **Skills**: `skills/efficient-coding`, `skills/odoo-engineering`, `skills/afyx-engineering-expert` (fully bundled).
+The universal npm package bundles all eight registered components:
+- **Skills**: `skills/afyx-efficient-coding`, `skills/afyx-odoo-engineering`, `skills/afyx-engineering-expert`, `skills/afyx-ui-architect` (fully bundled).
 - **Engines**: `afyx-context` (Context Engine) and `afyx-forge` (Forge Core) (fully bundled Node.js runtimes).
-- **Tools**: `tools/codex-usage` and provider adapters (fully bundled).
+- **Tools**: `tools/afyx-usage-intelligence` and provider adapters (fully bundled).
 
-For **Afyx Graph** (`preset full`), the Windows and Linux release archives
-are included in this GitHub tarball. The installer validates archive integrity
+For **Afyx Graph** (`recommended` and `full`), the Windows, Linux, and macOS
+release archives are included in the npm package. The installer validates archive integrity
 and installs the matching runtime without building source. An explicit
 `--graph-runtime-root` selects a different owned destination. `update` reuses
 the packaged component assets without requiring a Git checkout.
@@ -142,14 +114,13 @@ The canonical preset membership comes from
 
 | Preset | Desired components |
 |---|---|
-| `minimal` | `efficient-coding`, `odoo-engineering` |
 | `minimal` | `afyx-efficient-coding` (1 component) |
 | `recommended` | `afyx-efficient-coding`, `afyx-graph`, `afyx-context`, `afyx-forge`, and Windows-only `afyx-usage-intelligence` (5 universal components; Odoo optional) |
 | `full` | All 8 registered components (adds `afyx-engineering-expert`, `afyx-ui-architect`, and `afyx-odoo-engineering`; installation does not grant blanket MCP authorization or autonomous execution) |
 | `custom` | Exactly the repeated explicit component IDs |
 
 On Linux/macOS, Windows-only Usage Tracking is `NOT_APPLICABLE`, not a failed
-installation. Context and Forge are installed by `full` but execute only when
+installation. Context and Forge are installed by `recommended` and `full` but execute only when
 eligible and authorized; explicit OFF remains authoritative.
 Components outside the desired plan are preserved, not removed.
 
@@ -538,14 +509,14 @@ afyx-graph status "$HOME/src/project-a"
 Use the same environment for CLI and MCP. The directory must be outside the
 project, non-overlapping, writable, free from alias/symlink/reparse ambiguity,
 and empty or already bound to that exact canonical root. Invalid state fails
-closed and never falls back to `.afyx-graph/`.
+closed and never falls back to project-local state.
 
 ## ACE standalone versus Kit-managed
 
 ### Kit-managed runtime
 
-Select `afyx-context` explicitly as shown above. Verify it with a matching Custom
-plan:
+`recommended` and `full` include `afyx-context`. To verify it on its own, use a
+matching Custom plan:
 
 ```powershell
 .\verify.ps1 -Preset custom -CustomComponent afyx-context
@@ -663,8 +634,8 @@ Uninstall only components whose ownership can be proved:
 ./uninstall.sh --remove-afyx-graph
 ```
 
-Graph uninstall removes the managed runtime, not project `.afyx-graph`/external
-indexes. ACE uninstall retains independent ACE state; it does not interpret state
+Preview with `--dry-run` (`-WhatIf`). Graph uninstall removes the managed runtime,
+not project or external indexes. ACE uninstall retains independent ACE state; it does not interpret state
 runtime payload. Retired IDs `prompt-master` and `headroom` are unsupported by
 install, verify, and uninstall selection. Explicit requests fail before mutation;
 existing external installations and configuration remain user-managed and untouched.

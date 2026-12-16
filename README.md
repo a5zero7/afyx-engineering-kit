@@ -1,212 +1,206 @@
 # AFYX Engineering Kit
 
-**Kit version 1.9.0-dev.6.** The Kit version is `1.9.0-dev.6`. Local-first engineering intelligence, adaptive guidance, and evidence-driven validation for AI coding agents.
+**Quality First. Efficiency by Design.**
 
-> **Individually Reliable. Collectively Solid.**
-> **Evidence-Led Guidance. Bounded Scopes. Strict Integrity. Reproducible Acceptance.**
-> **Standalone by Design. Integrated by Contract. Activated by Need.**
+Local tools and skills that help AI coding agents work from evidence: a structural index of your repository, recoverable context reduction, bounded planning, and focused engineering skills. Each component works on its own, works with the others by contract, and runs only when a task needs it.
 
-See [CHANGELOG.md](CHANGELOG.md) for release history, [RELEASE_READINESS.md](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/RELEASE_READINESS.md) for distribution & provenance notes, and [CONTRIBUTING.md](CONTRIBUTING.md) for branch and verification rules.
+**Kit version 1.9.0-dev.7.** The Kit version is `1.9.0-dev.7`. This is an unpublished development build. The latest public release is `v1.8.0`, and the `npx` commands below install that release.
 
----
-
-## 1. Identity & Value
-
-AFYX Engineering Kit provides modular engineering controls around AI-assisted software development:
-
-- **Structural repository intelligence** (`Afyx Graph`): verifiable file, symbol, dependency, call-path, and blast-radius evidence.
-- **Adaptive engineering planning** (`Afyx Forge`): deterministic task classification, bounded plans, and policy diagnostics (assistive-only).
-- **Bounded context optimization** (`Afyx Context Engine`): selective reduction with exact-original recovery, cryptographic Work Ledger, project-scoped Engineering Memory, and lossless CLI compaction.
-- **Focused coding & framework skills**: `Afyx Efficient Coding`, `Afyx Odoo Engineering` (Odoo 10–20), opt-in `Afyx Engineering Expert` (Preview), and opt-in `Afyx UI Architect`.
-- **Transactional lifecycle**: cross-platform `install`, `verify`, `doctor`, `update`, `uninstall`, `clean`, and `trace` with ownership markers and rollback backups.
+[First use](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/GETTING_STARTED.md) · [Installation](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLATION.md) · [Components](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/COMPONENTS.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ---
 
-## 2. Architecture Overview
+## 1. What you get
 
-```mermaid
-flowchart LR
-  Host["AI Host (Codex / Antigravity / Claude Code / Claude Desktop)"] --> CLI["afyx CLI & Host Bridge"]
-  CLI --> Orch["Capability Orchestrator (Intent + Auth + Budget)"]
-  Orch --> Graph["Afyx Graph (MCP / CLI)"]
-  Orch --> Forge["Afyx Forge Core (Assistive CLI / API)"]
-  Orch --> ACE["Afyx Context Engine (ACE + Subcapabilities)"]
-  Host --> Skills["Skills (Efficient Coding / Odoo / Opt-in Expert & UI Architect)"]
-  Host --> Usage["Afyx Usage Intelligence (Windows Toolset)"]
-```
+| Need | Component | What it does |
+|---|---|---|
+| Find callers, dependencies, and affected tests | Afyx Graph | Indexes source locally and answers through CLI, MCP, and a local viewer |
+| Keep large tool output out of the conversation | Afyx Context Engine | Returns a bounded view and keeps the exact original recoverable |
+| Plan a substantial change | Afyx Forge Core | Classifies the task and proposes steps and checks; it never edits code |
+| Make a scoped, validated code change | Afyx Efficient Coding | Skill: ground, locate, change, validate |
+| Work on Odoo 10–20 | Afyx Odoo Engineering | Skill: guidance for the one version found in your repository |
+| Review or build an interface | Afyx UI Architect | Skill, with UI Assurance checks when the host authorizes them |
+| Reason across disciplines | Afyx Engineering Expert | Skill: picks the few disciplines a task needs |
+| See local token usage | Afyx Usage Intelligence | Windows tool that reads local session records |
 
----
-
-## 3. Six Primary Products vs. Eight Registered Components
-
-AFYX distinguishes **6 primary engineering products** from **8 registered installable components** in [`scripts/components.json`](scripts/components.json):
-
-| Component | Classification | Version | Maturity | Default Presets | Entrypoint / Guide |
-|---|---|---|---|---|---|---|
-| [Graph](afyx-graph/engine/README.md) (`afyx-graph`) | Primary Product (Runtime) | `2.0.0` (dev) | Technical Alpha | `recommended`, `full` | [`afyx-graph/engine/README.md`](afyx-graph/engine/README.md) |
-| [Forge](afyx-forge/README.md) (`afyx-forge`) | Primary Product (Runtime) | `0.1.0` | Technical Alpha (Assistive-only) | `recommended`, `full` | [`afyx-forge/README.md`](afyx-forge/README.md) |
-| [Context](afyx-context/README.md) (`afyx-context`) | Primary Product (Runtime) | `0.1.0` | Technical Alpha | `recommended`, `full` | [`afyx-context/README.md`](afyx-context/README.md) |
-| [Efficient Coding](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) (`afyx-efficient-coding`) | Primary Product (Skill) | `1.2.2` | Implemented | `minimal`, `recommended`, `full` | [Efficient Coding Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) |
-| [Odoo Engineering](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) (`afyx-odoo-engineering`) | Primary Product (Skill) | `1.2.0` | Implemented | `full` (or opt-in) | [Odoo Engineering Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) |
-| [Engineering Expert](skills/afyx-engineering-expert/README.md) (`afyx-engineering-expert`) | Primary Product (Skill) | `0.1.1` | Opt-in Preview | `full` (or opt-in) | [`skills/afyx-engineering-expert/README.md`](skills/afyx-engineering-expert/README.md) |
-| [UI Architect](skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | Registered Component (Skill) | `1.1.0` | Opt-in | `full` (or opt-in) | [`skills/afyx-ui-architect/SKILL.md`](skills/afyx-ui-architect/SKILL.md) |
-| [Usage Intelligence](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_USAGE_INTELLIGENCE.md) (`afyx-usage-intelligence`) | Registered Component (Toolset) | `1.0.0` | Optional (Windows) | `recommended`, `full` (Windows) | [Usage Intelligence Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_USAGE_INTELLIGENCE.md) |
-
-> **Universal Preset Contract (1 / 5 / 8):**
-> - **Minimum (`minimal`, 1):** `afyx-efficient-coding` only.
-> - **Recommended (`recommended`, 5):** universal engineering suite (`afyx-efficient-coding`, `afyx-graph`, `afyx-context`, `afyx-forge`, `afyx-usage-intelligence` on Windows) — domain-specific `afyx-odoo-engineering` is not installed by default.
-> - **Full (`full`, 8):** all 8 registered components (adds `afyx-engineering-expert`, `afyx-ui-architect`, and `afyx-odoo-engineering`). Installing `full` does **not** grant blanket MCP authorization, automatic workspace trust, or autonomous execution; `afyx-engineering-expert` stays Preview and `afyx-forge` stays assistive-only.
-> - **Upgrade Safety:** Upgrading from an older `recommended` installation preserves previously installed `afyx-odoo-engineering` as `EXTRA` (`Repair: NONE`) unless explicitly removed.
+A simple edit in a known file uses none of the runtimes. The agent reads and edits the source directly.
 
 ---
 
-## 4. Capability Catalog
+## 2. Requirements and hosts
 
-| Capability | Owning Component | Surface | Purpose & Guide |
+- **Node.js >= 22.5.0** for the npm CLI, Graph, Context, and Forge.
+- **Git** for source identity and freshness checks.
+- **An AI host**, optional. Use `--skip-provider-configuration` to install without one.
+
+| Host | `--provider` | Supported integration | Live acceptance |
 |---|---|---|---|
-| `afyx-work-ledger` | `afyx-context` | Library / Host Bridge | Cryptographic task ledger and execution receipts ([`afyx-context/README.md`](afyx-context/README.md)) |
-| `afyx-memory` | `afyx-context` | Library / Host Bridge | Project-scoped engineering notes & verified promotion ([`afyx-context/README.md`](afyx-context/README.md)) |
-| `afyx-massive-context` | `afyx-context` | Library / Host Bridge | Bounded streaming slice extraction ([`afyx-context/README.md`](afyx-context/README.md)) |
-| `afyx-cli-compactor` | `afyx-context` | Library / Host Bridge | Lossless CLI compaction with private recovery spills ([`afyx-context/README.md`](afyx-context/README.md)) |
-| `afyx-impact-simulator` | `afyx-context` | Library / Host Bridge | Deterministic change blast-radius simulation ([Cross-Repo Impact Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_CROSS_REPO_CONTRACT_IMPACT.md)) |
-| `afyx-db-inspector` | `afyx-context` | Library / Host Bridge | Read-only contained SQLite schema/data inspection ([`afyx-context/README.md`](afyx-context/README.md)) |
-| `afyx-env-preflight` | `afyx-context` | Library / Host Bridge | Host/workspace prerequisite preflight ([`afyx-context/README.md`](afyx-context/README.md)) |
-| `afyx-migration-planner` | `afyx-forge` | Library / CLI / Bridge | Multi-tier migration and rollback planning ([`afyx-forge/README.md`](afyx-forge/README.md)) |
-| `afyx-api-contract-validator` | `afyx-forge` | Library / CLI / Bridge | OpenAPI / GraphQL / Protobuf contract validation ([`afyx-forge/README.md`](afyx-forge/README.md)) |
-| Capability Orchestrator & Host Bridge | Kit Core | `scripts/` | Intent routing, budget enforcement, host adapters ([Universal Interop](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_UNIVERSAL_COMPONENT_INTEROPERABILITY.md)) |
-| Browser / Document / Credential / Skill | Kit Core | Host Bridge | Opt-in native adapters ([Native Capabilities](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_MB12_NATIVE_CAPABILITIES.md)) |
+| Codex | `codex` | Global MCP and skills | Verified on CLI 0.177.3 (Host Bridge and UI Assurance) |
+| Claude Code | `claude` | Global or workspace MCP and skills | Verified on CLI 2.1.346 (Host Bridge and UI Assurance) |
+| Antigravity | `antigravity` | Global MCP and skills | Not verified for this build; the CLI run was blocked by permissions and quota |
+| Claude Desktop | `claude-desktop` | Global MCP; skills are uploaded by hand | Not verified for this build |
 
-> **CLI vs. Library Note:** `afyx` CLI commands are `install`, `verify`, `doctor`, `update`, `uninstall`, `clean`, and `trace`. Capabilities such as `afyx-work-ledger` are library / Host Bridge APIs, not CLI subcommands.
+"Supported" means the installer can configure the host and automated tests cover the configuration. "Verified" means a real session of that host completed the stated scope.
 
----
-
-## 5. Support, Maturity & Authorization Matrix
-
-| Area | Status & Boundaries |
-|---|---|
-| **Platforms** | Windows x64, Linux x64, macOS ARM64, macOS Intel (external macOS pilot pending). `afyx-usage-intelligence` is Windows-only. |
-| **Providers** | `codex` (CLI/IDE), `antigravity` (CLI/IDE), `claude` (CLI / extension-only / workspace trust), `claude-desktop` (skills/MCP). |
-| **Forge Autonomy** | Assistive planning only; autonomous campaign execution (`A8`) remains blocked by contract. |
-| **Expert Skill** | Opt-in Preview (`0.1.1`); comparative acceptance pending. |
-| **Native Telemetry** | Codex local telemetry supported; Antigravity native telemetry is `NOT_AVAILABLE` (never fabricated). |
-| **Explicit OFF** | `AFYX_CONTEXT_OPT_IN=0`, `AFYX_GRAPH_OPT_IN=0`, `AFYX_FORGE_OPT_IN=0`, `AFYX_CONTEXT_MEMORY=0` disable components cleanly. |
-| **Context execution** | In-process by default; `AFYX_CONTEXT_EXECUTION=subprocess` runs each reduction in its own CLI process. |
-| **Workflow envelope** | `afyx_workflow` returns the complete envelope by default. `detail: "compact"`, CLI `--detail compact`, or host-wide `AFYX_WORKFLOW_DETAIL=compact` lists only involved components with counts; results stay complete. |
+| Platform | Automated tests | Notes |
+|---|---|---|
+| Windows x64, Linux x64 | Yes | Graph runtime included in the npm package |
+| macOS ARM64, macOS Intel | Yes | Graph runtime included; no external pilot yet |
+| Other architectures | No | Graph archive not included |
 
 ---
 
-## 6. Prerequisites
+## 3. Install
 
-- **Node.js >= 22.5.0** (required for `afyx-graph`, `afyx-context`, `afyx-forge`, and the npm CLI).
-- **Git** (for source checkout and `update` fast-forward checks).
-- **Supported AI Host** (Codex, Antigravity, Claude Code, or Claude Desktop) — optional if running `--skip-provider-configuration`.
-
----
-
-## 7. Quickstart & Lifecycle Commands
-
-> **Distribution Distinction:** Installing via `npm` (`npx afyx-engineering-kit ...`) uses the published npm tarball (`bin/`, `scripts/`, `skills/`, `afyx-context/`, `afyx-forge/`, `afyx-graph/` archives, `tools/`, root `.ps1`/`.sh`). Repository-only `docs/` and `evals/` live in the GitHub source checkout.
-
-### Install via npm (Recommended)
+Preview first. A dry run lists every component, prerequisite, and destination, and changes nothing.
 
 ```bash
+npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --dry-run
 npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --non-interactive
 npx afyx-engineering-kit@1.8.0 verify --preset recommended --provider codex
-npx afyx-engineering-kit@1.8.0 doctor
 ```
 
-### Lifecycle Commands
+Replace `codex` with your host, or use `--skip-provider-configuration` in place of `--provider codex`. Run `install` with no options in a terminal for the guided installer. Restart the host session afterwards so it loads the new components.
+
+| Preset | Components | Contents |
+|---|---|---|
+| `minimal` | 1 | Efficient Coding |
+| `recommended` | 5 | Efficient Coding, Graph, Context, Forge, and Usage Intelligence (Windows with Codex selected) |
+| `full` | 8 | `recommended` plus Odoo Engineering, Engineering Expert, and UI Architect |
+| `custom` | Your choice | Repeat `--custom-component <id>` |
+
+Installing a component does not authorize it to run. No preset grants MCP permissions, workspace trust, or autonomous execution.
+
+---
+
+## 4. First task
+
+```bash
+cd your-project
+afyx-graph init --yes        # build the local index
+afyx-graph status            # check that it is complete and current
+afyx-graph explore "how does login work"
+```
+
+Then ask your agent something that crosses files, for example: *"Use Afyx Graph to list what calls `createOrder` and which tests cover it."* The answer should name files and lines you can open.
+
+[First use](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/GETTING_STARTED.md) walks through a simple edit, a cross-file question, a UI review, and an Odoo task, and shows how to tell whether a component really ran.
+
+---
+
+## 5. Day-to-day commands
 
 | Command | Purpose |
 |---|---|
-| `install` | Install selected preset/components and merge AFYX-owned provider entries |
-| `verify` | Verify installed digests, runtime integrity, and provider MCP/skill state |
-| `doctor` | Read-only environment and prerequisite diagnostics |
-| `update` | Update installed components to the version bundled in the running package, with backup rollback (`npx afyx-engineering-kit@<version> update`; no network self-update) |
-| `uninstall` | Remove AFYX-owned entries/components while preserving user config |
-| `clean` | Remove inactive, verified AFYX temporary artifacts |
-| `trace` | Inspect local invocation traces (`trace summary`) |
+| `doctor` | Read-only check of the environment and installed components |
+| `verify` | Check installed components against a preset |
+| `update` | Update installed components to the version in the package you run; needs an existing installation |
+| `uninstall` | Remove AFYX-owned components; `--dry-run` shows what would go |
+| `clean` | Remove inactive temporary files that AFYX created |
+| `trace` | Show local invocation records (`trace summary`) |
 
-### Uninstall
+**Turn a component off** without removing it: set `AFYX_GRAPH_OPT_IN=0`, `AFYX_CONTEXT_OPT_IN=0`, `AFYX_FORGE_OPT_IN=0`, `AFYX_CONTEXT_MEMORY=0`, or `AFYX_UI_ASSURANCE=0` for the host.
+
+**Update:** `npx afyx-engineering-kit@<version> update`. There is no self-update over the network.
+
+**Roll back:** every replacement is backed up and restored automatically if it fails. To return to an older version, run that version's package with `update --allow-downgrade`.
+
+**Remove:**
 
 ```bash
-npx afyx-engineering-kit@1.8.0 uninstall --non-interactive
-npm uninstall -g afyx-engineering-kit
+npx afyx-engineering-kit@1.8.0 uninstall --dry-run
+npx afyx-engineering-kit@1.8.0 uninstall --non-interactive                        # skills only
+npx afyx-engineering-kit@1.8.0 uninstall --all --purge-backups --non-interactive  # everything AFYX owns
+npm uninstall -g afyx-engineering-kit                                             # if installed globally
 ```
 
-### Quickstart Bahasa Indonesia
+Project indexes stay in your projects. Remove one with `afyx-graph uninit`.
+
+---
+
+## 6. Components
+
+[`scripts/components.json`](scripts/components.json) is the source of truth for names, presets, and platforms.
+
+| Component | Type | Version | Maturity | Presets | Guide |
+|---|---|---|---|---|---|
+| [Graph](afyx-graph/engine/README.md) (`afyx-graph`) | Runtime | `2.1.0` | Technical Alpha | `recommended`, `full` | [README](afyx-graph/engine/README.md) |
+| [Context](afyx-context/README.md) (`afyx-context`) | Runtime | `2.1.0` | Stable | `recommended`, `full` | [README](afyx-context/README.md) |
+| [Forge](afyx-forge/README.md) (`afyx-forge`) | Runtime | `1.0.0` | Stable, assistive only | `recommended`, `full` | [README](afyx-forge/README.md) |
+| [Efficient Coding](skills/afyx-efficient-coding/SKILL.md) (`afyx-efficient-coding`) | Skill | `1.2.2` | Stable | all | [Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) |
+| [Odoo Engineering](skills/afyx-odoo-engineering/SKILL.md) (`afyx-odoo-engineering`) | Skill | `1.3.0` | Stable | `full` | [Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) |
+| [Engineering Expert](skills/afyx-engineering-expert/SKILL.md) (`afyx-engineering-expert`) | Skill | `1.0.0` | Stable; comparative acceptance pending | `full` | [README](skills/afyx-engineering-expert/README.md) |
+| [UI Architect](skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | Skill | `1.1.0` | Stable | `full` | [UI Assurance](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_UI_ASSURANCE.md) |
+| [Usage Intelligence](tools/afyx-usage-intelligence/README.md) (`afyx-usage-intelligence`) | Tool | `1.0.0` | Windows only | `recommended`, `full` | [Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_USAGE_INTELLIGENCE.md) |
+
+<details>
+<summary>Capabilities inside these components, and how they connect</summary>
+
+```mermaid
+flowchart LR
+  Host["AI host"] --> Skills["Skills"]
+  Host --> Bridge["Host Bridge and capability router"]
+  Bridge --> Graph["Afyx Graph"]
+  Bridge --> Context["Afyx Context Engine"]
+  Bridge --> Forge["Afyx Forge Core"]
+  Bridge --> Native["Opt-in: browser, documents, UI Assurance"]
+```
+
+| Capability | Owner | Purpose |
+|---|---|---|
+| `afyx-work-ledger`, `afyx-memory` | Context | Task receipts and project notes |
+| `afyx-massive-context`, `afyx-cli-compactor` | Context | Bounded file slices and recoverable CLI output |
+| `afyx-impact-simulator`, `afyx-db-inspector`, `afyx-env-preflight` | Context | Change impact, read-only SQLite inspection, prerequisite checks |
+| `afyx-migration-planner`, `afyx-api-contract-validator` | Forge | Migration plans and OpenAPI, GraphQL, and Protobuf checks |
+| Browser DevTools, documents, UI Assurance, execution, GitHub | Kit | Opt-in [native capabilities](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_MB12_NATIVE_CAPABILITIES.md) that need explicit authorization |
+
+These are library and Host Bridge interfaces, not subcommands of `afyx-engineering-kit`. `afyx_workflow` returns its complete envelope by default; `detail: "compact"` or `AFYX_WORKFLOW_DETAIL=compact` lists only the components involved. Context runs in-process; `AFYX_CONTEXT_EXECUTION=subprocess` isolates each reduction.
+
+</details>
+
+---
+
+## 7. Limits
+
+- Graph is static evidence. Runtime dispatch, generated behavior, and database state need their own checks.
+- Context can cost more than it saves on small or unique content.
+- Forge plans; autonomous execution remains blocked by contract.
+- UI Assurance measures specific rules. It is not a WCAG conformance claim, and its accuracy has not been independently evaluated.
+- Usage figures are local estimates, not provider billing. Antigravity native telemetry is `NOT_AVAILABLE`.
+- [Benchmarks](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/BENCHMARKS.md) apply to their documented fixtures only. No general token or speed saving is claimed.
+
+The package has no external runtime dependencies. Installers reject symlinked or foreign targets and preserve entries they do not own.
+
+---
+
+## 8. Troubleshooting
+
+| You see | Do this |
+|---|---|
+| `NOT READY` from `doctor` | Resolve the `[FAIL]` lines, then run it again |
+| `AFYX_RECEIPT_UNVERIFIED` from `update` | There is no matching installation; run `install` |
+| `DRIFTED` from `verify` | Run `update` to restore the packaged files |
+| `WORKSPACE_TRUST_REQUIRED` | Trust the workspace folder in Claude Code |
+| `GRAPH_RESTART_REQUIRED` | Close hosts and Graph sessions normally, then update again |
+| "Index is stale" or `STALE` | Run `afyx-graph sync` |
+| "another process is writing to this index" | Wait for it to finish; do not delete the lock |
+
+More: [Installer troubleshooting](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLER_TROUBLESHOOTING.md), [Diagnostics](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/DIAGNOSTICS.md), [Provider configuration](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_PROVIDER_CONFIGURATION_POLICY.md).
+
+---
+
+## Mulai cepat (Bahasa Indonesia)
 
 1. Pasang Node.js `>= 22.5.0` dan Git.
-2. Jalankan pratinjau aman: `npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --dry-run`
-3. Pasang & verifikasi: `npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --non-interactive` lalu `npx afyx-engineering-kit@1.8.0 verify --preset recommended --provider codex`.
-4. Cek kesiapan host kapan saja dengan `npx afyx-engineering-kit@1.8.0 doctor`.
+2. Pratinjau tanpa perubahan: `npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --dry-run`
+3. Pasang: `npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --non-interactive`
+4. Verifikasi: `npx afyx-engineering-kit@1.8.0 verify --preset recommended --provider codex`, lalu mulai ulang sesi host.
+5. Di proyek Anda: `afyx-graph init --yes`, lalu `afyx-graph status`.
+
+Ganti `codex` dengan host Anda, atau pakai `--skip-provider-configuration` bila belum memakai host.
 
 ---
 
-## 8. Presets & Component Selection
+## License and policies
 
-- `minimal` (**Minimum**, 1): `afyx-efficient-coding`
-- `recommended` (**Recommended**, 5): `afyx-efficient-coding`, `afyx-graph`, `afyx-context`, `afyx-forge`, and `afyx-usage-intelligence` (Windows-only; reported `NOT_APPLICABLE` on Linux/macOS)
-- `full` (**Full**, 8): all 8 registered components (`minimal` + `recommended` + `afyx-engineering-expert`, `afyx-ui-architect`, and `afyx-odoo-engineering`)
-- `custom`: explicit selection via `--custom-component <id>` (e.g., adding `afyx-odoo-engineering` or `afyx-ui-architect` to a universal setup)
-
----
-
-## 9. Provider-Specific Setup
-
-- **Codex (`--provider codex`)**: Global MCP in `~/.codex/config.toml` and skills in `~/.agents/skills/`.
-- **Antigravity (`--provider antigravity`)**: Global MCP & user-scoped skills configuration (CLI/IDE; see Provider Configuration Policy for exact paths).
-- **Claude Code (`--provider claude`)**: Global (`~/.claude.json`) or workspace (`.mcp.json` with `--provider-scope workspace` and optional `--portable-workspace`), plus skills in `~/.claude/skills/`. If a workspace folder is untrusted in extension-only mode, `verify` reports `CONFIGURED_ACTION_REQUIRED` (`WORKSPACE_TRUST_REQUIRED`) instead of false disconnection.
-- **Claude Desktop (`--provider claude-desktop`)**: Global MCP & skills integration.
-
-See [Provider Configuration Policy](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_PROVIDER_CONFIGURATION_POLICY.md) for ownership and merge guarantees.
-
----
-
-## 10. First Useful Workflows
-
-- **Known-file edit:** Uses direct source reads (`rg` / `read_file`) with zero optional runtime overhead.
-- **Change blast-radius:** Query `afyx-graph` MCP or `afyx-impact-simulator` for callers, symbols, and affected tests.
-- **Substantial task planning:** Run `afyx-forge` for deterministic classification and bounded multi-step plans.
-- **Large terminal output:** Use `afyx-cli-compactor` to preserve failures/diagnostics while spilling raw logs safely.
-- **Cross-disciplinary review:** Opt into `afyx-engineering-expert` for structured multi-specialist reviews.
-
----
-
-## 11. Security, Privacy & Non-Goals
-
-- **Zero external runtime dependencies** in the Kit package; Afyx MIT license with zero third-party notices.
-- **Path containment & symlink/hardlink rejection** across Work Ledger, Memory, Massive Context, DB Inspector, and skill installers.
-- **No automatic transcript ingestion** into Engineering Memory; verified promotions require trusted verifier + Work Ledger receipt binding.
-- **Non-goals:** No blanket host permissions, no silent trust elevation, no fabricated telemetry or universal token-saving guarantees.
-
----
-
-## 12. Measured Performance Boundaries
-
-Benchmark methodology and measured receipts (including `afyx-context` CLI compaction, monorepo slice retrieval, and Graph indexing) are documented in [BENCHMARKS.md](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/BENCHMARKS.md). Results apply only to the documented fixtures and workloads — never generalized as universal speedups.
-
----
-
-## 13. Troubleshooting
-
-- Run `afyx-engineering-kit doctor` (or `./verify.ps1` / `./verify.sh`) to inspect prerequisites and drift.
-- If `verify` reports `DRIFTED` on a skill (`stale AFYX skill projection differs from package manifest`), run `update` to re-project the current package payload.
-- If Claude Code reports `WORKSPACE_TRUST_REQUIRED`, approve the workspace folder in Claude Code / IDE.
-- Consult [Installer Troubleshooting](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLER_TROUBLESHOOTING.md) and [Diagnostics](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/DIAGNOSTICS.md).
-
----
-
-## 14. Changelog & Release Provenance
-
-- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
-- **Release & Provenance:** [RELEASE_READINESS.md](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/RELEASE_READINESS.md) — `v1.6.0` verified with Sigstore transparency log & SLSA v1 provenance.
-
----
-
-## 15. Contributing & License
-
-- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
-- **Security Policy:** [SECURITY.md](SECURITY.md)
-- **Code of Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- **License:** [LICENSE](LICENSE) — Afyx MIT (`Copyright (c) 2026 Afyx`)
+Afyx MIT, `Copyright (c) 2026 Afyx`: [LICENSE](LICENSE). See also [SECURITY.md](SECURITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [release and provenance notes](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/RELEASE_READINESS.md).

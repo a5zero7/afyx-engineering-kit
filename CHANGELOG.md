@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.9.0-dev.7] - Belum dipublikasikan
+
+- Graph naik dari `2.0.0` ke `2.1.0` (MINOR; API, skema, dan tool MCP tetap):
+  - Progres CLI menyebut tahap yang sebenarnya, termasuk penyelesaian akhir. Persentase hanya muncul bila totalnya diketahui dan dibulatkan ke bawah. Tahap yang belum selesai ditandai gagal atau dibatalkan, dan baris progres muat di terminal sempit.
+  - Baris penutup menyatakan keadaan indeks. Durasi mencakup seluruh proses, bukan hanya ekstraksi.
+  - **Perubahan exit code:** `sync` yang tidak berjalan karena proses lain memegang lock kini gagal dengan exit 1. Sebelumnya ia melaporkan "Already up to date". `init` yang hasilnya gagal juga exit 1, dan Ctrl-C exit 130.
+  - Viewer membedakan siap, basi, parsial, gagal, belum selesai, dan tidak terbaca; kegagalan baca dapat dicoba ulang. Fokus tidak hilang saat data diperbarui, graf dapat digerakkan dengan keyboard, hasil pencarian menutup saat fokus berpindah, kontras teks memenuhi 4,5:1, dan tata letak muat di layar sempit.
+  - Panduan untuk agen kini mengenali `.afyx-graph-g2/`. Sebelumnya agen diminta melewati Graph bila `.afyx-graph/` tidak ada, padahal Graph 2 menulis ke lokasi baru.
+- `uninstall --dry-run` tidak lagi melaporkan Usage Tracking sebagai terhapus, dan menyebut berapa skill yang akan dihapus.
+- `update` tanpa instalasi menjelaskan sebab dan langkah berikutnya, tanpa jejak PowerShell. `doctor` yang gagal menyebut langkah berikutnya. `clean` menyebut alasan. `trace` tercantum di `--help`.
+- Pemeriksaan proses sebelum Graph diganti menunggu hingga 30 detik dan menyebut alasan penolakan. Semua keraguan tetap menolak penggantian.
+- `inspectUi` tidak lagi menandai kontrol yang ter-scroll keluar dari kontainernya sebagai tertutup.
+- Nama produk "AFYX Engineering Kit" dan motto "Quality First. Efficiency by Design." dipakai di CLI, installer, dan dokumentasi. Perintah, nama paket, dan nama tool tidak berubah.
+- README, panduan komponen, dan panduan instalasi diselaraskan dengan metadata, dengan panduan pemakaian pertama yang baru. Sebuah tes menjaga versi dan preset di dokumen tetap sama dengan metadata.
+
 ## [1.9.0-dev.6] - Belum dipublikasikan
 
 - UI Assurance (AUA): tugas `ui-review` yang menyebut berkasnya kini memeriksa 27 aturan UI, aksesibilitas, dan Odoo secara deterministik lewat `afyx-security-auditor`, dengan bukti yang dipakai ulang untuk berkas yang tidak berubah. Nilai dinamis dilaporkan `unresolved`, bukan temuan.

@@ -138,7 +138,7 @@ test('AQSA-03.4 Versioning & maturity metadata consistency across kit, packages,
   const graphPkg = JSON.parse(readFileSync('afyx-graph/engine/package.json', 'utf8'));
   const graphMeta = JSON.parse(readFileSync('afyx-graph/afyx-graph.json', 'utf8'));
   const graphLock = JSON.parse(readFileSync('afyx-graph/engine/package-lock.json', 'utf8'));
-  assert.equal(graphPkg.version, '2.0.0');
+  assert.equal(graphPkg.version, '2.1.0');
   assert.equal(graphMeta.product_version, graphPkg.version);
   assert.equal(graphLock.packages[''].version, graphPkg.version);
   assert.equal(graphLock.packages.ui.version, graphPkg.version);

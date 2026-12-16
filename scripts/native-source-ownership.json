@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 570,
+  "totalProductionFiles": 571,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -283,8 +283,8 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a576773d1e07230ae68b1d703d9d99b70d832a4764eefc09e2725d7c0663e7be",
-      "evidence": "Independently authored AFYX native component implementing command-line interface and query orchestration."
+      "reviewedSha256": "f72f1339c5aebd392c6de37eecb89ccfff60afe4d28e25a9713144f298681230",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-parser.ts",
@@ -745,8 +745,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "833c8014d9165f1a5970761ee679edf38271c74e4a9a57ad45739e12c9a3e4d5",
-      "evidence": "MB15 Windows Git RCA: reviewed lazy ignore-policy evaluation and empty-candidate short circuit only after Git freshness plus persisted dirty paths are checked; no cross-call cache, permission, checksum or restored-edit semantics changed. Positive/negative Git and ignore regressions retained."
+      "reviewedSha256": "5185c2897f1355569b3e197460e3bf7cfebfd0c95c2d647f14631412d1dac95e",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/extraction/k8s-extractor.ts",
@@ -1268,8 +1268,8 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "4ae2f39e35095708732509ab3ffca4b63f606ec4bb9e420eced647258d043ee0",
-      "evidence": "MB15 Graph lifecycle: reviewed failed asynchronous initialization closing its unpublished database and file lock while preserving the original rejection; existing index ownership and success behavior unchanged."
+      "reviewedSha256": "80fefb84bf757ec669476ffd97ffc22bfda93139c4cc4369fce909b894cf30b6",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/installer/config-writer.ts",
@@ -1286,8 +1286,8 @@
     {
       "path": "afyx-graph/engine/src/installer/instructions-template.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d9655992f276a4f721bad610d198a94867f4779b3bc8cac264dcc80aaf5d0198",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "0d7ed9e8f6b159224247dc93191e293c3cbb32321ad675886bab10fb583ffcf6",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/installer/plan.ts",
@@ -1454,8 +1454,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/engine.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8e344841e6c99770614206262fb1cf729602abe9e8f139aa094d6e062f79795c",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "6352562feead7acdbec6361563e097d96ecfdc93fe873b9a14b1af19f50aff7a",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/mcp/exact-file-retrieval.ts",
@@ -1580,8 +1580,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b5e7656e89558b7644256657e356e64f43fabf0041dea6879ed8ef36366e00d7",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "db0220bf632448d545c3b87de9ce4d2f1377683d3eb64a422a4e4bb49dba93c8",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/mcp/session-context.ts",
@@ -1658,8 +1658,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "111a567c75780ea8e762a10faa9e390cca7389e4fe93fa5fa6f632b5751df408",
-      "evidence": "MB11.4 independent AFYX rewrite of ToolHandler orchestration (project resolution, reopenIfReplaced, catch-up barrier, allowlist, path validation, worker offload, and facade delegation to modular helpers); difflib vs CodeGraph shows zero inherited algorithmic blocks (ratio 0.0293, max 9 trivial signature/error lines). MB11.4 final residual review: long historical guidance and captions were replaced with AFYX-authored prose derived from runtime requirements; only tested diagnostic labels and technical identifiers are retained. Dispatch, validation, lifecycle policy and structured relationship data are unchanged by this text remediation."
+      "reviewedSha256": "9fce9928eba9c543c2b3948176b7feb49796ebdfec4a9acb2063e62577f53a5b",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/mcp/transport.ts",
@@ -2170,8 +2170,8 @@
     {
       "path": "afyx-graph/engine/src/runtime/terminal.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3f37f77608b84a3b0e20272f7dd9d9f684429dd1e36a2fdaa9bcf202f18af8b2",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "3396e6aa3fe0f1267c8f1006d0fe83f31cc198524ec9acddbd9d76ae825ca4ba",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/search/edit-distance.ts",
@@ -2548,22 +2548,28 @@
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
+      "path": "afyx-graph/engine/src/ui/progress-line.ts",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "35b0d7957a276e966be14958af67fb2390c4860cca96205af229c5b35f0e107b",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+    },
+    {
       "path": "afyx-graph/engine/src/ui/shimmer-progress.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ec8374debb0295516e24ce89e593246d6d674a5c97fb2aeab86777d46786fb99",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "ce59b03780ccc0577a64e0ae5c844a5c15aca546510328e9d3ace31ba88b5abc",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/ui/shimmer-worker.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e265faa8c88156b2860074fb384c2444c91db3150448e4f39f01948726683481",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "763f87328b7089429a49867be306183e1992d384f243ca02a8ef00617b0f6070",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/ui/types.ts",
       "classification": "PUBLIC_CONTRACT",
-      "reviewedSha256": "de5298cface29b4e22eeeac7eaf84b2e3425a40f9eaee2276539796bce93b225",
-      "evidence": "AFYX structural type definitions, contracts, and schema interfaces; pure type vocabulary."
+      "reviewedSha256": "d1d5776490d0e1560ddba14dfd457ae18bba887f026c2d2c09a7255c1da51034",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/src/utils.ts",
@@ -2667,8 +2673,8 @@
     {
       "path": "afyx-graph/engine/ui/src/lib/native-state.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "87019beff46dcdc9279b36605f6500f276deb7de6635cdb24d45047316aabc1e",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "4a5c4d0661dcb26a58704392b677daf908a5d417f6e84ad16c7bf76329dc0391",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/ui/src/lib/navigation.ts",
@@ -2745,8 +2751,8 @@
     {
       "path": "afyx-graph/engine/ui/src/native/app.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "85e6e706c41634932b2124a58abaf87d69b440626b36a1ea7d07bf5bd9ef3bc5",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "7b74133f26190c6ddc786e76ef8a0ef70e513080449f65a6c9d8e496d0f5ec4b",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/ui/src/native/components.ts",
@@ -2757,65 +2763,65 @@
     {
       "path": "afyx-graph/engine/ui/src/native/dom.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d1ed6e14bcc756339e0ccf35d8e29328b7dcf4a8b576ad84abaaad5b30029c46",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "fa68e1b0e0ec0484344fe5231b30e2715b3dccdf1b793867d85a1e86242894c9",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/ui/src/native/graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9dc7a48839c5c314e0f5c1c64d6d996c93b94100e7874b694c2609c5184869e3",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "5c3e59a36309a462219694bb4d7ac7b3e0c6352e66cde7d1c7782da9a003c790",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/ui/src/native/search.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e2e2d671ac47a229d7e3f2a8eaf227544eccc58d0bcdad386f7fb0a97b75be1d",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "39913d9cb5c2f3abfcb9e97e60852339ab6fe7076ef2c98b7b3dd01bdc63ff9f",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/ui/src/native/viewport.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "92efc7271cdbaadd84eed5f3e53a90001042bb45b041c318b2f9fcfdb7832c5d",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "24fd6f07022ed846e31f82c2a62f25d0cc215edeada183be6ea0303cdff37d95",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "afyx-graph/engine/ui/src/native/views.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d190b28d0ad43efa89d5a19e14b2e96e8927b0adfeffe4277748b19788666f83",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "8ae675931ee85f408fb03d3184f0d3d5af64baff9b1aad29974da25952d34dc7",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "bin/afyx-engineering-kit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "de5f20ab2f42a395420c0d51e3543384cb839bcb342a72c11f08e452722fa3f1",
-      "evidence": "Installer UX v2: reviewed AFYX executable lifecycle wiring for shared interactive wizard, backend event forwarding and actual verification. Uses existing AFYX modules and runtime APIs only."
+      "reviewedSha256": "f9820d35d2852bf0265ea3bf6fe7936c89244c957ca891363a13b44596ac0d52",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "dc8a57d9f5928accb06f0fb364412201f1ac28013260d2a2d2deaf7d095cc6da",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "c106416af0695740cf329fb3d589bb98976a948d89a099ec92e04075dbfdebfa",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e68cbf75a9d8cfd2146a6c0e97a8a24fac8ca69bcd64cc8c7f9ca0836c259abb",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "351895a8319cecf31258c6cbe05b72f7a7a81603492e164a6a58df8335027304",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "313cc4e5343ab57c8660c82566ae3ff5b4c7bb05622c2b6c50b6c9bba7a44f25"
     },
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0f887732527121ace107e69816eec428b6fe9121be99588581ef08559d73cf2f",
-      "evidence": "TP04: bundel pengembangan 1.9.0-dev.6.",
+      "reviewedSha256": "baefd509af2a3985ccc982c414d6b957a5c848722a7fa673e618f44a2c9cef36",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d9356b728314108807461203353c63032e70481e74a28203cffbccbf59544ce2",
-      "evidence": "TP04: bundel pengembangan 1.9.0-dev.6.",
+      "reviewedSha256": "604d2200d1e33f28c54705b6fe96c68b44845fb516bf4a64142919e4b7705e12",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
     {
@@ -2869,14 +2875,14 @@
     {
       "path": "scripts/afyx-doctor.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e694b33dc53ae0f533a306abd17d84c328d6002498732ae14865dfa5b225dfca",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+      "reviewedSha256": "a9886db08c5bb63c1807ee8cbc104f7b06d0961d32852bd6423ddb8c9584f7fd",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "30ee56952f9cff4619ee3d3014f2bfdb8e423f433aea8b7a86afd0f4d820a740",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+      "reviewedSha256": "fc94cb7d0f100d4e7c132208c7a34206ad20531adc21bc733fb5cc47c9552583",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-document-archive.mjs",
@@ -2941,8 +2947,8 @@
     {
       "path": "scripts/afyx-graph-quiescence.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8e5dfe32d58dd5de2352a43ceeb2f3575db068dd42e16317eb6296848dccba23",
-      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
+      "reviewedSha256": "23ba0c6efbbb5e0e941c5cfd5d394026b05dbc01689f4f74a67d97476d0efe29",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-graph-targets.mjs",
@@ -3031,8 +3037,8 @@
     {
       "path": "scripts/afyx-midnight-circuit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d8afc1f86a3e2d8dff9224ea7518be0cef7e3d05ef0835cffcfe7936c9e2c0f8",
-      "evidence": "MB12 native-source review retained. MB14 AFYX-328 technical delta review: six existing pre-planning callbacks now forward keyboard focus and provider scroll offsets to the existing renderer; no new UI architecture, dependency, or upstream implementation. Regression confirms focus, visible row movement, safe cancellation and zero planning; 33 focused UI/inventory tests pass. Evidence AFYX-MB14-20261116; legal clearance remains separate."
+      "reviewedSha256": "c186422055806faa1322f7ffc6ac4468ec483c9e20a2184c71eb53e15ea3820f",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-modular-integration.mjs",
@@ -3067,8 +3073,8 @@
     {
       "path": "scripts/afyx-npm-installer.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d38fe2035bb7aeb3c8430b0f60d33f191be1c845e31b164492179de8422956e2",
-      "evidence": "Installer UX v2 universal capability summaries and CLI dispatch; AFYX-388 preserves the safe Windows Graph PATH opt-out through the npm CLI."
+      "reviewedSha256": "3528edf0a41240c4cb88c0eba07d351d0e1bf5275b5b159bd4989eb11b700b5a",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-optional-capabilities.mjs",
@@ -3164,8 +3170,8 @@
     {
       "path": "scripts/afyx-update-preferences.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0b5a0f927ac4d2323df7914d30bfb6e719bc0e88ba3747c2e10bdcbd0cfd972f",
-      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
+      "reviewedSha256": "42f2eeac7075b3e1c0609341c9a6d9b6429c34239e0f4f39fbe3b990d4cfd5b4",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/benchmark_capability_orchestrator.mjs",
@@ -3236,8 +3242,8 @@
     {
       "path": "scripts/browser/ui-inspection.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b7c88eb098acd372b708272f7cf5c8b93d515436b6c5b18e4e7dc246241d7a57",
-      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+      "reviewedSha256": "257b5c30f33e39911556cb867baa1c1e11bf482d7e0b517e83306637a02548de",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
       "path": "scripts/components.json",
@@ -3404,29 +3410,29 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0136cea558ddf75584141b5487f804e68e226a6b65f0ec1f838bd969de6c4795",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "497848c3c74bc0b661b588786fe8b23831b996606e3432cb67b6f7ca1d9c5c92",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "3c211bce99fc4292c161dd68f63a0aa5267e75d8a502bfa053ce7318ed091b52"
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0dc7ef07ea41823a27fd3ebd9c3c0f70ad63eab33f5714d2ad5f5021342a0335",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "b009596ec04310f8b16594acc30144dfcf9daa600511c23ff9b1c885e4d502da",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9a13661cf53b4c595e85ba8a6397f81617de69721e46d2f0379f61d0b8c2aa45",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "aff437967dbe416889ac816b7f9d1c0365f26f6ab70183c22548c7e02598939e",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "92004228e2d609e3143fcb520ed27a4123f797b51552718e52ab64b649eeb8b1"
     },
     {
       "path": "update.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7e6b1cc76643228c4d2a2ea3cb5b17c5f26cfefa4360e0834d1f5d92a87f0e08",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "0d72fbfbd5329ed7d4757fcfb490d0c77ed5385d9db3e36f55703d367f60f3f4",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "99cf7cff43edd2654001cbfa3aea4a81f869e8d65dbc01191a4801442e2c464a"
     },
     {
@@ -3439,8 +3445,8 @@
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eded0cf7775acf40579722840f19061190cc106adc4b99dd5ad6c858faf3b724",
-      "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle.",
+      "reviewedSha256": "cb63ae14af38352b992c872fcdba3304ec7c3bfc7966d1c73a3a4d4ed75f49f3",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "fe7bb3c37726ddcf6095c06dfe94ddaf5a72849d8884e2c52e3ec9e5d58bc7ee"
     }
   ]

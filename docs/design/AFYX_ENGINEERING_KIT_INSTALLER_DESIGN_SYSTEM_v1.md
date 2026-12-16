@@ -18,6 +18,8 @@
 **Unified meaning:** Afyx adalah identitas yang memulai dari diri sendiri, membangun fondasi, sadar menentukan arah, dan tetap berkembang saat menghadapi hal yang belum diketahui.
 
 **Brand signature:** **“Afyx — I choose my path, even in the unknown.”**  
+
+> Catatan: motto produk pada antarmuka sekarang adalah **Quality First. Efficiency by Design.** Lihat [kontrak presentasi](../UX/PRESENTATION_CONTRACT.md).
 Secondary: “Afyx — the chosen path.”
 
 Guiding product character: **independent, focused, stable, intentional, modern, efficient**. Wolf motif is optional original supporting artwork, not a copied logo or required CLI decoration.
