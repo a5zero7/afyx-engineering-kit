@@ -543,7 +543,7 @@ if (args[0] === 'status') {
   console.log(JSON.stringify(owner ? {
     initialized: true, projectPath, indexPath: path.join(reportAs ?? owner, '.afyx-graph'),
     index: { state: 'complete', pendingRefs: 0, reindexRecommended: stale },
-    health: { pendingChanges: { state: stale ? 'STALE' : 'CURRENT' }, compatibility: { reindexRecommended: stale }, gitFreshness: { state: 'CURRENT' } },
+    health: { pendingChanges: { state: stale ? 'STALE' : 'CURRENT', source: marker('scanned') ? 'filesystem-scan' : 'watcher' }, compatibility: { reindexRecommended: stale }, gitFreshness: { state: marker('uncommitted') ? 'STALE' : 'CURRENT' } },
   } : { initialized: false, projectPath }));
 } else if (args[0] === 'init') {
   fs.mkdirSync(path.join(explicit, '.afyx-graph'), { recursive: true });
@@ -667,4 +667,19 @@ test('Graph ancestor index: a genuinely unindexed project still initializes just
   assert.equal(state.indexReady, true);
   assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status', `init ${fx.projectRoot}`, 'status']);
   assert.ok(existsSync(join(fx.projectRoot, '.afyx-graph', 'afyx-graph.db')));
+});
+
+test('an uncommitted tree blocks Graph only when no filesystem scan proved the index current', async (t) => {
+  for (const [markers, expected] of [[['uncommitted', 'scanned'], true], [['uncommitted'], false], [['uncommitted', 'scanned', 'stale'], false]]) {
+    const fx = fixture();
+    t.after(() => fx.cleanup());
+    const { logFile } = installAncestorMockGraph(fx);
+    indexAt(fx.projectRoot);
+    for (const name of markers) write(join(fx.projectRoot, '.afyx-graph', name), '1');
+    const runtime = createInstalledAfyxRuntime({ installRoot: fx.installRoot, projectRoot: fx.projectRoot, provider: 'codex',
+      probeGraph: false, authorizations: { 'afyx-graph': true } });
+    const state = await runtime.prepareCapabilityState('afyx-graph', { jitInitialize: true, relationalDemand: true });
+    assert.deepEqual([state.indexReady, state.indexFresh], [true, expected], markers.join());
+    assert.deepEqual(readFileSync(logFile, 'utf8').trim().split('\n'), ['status'], 'never reindexes');
+  }
 });

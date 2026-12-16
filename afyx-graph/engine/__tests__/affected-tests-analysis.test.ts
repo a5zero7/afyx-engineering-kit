@@ -121,6 +121,15 @@ describe('affected-test empty-result analysis', () => {
     ]));
   });
 
+  it('accepts uncommitted edits only when a filesystem scan proved they are indexed', () => {
+    const files = [file('src/service.ts'), file('test/service.test.ts')];
+    const health = healthy();
+    health.gitFreshness = { state: 'STALE', detail: 'tracked files changed' };
+    expect(analyzeAffectedTests(empty, ['src/service.ts'], files, health).evidenceSufficient).toBe(true);
+    health.pendingChanges.source = 'watcher';
+    expect(analyzeAffectedTests(empty, ['src/service.ts'], files, health).limitations).toEqual(['INDEX_FRESHNESS_UNPROVEN']);
+  });
+
   it('does not assign an empty reason when affected tests were found', () => {
     const result = analyzeAffectedTests(
       { affectedTests: ['test/service.test.ts'], totalDependentsTraversed: 1 },

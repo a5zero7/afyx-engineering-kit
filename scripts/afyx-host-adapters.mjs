@@ -236,6 +236,51 @@ export function compactJsonText(stdout) {
   try { return JSON.stringify(JSON.parse(stdout)); } catch { return stdout; }
 }
 
+/**
+ * Compact form of `callers` and `impact` JSON. The CLI states every dependent twice and links
+ * edges by 40-character ids. This groups dependents by file and names what each one uses, so
+ * only node ids and edge columns are dropped. Anything it does not recognise is returned as is.
+ */
+export function compactGraphResult(stdout) {
+  let value;
+  try { value = JSON.parse(stdout); } catch { return stdout; }
+  const list = ['affected', 'callers'].find((key) => Array.isArray(value?.[key]));
+  if (!list || !Array.isArray(value.definitions) || !value.definitions.length
+      || !value.definitions.every((item) => item?.definition && Array.isArray(item[list]))) return stdout;
+  const key = (node) => JSON.stringify([node.name, node.kind, node.filePath, node.startLine]);
+  const detailed = new Set(value.definitions.flatMap((item) => item[list].map(key)));
+  const defined = new Set(value.definitions.map((item) => key(item.definition)));
+  // The flat lists must add nothing: every entry and the stated total are in the definitions.
+  if (!(value.targets ?? []).every((node) => defined.has(key(node))) || !value[list].every((node) => detailed.has(key(node))) || (value.total > detailed.size && value.truncated !== true)) return stdout;
+  const withoutId = ({ id, ...node }) => node;
+  const bounds = ({ limit, truncated, ...rest }) => (truncated === true ? { ...rest, limit, truncated } : rest);
+  const definitions = value.definitions.map(({ definition, roots, edges = [], [list]: nodes, ...rest }) => {
+    const byId = new Map([definition, ...nodes].map((node) => [node.id, node]));
+    const named = new Map();
+    for (const node of byId.values()) named.set(node.name, (named.get(node.name) ?? 0) + 1);
+    const uses = new Map();
+    for (const edge of edges) {
+      const target = byId.get(edge.target);
+      if (!target || !byId.has(edge.source)) return null;
+      const label = named.get(target.name) > 1 ? `${target.name} (${target.filePath}:${target.startLine})` : target.name;
+      const confidence = edge.metadata?.confidence;
+      const note = [typeof confidence === 'number' && confidence < 0.9 ? `confidence ${confidence}` : null, edge.provenance].filter(Boolean).join(', ');
+      const text = `${edge.kind} ${label}${edge.line ? ` at line ${edge.line}` : ''}${note ? ` (${note})` : ''}`;
+      uses.set(edge.source, [...(uses.get(edge.source) ?? []), text]);
+    }
+    const files = Object.create(null);
+    for (const node of nodes) {
+      const { filePath, ...entry } = withoutId(node);
+      (files[filePath] ??= []).push({ ...entry, ...(uses.has(node.id) ? { uses: uses.get(node.id) } : {}) });
+    }
+    return { definition: withoutId(definition), ...bounds(rest), [list]: files };
+  });
+  if (definitions.includes(null)) return stdout;
+  const { [list]: flat, targets, ...head } = value;
+  const compact = JSON.stringify({ ...bounds(head), definitions });
+  return Buffer.byteLength(compact) < Buffer.byteLength(stdout) ? compact : stdout;
+}
+
 function parseGraphContractEvidence(stdout) {
   if (Buffer.byteLength(stdout, 'utf8') > 30000) return null;
   try {
@@ -256,6 +301,7 @@ export function createInstalledHostAdapters({
   nodePath = process.execPath,
   environment = process.env,
   trustedCapabilities = {},
+  compactGraphResults = false,
 } = {}) {
   if (!isNonEmptyString(installRoot) || !isNonEmptyString(projectRoot)) {
     throw new TypeError('installRoot and projectRoot are required non-empty paths');
@@ -357,7 +403,8 @@ export function createInstalledHostAdapters({
         const rawSymbol = request.payload?.symbol || request.symbol || cleanIntent.replace(/[^a-zA-Z0-9_]/g, ' ').trim().split(/\s+/)[0] || 'action_post';
         const checked = assertSafeGraphCliArg(rawSymbol, 'symbol');
         if (!checked.ok) return { status: 'FAILED', reason: checked.reason, output: null };
-        runArgs = [graphEntrypoint, 'callers', checked.value, '--path', targetPath, '--json'];
+        // The CLI lists 20 callers by default. Compact entries are small enough to answer "who calls X" in full.
+        runArgs = [graphEntrypoint, 'callers', checked.value, '--path', targetPath, '--json', ...(compactGraphResults ? ['--limit', '200'] : [])];
       } else if (operation === 'impact') {
         const cleanIntent = request.intent ? request.intent.replace(/^impact\s+/i, '').trim() : '';
         const rawSymbol = request.payload?.symbol || request.symbol || cleanIntent.replace(/[^a-zA-Z0-9_]/g, ' ').trim().split(/\s+/)[0] || 'SaleOrder';
@@ -409,7 +456,7 @@ export function createInstalledHostAdapters({
         },
       });
 
-      const stdout = runArgs.includes('--json') ? compactJsonText(execResult.stdout || '') : execResult.stdout || '';
+      let stdout = runArgs.includes('--json') ? compactJsonText(execResult.stdout || '') : execResult.stdout || '';
       const stderr = execResult.stderr || '';
 
       if (execResult.status !== 0 || execResult.error) {
@@ -435,6 +482,8 @@ export function createInstalledHostAdapters({
           ? success(evidence, 'cross-repo-contract', [{ kind: 'graph-tool', command: operation }])
           : { status: 'FAILED', reason: 'GRAPH_PRODUCER_CONTRACT_NOT_VERIFIED', output: null };
       }
+      const fullText = stdout;
+      if (compactGraphResults && runArgs.includes('--json')) stdout = compactGraphResult(stdout);
       const outputBytes = Buffer.byteLength(stdout, 'utf8');
       const followUpRequests = [];
       if (outputBytes > 20_000) {
@@ -453,6 +502,8 @@ export function createInstalledHostAdapters({
         evidence: [
           { kind: 'graph-tool', command: operation },
           { kind: 'graph-source-root', path: graphIndexRoot ?? resolvedProjectRoot },
+          ...(stdout === fullText ? [] : [{ kind: 'graph-compact-result', fullBytes: Buffer.byteLength(fullText, 'utf8'),
+            fullSha256: createHash('sha256').update(fullText).digest('hex'), fullResult: 'repeat the request with detail "full"' }]),
           ...structuredEvidence,
         ],
         followUpRequests,

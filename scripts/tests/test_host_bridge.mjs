@@ -421,6 +421,10 @@ test('host bridge MCP: stdio MCP server supports initialize, tools/list, and too
     assert.deepEqual(Object.keys(workflowTool.inputSchema.properties), ['task', 'detail']);
     assert.deepEqual(workflowTool.inputSchema.properties.detail.enum, ['compact', 'full']);
     assert.deepEqual(workflowTool.inputSchema.required, ['task']);
+    // Hosts load this text in every session: it must say when to call the tool and when not to, and stay small.
+    assert.match(workflowTool.description, /who calls a symbol/);
+    assert.match(workflowTool.description, /use your own tools/);
+    assert.ok(Buffer.byteLength(JSON.stringify(tools.filter(({ name }) => ['afyx_workflow', 'afyx_capabilities'].includes(name)))) <= 1650);
     assert.equal(workflowTool.inputSchema.properties.task.allOf[0].then.properties.payload.properties.symbol.type, 'string');
 
     // 4. Tools call direct source

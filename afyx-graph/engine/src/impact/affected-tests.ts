@@ -78,7 +78,9 @@ export function analyzeAffectedTests(
   if (health.compatibility.reindexRecommended) limitations.add('EXTRACTION_VERSION_STALE');
   if (result.traversalTruncated) limitations.add('TRAVERSAL_DEPTH_LIMITED');
   if (health.pendingChanges.state !== 'CURRENT') limitations.add('INDEX_FRESHNESS_UNPROVEN');
-  if (health.gitFreshness.state === 'MISSING' || health.gitFreshness.state === 'INVALID' || health.gitFreshness.state === 'STALE') {
+  // A filesystem scan already compared contents, so uncommitted but indexed edits are not stale.
+  const contentVerified = health.pendingChanges.state === 'CURRENT' && health.pendingChanges.source === 'filesystem-scan';
+  if (health.gitFreshness.state === 'MISSING' || health.gitFreshness.state === 'INVALID' || (health.gitFreshness.state === 'STALE' && !contentVerified)) {
     limitations.add('INDEX_FRESHNESS_UNPROVEN');
   }
   if (changedFiles.some((file) => {

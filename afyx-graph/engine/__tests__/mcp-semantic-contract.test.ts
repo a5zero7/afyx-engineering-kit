@@ -140,6 +140,8 @@ describe('MCP public semantic contract', () => {
     expect(result.instructions).toMatch(/afyx_graph_inventory/);
     expect(result.instructions).toMatch(/ranked\/capped results as exhaustive/);
     expect(result.instructions).toMatch(/direct source inspection/);
+    // Hosts put this in the system prompt of every session.
+    expect(Buffer.byteLength(result.instructions as string)).toBeLessThanOrEqual(1400);
     expect(result.instructions).not.toMatch(/Trust afyx-graph's results/);
   });
 

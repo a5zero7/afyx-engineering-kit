@@ -127,7 +127,7 @@ function componentEnabled(componentId, settings, environment) {
   return true;
 }
 
-function inspectGraphIndex(projectRoot, entrypoint, nodePath, environment, timeoutMs = 10_000) {
+export function inspectGraphIndex(projectRoot, entrypoint, nodePath, environment, timeoutMs = 10_000) {
   // Graph's status command is the authority for ancestor resolution, ownership,
   // extraction compatibility, pending changes and incomplete indexes. It resolves an
   // index at or above its working directory only when no path is given; an explicit
@@ -174,7 +174,9 @@ function inspectGraphIndex(projectRoot, entrypoint, nodePath, environment, timeo
   const indexFresh = Boolean(indexReady && status.index?.reindexRecommended === false
     && health.pendingChanges?.state === 'CURRENT'
     && health.compatibility?.reindexRecommended === false
-    && health.gitFreshness?.state !== 'STALE');
+    // A filesystem scan compared file contents with the index, including commits made since it
+    // was built. Uncommitted edits that are already indexed therefore do not make it stale.
+    && (health.pendingChanges.source === 'filesystem-scan' || health.gitFreshness?.state !== 'STALE'));
   return {
     indexReady: Boolean(indexReady),
     indexFresh,
@@ -481,6 +483,7 @@ export function createInstalledAfyxRuntime({
   providerPermissions = {},
   hostAuthorizations = {},
   probeTimeoutMs = 10_000,
+  compactGraphResults = false,
 } = {}) {
   if (typeof installRoot !== 'string' || !installRoot.trim() ||
       typeof projectRoot !== 'string' || !projectRoot.trim()) {
@@ -572,6 +575,7 @@ export function createInstalledAfyxRuntime({
       nodePath,
       environment,
       trustedCapabilities,
+      compactGraphResults,
   };
   const hostAdapters = createInstalledHostAdapters(adapterOptions);
   let graphAdapter = hostAdapters['afyx-graph'];

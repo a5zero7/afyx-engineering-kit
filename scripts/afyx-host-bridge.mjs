@@ -86,6 +86,7 @@ export async function invokeHostWorkflow({
     trustedCapabilities,
     hostMetadata,
     loadCapabilityDetails,
+    compactGraphResults: detail === 'compact',
   });
 
   return {
@@ -123,7 +124,8 @@ function involvedComponentIds(result) {
  * Compact keeps every top-level key and the discovery shape, but lists only the
  * components this task involved (with registered/available/omitted counts),
  * replaces per-tool inventories with counts, states a uniform observationSource
- * once, omits null fields and classification flags that hold their default
+ * once, regroups Graph callers/impact by file without repeated lists and node ids,
+ * omits null fields and classification flags that hold their default
  * (false/null/empty) value, and rounds millisecond timings to microseconds.
  * `detail: 'full'` returns the workflow result unchanged.
  */
@@ -462,17 +464,17 @@ export function serveHostMcpBridge(serverOptions = {}) {
             tools: [
               {
                 name: 'afyx_workflow',
-                description: 'Execute task-driven AFYX capability workflow for the host environment.',
+                description: 'Answer questions that span many files from the project index: who calls a symbol, what a change to it affects, links between repositories. Also plans complex work (Forge) and shortens large or repeated output (Context). For a known file, a local edit or one text search, use your own tools.',
                 inputSchema: {
                   type: 'object',
                   properties: {
                     task: {
                       type: 'object',
-                      description: 'Engineering task. For Graph callers/impact use e.g. {"taskType":"callers","payload":{"symbol":"createProject"}}. The symbol is a non-empty string, not an object.',
+                      description: 'Relationships: {"taskType":"impact" or "callers","payload":{"symbol":"createProject"}}. The symbol is a non-empty string.',
                       properties: {
                         taskType: { type: 'string' },
                         payload: {
-                          description: 'For Forge advice, supply the full request in taskText, including scope constraints. A descriptive intent is supported for existing requests without a payload.',
+                          description: 'For Forge advice, put the full request and its constraints in taskText.',
                           properties: { taskText: { type: 'string', minLength: 1, maxLength: 65536 } },
                         },
                       },
@@ -484,13 +486,13 @@ export function serveHostMcpBridge(serverOptions = {}) {
                     detail: {
                       type: 'string',
                       enum: ['compact', 'full'],
-                      description: 'Envelope detail. Prefer compact: it lists only involved components with summary counts and keeps results complete. Use full (the default) when complete discovery, tool inventories or classification are needed.',
+                      description: 'Prefer compact: only the components involved, without repeated data. full (the default) adds complete discovery, tool inventories and raw Graph JSON.',
                     },
                   },
                   required: ['task'],
                 },
               },
-              { name: 'afyx_capabilities', description: 'Discover authorized optional capabilities (e.g. browser, document-conversion), canonical tool names, supported actions, argument schemas, and safe invocation examples without activating them.',
+              { name: 'afyx_capabilities', description: 'List the optional capabilities this host authorized (browser, document-conversion), with their tools and argument schemas. Starts nothing.',
                 inputSchema: { type: 'object', additionalProperties: false, properties: { intent: { type: 'string', enum: ['browser', 'document-conversion'] } }, required: ['intent'] } },
               ...optional.tools(),
             ],

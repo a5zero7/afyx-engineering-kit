@@ -1214,8 +1214,8 @@
     {
       "path": "afyx-graph/engine/src/impact/affected-tests.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "85c0ff7482e10610969fc5f9a9c12317aef231be82801a859652175e47d9ccd5",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "5edc969bcdd65309578ce3ed3aa1685202a96a1c2d8891faf440764c2bd34759",
+      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
     },
     {
       "path": "afyx-graph/engine/src/impact/cross-repo-contract.ts",
@@ -1580,8 +1580,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "db0220bf632448d545c3b87de9ce4d2f1377683d3eb64a422a4e4bb49dba93c8",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "ea283f58d4466cb912a55c160a20677baee72da063e3b1f4f0e8454e51c99d9e",
+      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
     },
     {
       "path": "afyx-graph/engine/src/mcp/session-context.ts",
@@ -2959,8 +2959,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3fcfdd980fe348de8c46028e25aa03069b20d701ba34bd1fae63ccca290f241c",
-      "evidence": "TP06: JSON Graph untuk callers dan impact dikirim tanpa indentasi, lossless, agar tidak melewati batas inline host."
+      "reviewedSha256": "1b0e1475c3d8595f462e1adadbac2efd95c4e1b54f8429a84f622e4f569b6062",
+      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
@@ -2971,8 +2971,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "83386b516bf87aba0363aa21910b7b5a263dff003280576f36e2b5f1e6a6d24c",
-      "evidence": "TP03 Phase D: opt-in compact workflow envelope projection; the complete v1 envelope stays the default."
+      "reviewedSha256": "d3ef3f026025f4fed08a0c902d51067648b9d661eb47299e0183f7dbdb355abc",
+      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",
@@ -3164,8 +3164,8 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "92d861f6a28e9f02dac560a44c4e4e0852265bfdd811ce5142a4d9b9705b179d",
-      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
+      "reviewedSha256": "6f9d7a684a57ec1db2251bce9ae8148c3450c259b949c6197b2e2805c9047e9e",
+      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
     },
     {
       "path": "scripts/afyx-update-preferences.mjs",
