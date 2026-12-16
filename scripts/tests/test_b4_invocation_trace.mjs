@@ -166,6 +166,11 @@ test('ACE instrumentation measures actual UTF-8 bytes, accurate cache states, an
   const installRoot = join(dir, 'empty-install');
   mkdirSync(installRoot, { recursive: true });
   await runInstalledAfyxWorkflow({ installRoot, projectRoot: dir, task: { prompt: 'hello' } });
+  // The workflow itself wrote its record: the recorder swallows its own errors, so prove it here.
+  const workflow = readInvocationTraces({ traceFile }).records.filter((item) => item.component === 'afyx-runtime');
+  assert.equal(workflow.length, 1);
+  assert.equal(workflow[0].operation, 'workflow');
+  assert.equal(workflow[0].status, 'success');
 
   // Secret leakage check & metric validation
   const secret = 'sk-proj-abcdefghijklmnopqrstuvwxyz123456';
@@ -220,4 +225,8 @@ test('afyx trace and afyx trace summary CLI options parse and execute cleanly', 
   assert.equal(payload.contract, TRACE_CONTRACT);
   assert.equal(payload.count, 1);
   assert.equal(payload.actualTokensTotal, null);
+  const list = spawnSync(process.execPath, [cliPath, 'trace', '--trace-file', traceFile], { encoding: 'utf8' });
+  assert.match(list.stdout, /afyx-context {2}reduce {2}success {2}4 ms/);
+  const none = spawnSync(process.execPath, [cliPath, 'trace', '--trace-file', join(dir, 'absent.jsonl')], { encoding: 'utf8' });
+  assert.match(none.stdout, /NOT_AVAILABLE[\s\S]*AFYX_TRACE_ENABLED=1/);
 });

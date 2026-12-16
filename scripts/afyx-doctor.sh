@@ -50,7 +50,7 @@ graph_freshness() {
   fi
   if [[ -L "$state_dir" ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='state directory is a symlink'; return 0; fi
   db="$state_dir/afyx-graph.db"; meta="$state_dir/freshness.json"
-  if [[ ! -f "$db" ]]; then FRESH_STATE=MISSING; FRESH_DETAIL='no .afyx-graph/afyx-graph.db; run "afyx-graph init"'; return 0; fi
+  if [[ ! -f "$db" ]]; then FRESH_STATE=MISSING; FRESH_DETAIL='no index in this project; run "afyx-graph init"'; return 0; fi
   if [[ "$(LC_ALL=C head -c 15 "$db" 2>/dev/null || true)" != 'SQLite format 3' ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='database is not a SQLite file'; return 0; fi
   if [[ ! -f "$meta" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='index metadata not recorded yet; run "afyx-graph sync" with a current release'; return 0; fi
   if ! grep -q '"schema_version"' "$meta"; then FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json is not valid'; return 0; fi

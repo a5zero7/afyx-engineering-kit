@@ -1299,7 +1299,7 @@ if ($contextCompanionDesired -and $contextReadyForCompanion -and $Provider.Count
 $forgeState = $states['Afyx Forge Core']
 if ($forgeAction -eq 'skip') { $summary['Afyx Forge Core'] = 'skipped' }
 else {
-    Write-AfyxStatus -Status INFO -Name 'Afyx Forge Core' -Detail "$forgeAction in progress; Guidance Alpha mode active" -Terminal $terminal
+    Write-AfyxStatus -Status INFO -Name 'Afyx Forge Core' -Detail "$forgeAction in progress; assistive guidance only" -Terminal $terminal
     $forgeArguments = @{ RuntimeRoot = $ForgeRuntimeRoot }
     if ($forgeAction -eq 'update') { $forgeArguments.Update = $true }
     elseif ($forgeAction -in @('repair', 'downgrade')) { $forgeArguments.Repair = $true }

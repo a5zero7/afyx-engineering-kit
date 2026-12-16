@@ -71,6 +71,10 @@ async function main() {
       console.log(`AFYX trace summary (${report.status}): ${report.count} invocations, ${['p50', 'p95'].map(key => `${key}=${report.durationMs[key] == null ? 'unavailable' : `${report.durationMs[key]}ms`}`).join(', ')}, cache(hit=${report.cache.hit}, miss=${report.cache.miss})`);
     } else {
       console.log(`AFYX trace (${report.status}): ${report.count} record(s)`);
+      if (report.status === 'NOT_AVAILABLE') console.log('Nothing recorded. Tracing is off until the host sets AFYX_TRACE_ENABLED=1.');
+      for (const item of report.records ?? []) {
+        console.log(`${item.timestamp}  ${item.component}  ${item.operation}  ${item.status}  ${item.durationMs == null ? 'duration unavailable' : `${Math.round(item.durationMs)} ms`}`);
+      }
     }
     process.exitCode = report.status === 'ERROR' ? 1 : 0;
     return;

@@ -2793,14 +2793,14 @@
     {
       "path": "bin/afyx-engineering-kit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f9820d35d2852bf0265ea3bf6fe7936c89244c957ca891363a13b44596ac0d52",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "5238cb8d656241340702ceba84cac03a98096e43d5ad34eba7c9ec4fa6419a78",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
     },
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c106416af0695740cf329fb3d589bb98976a948d89a099ec92e04075dbfdebfa",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
+      "reviewedSha256": "565577249de73122583c527c569de2ee18323012cb889c25bf617e955a60c38a",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
@@ -2875,14 +2875,14 @@
     {
       "path": "scripts/afyx-doctor.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a9886db08c5bb63c1807ee8cbc104f7b06d0961d32852bd6423ddb8c9584f7fd",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "3ae9d54d1c26ea1e8a13f7444dd0aa1861a9e6506ef84c2f047143594b76c40c",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
     },
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "fc94cb7d0f100d4e7c132208c7a34206ad20531adc21bc733fb5cc47c9552583",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "c5cb5cd57cfc1cb73e1f1e8d214d47d2fb562192450e39e3b4e10d9a7cf4746c",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
     },
     {
       "path": "scripts/afyx-document-archive.mjs",
@@ -3164,8 +3164,8 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "cd0fa5ed1d76c53f4222e26658d1e2f3beaaef5cf4b78617d8a3e3cd1f634cef",
-      "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1. | B9-R2 AFYX-375: enforce AFYX_FORGE_OPT_IN=0 and AFYX_GRAPH_OPT_IN=0 isolation"
+      "reviewedSha256": "92d861f6a28e9f02dac560a44c4e4e0852265bfdd811ce5142a4d9b9705b179d",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
     },
     {
       "path": "scripts/afyx-update-preferences.mjs",

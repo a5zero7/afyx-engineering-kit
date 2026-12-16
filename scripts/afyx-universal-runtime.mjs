@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import {
+  dirname,
   isAbsolute,
   join,
   relative,
@@ -730,7 +731,7 @@ export async function runInstalledAfyxWorkflow(options = {}) {
           resolve(hereDir, '../afyx-context/src/invocation-trace.js'),
           options.contextRuntimeRoot ? join(options.contextRuntimeRoot, 'current', 'dist', 'invocation-trace.js') : null,
           process.env.AFYX_CONTEXT_RUNTIME_ROOT ? join(process.env.AFYX_CONTEXT_RUNTIME_ROOT, 'current', 'dist', 'invocation-trace.js') : null,
-          options.installRoot ? join(options.installRoot, '..', 'afyx-context', 'current', 'dist', 'invocation-trace.js') : null,
+          options.installRoot ? join(options.installRoot, 'context', 'current', 'dist', 'invocation-trace.js') : null,
           join(homedir(), '.afyx', 'context', 'current', 'dist', 'invocation-trace.js'),
         ].filter((p) => p && existsSync(p));
         if (traceCandidates.length > 0) {
@@ -738,7 +739,7 @@ export async function runInstalledAfyxWorkflow(options = {}) {
           const rootId = randomUUID();
           const graphResult = result.results.find((item) => item.componentId === 'afyx-graph');
           const graphEvidence = graphResult ? {
-            freshness: String(graphResult.freshness ?? graphResult.status ?? 'unavailable'),
+            freshness: String(graphResult.freshness ?? 'unavailable'),
             extractionCapability: String(graphResult.capability ?? 'repository-graph-evidence'),
           } : null;
           const usageResult = result.results.find((item) => item.componentId === 'afyx-usage-intelligence');
@@ -759,7 +760,7 @@ export async function runInstalledAfyxWorkflow(options = {}) {
             aggregationRole: 'primary',
             component: 'afyx-runtime',
             operation: 'workflow',
-            status: result.status === 'OK' ? 'success' : (result.status === 'BLOCKED' ? 'unavailable' : 'failure'),
+            status: result.status === 'READY' ? 'success' : (['BLOCKED', 'DEGRADED'].includes(result.status) ? 'unavailable' : 'failure'),
             durationMs: requestElapsedMs,
             runtimePrepMs: discoveryMs,
             outputBytes: totalOutBytes || null,

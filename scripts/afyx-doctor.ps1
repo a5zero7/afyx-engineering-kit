@@ -53,7 +53,7 @@ function Get-GraphFreshness([string]$Root) {
         }
     }
     $database = Join-Path $stateDirectory 'afyx-graph.db'
-    if (-not (Test-Path -LiteralPath $database -PathType Leaf)) { return @{ State = 'MISSING'; Detail = 'no .afyx-graph/afyx-graph.db; run "afyx-graph init"' } }
+    if (-not (Test-Path -LiteralPath $database -PathType Leaf)) { return @{ State = 'MISSING'; Detail = 'no index in this project; run "afyx-graph init"' } }
     try {
         $stream = [System.IO.File]::OpenRead($database)
         try { $header = New-Object byte[] 16; $read = $stream.Read($header, 0, 16) } finally { $stream.Dispose() }
