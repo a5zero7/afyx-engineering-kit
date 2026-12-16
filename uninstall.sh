@@ -304,6 +304,9 @@ if "$purge_backups" || "$prune_backups"; then
     component_selected "$component_id" || continue
     afyx_purge_skill_backups "$component_id" "$dry_run" "$backup_keep"
   done
+  # Context and Forge companions are runtime components, so the loop above skips them.
+  if "$remove_afyx_context"; then afyx_purge_skill_backups afyx-context "$dry_run" "$backup_keep"; fi
+  if "$remove_afyx_forge"; then afyx_purge_skill_backups afyx-forge "$dry_run" "$backup_keep"; fi
   command -v node >/dev/null 2>&1 || { printf 'Node.js required to verify provider backup ownership.\n' >&2; exit 2; }
   provider_backup_args=(prune-owned "$provider_list" "$backup_keep")
   "$dry_run" && provider_backup_args+=(--dry-run)
@@ -314,11 +317,11 @@ preserved_dirs=()
 [[ -e "$graph_root" ]] && preserved_dirs+=("$graph_root")
 [[ -e "$context_root" ]] && preserved_dirs+=("$context_root")
 [[ -e "$forge_root" ]] && preserved_dirs+=("$forge_root")
-[[ -e "$afyx_backup_root" ]] && preserved_dirs+=("$afyx_backup_root")
+[[ -e "$afyx_backup_root" && -n "$(find "$afyx_backup_root" -type f 2>/dev/null | head -n 1)" ]] && preserved_dirs+=("$afyx_backup_root")
 if ((${#preserved_dirs[@]} > 0)); then
   printf 'Preserved directories: %s\n' "${preserved_dirs[*]}"
   if "$uninstall_all" && "$purge_backups"; then
-    printf 'What is left there was not verified as AFYX-owned. Review it before removing it yourself.\n'
+    printf 'AFYX could not verify what is left there as its own. Review it before removing it yourself.\n'
   else
     printf 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups\n'
   fi

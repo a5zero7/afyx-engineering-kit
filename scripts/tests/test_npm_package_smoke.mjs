@@ -1,7 +1,7 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -633,8 +633,11 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
   });
 
   test('packaged CLI names the way forward from a 1.8.0 receipt, and a complete uninstall drops the receipt', () => {
-    const f = fixture(join(tempRoot, 'legacy-receipt'), tools);
-    runLifecycle(f, 'install', ['--preset', 'minimal', '--skills-root', f.skills, ...standaloneSelection, ...installSafety]);
+    const f = fixture(join(tempRoot, 'legacy-receipt'), tools, mockBinDir);
+    const selection = ['--preset', 'recommended', '--provider', 'codex', '--provider-scope', 'global', '--skills-root', f.skills, '--workspace-root', f.workspace];
+    for (let round = 0; round < 2; round += 1) runLifecycle(f, 'install', [...selection, ...installSafety]);
+    const backups = () => readdirSync(f.env.AFYX_BACKUP_ROOT, { recursive: true }).filter(name => name.endsWith('.afyx-backup'));
+    assert.ok(backups().some(name => /afyx-(?:context|forge)/.test(name)), 'The second installation must retain companion backups');
     const file = join(f.env.AFYX_INSTALL_ROOT, 'install-receipt.json');
     const receipt = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
     // 1.8.0 wrote neither the scope nor the opt-outs.
@@ -642,8 +645,10 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     writeFileSync(file, JSON.stringify({ ...receipt, kitVersion: '1.8.0' }));
     const refused = runLifecycle(f, 'update', ['--skills-root', f.skills, ...installSafety], 2);
     assert.match(refused, /AFYX_RECEIPT_UNVERIFIED: this installation was made by version 1\.8\.0/);
-    assert.match(refused, /install --preset minimal /);
-    const removed = runLifecycle(f, 'uninstall', ['--all', '--purge-backups', '--skills-root', f.skills, '--workspace-root', f.workspace, '--non-interactive']);
+    assert.match(refused, /install --preset recommended --provider codex /);
+    const removed = runLifecycle(f, 'uninstall', ['--all', '--purge-backups', '--provider', 'codex', '--provider-scope', 'global',
+      '--skills-root', f.skills, '--workspace-root', f.workspace, '--non-interactive']);
+    assert.deepEqual(backups(), [], 'Verified backups survived the purge');
     assert.equal(existsSync(file), false, 'Receipt survived a complete uninstall');
     assert.doesNotMatch(removed, /For a complete wipe, run/);
   });

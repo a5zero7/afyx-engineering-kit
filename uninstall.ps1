@@ -290,8 +290,10 @@ if ('claude' -in $Provider -and $ProviderScope -eq 'global' -and $RemoveProvider
 }
 if ($PurgeBackups -or $PruneBackups) {
     $backupKeep = if ($PruneBackups) { 5 } else { 0 }
-    foreach ($entry in $targets) {
-        Remove-AfyxRetainedBackups -Component $entry.Component -Keep $backupKeep -Confirm:$false -WhatIf:$WhatIfPreference
+    # Context and Forge companions are runtime components, so they are not in $targets.
+    $backupComponents = @($targets.Component) + @(if ($RemoveAfyxContext) { 'afyx-context' }) + @(if ($RemoveAfyxForge) { 'afyx-forge' })
+    foreach ($backupComponent in $backupComponents) {
+        Remove-AfyxRetainedBackups -Component $backupComponent -Keep $backupKeep -Confirm:$false -WhatIf:$WhatIfPreference
     }
     $backupNode = Get-Command node -ErrorAction SilentlyContinue
     if (-not $backupNode) { throw 'Node.js is required to verify provider backup ownership.' }
@@ -302,10 +304,10 @@ if ($PurgeBackups -or $PruneBackups) {
     if ($LASTEXITCODE -ne 0) { throw 'Some provider backups could not be verified and were preserved.' }
 }
 $backupRootDir = if ($env:AFYX_BACKUP_ROOT) { [IO.Path]::GetFullPath($env:AFYX_BACKUP_ROOT) } else { Join-Path $HOME '.afyx\backups' }
-$preservedDirs = @(@($graphRoot, $ContextRuntimeRoot, $ForgeRuntimeRoot, $backupRootDir) | Where-Object { Test-Path -LiteralPath $_ })
+$preservedDirs = @(@($graphRoot, $ContextRuntimeRoot, $ForgeRuntimeRoot, $backupRootDir) | Where-Object { (Test-Path -LiteralPath $_) -and ($_ -ne $backupRootDir -or (Get-ChildItem -LiteralPath $_ -Recurse -File -Force | Select-Object -First 1)) })
 if ($preservedDirs.Count -gt 0) {
     Write-Host "Preserved directories: $($preservedDirs -join ', ')"
-    if ($All -and $PurgeBackups) { Write-Host 'What is left there was not verified as AFYX-owned. Review it before removing it yourself.' }
+    if ($All -and $PurgeBackups) { Write-Host 'AFYX could not verify what is left there as its own. Review it before removing it yourself.' }
     else { Write-Host 'For a complete wipe, run: npx afyx-engineering-kit uninstall --all --purge-backups' }
 }
 if ($WhatIfPreference) {

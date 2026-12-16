@@ -2813,15 +2813,15 @@
     {
       "path": "package-lock.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "baefd509af2a3985ccc982c414d6b957a5c848722a7fa673e618f44a2c9cef36",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
+      "reviewedSha256": "eacbb086d5092619c91a1bf6477cb4402738ded79353b9f8dba794dea535a6ce",
+      "evidence": "TP06: identitas rilis 2.0.0 disamakan di metadata paket; dependensi tidak berubah.",
       "sha256": "ebe8b3dfd22ecdc65d32fff6768c33b55f75604e426b9320289c43a987833eb3"
     },
     {
       "path": "package.json",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "604d2200d1e33f28c54705b6fe96c68b44845fb516bf4a64142919e4b7705e12",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
+      "reviewedSha256": "2ed04b63209fbc92b7e624f2480c3d63f861bdc8113650171df03c9294f5514a",
+      "evidence": "TP06: identitas rilis 2.0.0 disamakan di metadata paket; dependensi tidak berubah.",
       "sha256": "784a7adf240242bc50459ccd6d147e0e9c165fc1d5410742c4507a965be73c07"
     },
     {
@@ -3410,15 +3410,15 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ad0f914c77bb25a12379bd88819a1afdb01e70865f0010136626355e8f1f155f",
-      "evidence": "TP06: receipt rilis lama ditolak dengan satu perintah install yang pasti, uninstall penuh menghapus receipt milik AFYX, dan saran purge tidak diulang setelah purge.",
+      "reviewedSha256": "3d1ac46cbb70cb29be4050f3f9fc70614555826967787d58132abf9f3b7708ea",
+      "evidence": "TP06: uninstall penuh menghapus receipt milik AFYX dan cadangan terverifikasi skill pendamping Context dan Forge; sisa yang tidak terverifikasi dilaporkan apa adanya.",
       "sha256": "3c211bce99fc4292c161dd68f63a0aa5267e75d8a502bfa053ce7318ed091b52"
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "65b488d2a8f7b73a13365ad320afc6ed341c6f472cc5e7f4ac98900015f089fc",
-      "evidence": "TP06: receipt rilis lama ditolak dengan satu perintah install yang pasti, uninstall penuh menghapus receipt milik AFYX, dan saran purge tidak diulang setelah purge.",
+      "reviewedSha256": "b69ed9155df6faca0226bdba74b23900bc43c507aef86fd0272f511206abcbba",
+      "evidence": "TP06: uninstall penuh menghapus receipt milik AFYX dan cadangan terverifikasi skill pendamping Context dan Forge; sisa yang tidak terverifikasi dilaporkan apa adanya.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {
