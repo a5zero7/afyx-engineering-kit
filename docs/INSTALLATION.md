@@ -14,8 +14,31 @@ real.
 Requires Node.js 22.5 or newer. Pin the version you intend to install:
 
 ```bash
-npx afyx-engineering-kit@1.8.0 install
+npx afyx-engineering-kit@2.0.0 install
 ```
+
+### Upgrade from 1.8
+
+`update` refuses an installation made by 1.8.0 or earlier. Its receipt records
+neither the scope nor the configuration you turned off, and guessing could switch
+something back on. The message contains the exact `install` command. Run it once,
+with any `--provider-scope workspace` or `--skip-...` option you used before;
+`update` works from then on.
+
+What else changes:
+
+| Area | Before | From 2.0.0 |
+|---|---|---|
+| Graph index | `.afyx-graph/` | `.afyx-graph-g2/`. Run `afyx-graph sync` once per project. The old index is left untouched |
+| `AFYX_GRAPH_STATE_DIR` | Any earlier index was opened | An index from an earlier generation is refused; use a new directory |
+| `afyx-graph sync` while another process holds the lock | Exit 0, "Already up to date" | Exit 1. Retry when the other process is done |
+| `afyx-graph init` that fails | Could exit 0 | Exit 1; Ctrl-C gives 130 |
+| `afyx_workflow` without a `task` object | Accepted | JSON-RPC error `-32602` |
+
+To go back, run `npx afyx-engineering-kit@1.8.0 install` with the same options.
+The old Graph index is still there.
+
+### Interactive installation
 
 An interactive ANSI terminal shows
 **Detect → Select → Configure → Review/Apply → Finish**. Narrow terminals,

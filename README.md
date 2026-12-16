@@ -4,7 +4,7 @@
 
 Local tools and skills that help AI coding agents work from evidence: a structural index of your repository, recoverable context reduction, bounded planning, and focused engineering skills. Each component works on its own, works with the others by contract, and runs only when a task needs it.
 
-**Kit version 1.9.0-dev.7.** The Kit version is `1.9.0-dev.7`. This is an unpublished development build. The latest public release is `v1.8.0`, and the `npx` commands below install that release.
+**Kit version 2.0.0.** The Kit version is `2.0.0`. Coming from 1.8.0 or earlier? Run `install` once instead of `update`, then read [Upgrading](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLATION.md#upgrade-from-18).
 
 [First use](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/GETTING_STARTED.md) · [Installation](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLATION.md) · [Components](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/COMPONENTS.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
@@ -55,9 +55,9 @@ A simple edit in a known file uses none of the runtimes. The agent reads and edi
 Preview first. A dry run lists every component, prerequisite, and destination, and changes nothing.
 
 ```bash
-npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --dry-run
-npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --non-interactive
-npx afyx-engineering-kit@1.8.0 verify --preset recommended --provider codex
+npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --dry-run
+npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --non-interactive
+npx afyx-engineering-kit@2.0.0 verify --preset recommended --provider codex
 ```
 
 Replace `codex` with your host, or use `--skip-provider-configuration` in place of `--provider codex`. Run `install` with no options in a terminal for the guided installer. Restart the host session afterwards so it loads the new components.
@@ -108,9 +108,9 @@ Then ask your agent something that crosses files, for example: *"Use Afyx Graph 
 **Remove:**
 
 ```bash
-npx afyx-engineering-kit@1.8.0 uninstall --dry-run
-npx afyx-engineering-kit@1.8.0 uninstall --non-interactive                        # skills only
-npx afyx-engineering-kit@1.8.0 uninstall --all --purge-backups --non-interactive  # everything AFYX owns
+npx afyx-engineering-kit@2.0.0 uninstall --dry-run
+npx afyx-engineering-kit@2.0.0 uninstall --non-interactive                        # skills only
+npx afyx-engineering-kit@2.0.0 uninstall --all --purge-backups --non-interactive  # everything AFYX owns
 npm uninstall -g afyx-engineering-kit                                             # if installed globally
 ```
 
@@ -192,9 +192,9 @@ More: [Installer troubleshooting](https://github.com/a5zero7/afyx-engineering-ki
 ## Mulai cepat (Bahasa Indonesia)
 
 1. Pasang Node.js `>= 22.5.0` dan Git.
-2. Pratinjau tanpa perubahan: `npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --dry-run`
-3. Pasang: `npx afyx-engineering-kit@1.8.0 install --preset recommended --provider codex --non-interactive`
-4. Verifikasi: `npx afyx-engineering-kit@1.8.0 verify --preset recommended --provider codex`, lalu mulai ulang sesi host.
+2. Pratinjau tanpa perubahan: `npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --dry-run`
+3. Pasang: `npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --non-interactive`
+4. Verifikasi: `npx afyx-engineering-kit@2.0.0 verify --preset recommended --provider codex`, lalu mulai ulang sesi host.
 5. Di proyek Anda: `afyx-graph init --yes`, lalu `afyx-graph status`.
 
 Ganti `codex` dengan host Anda, atau pakai `--skip-provider-configuration` bila belum memakai host.

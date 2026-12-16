@@ -3,10 +3,11 @@
 Four short tasks that show when AFYX helps, when it stays out of the way, and how
 to check that a component really ran. Install first: [Installation](INSTALLATION.md).
 
-Commands and output below were run on 2026-12-16 against development build
-`1.9.0-dev.7`, installed with the `full` preset in an isolated Windows profile.
+Commands and output below were run on 2026-12-16 against build
+`1.9.0-dev.7`, the last development build before 2.0.0, installed with the `full`
+preset in an isolated Windows profile.
 Output is shortened. Examples use Bash syntax; in PowerShell, write `$HOME` for `~`.
-Two parts are **not in the public release 1.8.0**: UI
+Two parts need version 2.0.0 or newer: UI
 Assurance (task 3) and workflow records in `trace`.
 
 ## Know what state a component is in

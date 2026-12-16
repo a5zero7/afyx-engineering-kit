@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.0.0] - Belum dipublikasikan
+
+Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beberapa permintaan yang diterima 1.8.0 kini ditolak dan naik versi dari 1.8.0 butuh satu langkah manual. Rincian per tahap ada di entri `1.9.0-dev.*` di bawah; versi itu tidak pernah dipublikasikan.
+
+### Perubahan yang tidak kompatibel
+- **Naik versi:** `update` menolak instalasi 1.8.0 atau lebih lama. Jalankan perintah `install` yang disebut pesannya satu kali; sesudahnya `update` bekerja seperti biasa.
+- **Indeks Graph:** indeks baru ada di `.afyx-graph-g2/`. Jalankan `afyx-graph sync` sekali per proyek. Indeks lama tidak diubah, dan `AFYX_GRAPH_STATE_DIR` yang berisi indeks generasi lama ditolak.
+- **Exit code Graph:** `sync` yang terhalang lock proses lain kini exit 1, bukan 0 dengan "Already up to date". `init` yang gagal exit 1, dan Ctrl-C exit 130.
+- **MCP:** `afyx_workflow` tanpa objek `task` ditolak dengan `-32602`.
+
+### Yang baru
+- **UI Assurance:** 27 aturan UI, aksesibilitas, dan Odoo, perbandingan wiring sebelum dan sesudah perubahan, serta pemeriksaan halaman yang dirender. Aktif hanya bila host mengizinkan `afyx-security-auditor`; matikan dengan `AFYX_UI_ASSURANCE=0`.
+- **Context:** tampilan terbatas yang dapat dipulihkan untuk JSON, tabel, hasil pencarian, dan log. Diagnostik dan bukti keamanan tetap inline.
+- **Graph:** progres per tahap yang jujur, keadaan indeks di akhir proses, dan viewer yang dapat dipakai dengan keyboard.
+- **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
+
+### Perbaikan
+- Saran Forge pada permintaan dampak lintas repositori tidak lagi hilang tanpa pesan.
+- Catatan workflow `trace` benar-benar ditulis, dan `uninstall --all` menghapus receipt instalasi.
+- Payload `AfyxSetup.exe` menyertakan metadata versinya.
+
+### Versi komponen
+Graph `2.1.0` (Technical Alpha), Context Engine `2.1.0`, Forge Core `1.0.0`, UI Architect `1.1.0`, Engineering Expert `1.0.0`, Odoo Engineering `1.3.0`, Efficient Coding `1.2.2`, Usage Intelligence `1.0.0`.
+
+### Batasan yang diketahui
+- Akurasi UI Assurance pada kode React nyata belum diukur: label independen belum tersedia.
+- Envelope `full` dan envelope dengan temuan UI melampaui target ukuran 2.500 dan 5.500 byte. Owner menerima pengecualian ini.
+- macOS diuji di CI, belum oleh pengguna eksternal.
+
 ## [1.9.0-dev.7] - Belum dipublikasikan
 
 - Graph naik dari `2.0.0` ke `2.1.0` (MINOR; API, skema, dan tool MCP tetap):
