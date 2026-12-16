@@ -9,11 +9,12 @@
   - Viewer membedakan siap, basi, parsial, gagal, belum selesai, dan tidak terbaca; kegagalan baca dapat dicoba ulang. Fokus tidak hilang saat data diperbarui, graf dapat digerakkan dengan keyboard, hasil pencarian menutup saat fokus berpindah, kontras teks memenuhi 4,5:1, dan tata letak muat di layar sempit.
   - Panduan untuk agen kini mengenali `.afyx-graph-g2/`. Sebelumnya agen diminta melewati Graph bila `.afyx-graph/` tidak ada, padahal Graph 2 menulis ke lokasi baru.
 - `uninstall --dry-run` tidak lagi melaporkan Usage Tracking sebagai terhapus, dan menyebut berapa skill yang akan dihapus.
-- `update` tanpa instalasi menjelaskan sebab dan langkah berikutnya, tanpa jejak PowerShell. `doctor` yang gagal menyebut langkah berikutnya. `clean` menyebut alasan. `trace` tercantum di `--help`.
+- `update` tanpa instalasi menjelaskan sebab dan langkah berikutnya, tanpa jejak PowerShell. `doctor` yang gagal menyebut langkah berikutnya. `clean` menyebut alasan. `trace` tercantum di `--help` dan menampilkan isi catatannya.
+- Catatan workflow dengan `AFYX_TRACE_ENABLED=1` kini benar-benar ditulis. Sebelumnya sebuah impor yang hilang membuatnya gagal tanpa pesan, sehingga `trace` hanya memuat catatan Context.
 - Pemeriksaan proses sebelum Graph diganti menunggu hingga 30 detik dan menyebut alasan penolakan. Semua keraguan tetap menolak penggantian.
 - `inspectUi` tidak lagi menandai kontrol yang ter-scroll keluar dari kontainernya sebagai tertutup.
 - Nama produk "AFYX Engineering Kit" dan motto "Quality First. Efficiency by Design." dipakai di CLI, installer, dan dokumentasi. Perintah, nama paket, dan nama tool tidak berubah.
-- README, panduan komponen, dan panduan instalasi diselaraskan dengan metadata, dengan panduan pemakaian pertama yang baru. Sebuah tes menjaga versi dan preset di dokumen tetap sama dengan metadata.
+- README, panduan komponen, dan panduan instalasi diselaraskan dengan metadata, dengan panduan pemakaian pertama (`docs/GETTING_STARTED.md`) dan matriks bukti (`docs/PRODUCT_EVIDENCE.md`) yang baru. Sebuah tes menjaga versi dan preset di dokumen tetap sama dengan metadata.
 
 ## [1.9.0-dev.6] - Belum dipublikasikan
 

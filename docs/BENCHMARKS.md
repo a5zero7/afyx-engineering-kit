@@ -42,6 +42,8 @@ This adaptive policy controls evidence collection; it does not change assertions
 
 ## Results
 
+Current results, limits, and the planned live comparison are in [Product evidence](PRODUCT_EVIDENCE.md). The campaigns below are historical and apply to their own revision only.
+
 ### Campaign A: Exploratory Partial Baseline (`campA-9da5e996dfa1`)
 
 - **Provenance & Subjek Uji:** `benchmark_subject_commit` `c48129ec16af6d70072a11d900f025bdd6d85644` dengan harness/environment revision `1bde4df8f790ac8bcdfb492d3e07d4d5903d7d7b` (melanjutkan perbaikan harness `b96a36c`, `ca02136`). Seluruh 27 otorisasi invocation asli telah terpakai (`2` kontrol Windows gagal + `2` kontrol WSL2 lulus + `20` discovery + `3` konfirmasi).

@@ -6,14 +6,13 @@ Semua alat di halaman ini bersifat lokal, deterministik, dan tidak memanggil mod
 
 Satu sumber kebenaran: [`scripts/components.json`](../scripts/components.json). Installer, updater, uninstaller, verifier, dan doctor membaca kontrak yang sama melalui modul PowerShell [`scripts/lib/AfyxComponents.psm1`](../scripts/lib/AfyxComponents.psm1) dan library Bash [`scripts/lib/afyx-components.sh`](../scripts/lib/afyx-components.sh) (Bash 3.2 compatible).
 
-| Komponen | Tier | Pemilik | Lokasi |
-|---|---|---|---|
-| Efficient Coding | core | afyx | `<skills-root>/efficient-coding` |
-| Odoo Engineering | core | afyx | `<skills-root>/odoo-engineering` |
-| Afyx Engineering Expert | optional | afyx | `<skills-root>/afyx-engineering-expert` |
-| Afyx Graph | optional | afyx | `~/.afyx/graph` |
-| Afyx Context Engine | optional | afyx | `~/.afyx/context` (explicit Custom/action only) |
-| Codex Usage Tracking | optional | afyx | `<codex-home>/tools` (Windows) |
+Daftar komponen, versi, preset, dan platform ada di [panduan komponen](COMPONENTS.md). Lokasi pemasangannya:
+
+| Komponen | Lokasi |
+|---|---|
+| Keempat skill | `<skills-root>/<id komponen>`, misalnya `afyx-efficient-coding` |
+| Afyx Graph, Context, Forge | `~/.afyx/graph`, `~/.afyx/context`, `~/.afyx/forge` |
+| Afyx Usage Intelligence | `<codex-home>/tools` (Windows) |
 
 Status komponen selalu salah satu dari `NOT INSTALLED`, `HEALTHY`, `INCOMPLETE`,
 `INVALID`, `DRIFTED`, atau `UNKNOWN`. Action yang tersedia bergantung pada state,
@@ -36,13 +35,13 @@ eksplisit ditolak sebelum mutasi; instalasi eksternal yang sudah ada tetap utuh.
 scripts/afyx-doctor.sh [--project DIR] [--skills-root DIR]
 ```
 
-Laporan berisi bagian `CORE`, `OPTIONAL`, `ENVIRONMENT`, dan `PROJECT`, lalu verdict `READY`, `READY (with warnings)`, atau `NOT READY` (exit code 1 hanya bila ada `FAIL`). Komponen core yang tidak `HEALTHY` dan ketiadaan host Codex (CLI maupun ekstensi VS Code) dihitung `FAIL`; komponen opsional, Git, dan Python hanya `WARN`/`INFO`.
+Laporan berisi bagian `CORE`, `OPTIONAL`, `ENVIRONMENT`, dan `PROJECT`, lalu verdict `READY`, `READY (with warnings)`, atau `NOT READY` (exit code 1 hanya bila ada `FAIL`). Komponen core yang tidak `HEALTHY` dihitung `FAIL`; host AI yang tidak ditemukan, komponen opsional, Git, dan Python hanya `WARN`/`INFO`.
 
 Doctor bersifat read-only dan tidak pernah membuka database Afyx Graph. Freshness dibaca dari bukti lokal yang murah:
 
 | State | Arti |
 |---|---|
-| `MISSING` | tidak ada database pada state efektif (`.afyx-graph/` atau binding eksternal) |
+| `MISSING` | tidak ada database pada state efektif (`.afyx-graph-g2/`, `.afyx-graph/` dari Graph 1.x, atau binding eksternal) |
 | `INVALID` | database bukan berkas SQLite, atau `freshness.json` rusak |
 | `FRESH` | `git_head` dan setiap HEAD repo tertanam tercatat sama dengan sekarang, tracked tree bersih, dan index dibangun dari tree bersih |
 | `STALE` | HEAD root atau repo tertanam berubah, tracked file berubah, repo tertanam tercatat hilang/pindah, atau index dibangun dari edit yang belum di-commit |
