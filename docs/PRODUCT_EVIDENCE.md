@@ -7,7 +7,8 @@ Status: **MEASURED** (reproducible result on the stated scope), **NOT_MET** (mea
 and below target), **NOT_TESTED**, **BLOCKED** (cannot run until a dependency exists).
 
 Unless stated otherwise: development build `1.9.0-dev.7`, 2026-12-16, Windows 11,
-Ryzen 5 8645HS, Node.js 26.12.1. No model was called. **Bytes are not tokens, and
+Ryzen 5 8645HS, Node.js 26.12.1, and no model was called. The model comparison and
+the host sessions used the 2.0.0 release candidate. **Bytes are not tokens, and
 nothing here is a billed cost.**
 
 | Claim | Comparator | Result | Limit | Status |
@@ -20,28 +21,42 @@ nothing here is a billed cost.**
 | A simple edit starts no component | The same request with components authorized | 0 components executed | Router decision only. A host may still choose a tool | MEASURED |
 | UI Assurance finds known defects | Synthetic labelled set, first run | Rules: 172 found, 0 missed, 0 wrong. Wiring: 97.2% precision, 94.6% recall | The labels were written by the same project. Not evidence of accuracy on real code | MEASURED |
 | UI Assurance is accurate on real React code | Independent labels on 89 files and 40 wiring changes | None yet: no independent labels exist, and the tool has not been run on the sample | Target: precision at least 90%, recall at least 85% | BLOCKED |
-| Workflow results fit the frozen size limits | 2,500 and 5,500 bytes | Default `full` result without UI findings: 9,066 bytes | Accepted exception: `full` stays the default, and `compact` (2,106 bytes) is opt-in | NOT_MET |
-| AFYX makes an agent more correct, faster, or cheaper | Native agent, released version, ablations | No campaign on this build | An earlier partial campaign is in [Benchmarks](BENCHMARKS.md) and is not conclusive | NOT_TESTED |
-| It works in a real Claude Code or Codex session | Direct output of the same build | Identical findings, OFF respected, Context returned | One session per host, on commit `1dad157`; see the note below | MEASURED |
-| It works in a real Antigravity session | Same | The CLI run stopped on quota, then on a permission denial | Needs an interactive session by the owner | BLOCKED |
+| Workflow results fit the frozen size limits | 2,500 and 5,500 bytes | Default `full` result without UI findings: 9,066 bytes | Accepted exception: `full` stays the default, and `compact` (2,106 bytes) is opt-in. A broad impact result is larger still: about 45,000 bytes for 41 callers | NOT_MET |
+| AFYX makes an agent more correct, faster, or cheaper | Native agent and released 1.8.0 | Correct: 24 of 24 in every arm. The candidate cost 8% more than the native agent and 4% less than 1.8.0; time about equal | Eight small tasks; see [Live comparison](#live-comparison) | NOT_MET |
+| It works in real Claude Code, Codex, and Antigravity sessions | Direct output of the same build | Same results in all six requests per host: simple edit, impact, cross-repository advice, UI review, OFF, and repeated log | One passing session per host on Windows | MEASURED |
 
-**Host note.** Claude Code 2.1.346 and Codex 0.177.3 were tested on commit `1dad157`.
-Since then the Host Bridge changed in four places: rendered-page inspection
-(`inspectUi`), local trace records, the Windows process check after a native
-command, and the routing of cross-repository impact requests that ask for Forge
-advice. None was part of that session. Other routing, source rules, envelopes,
-and authorization are unchanged.
+**Host sessions.** Claude Code 2.1.346, Codex 0.177.3, and Antigravity CLI 1.5.31,
+2026-12-16. The AFYX server was registered for the test only, and each host's
+configuration was unchanged afterwards. The sessions ran in prepared sample
+projects whose tracked files had no uncommitted changes. With uncommitted changes,
+the workflow skips Graph and reports its index as stale; the Graph tools and commands
+still work.
 
-## Planned live comparison
+## Live comparison
 
-Not executed. It needs the owner's authorization because it spends model usage.
+2026-12-16, Claude Code with `claude-sonnet-5-5` at medium effort, 87 runs. Three
+runs per cell, interleaved, with a fresh copy and session each time. Checks did not
+use a model.
 
-| Item | Plan |
-|---|---|
-| Arms | Native agent; released 1.8.0; final candidate; candidate without Graph, without Context, and without Forge |
-| Tasks | Local edit, cross-file change, regression diagnosis, large log, Odoo change, UI review. Each has a check that does not use a model |
-| Runs | At least 3 per cell, interleaved, fresh copy and session each time, one model version and setting throughout |
-| Primary result | Task correct or not, from the check |
-| Secondary results | Provider-reported input, output, and cached tokens; tool calls; wall time; components executed, from `trace` |
-| Reporting | Failures and exclusions included. Tokens, bytes, estimated cost, and billed cost are reported separately |
-| Stop rule | If an arm does not improve correctness, report that, whatever it saves |
+| Arm, 24 runs each | Correct | API-equivalent cost | Input tokens, cached included | Output tokens | Time |
+|---|---:|---:|---:|---:|---:|
+| Native agent | 24 | $1.32 | 1,662,492 | 27,500 | 652 s |
+| Released 1.8.0, `full` | 24 | $1.50 | 1,748,806 | 26,915 | 609 s |
+| 2.0.0 candidate, `full` | 24 | $1.43 | 1,685,108 | 25,082 | 654 s |
+
+Tasks: a local label edit, direct callers across 240 modules, a cross-file change, two
+regressions, a 60,000-line log, an Odoo 16 fix, a UI review, and an interrupted rename.
+
+- **For tasks like these, the native agent is the better choice.** It was as correct
+  and cost less. The extra input is mainly AFYX's instructions and tool list.
+- **The model never called an AFYX tool**, in any of the 63 runs where AFYX was
+  installed. So this compares the cost of having AFYX installed. It says nothing about the value
+  of Graph, Context, or Forge when they are used, and the runs without one of them
+  show no effect.
+- **Every task was solved every time.** The set was too easy to show a difference in
+  correctness. Larger or unfamiliar projects were not tested.
+- Building the index took a further 1.5 to 3 seconds per project.
+- Times are noisy, because other work ran on the machine. Cost is the CLI's own
+  estimate on a subscription, not a bill.
+- The frozen checker misread some UI review answers. All arms were scored again with
+  one corrected reader; the answer key did not change.

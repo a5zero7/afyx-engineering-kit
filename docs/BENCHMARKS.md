@@ -42,7 +42,7 @@ This adaptive policy controls evidence collection; it does not change assertions
 
 ## Results
 
-Current results, limits, and the planned live comparison are in [Product evidence](PRODUCT_EVIDENCE.md). The campaigns below are historical and apply to their own revision only.
+Current results, limits, and the live comparison are in [Product evidence](PRODUCT_EVIDENCE.md). The campaigns below are historical and apply to their own revision only.
 
 ### Campaign A: Exploratory Partial Baseline (`campA-9da5e996dfa1`)
 

@@ -167,7 +167,7 @@ These are library and Host Bridge interfaces, not subcommands of `afyx-engineeri
 - Forge plans; autonomous execution remains blocked by contract.
 - UI Assurance measures specific rules. It is not a WCAG conformance claim, and its accuracy has not been independently evaluated.
 - Usage figures are local estimates, not provider billing. Antigravity native telemetry is `NOT_AVAILABLE`.
-- [Product evidence](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/PRODUCT_EVIDENCE.md) lists what was measured, against what, and what was not. No general token, cost, or speed saving is claimed.
+- [Product evidence](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/PRODUCT_EVIDENCE.md) lists what was measured, against what, and what was not. No general token, cost, or speed saving is claimed: in a live comparison on eight small tasks, the native agent was as correct and cost less.
 
 The package has no external runtime dependencies. Installers reject symlinked or foreign targets and preserve entries they do not own.
 

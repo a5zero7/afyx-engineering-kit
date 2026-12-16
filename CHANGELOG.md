@@ -30,6 +30,7 @@ Graph `2.1.0` (Technical Alpha), Context Engine `2.1.0`, Forge Core `1.0.0`, UI 
 - Akurasi UI Assurance pada kode React nyata belum diukur: label independen belum tersedia.
 - Envelope `full` dan envelope dengan temuan UI melampaui target ukuran 2.500 dan 5.500 byte. Owner menerima pengecualian ini.
 - Lewat `afyx_workflow`, Graph hanya dipakai bila berkas terlacak tidak punya perubahan yang belum di-commit. Tool `afyx_graph_explore` dan CLI tetap bekerja dan menyebut keadaannya.
+- Pada perbandingan langsung dengan delapan tugas kecil, agen tanpa AFYX sama tepatnya dan 8% lebih murah daripada kandidat ini. Manfaat pada proyek besar belum diukur. Rincian: `docs/PRODUCT_EVIDENCE.md`.
 - macOS diuji di CI, belum oleh pengguna eksternal.
 
 ## [1.9.0-dev.7] - Belum dipublikasikan
