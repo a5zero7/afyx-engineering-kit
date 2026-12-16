@@ -9,6 +9,9 @@ import { createNativeExecution, terminateWindowsTree, TREE_TERMINATION_BOUND_MS,
 import { createInstalledHostAdapters } from '../afyx-host-adapters.mjs';
 import { SEVEN_REGISTERED_COMPONENT_IDS, executeAfyxCapabilityRoute } from '../afyx-capability-orchestrator.mjs';
 
+// Fixture processes must outlive the bounded Windows tree probe (3 s), or a slow host
+// observes a tree that has already ended and the scenario under test never happens.
+const DESCENDANT_LIFETIME_MS = TREE_TERMINATION_BOUND_MS + 1500;
 let root; let script; let outside;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'afyx-native-execution-'));
@@ -21,7 +24,7 @@ if(mode==='sleep') setTimeout(()=>console.log('late'),2000);
 if(mode==='fail') process.exitCode=7;
 if(mode==='env') console.log(JSON.stringify({secret:process.env.SECRET_TOKEN??null,nodeOptions:process.env.NODE_OPTIONS??null}));
 if(mode.startsWith('tree')){const marker=process.argv[3];
- const g=require('node:child_process').spawn(process.execPath,['-e',"const fs=require('fs');fs.writeFileSync(process.argv[1]+'.started','');setTimeout(()=>fs.writeFileSync(process.argv[1],'acted'),1200)",marker],
+ const g=require('node:child_process').spawn(process.execPath,['-e',"const fs=require('fs');fs.writeFileSync(process.argv[1]+'.started','');setTimeout(()=>fs.writeFileSync(process.argv[1],'acted'),${DESCENDANT_LIFETIME_MS})",marker],
   {stdio:mode.includes('detached')?'ignore':'inherit',
    // Windows kills a non-detached Node child with its parent; an orphan must break away to outlive the root.
    detached:mode.includes('detached')||(mode.includes('orphan')&&process.platform==='win32')});
@@ -139,7 +142,7 @@ test('nonzero native exit is FAILED, never a successful receipt', async () => {
   assert.equal(result.status, 'FAILED'); assert.equal(result.receipt.exitCode, 7);
 });
 test('TERM-resistant native child cannot extend the timeout indefinitely', async () => {
-  writeFileSync(script, "process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),2000);console.log('ready');");
+  writeFileSync(script, `process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),${DESCENDANT_LIFETIME_MS});console.log('ready');`);
   const executor = createNativeExecution({ projectRoot: root, catalog: [spec('sleep', { timeoutMs: 200 })] });
   const started = performance.now();
   const result = await executor.execute({ capabilityId: 'fixture' });
@@ -147,7 +150,7 @@ test('TERM-resistant native child cannot extend the timeout indefinitely', async
   const ceiling = process.platform === 'win32' ? 200 + TREE_TERMINATION_BOUND_MS + 300 : 1500;
   assert.equal(result.status, 'TIMEOUT'); assert.ok(performance.now() - started < ceiling);
   assert.equal(result.output.stdout, ''); assert.equal(result.receipt.terminationGraceMs, 150);
-  // The root was terminated while alive, not observed after its own 2s exit.
+  // The root was terminated while alive, not observed after its own exit.
   if (process.platform === 'win32') assert.equal(result.receipt.processTree.rootObserved, true);
   assert.equal(result.receipt.processTree.remaining, 0);
 });
@@ -188,7 +191,7 @@ for (const [mode, status, extra] of [
     }
     assert.ok(result.receipt.durationMs < (extra.timeoutMs ?? 5000) + TREE_TERMINATION_BOUND_MS + 1000, 'cleanup is bounded');
     const atSettle = markerState(marker);
-    await sleep(1800);
+    await sleep(DESCENDANT_LIFETIME_MS + 600);
     assert.equal(!atSettle.acted && existsSync(marker), false, 'descendant acted after settlement');
   });
 }
@@ -200,7 +203,7 @@ test('cancellation terminates the owned tree and remains unsettled', async () =>
   setTimeout(() => controller.abort(), 400);
   const result = await executor.execute({ capabilityId: 'fixture' }, { signal: controller.signal });
   assert.equal(result.status, 'CANCELLED'); assert.equal(result.receipt.settlement, 'UNSETTLED');
-  const atSettle = markerState(marker); await sleep(1800);
+  const atSettle = markerState(marker); await sleep(DESCENDANT_LIFETIME_MS + 600);
   assert.equal(!atSettle.acted && existsSync(marker), false);
 });
 
@@ -209,7 +212,7 @@ test('detached descendant is never reported as settled', async () => {
   const executor = createNativeExecution({ projectRoot: root, catalog: [spec('tree-detached', { argv: [script, 'tree-detached', marker], timeoutMs: 400 })] });
   const result = await executor.execute({ capabilityId: 'fixture' });
   assert.equal(result.status, 'TIMEOUT'); assert.equal(result.receipt.settlement, 'UNSETTLED');
-  const atSettle = markerState(marker); await sleep(1800);
+  const atSettle = markerState(marker); await sleep(DESCENDANT_LIFETIME_MS + 600);
   // Windows ancestry still links a detached child; a POSIX setsid child leaves the owned group.
   if (process.platform === 'win32') assert.equal(!atSettle.acted && existsSync(marker), false);
 });
@@ -223,7 +226,7 @@ test('Windows: a breakaway descendant that outlives a normal exit is never repor
   assert.ok(result.receipt.processTree.remaining >= 1);
   assert.equal(unsettledExecutionCount(root), 1);
   // Observation never terminates: the descendant's own lifetime ends it before cleanup.
-  await sleep(1800);
+  await sleep(DESCENDANT_LIFETIME_MS + 600);
   assert.equal(existsSync(marker), true);
 });
 
