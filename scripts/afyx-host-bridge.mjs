@@ -321,6 +321,8 @@ export function serveHostMcpBridge(serverOptions = {}) {
   const exitOnShutdown = serverOptions.exitOnShutdown ?? true;
   let clientWorkspaceRoot = null;
   const invokeWorkflow = serverOptions.invokeWorkflow ?? invokeHostWorkflow;
+  // The default registration does not authorize Forge; offering it there only invites a refused call.
+  const offersForge = (serverOptions.providerPermissions ?? serverOptions.authorizations)?.['afyx-forge'] === true;
   const maxConcurrent = serverOptions.maxConcurrentRequests ?? MAX_CONCURRENT_REQUESTS;
   if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > MAX_CONCURRENT_REQUESTS) {
     throw new TypeError('Invalid MCP concurrency limit');
@@ -469,7 +471,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
             tools: [
               {
                 name: 'afyx_workflow',
-                description: 'Answer questions that span many files from the project index: who calls a symbol, what a change to it affects, links between repositories. Also plans complex work (Forge) and shortens large or repeated output (Context). For a known file, a local edit or one text search, use your own tools.',
+                description: `Answer questions that span many files from the project index: who calls a symbol, what a change to it affects, links between repositories. Also ${offersForge ? 'plans complex work (Forge) and ' : ''}shortens large or repeated output (Context). For a known file, a local edit or one text search, use your own tools.`,
                 inputSchema: {
                   type: 'object',
                   properties: {
@@ -479,7 +481,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
                       properties: {
                         taskType: { type: 'string' },
                         payload: {
-                          description: 'For Forge advice, put the full request and its constraints in taskText.',
+                          ...(offersForge ? { description: 'Forge advice: taskType "forge-advice", with the full request and its constraints in taskText.' } : {}),
                           properties: { taskText: { type: 'string', minLength: 1, maxLength: 65536 } },
                         },
                       },

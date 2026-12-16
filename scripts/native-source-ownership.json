@@ -2971,8 +2971,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6bfefea8a0da30e5a3f4ef30032578ba220a1ac1048a2c698ee68444cb2170c3",
-      "evidence": "TP07: bukti hasil Graph ringkas dan metadata relasi."
+      "reviewedSha256": "595820ddf8dfe4d8b0f5d7dbf8ab88cb84910844193e21854884ee0504235063",
+      "evidence": "TP07: teks tool mengikuti izin host."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",

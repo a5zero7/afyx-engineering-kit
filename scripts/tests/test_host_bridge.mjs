@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { spawnSync, spawn } from 'node:child_process';
 import {
@@ -538,4 +539,24 @@ test('host bridge MCP: trusted launch authorization cannot be supplied or overri
   } finally {
     fx.cleanup();
   }
+});
+
+test('the tool list offers Forge only to a host that authorized it', async () => {
+  const list = async (authorizations) => {
+    const input = new PassThrough(), output = new PassThrough();
+    serveHostMcpBridge({ input, output, exitOnShutdown: false, authorizations });
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })}\n`);
+    const [line] = await once(output, 'data');
+    input.end();
+    return JSON.parse(String(line)).result.tools.find(({ name }) => name === 'afyx_workflow');
+  };
+  const standard = await list({ 'afyx-graph': true, 'afyx-context': true });
+  assert.doesNotMatch(JSON.stringify(standard), /Forge/);
+  assert.match(standard.description, /who calls a symbol.*\(Context\)/);
+  const forge = await list({ 'afyx-graph': true, 'afyx-context': true, 'afyx-forge': true });
+  assert.match(forge.description, /plans complex work \(Forge\)/);
+  assert.match(forge.inputSchema.properties.task.properties.payload.description, /forge-advice.*taskText/);
+  // Only the text depends on authorization; the accepted input does not.
+  const shape = ({ inputSchema }) => { const copy = structuredClone(inputSchema); delete copy.properties.task.properties.payload.description; return copy; };
+  assert.deepEqual(shape(standard), shape(forge));
 });
