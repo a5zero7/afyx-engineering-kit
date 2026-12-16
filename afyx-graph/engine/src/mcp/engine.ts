@@ -255,7 +255,7 @@ export class MCPEngine {
       this.projectPath = searchFrom;
       this.toolHandler.setKnownSubprojects(res.candidates, searchFrom);
       process.stderr.write(
-        `[Afyx Graph MCP] No .afyx-graph/ at or above ${searchFrom}: no default project, live sync disabled.\n`
+        `[Afyx Graph MCP] No Afyx Graph index at or above ${searchFrom}: no default project, live sync disabled.\n`
       );
       if (res.candidates.length > 0) {
         const rels = res.candidates.map((c) => path.relative(searchFrom, c) || '.');
@@ -284,7 +284,7 @@ export class MCPEngine {
   private logSubprojectAdoption(searchFrom: string, root: string): void {
     const rel = path.relative(searchFrom, root) || root;
     process.stderr.write(
-      `[Afyx Graph MCP] No .afyx-graph/ at ${searchFrom}; adopted the single indexed sub-project ${rel} as the default project.\n`
+      `[Afyx Graph MCP] No Afyx Graph index at ${searchFrom}; adopted the single indexed sub-project ${rel} as the default project.\n`
     );
   }
 

@@ -164,7 +164,7 @@ if (invocation.versionShortcut) {
 // Afyx CLI parses (a subcommand would otherwise reject the unknown flag).
 process.argv = invocation.argv;
 
-const { colors, chalk, success, error, info, warn } = createCliPresentation(COLORS_ENABLED);
+const { chalk, success, error, info, warn } = createCliPresentation(COLORS_ENABLED);
 
 program
     .product(CLI_NAME)
@@ -215,6 +215,46 @@ function createVerboseProgress(): (progress: { phase: string; current: number; t
       }
     }
   };
+}
+
+/**
+ * Run a write with a progress display that ends truthfully: an interrupted or
+ * failed run never leaves its last stage marked as finished. The duration is the
+ * measured wall time of the whole run, not only of extraction.
+ */
+async function runWithProgress<T extends { durationMs: number }>(
+  command: 'index' | 'sync',
+  run: (onProgress: ReturnType<typeof createShimmerProgress>['onProgress']) => Promise<T>,
+  succeeded: (result: T) => boolean,
+): Promise<T> {
+  const startedAt = Date.now();
+  const progress = createShimmerProgress();
+  const interrupt = (): void => {
+    void progress.stop('cancelled').then(() => {
+      warn(`Cancelled ${getGlyphs().dash} the index is incomplete. Run "${CLI_NAME} ${command}" to finish it.`);
+      process.exit(130);
+    });
+  };
+  process.once('SIGINT', interrupt);
+  try {
+    const result = await run(progress.onProgress);
+    const completed = succeeded(result);
+    await progress.stop(completed ? 'completed' : 'failed');
+    return completed ? { ...result, durationMs: Date.now() - startedAt } : result;
+  } catch (cause) {
+    await progress.stop('failed');
+    throw cause;
+  } finally {
+    process.removeListener('SIGINT', interrupt);
+  }
+}
+
+/** Closing line for a finished index, from what the run and the stored index state actually say. */
+function indexVerdict(result: IndexResult, state: string | null): string {
+  if (!result.success) return 'Index is not ready';
+  if (state === 'partial') return 'Index is partial';
+  if (result.filesIndexed === 0) return 'Nothing was indexed';
+  return result.filesErrored > 0 ? `Index is ready, except for ${formatNumber(result.filesErrored)} failed file(s)` : 'Index is ready';
 }
 
 type SymlinkSkipCounts = { symlinkOutsideRoot?: number; symlinkDuplicate?: number };
@@ -557,16 +597,12 @@ async function runInit(
         if (options.verbose) {
           return await cg.indexAll({ onProgress: createVerboseProgress(), verbose: true });
         }
-        process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
-        const progress = createShimmerProgress();
-        const r = await cg.indexAll({ onProgress: progress.onProgress });
-        await progress.stop();
-        return r;
+        return await runWithProgress('index', (onProgress) => cg.indexAll({ onProgress }), (r) => r.success);
       } finally {
         supervision.stop();
       }
     };
-    const result = await runIndex();
+    let result = await runIndex();
     printIndexResult(clack, result, projectPath);
 
     // An empty graph at a git super-repo usually means `.gitignore` excludes
@@ -575,7 +611,7 @@ async function runInit(
     // Under --yes the offer prints its one-line opt-in snippet instead of
     // prompting (same as a non-TTY run).
     if (result.nodesCreated === 0) {
-      await offerIndexIgnoredRepos(clack, projectPath, runIndex, { interactive: !options.yes });
+      result = (await offerIndexIgnoredRepos(clack, projectPath, runIndex, { interactive: !options.yes })) ?? result;
     }
 
     try {
@@ -583,7 +619,8 @@ async function runInit(
       await offerWatchFallback(clack, projectPath, { yes: options.yes });
     } catch { /* non-fatal */ }
 
-    clack.outro('Done');
+    clack.outro(indexVerdict(result, cg.getIndexState()));
+    if (!result.success) process.exitCode = 1;
     cg.destroy();
   } catch (err) {
     clack.log.error(`Failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -741,11 +778,7 @@ program
             if (options.verbose) {
               return await cg.indexAll({ onProgress: createVerboseProgress(), verbose: true });
             }
-            process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
-            const progress = createShimmerProgress();
-            const r = await cg.indexAll({ onProgress: progress.onProgress });
-            await progress.stop();
-            return r;
+            return await runWithProgress('index', (onProgress) => cg.indexAll({ onProgress }), (r) => r.success);
           };
 
           const result = await renderIndex();
@@ -764,7 +797,7 @@ program
             return;
           }
 
-          clack.outro('Done');
+          clack.outro(indexVerdict(finalResult, cg.getIndexState()));
         } finally {
           supervision.stop();
           cg.destroy();
@@ -811,14 +844,15 @@ program
       const clack = afyxTerminal;
       clack.intro(`Syncing ${PRODUCT_NAME}`);
 
-      process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
-      const progress = createShimmerProgress();
-
-      const result = await cg.sync({
-        onProgress: progress.onProgress,
-      });
-
-      await progress.stop();
+      // sync() reports this exact shape only when another writer holds the index lock.
+      const locked = (r: { filesChecked: number; durationMs: number }): boolean => r.filesChecked === 0 && r.durationMs === 0;
+      const result = await runWithProgress('sync', (onProgress) => cg.sync({ onProgress }), (r) => !locked(r));
+      if (locked(result)) {
+        error(`Sync did not run ${getGlyphs().dash} another process is writing to this index. Try again when it finishes.`);
+        cg.destroy();
+        process.exitCode = 1;
+        return;
+      }
 
       printSymlinkSkips(clack, result);
       const totalChanges = result.filesAdded + result.filesModified + result.filesRemoved;
@@ -834,7 +868,9 @@ program
         clack.log.info(`${details.join(', ')} ${getGlyphs().dash} ${formatNumber(result.nodesUpdated)} nodes in ${formatDuration(result.durationMs)}`);
       }
 
-      clack.outro('Done');
+      const failed = result.failedFilePaths?.length ?? 0;
+      if (failed > 0) clack.log.warn(`${formatNumber(failed)} file(s) could not be read or parsed and keep their previous index entries or none`);
+      clack.outro(failed > 0 ? 'Index is current, except for the failed file(s)' : 'Index is current');
       cg.destroy();
     } catch (err) {
       if (!options.quiet) {
@@ -1883,7 +1919,7 @@ within about a third of a second, and whatever is on screen re-reads the graph
 when something re-indexes it. It watches for that; it never polls.
 
 Save a walk you want to keep: name the trail and it is written to
-.afyx-graph/ui/trails/ (already gitignored) as plain JSON, listed on the empty
+ui/trails/ in the index directory (already gitignored) as plain JSON, listed on the empty
 screen, and reopened at the symbol you left. Hops are remembered by name rather
 than by position, so a saved trail survives re-indexing and says which hop moved
 when one does. Pass --read-only to refuse every write.

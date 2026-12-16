@@ -34,7 +34,7 @@ Pre-computed symbols, edges, and files. Use direct source inspection when index 
 - Never present ranked/capped results as exhaustive; fall back to direct source when inventory reports stale, failed, skipped, unsupported, unresolved, or excluded coverage.
 - Staleness banners: "⚠️ Some files referenced below were edited…" → \`Read\` listed files (unlisted files stay fresh). "⚠️ Afyx Graph auto-sync is DISABLED…" → \`Read\` files directly until resolved. "⚠ changed on disk…" → if source was omitted, \`Read\` that file (line numbers elsewhere may shift).
 - Source is re-served per call by default; cross-call dedup requires \`AFYX_GRAPH_EXPLORE_DEDUP=1\` ("Already sent earlier in this conversation" = reuse prior copy).
-- No \`.afyx-graph/\` → stop calling afyx-graph for that project and use built-in tools (user decides \`afyx-graph init\`). Index lags writes by ~1s; cross-file calls are best-effort; not a compiler/test/linter replacement.
+- No index (\`.afyx-graph-g2/\`, or \`.afyx-graph/\` from Graph 1.x) → stop calling afyx-graph for that project and use built-in tools (user decides \`afyx-graph init\`). Index lags writes by ~1s; cross-file calls are best-effort; not a compiler/test/linter replacement.
 `;
 
 /**
@@ -53,5 +53,5 @@ export const SERVER_INSTRUCTIONS_NO_ROOT_INDEX = `# Afyx Graph — available (pe
 
 SQLite knowledge graph (30+ languages). \`afyx_graph_explore\` returns current line-numbered source, call paths, and blast radius in one call; \`afyx_graph_inventory\` lists exact supported declarations.
 
-No \`.afyx-graph/\` exists at the server root, so pass \`projectPath\` to any indexed project (nearest \`.afyx-graph/\` at/above that path is resolved live). Do not present ranked/capped results as exhaustive; use direct source inspection for unindexed projects (user decides \`afyx-graph init\`).
+No index exists at the server root, so pass \`projectPath\` to any indexed project (the nearest \`.afyx-graph-g2/\` or \`.afyx-graph/\` at/above that path is resolved live). Do not present ranked/capped results as exhaustive; use direct source inspection for unindexed projects (user decides \`afyx-graph init\`).
 `;

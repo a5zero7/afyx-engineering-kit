@@ -25,17 +25,20 @@ export function SearchPalette(target: HTMLElement): SearchPaletteMount {
     type: 'search',
     role: 'combobox',
     'aria-expanded': palette.open,
+    'aria-controls': 'afyx-search-results',
+    'aria-autocomplete': 'list',
     placeholder: 'Search a symbol or file, or ask “how does X reach Y” — press / to focus',
     'aria-label': 'Search symbols and files',
     autocomplete: 'off',
   });
-  const panel = element('div', { className: 'native-palette', role: 'listbox' });
+  const panel = element('div', { className: 'native-palette', id: 'afyx-search-results', role: 'listbox', 'aria-label': 'Search results' });
   root.append(input, panel);
   const disposers: Dispose[] = [];
 
   function draw(): void {
     root.classList.toggle('open', palette.open);
     input.setAttribute('aria-expanded', String(palette.open));
+    input.removeAttribute('aria-activedescendant');
     if (!palette.open) { replace(panel); return; }
     const model = palette.view;
     const nodes: Node[] = [];
@@ -52,19 +55,22 @@ export function SearchPalette(target: HTMLElement): SearchPaletteMount {
         const name = item.type === 'route' ? item.url : item.name;
         const meta = item.type === 'route' ? item.handler : item.meta;
         const row = element('button', {
-          type: 'button', role: 'option', className: `palette-row${palette.selected === at ? ' selected' : ''}`,
+          type: 'button', role: 'option', id: `afyx-search-option-${at}`, tabindex: -1, className: `palette-row${palette.selected === at ? ' selected' : ''}`,
           'aria-selected': palette.selected === at,
         }, element('span', { className: 'palette-name' }, name), element('span', { className: 'palette-meta' }, meta), element('span', { className: 'palette-location' }, item.location));
         row.addEventListener('pointerenter', () => palette.select(at));
         row.addEventListener('mousedown', (event) => { event.preventDefault(); pick(item, input); });
         rows.push(row);
       }
-      nodes.push(element('section', { className: 'palette-section' }, ...rows));
+      nodes.push(element('section', { className: 'palette-section', role: 'group', 'aria-label': section.title }, ...rows));
     }
     replace(panel, ...nodes);
+    if (index > 0) input.setAttribute('aria-activedescendant', `afyx-search-option-${Math.min(palette.selected, index - 1)}`);
   }
 
   input.addEventListener('focus', () => palette.show());
+  // Tabbing on leaves the results covering the page. A null target is the window losing focus, which keeps them.
+  input.addEventListener('blur', (event) => { if (event.relatedTarget instanceof Node && !root.contains(event.relatedTarget)) palette.hide(); });
   input.addEventListener('input', () => { palette.query = input.value; });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') { event.preventDefault(); palette.hide(); input.blur(); }

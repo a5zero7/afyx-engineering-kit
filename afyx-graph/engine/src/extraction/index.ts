@@ -73,7 +73,7 @@ const WORKER_RECYCLE_INTERVAL = 250;
  * Progress callback for indexing operations
  */
 export interface IndexProgress {
-  phase: 'scanning' | 'parsing' | 'storing' | 'resolving' | 'linking';
+  phase: 'scanning' | 'parsing' | 'storing' | 'resolving' | 'linking' | 'finalizing';
   current: number;
   total: number;
   currentFile?: string;

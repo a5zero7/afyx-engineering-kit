@@ -10,6 +10,7 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
   storing: 'Storing data',
   resolving: 'Resolving refs',
   linking: 'Linking dynamic dispatch',
+  finalizing: 'Finalizing index',
 };
 
 const STOP_TIMEOUT_MS = 2_000;
@@ -20,16 +21,23 @@ export interface IndexProgress {
   total: number;
 }
 
+/** How the run that owned the progress line ended. */
+export type ProgressOutcome = 'completed' | 'failed' | 'cancelled';
+
 export interface ShimmerProgress {
   onProgress: (progress: IndexProgress) => void;
-  stop: () => Promise<void>;
+  /** Ends the display. Anything but `completed` marks the current stage as unfinished. */
+  stop: (outcome?: ProgressOutcome) => Promise<void>;
 }
+
+const DEFAULT_COLUMNS = 80;
 
 class PhaseJournal {
   private phase = '';
   private label = '';
   private percent = -1;
   private count = 0;
+  private total = 0;
 
   constructor(
     private readonly glyphs: Glyphs,
@@ -41,34 +49,39 @@ class PhaseJournal {
     this.phase = progress.phase;
     this.label = PHASE_LABELS[progress.phase] ?? progress.phase;
     this.percent = progress.total > 0
-      ? Math.round((progress.current / progress.total) * 100)
+      // Rounding up would show 100% while work remains.
+      ? Math.min(100, Math.floor((progress.current / progress.total) * 100))
       : -1;
-    this.count = progress.total <= 0 && progress.current > 0 ? progress.current : 0;
+    this.total = Math.max(0, progress.total);
+    this.count = Math.max(0, progress.current);
     return {
       type: 'update',
       phase: this.phase,
       phaseName: this.label,
       percent: this.percent,
       count: this.count,
+      total: this.total,
+      columns: process.stdout.columns || DEFAULT_COLUMNS,
     };
   }
 
-  flush(): void {
+  flush(outcome: ProgressOutcome = 'completed'): void {
     if (!this.label) return;
-    const dim = this.color ? '\x1b[2m' : '';
-    const green = this.color ? '\x1b[32m' : '';
+    const tone = this.color ? (outcome === 'completed' ? '\x1b[32m' : outcome === 'failed' ? '\x1b[31m' : '\x1b[33m') : '';
     const reset = this.color ? '\x1b[0m' : '';
-    const detail = this.percent >= 0
-      ? ` ${this.glyphs.dash} done`
-      : this.count > 0
-        ? ` ${this.glyphs.dash} ${this.count.toLocaleString()} found`
-        : '';
+    const mark = outcome === 'completed' ? this.glyphs.ok : outcome === 'failed' ? this.glyphs.err : this.glyphs.warn;
+    const units = this.total > 0
+      ? `${this.count.toLocaleString()}/${this.total.toLocaleString()}`
+      : this.count > 0 ? `${this.count.toLocaleString()} found` : '';
+    const words = outcome === 'completed' ? [units || 'done'] : [outcome, units];
+    const detail = ` ${this.glyphs.dash} ${words.filter(Boolean).join(' at ')}`;
     process.stdout.write(
-      `\r\x1b[K${dim}${this.glyphs.rail}${reset}  ${green}${this.glyphs.phaseDone}${reset} ${this.label}${detail}\n`,
+      `\r\x1b[K${tone}${mark}${reset} ${this.label}${detail}\n`,
     );
     this.label = '';
     this.percent = -1;
     this.count = 0;
+    this.total = 0;
   }
 }
 
@@ -128,7 +141,7 @@ function createInteractiveProgress(): ShimmerProgress {
   const color = ansiColorsEnabled();
   const journal = new PhaseJournal(getGlyphs(), color);
   const animation = new AnimationWorker(new Worker(path.join(__dirname, 'shimmer-worker.js'), {
-    workerData: { startTime: Date.now(), colors: color },
+    workerData: { startTime: Date.now(), colors: color, reducedMotion: process.env.AFYX_GRAPH_REDUCED_MOTION === '1' },
   }));
   let stopResult: Promise<void> | undefined;
 
@@ -136,8 +149,8 @@ function createInteractiveProgress(): ShimmerProgress {
     onProgress(progress) {
       animation.send(journal.update(progress));
     },
-    stop() {
-      stopResult ??= animation.stop().then(() => journal.flush());
+    stop(outcome) {
+      stopResult ??= animation.stop().then(() => journal.flush(outcome));
       return stopResult;
     },
   };
@@ -145,16 +158,24 @@ function createInteractiveProgress(): ShimmerProgress {
 
 function createPlainProgress(): ShimmerProgress {
   let previousPhase = '';
+  let stopped = false;
   return {
     onProgress(progress) {
       if (progress.phase === previousPhase) return;
       previousPhase = progress.phase;
       process.stdout.write(`${PHASE_LABELS[progress.phase] ?? progress.phase}...\n`);
     },
-    stop: async () => undefined,
+    async stop(outcome = 'completed') {
+      if (stopped) return;
+      stopped = true;
+      if (outcome !== 'completed' && previousPhase) {
+        process.stdout.write(`${PHASE_LABELS[previousPhase] ?? previousPhase} ${outcome}\n`);
+      }
+    },
   };
 }
 
 export function createShimmerProgress(): ShimmerProgress {
-  return process.stdout.isTTY === true ? createInteractiveProgress() : createPlainProgress();
+  // A dumb terminal cannot clear a line, so it gets the same output as a pipe.
+  return process.stdout.isTTY === true && process.env.TERM !== 'dumb' ? createInteractiveProgress() : createPlainProgress();
 }

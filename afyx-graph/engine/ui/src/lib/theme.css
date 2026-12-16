@@ -26,7 +26,7 @@
   --press-2: #dedbd0;
   --ink: #16150f;
   --ink-2: #56544a;
-  --ink-3: #87847a;
+  --ink-3: #66635a;
   --ink-4: #b4b1a5;
   --rule: #16150f;
   --rule-soft: #d6d3c8;
@@ -39,8 +39,10 @@
   --amber-soft: #f3e9d2;
 
   /* The one code colour that is not a plain re-use of the ink ramp.
+     --ink-3 is text too (counts, metadata, line numbers), so it was darkened
+     from the spec value to clear 4.5:1 on --paper, --paper-2 and --press.
      The spec asks for comments at --ink-3; measured against --paper that
-     is 3.46:1 and against the hot-line tint --accent-soft it is 3.00:1,
+     was 3.46:1 and against the hot-line tint --accent-soft it is 3.00:1,
      both under the 4.5:1 an AA reading of 12.5px body text needs. This is
      the smallest step DOWN the same warm-grey ramp that clears 4.5:1 on
      all three backgrounds a code line can have (paper 5.23, paper-2 4.92,
@@ -75,7 +77,7 @@
     --press-2: #2c2a22;
     --ink: #f3f1ea;
     --ink-2: #b8b5a8;
-    --ink-3: #87847a;
+    --ink-3: #999689;
     --ink-4: #5d5b52;
     --rule: #f3f1ea;
     --rule-soft: #34322a;
@@ -103,7 +105,7 @@
   --press-2: #2c2a22;
   --ink: #f3f1ea;
   --ink-2: #b8b5a8;
-  --ink-3: #87847a;
+  --ink-3: #999689;
   --ink-4: #5d5b52;
   --rule: #f3f1ea;
   --rule-soft: #34322a;
@@ -128,7 +130,7 @@
   --press-2: #dedbd0;
   --ink: #16150f;
   --ink-2: #56544a;
-  --ink-3: #87847a;
+  --ink-3: #66635a;
   --ink-4: #b4b1a5;
   --rule: #16150f;
   --rule-soft: #d6d3c8;

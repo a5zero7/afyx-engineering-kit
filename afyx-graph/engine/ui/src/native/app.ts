@@ -3,7 +3,7 @@ import {
   back, deadHref, entryHref, flowHref, mapHref, navigate, screensHref, stepsHref,
   symbolHref, type NavigationDriver, setNavigationDriver,
 } from '../lib/navigation';
-import { live, palette, project, resolveTrailNames, toast, trail, trails } from '../lib/native-state';
+import { indexStatus, live, palette, project, resolveTrailNames, toast, trail, trails } from '../lib/native-state';
 import { router, type Route } from '../lib/router';
 import { hopLabel } from '../lib/trail-codec';
 import { element, listen, mount, replace, type Dispose, type NativeMount } from './dom';
@@ -48,10 +48,19 @@ export function mountApp(target: HTMLElement, options: AfyxGraphUiOptions = {}):
   let viewMount: NativeMount | null = null;
   let seenIndex = live.indexTick;
 
+  // The bar is built once and updated in place: replacing it would drop the
+  // caret from the search field, and the focus from a link, on every event.
+  const nav = element('nav', { className: 'views', 'aria-label': 'Views' });
+  const status = element('div', { className: 'project', role: 'status' });
+  topbar.append(
+    element('a', { className: 'brand', href: '#/', 'aria-label': 'Afyx Graph home' }, element('span', { className: 'brand-mark' }), element('span', { className: 'brand-name' }, 'Afyx Graph')),
+    nav, searchHost, status
+  );
+  let statusText = '';
+
   function drawTopbar(): void {
     const route = router.route;
     const hasScreens = (project.stats?.graph.edgesByKind.navigates ?? 0) > 0;
-    const nav = element('nav', { className: 'views', 'aria-label': 'Views' });
     const links: Array<[string, string, Route['view'][]]> = [];
     if (hasScreens) links.push(['Screens', screensHref(), ['screens', 'home']]);
     links.push(
@@ -59,15 +68,25 @@ export function mountApp(target: HTMLElement, options: AfyxGraphUiOptions = {}):
       ['Map', mapHref(), ['map']], ['Symbol', symbolHref(trail.current?.id ?? null), ['symbol']],
       ['Flow', flowHref(), ['flow']], ['Dead code', deadHref(), ['dead']]
     );
-    for (const [label, href, names] of links) nav.append(element('a', { href, className: active(route.view, names) }, label));
-    replace(topbar,
-      element('a', { className: 'brand', href: '#/', 'aria-label': 'Afyx Graph home' }, element('span', { className: 'brand-mark' }), element('span', { className: 'brand-name' }, 'Afyx Graph'), element('span', { className: 'brand-sub' }, 'ui')),
-      nav, searchHost,
-      element('div', { className: 'project', title: project.error ?? 'Indexed project' },
-        live.degraded || live.stopped ? element('span', { className: 'offline' }, live.degraded ?? 'Not live') : null,
-        element('strong', {}, project.name ?? 'Reading project…'),
-        project.summary ? element('span', {}, project.summary) : null
-      )
+    if (nav.childElementCount !== links.length) replace(nav, ...links.map(([label]) => element('a', {}, label)));
+    links.forEach(([, href, names], index) => {
+      const link = nav.children[index]!;
+      const current = active(route.view, names);
+      link.setAttribute('href', href);
+      link.className = current;
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    // A live region re-announces whatever is rewritten, so write only real changes.
+    const state = indexStatus();
+    const next = [state.label, state.detail, project.name, project.summary].join('\n');
+    if (next === statusText) return;
+    statusText = next;
+    status.title = state.detail ?? project.summary ?? '';
+    replace(status,
+      element('span', { className: `index-state ${state.tone}` }, state.label),
+      ...(project.name ? [element('strong', {}, project.name)] : []),
+      ...(project.summary ? [element('span', { className: 'project-summary' }, project.summary)] : [])
     );
   }
 
@@ -102,13 +121,13 @@ export function mountApp(target: HTMLElement, options: AfyxGraphUiOptions = {}):
     else if (route.view === 'steps') viewMount = StepsView(host, route);
     else if (route.view === 'dead') viewMount = DeadCodeView(host, { exported: route.exported });
     else if (route.view === 'unknown') viewMount = NotFoundView(host, route.path);
-    else viewMount = HomeView(host, project.stats);
+    else viewMount = HomeView(host, project.stats, project.error ? { error: project.error, retry: () => void project.reload() } : null);
     void resolveTrailNames();
     drawTopbar();
     drawTrail();
   }
 
-  disposers.push(router.subscribe(drawView), project.subscribe(() => { drawTopbar(); if (router.route.view === 'home') drawView(); }), trail.subscribe(drawTrail), toast.subscribe(drawToast));
+  disposers.push(router.subscribe(drawView), project.subscribe(() => { if (router.route.view === 'home') drawView(); else drawTopbar(); }), trail.subscribe(drawTrail), toast.subscribe(drawToast));
   disposers.push(live.subscribe(() => {
     drawTopbar();
     if (live.indexTick !== seenIndex) {

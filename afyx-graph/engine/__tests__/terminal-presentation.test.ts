@@ -44,6 +44,7 @@ vi.mock('worker_threads', () => ({
 import { ansiColorsEnabled } from '../src/ui/color';
 import { _resetGlyphsCache } from '../src/ui/glyphs';
 import { createShimmerProgress } from '../src/ui/shimmer-progress';
+import { layoutProgress } from '../src/ui/progress-line';
 
 const ORIGINAL_ARGV = [...process.argv];
 const ORIGINAL_ENV = { ...process.env };
@@ -51,6 +52,11 @@ const ORIGINAL_IS_TTY = process.stdout.isTTY;
 
 function setTTY(value: boolean | undefined): void {
   Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value });
+}
+
+const ORIGINAL_COLUMNS = process.stdout.columns;
+function setColumns(value: number | undefined): void {
+  Object.defineProperty(process.stdout, 'columns', { configurable: true, writable: true, value });
 }
 
 describe('terminal presentation ground truth', () => {
@@ -72,6 +78,7 @@ describe('terminal presentation ground truth', () => {
     process.argv = [...ORIGINAL_ARGV];
     process.env = { ...ORIGINAL_ENV };
     setTTY(ORIGINAL_IS_TTY);
+    setColumns(ORIGINAL_COLUMNS);
     _resetGlyphsCache();
     vi.restoreAllMocks();
   });
@@ -120,6 +127,7 @@ describe('terminal presentation ground truth', () => {
 
   it('sends bounded updates and tears down the worker after cancellation', async () => {
     setTTY(true);
+    setColumns(80);
     process.env.NO_COLOR = '1';
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const progress = createShimmerProgress();
@@ -132,12 +140,71 @@ describe('terminal presentation ground truth', () => {
     await progress.stop();
 
     expect(worker?.messages).toEqual([
-      { type: 'update', phase: 'scanning', phaseName: 'Scanning files', percent: 25, count: 0 },
-      { type: 'update', phase: 'parsing', phaseName: 'Parsing code', percent: -1, count: 1200 },
+      { type: 'update', phase: 'scanning', phaseName: 'Scanning files', percent: 25, count: 1, total: 4, columns: 80 },
+      { type: 'update', phase: 'parsing', phaseName: 'Parsing code', percent: -1, count: 1200, total: 0, columns: 80 },
       { type: 'stop' },
     ]);
     expect(worker?.terminate).toHaveBeenCalledTimes(1);
     expect(write.mock.calls.map(([value]) => String(value)).join('')).toMatch(/1[.,]200 found/);
+  });
+
+  it('never rounds an unfinished stage up to 100%', async () => {
+    setTTY(true);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const progress = createShimmerProgress();
+    progress.onProgress({ phase: 'parsing', current: 1999, total: 2000 });
+    await progress.stop();
+    expect(workerHarness.instances[0]?.messages[0]).toMatchObject({ percent: 99 });
+  });
+
+  it.each([
+    ['completed', /Scanning files \S+ 4\/4\n/],
+    ['failed', /Parsing code \S+ failed at 3\/4\n/],
+    ['cancelled', /Parsing code \S+ cancelled at 3\/4\n/],
+  ] as const)('records how the run ended: %s', async (outcome, line) => {
+    setTTY(true);
+    process.env.NO_COLOR = '1';
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const progress = createShimmerProgress();
+    progress.onProgress({ phase: 'scanning', current: 4, total: 4 });
+    progress.onProgress({ phase: 'parsing', current: 3, total: 4 });
+    await progress.stop(outcome);
+    const output = write.mock.calls.map(([value]) => String(value)).join('');
+    expect(output).toMatch(line);
+    if (outcome !== 'completed') expect(output).not.toMatch(/Parsing code \S+ 3\/4/);
+  });
+
+  it('names the unfinished stage in plain output', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const progress = createShimmerProgress();
+    progress.onProgress({ phase: 'finalizing', current: 0, total: 0 });
+    await progress.stop('failed');
+    expect(write.mock.calls.map(([value]) => value)).toEqual(['Finalizing index...\n', 'Finalizing index failed\n']);
+  });
+
+  it('treats a dumb terminal as plain output and honours reduced motion', () => {
+    setTTY(true);
+    process.env.TERM = 'dumb';
+    createShimmerProgress();
+    expect(workerHarness.instances).toHaveLength(0);
+    process.env.TERM = 'xterm-256color';
+    process.env.AFYX_GRAPH_REDUCED_MOTION = '1';
+    createShimmerProgress();
+    expect(workerHarness.instances[0]?.options.workerData).toMatchObject({ reducedMotion: true });
+  });
+
+  it.each([20, 30, 40, 60, 80, 200])('fits the progress line in %i columns', (columns) => {
+    for (const frame of [
+      { label: 'Linking dynamic dispatch', percent: 100, count: 1_234_567, total: 1_234_567, columns },
+      { label: 'Scanning files', percent: -1, count: 1_234_567, total: 0, columns },
+      { label: 'Finalizing index', percent: -1, count: 0, total: 0, columns },
+    ]) {
+      const { label, bar, detail } = layoutProgress(frame, 3_600_000);
+      const width = 2 + [label, bar ? ' '.repeat(bar.filled + bar.empty) : '', detail].filter(Boolean).join('  ').length;
+      expect(width).toBeLessThan(columns);
+      if (frame.percent >= 0) expect(detail).toContain('100%');
+      else expect(bar).toBeNull();
+    }
   });
 
   it('makes repeated teardown idempotent and contains worker errors', async () => {

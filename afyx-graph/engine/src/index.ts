@@ -768,6 +768,8 @@ export class AfyxGraph {
         let maintenanceMs = 0;
         if (result.success && result.filesIndexed > 0) {
           const tMaint = Date.now();
+          // No measurable total: planner statistics and the WAL fold can take minutes on a large index.
+          options.onProgress?.({ phase: 'finalizing', current: 0, total: 0 });
           // Quiesce the valve first so its in-flight checkpoint and the
           // maintenance checkpoint don't contend for the checkpointer lock
           // (the loser would silently no-op and leave the WAL unfolded).
@@ -1197,6 +1199,7 @@ export class AfyxGraph {
         // Refresh planner stats + checkpoint the WAL after bulk writes.
         // Off-thread — see indexAll's call site.
         if (filesChanged || result.filesRemoved > 0 || orphanCount > 0) {
+          options.onProgress?.({ phase: 'finalizing', current: 0, total: 0 });
           await this.db.runMaintenance();
         }
 

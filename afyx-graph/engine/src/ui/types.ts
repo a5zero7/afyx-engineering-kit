@@ -11,8 +11,14 @@ export type ShimmerWorkerMessage =
       type: 'update';
       phase: string;
       phaseName: string;
+      /** Completed share of a known total, rounded down; -1 when the total is unknown. */
       percent: number;
+      /** Units finished so far; 0 when nothing countable has been reported. */
       count: number;
+      /** Known denominator, or 0. */
+      total: number;
+      /** Terminal width at the time of the update. */
+      columns: number;
     }
   | {
       type: 'stop';

@@ -1,5 +1,7 @@
 import { createInterface } from 'readline/promises';
 import { stdin, stdout } from 'process';
+import { ansiColorsEnabled } from '../ui/color';
+import { getGlyphs } from '../ui/glyphs';
 
 export const TERMINAL_CANCEL = Symbol('afyx-terminal-cancel');
 
@@ -48,6 +50,11 @@ function write(message: string): void {
   stdout.write(`${message}\n`);
 }
 
+/** Same status marks as every other Afyx Graph command; the message always carries the meaning. */
+function marked(mark: string, ansi: string, message: string): void {
+  write(`${ansiColorsEnabled() ? `\x1b[${ansi}m${mark}\x1b[0m` : mark} ${message}`);
+}
+
 function canPrompt(): boolean {
   return Boolean(stdin.isTTY && stdout.isTTY);
 }
@@ -80,9 +87,9 @@ export const afyxTerminal: AfyxTerminal = {
   },
   log: {
     info: write,
-    warn(message) { write(`Warning: ${message}`); },
-    error(message) { write(`Error: ${message}`); },
-    success: write,
+    warn(message) { marked(getGlyphs().warn, '33', message); },
+    error(message) { marked(getGlyphs().err, '31', message); },
+    success(message) { marked(getGlyphs().ok, '32', message); },
   },
   async select<T>(options: SelectOptions<T>): Promise<T | typeof TERMINAL_CANCEL> {
     const fallback = options.initialValue ?? options.options[0]?.value;

@@ -1,5 +1,5 @@
 import { moduleMetaLabel, portPoint, type MapLayout } from '../lib/map-model';
-import { arrowMarker, createViewport, viewportControls } from './viewport';
+import { arrowMarker, createViewport, VIEWPORT_KEYS, viewportControls } from './viewport';
 import { element, svgElement, type Dispose } from './dom';
 
 export interface GraphLabels {
@@ -28,12 +28,10 @@ export function renderMapGraph(
   labels?: Partial<GraphLabels>,
   onSelect?: (id: string) => void
 ): GraphRender {
-  const host = element('section', { className: 'native-graph', tabindex: 0 });
+  const host = element('section', { className: 'native-graph', tabindex: 0, 'aria-label': `Graph. ${VIEWPORT_KEYS}` });
   const svg = svgElement('svg', {
     className: 'native-graph-svg',
     viewBox: `0 0 ${Math.max(layout.width, 1)} ${Math.max(layout.height, 1)}`,
-    role: 'img',
-    'aria-label': 'Afyx Graph visualization',
   });
   const content = svgElement('g', { className: 'native-graph-content' });
   svg.append(arrowMarker(), content);

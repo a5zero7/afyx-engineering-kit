@@ -140,6 +140,10 @@ export const project = {
   ensure: loadProject,
   reload(): Promise<void> {
     projectInflight = null;
+    if (projectError) {
+      projectError = null;
+      projectEvents.emit();
+    }
     return loadProject();
   },
 };
@@ -360,12 +364,21 @@ let liveIndexTick = 0;
 let liveDiskTick = 0;
 let liveLastChanged: LiveChanged | null = null;
 let closeLive: (() => void) | null = null;
+/** Source changes reported since the index last moved; null when the server could not name them. */
+let changedSinceIndex: Set<string> | null = new Set();
 
 function recordLive(kind: 'index' | 'disk', event?: unknown): void {
-  if (kind === 'index') liveIndexTick++;
-  else {
+  if (kind === 'index') {
+    liveIndexTick++;
+    changedSinceIndex = new Set();
+  } else {
     liveDiskTick++;
-    if (event && typeof event === 'object') liveLastChanged = event as LiveChanged;
+    if (event && typeof event === 'object') {
+      const change = event as LiveChanged;
+      liveLastChanged = change;
+      if (change.scan || change.truncated || !change.files) changedSinceIndex = null;
+      else for (const file of change.files) changedSinceIndex?.add(file);
+    }
   }
   liveEvents.emit();
 }
@@ -411,6 +424,32 @@ export const live = {
   },
   signal(kind: 'index' | 'disk', event?: unknown): void { recordLive(kind, event); },
 };
+
+export type IndexTone = 'ready' | 'busy' | 'attention' | 'blocked';
+export interface IndexStatus { tone: IndexTone; label: string; detail: string | null }
+
+/**
+ * The one status line of the viewer, most serious first. It reports what the
+ * index and the live channel said; "ready" requires a completed index.
+ */
+export function indexStatus(): IndexStatus {
+  if (projectError) return { tone: 'blocked', label: 'Index unavailable', detail: projectError };
+  if (!projectStats) return { tone: 'busy', label: 'Reading index…', detail: null };
+  const { extraction, pendingReferences, pendingChanges, compatibility } = projectStats.health;
+  if (extraction.state === 'failed') return { tone: 'blocked', label: 'Last index run failed', detail: 'Results may be incomplete. Run "afyx-graph index".' };
+  if (extraction.state === 'indexing') return { tone: 'attention', label: 'Index run not finished', detail: 'It is still running or was interrupted. If nothing is running, run "afyx-graph index".' };
+  if (extraction.state === 'partial') return { tone: 'attention', label: 'Index is partial', detail: 'Some files were not indexed. Run "afyx-graph index".' };
+  if (pendingReferences > 0) return { tone: 'attention', label: 'Links incomplete', detail: `${pendingReferences.toLocaleString()} references are unresolved. Run "afyx-graph sync".` };
+  const changed = changedSinceIndex?.size ?? null;
+  if (changed !== 0) {
+    return { tone: 'attention', label: 'Index is stale', detail: changed === null ? 'Files changed since the last index update.' : `${changed.toLocaleString()} file${changed === 1 ? '' : 's'} changed since the last index update.` };
+  }
+  if (pendingChanges.state === 'PENDING') return { tone: 'attention', label: 'Index is stale', detail: `${pendingChanges.count ?? 'Some'} pending change(s). Run "afyx-graph sync".` };
+  if (compatibility.reindexRecommended) return { tone: 'attention', label: 'Re-index recommended', detail: 'This index was built by an older extractor. Run "afyx-graph index".' };
+  if (extraction.state !== 'complete') return { tone: 'attention', label: 'Index state unknown', detail: 'This index does not record how its last run ended.' };
+  if (liveDegraded || liveStopped) return { tone: 'attention', label: 'Not live', detail: liveDegraded ?? 'The viewer lost its connection, so new changes are not shown.' };
+  return { tone: 'ready', label: 'Index ready', detail: pendingChanges.state === 'UNKNOWN' ? 'Changes made before the viewer started were not checked.' : null };
+}
 
 export function touchesFile(path: string | null): boolean {
   if (!path || !liveLastChanged) return false;

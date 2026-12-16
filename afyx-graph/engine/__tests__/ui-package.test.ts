@@ -24,6 +24,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ArchitectureMap,
   AfyxGraphUi,
+  mountApp,
   FlowStrip,
   FileView,
   FileSourceView,
@@ -46,6 +47,7 @@ import {
   symbolHref,
   trail,
   type GraphAdapter,
+  type LiveHandlers,
   type NavigationDriver,
   type WireFlowPayload,
   type WireMapPayload,
@@ -295,6 +297,14 @@ const STATS: WireStats = {
     filesByLanguage: { typescript: 3 },
     dbSizeBytes: 1024,
     walSizeBytes: 0,
+  },
+  health: {
+    gitFreshness: { state: 'FRESH', detail: '' },
+    pendingChanges: { state: 'CURRENT', count: 0, source: 'filesystem-scan', added: 0, modified: 0, removed: 0 },
+    extraction: { state: 'complete', accounting: null },
+    compatibility: { builtWithVersion: '1.0.0', builtWithExtractionVersion: 1, currentExtractionVersion: 1, reindexRecommended: false },
+    pendingReferences: 0,
+    watcher: { state: 'ENABLED', reason: null },
   },
   frameworks: [],
   thresholds: { hub: 40, uncertainBelow: 0.6 },
@@ -713,6 +723,95 @@ describe('@a5zero7/afyx-graph-ui — a host renders the package', () => {
     mounted = AfyxGraphUi(host, { adapter });
     expect(getGraphAdapter()).toBe(adapter);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('@a5zero7/afyx-graph-ui — index state and keyboard use', () => {
+  const settle = async (): Promise<void> => { for (let turn = 0; turn < 4; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0)); };
+  const state = (): string => host.querySelector('.index-state')?.textContent ?? '';
+  const start = async (stats: () => Promise<WireStats>): Promise<LiveHandlers> => {
+    let handlers: LiveHandlers | null = null;
+    const { adapter } = mockAdapter();
+    mounted = mountApp(host, { adapter: { ...adapter, stats, events: (given) => { handlers = given; return () => {}; } } });
+    live.signal('index');
+    await settle();
+    return handlers!;
+  };
+  const withHealth = (health: Partial<WireStats['health']>): (() => Promise<WireStats>) => () => Promise.resolve({ ...STATS, health: { ...STATS.health, ...health } });
+
+  it('reports ready, then stale when source changes, then ready after the index moves', async () => {
+    const events = await start(() => Promise.resolve(STATS));
+    events.hello({ degraded: null });
+    expect(state()).toBe('Index ready');
+    events.changed({ files: ['src/a.ts', 'src/b.ts'] });
+    expect(state()).toBe('Index is stale');
+    expect(host.querySelector('.project')?.getAttribute('title')).toContain('2 files');
+    events.index({});
+    await settle();
+    expect(state()).toBe('Index ready');
+    events.error();
+    expect(state()).toBe('Not live');
+  });
+
+  it.each([
+    ['Index is partial', { extraction: { state: 'partial', accounting: null } }],
+    ['Last index run failed', { extraction: { state: 'failed', accounting: null } }],
+    ['Index run not finished', { extraction: { state: 'indexing', accounting: null } }],
+    ['Index state unknown', { extraction: { state: 'unknown', accounting: null } }],
+    ['Re-index recommended', { compatibility: { ...STATS.health.compatibility, reindexRecommended: true } }],
+    ['Links incomplete', { pendingReferences: 4 }],
+    ['Index is stale', { pendingChanges: { ...STATS.health.pendingChanges, state: 'PENDING', count: 2 } }],
+  ] as Array<[string, Partial<WireStats['health']>]>)('never calls an index ready when it says: %s', async (label, health) => {
+    const events = await start(withHealth(health));
+    events.hello({ degraded: null });
+    expect(state()).toBe(label);
+  });
+
+  it('shows why the index could not be read, and recovers on retry', async () => {
+    let fail = true;
+    await start(() => fail ? Promise.reject(new Error('index is locked')) : Promise.resolve(STATS));
+    expect(state()).toBe('Index unavailable');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('index is locked');
+    fail = false;
+    host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+    await settle();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(state()).not.toBe('Index unavailable');
+  });
+
+  it('keeps focus in the search field while live events arrive', async () => {
+    const events = await start(() => Promise.resolve(STATS));
+    const input = host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    input.focus();
+    events.changed({ files: ['src/a.ts'] });
+    events.index({});
+    await settle();
+    expect(document.activeElement).toBe(input);
+    expect(document.getElementById(input.getAttribute('aria-controls')!)).not.toBeNull();
+  });
+
+  it('closes the search results when the keyboard moves on', async () => {
+    await start(() => Promise.resolve(STATS));
+    const input = host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    input.focus();
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    host.querySelector<HTMLAnchorElement>('.views a')!.focus();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('pans and zooms a focused graph from the keyboard, and leaves other keys alone', async () => {
+    const { adapter } = mockAdapter();
+    setGraphAdapter(adapter);
+    await render(ArchitectureMap, {});
+    const graph = host.querySelector<HTMLElement>('.native-graph')!;
+    const transform = (): string | null => graph.querySelector('g[transform]')?.getAttribute('transform') ?? null;
+    const press = (key: string): boolean => graph.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    expect(graph.getAttribute('aria-label')).toContain('Arrow keys');
+    expect(graph.querySelector('svg')?.getAttribute('role')).not.toBe('img');
+    const before = transform();
+    expect(press('ArrowRight')).toBe(false);
+    expect(transform()).not.toBe(before);
+    expect(press('Tab')).toBe(true);
   });
 });
 

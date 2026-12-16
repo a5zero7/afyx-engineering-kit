@@ -13,6 +13,10 @@ export interface ViewportController {
   dispose(): void;
 }
 
+/** Appended to the accessible name of a focusable graph. */
+export const VIEWPORT_KEYS = 'Arrow keys pan, plus and minus zoom, 0 fits.';
+const PAN_STEP = 48;
+const ZOOM_STEP = 1.2;
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 3;
 
@@ -59,19 +63,38 @@ export function createViewport(
     apply();
   }
 
-  disposers.push(listen(host, 'wheel', (event) => {
-    event.preventDefault();
-    const wheel = event as WheelEvent;
-    const rect = host.getBoundingClientRect();
-    const px = wheel.clientX - rect.left;
-    const py = wheel.clientY - rect.top;
-    const next = Math.min(maxScale, Math.max(minScale, state.scale * Math.exp(-wheel.deltaY * 0.0015)));
+  function zoom(factor: number, px: number, py: number): void {
+    const next = Math.min(maxScale, Math.max(minScale, state.scale * factor));
     const ratio = next / state.scale;
     state.x = px - (px - state.x) * ratio;
     state.y = py - (py - state.y) * ratio;
     state.scale = next;
     apply();
+  }
+
+  disposers.push(listen(host, 'wheel', (event) => {
+    event.preventDefault();
+    const wheel = event as WheelEvent;
+    const rect = host.getBoundingClientRect();
+    zoom(Math.exp(-wheel.deltaY * 0.0015), wheel.clientX - rect.left, wheel.clientY - rect.top);
   }, { passive: false }));
+
+  // Only while the canvas itself has focus, so nodes and buttons keep their own keys.
+  disposers.push(listen(host, 'keydown', (event) => {
+    const { key, target, ctrlKey, metaKey, altKey } = event as KeyboardEvent;
+    if (target !== host || ctrlKey || metaKey || altKey) return;
+    const rect = host.getBoundingClientRect();
+    if (key === 'ArrowLeft') state.x += PAN_STEP;
+    else if (key === 'ArrowRight') state.x -= PAN_STEP;
+    else if (key === 'ArrowUp') state.y += PAN_STEP;
+    else if (key === 'ArrowDown') state.y -= PAN_STEP;
+    else if (key === '+' || key === '=') zoom(ZOOM_STEP, rect.width / 2, rect.height / 2);
+    else if (key === '-') zoom(1 / ZOOM_STEP, rect.width / 2, rect.height / 2);
+    else if (key === '0') fit();
+    else return;
+    event.preventDefault();
+    apply();
+  }));
 
   disposers.push(listen(host, 'pointerdown', (event) => {
     const down = event as PointerEvent;
@@ -110,7 +133,7 @@ export function createViewport(
 export function viewportControls(controller: ViewportController): HTMLElement {
   return element(
     'div',
-    { className: 'viewport-controls', 'aria-label': 'Graph viewport controls' },
+    { className: 'viewport-controls', role: 'group', 'aria-label': 'Graph viewport controls' },
     button('Fit', () => controller.fit(), 'Fit graph to viewport'),
     button('1:1', () => controller.reset(), 'Reset graph viewport')
   );

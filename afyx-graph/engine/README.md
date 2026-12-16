@@ -9,8 +9,7 @@ interfaces, and a bundled local viewer. Its evidence remains structural and
 bounded by indexed content, language routes and index freshness.
 
 Build and test from this directory with `npm ci`, `npm run build:clean`, and
-`npm test`. The package metadata version `1.0.0` is **not** a Stable v1 release
-claim; rely on the repository release gate and artifact identity instead.
+`npm test`. The package version is **not** a Stable release claim; rely on the repository release gate and artifact identity instead.
 
 For public capability, lifecycle, command, limitation, and troubleshooting
 guidance, see the repository [Component Guide](../../docs/COMPONENTS.md#afyx-graph)
@@ -29,8 +28,8 @@ Regression gates, all local and deterministic (no model calls):
 - `npm test` runs the unit suites and first refuses stale build artifacts
   (`scripts/check-dist-clean.mjs`).
 
-Project state lives in `.afyx-graph/` by default (database
-`afyx-graph.db`). `AFYX_GRAPH_DIR` remains the backward-compatible override
+Project state lives in `.afyx-graph-g2/` by default (database `afyx-graph.db`).
+Graph 1.x used `.afyx-graph/`; that state is read but never deleted. `AFYX_GRAPH_DIR` remains the backward-compatible override
 for a single directory name inside the project root.
 
 For a read-only corpus, set `AFYX_GRAPH_STATE_DIR` to a dedicated absolute
@@ -48,7 +47,7 @@ locks, logs, database/WAL, saved trails, and daemon discovery then use the same
 external location. The directory must be absolute, outside and non-overlapping
 with the corpus, writable, free of path aliases/reparse points, and either empty
 or already bound to that exact corpus. Invalid, unavailable, unbound non-empty,
-or cross-project state fails closed; it never falls back to `.afyx-graph/`. Use
+or cross-project state fails closed; it never falls back to project-local state. Use
 one state directory and one MCP process configuration per corpus. External-state
 mode never auto-writes `afyx-graph.json` into the corpus.
 
@@ -61,7 +60,26 @@ archives do not bundle Node or a `node_modules` dependency tree.
 rewrites after every successful index or sync. Afyx Graph makes no outbound network
 requests and collects no telemetry.
 
-## Latest verified CI checkpoint
+## Progress and status output
+
+`init`, `index`, and `sync` name the stage that is running: scanning, parsing,
+resolving, linking, finalizing. A percentage appears only when the total is
+known, and it is rounded down. A stage that did not finish is marked `failed` or
+`cancelled`, never done. The last line states the result: `Index is ready`,
+`Index is partial`, `Index is not ready`, or `Index is current`.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The command finished; check the last line for partial coverage |
+| `1` | The command failed, or another process holds the index (`sync`) |
+| `130` | Cancelled with Ctrl-C; the index is incomplete until you run it again |
+
+Output without a terminal, or with `TERM=dumb`, is one line per stage.
+`NO_COLOR` disables color, `AFYX_GRAPH_ASCII=1` avoids Unicode, and
+`AFYX_GRAPH_REDUCED_MOTION=1` stops the animation. Use `--json` where a command
+offers it for scripts.
+
+## Historical CI checkpoint
 
 The 2026-11-05 `dev` merge
 [`e332230`](https://github.com/a5zero7/afyx-engineering-kit/commit/e332230a2c0ba162b447af1359cf591057ce26b6)

@@ -23,7 +23,7 @@ import type {
 } from '../lib/wire';
 import { empty, element, failure, loading, mount, replace, svgElement, type Dispose, type NativeMount } from './dom';
 import { renderMapGraph } from './graph';
-import { arrowMarker, createViewport, viewportControls } from './viewport';
+import { arrowMarker, createViewport, VIEWPORT_KEYS, viewportControls } from './viewport';
 
 export interface SymbolViewProps { id: string; line: number | null }
 export interface FlowViewProps { from: string | null; to: string | null; symbols: string | null; trailParam: string | null }
@@ -42,14 +42,17 @@ function asyncMount<T>(
   const root = element('section', { className });
   const controller = new AbortController();
   const disposers: Dispose[] = [() => controller.abort()];
-  replace(root, loading());
-  void read(controller.signal).then((value) => {
-    if (controller.signal.aborted) return;
-    replace(root);
-    draw(value, root, disposers);
-  }).catch((cause: unknown) => {
-    if (!controller.signal.aborted) replace(root, failure(cause));
-  });
+  const load = (): void => {
+    replace(root, loading());
+    void read(controller.signal).then((value) => {
+      if (controller.signal.aborted) return;
+      replace(root);
+      draw(value, root, disposers);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) replace(root, failure(cause, load));
+    });
+  };
+  load();
   return mount(target, root, disposers);
 }
 
@@ -126,8 +129,8 @@ function flowGraph(payload: WireFlowPayload): { node: HTMLElement; dispose: Disp
   const flows = payload.flows;
   if (flows.length === 0) return { node: empty('No flow found', 'Try a different source or destination.'), dispose: () => {} };
   const layout = buildFlowLayout([flows[0]!], flows[0]!.id);
-  const host = element('section', { className: 'native-graph flow-graph', tabindex: 0 });
-  const svg = svgElement('svg', { className: 'native-graph-svg', role: 'img', 'aria-label': 'Call flow' });
+  const host = element('section', { className: 'native-graph flow-graph', tabindex: 0, 'aria-label': `Call flow. ${VIEWPORT_KEYS}` });
+  const svg = svgElement('svg', { className: 'native-graph-svg' });
   const content = svgElement('g', { className: 'native-graph-content' });
   svg.append(arrowMarker(), content);
   const byId = new Map(layout.cards.map((card) => [card.id, card]));
@@ -147,7 +150,7 @@ function flowGraph(payload: WireFlowPayload): { node: HTMLElement; dispose: Disp
     }));
   }
   for (const card of layout.cards) {
-    const group = svgElement('g', { className: 'native-node flow-card', transform: `translate(${card.x} ${card.y})`, 'data-node': card.id });
+    const group = svgElement('g', { className: 'native-node flow-card', transform: `translate(${card.x} ${card.y})`, 'data-node': card.id, tabindex: 0, role: 'link', 'aria-label': `${card.hop.node.name}, ${basename(card.hop.node.file)}:${card.hop.node.line}` });
     group.append(
       svgElement('rect', { width: card.width, height: card.height }),
       svgElement('text', { x: 12, y: 20, className: 'native-node-title' }, card.hop.node.name),
@@ -160,7 +163,9 @@ function flowGraph(payload: WireFlowPayload): { node: HTMLElement; dispose: Disp
         className: 'native-flow-code',
       }, line.slice(0, 64))));
     }
-    group.addEventListener('click', () => navigate(symbolHref(card.hop.node.id)));
+    const open = (): void => navigate(symbolHref(card.hop.node.id));
+    group.addEventListener('click', open);
+    group.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); open(); } });
     content.append(group);
   }
   host.append(svg);
@@ -324,7 +329,9 @@ export function DeadCodeView(target: HTMLElement, props: DeadCodeViewProps = {})
   });
 }
 
-export function HomeView(target: HTMLElement, stats: WireStats | null = null): NativeMount {
+export function HomeView(target: HTMLElement, stats: WireStats | null = null, problem: { error: string; retry: () => void } | null = null): NativeMount {
+  // Figures from before a failed read would pass for the current state.
+  if (problem) return mount(target, failure(problem.error, problem.retry));
   if (!stats) return mount(target, loading('Reading index health…'));
   const health = stats.health;
   const accounting = health.extraction.accounting;

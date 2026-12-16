@@ -536,7 +536,7 @@ export class ToolHandler {
     const indexRoot = findNearestAfyxGraphRoot(projectPath);
     if (!indexRoot) {
       throw new NotIndexedError(
-        `The project at ${projectPath} isn't indexed with afyx-graph (no .afyx-graph/ directory found ` +
+        `The project at ${projectPath} isn't indexed with afyx-graph (no .afyx-graph-g2/ or .afyx-graph/ directory found ` +
           'walking up from it), so afyx-graph cannot query it. Use your built-in tools (Read/Grep/Glob) ' +
           "for that codebase instead, and don't call afyx-graph for it again this session. " +
           "Indexing is the user's decision — they can run 'afyx-graph init' in that project to enable it.",

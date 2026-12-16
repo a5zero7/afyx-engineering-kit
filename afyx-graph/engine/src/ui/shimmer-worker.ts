@@ -1,54 +1,49 @@
 import { writeSync } from 'fs';
 import { parentPort, workerData } from 'worker_threads';
 import { getRawWriteGlyphs, type Glyphs } from './glyphs';
+import { layoutProgress, type ProgressFrame } from './progress-line';
 import type { ShimmerWorkerMessage } from './types';
 
-const FRAME_INTERVAL_MS = 50;
-const ANIMATION_STEP_MS = 150;
-const BAR_WIDTH = 25;
+const FRAME_INTERVAL_MS = 80;
+const REDUCED_MOTION_INTERVAL_MS = 1_000;
+const ANIMATION_STEP_MS = 160;
 
 interface WorkerOptions {
   startTime: number;
   colors?: boolean;
-}
-
-interface ProgressFrame {
-  label: string;
-  percent: number;
-  count: number;
+  reducedMotion?: boolean;
 }
 
 class TerminalPainter {
   private frame: ProgressFrame | undefined;
+  private painted = '';
 
   constructor(
     private readonly glyphs: Glyphs,
     private readonly startedAt: number,
     private readonly colors: boolean,
+    private readonly reducedMotion: boolean,
   ) {}
 
   update(message: Extract<ShimmerWorkerMessage, { type: 'update' }>): void {
-    this.frame = { label: message.phaseName, percent: message.percent, count: message.count };
+    this.frame = { label: message.phaseName, percent: message.percent, count: message.count, total: message.total, columns: message.columns };
   }
 
   draw(): void {
     if (!this.frame) return;
-    const animationFrame = Math.floor((Date.now() - this.startedAt) / ANIMATION_STEP_MS);
+    const elapsed = Date.now() - this.startedAt;
+    const animationFrame = this.reducedMotion ? 0 : Math.floor(elapsed / ANIMATION_STEP_MS);
     const spinnerIndex = Math.floor(animationFrame / 3) % this.glyphs.spinner.length;
     const spinner = this.glyphs.spinner[spinnerIndex] ?? this.glyphs.spinner[0] ?? '.';
-    const dim = this.colors ? '\x1b[2m' : '';
     const reset = this.colors ? '\x1b[0m' : '';
-    const accent = this.accent(animationFrame);
-    const prefix = `${dim}${this.glyphs.rail}${reset}  ${accent}${spinner}${reset} ${this.frame.label}`;
-
-    let body: string;
-    if (this.frame.percent >= 0) {
-      body = `${prefix}  ${this.progressBar(animationFrame, this.frame.percent)}  ${this.frame.percent}%`;
-    } else if (this.frame.count > 0) {
-      body = `${prefix}... ${this.frame.count.toLocaleString()} found`;
-    } else {
-      body = `${prefix}...`;
-    }
+    const { label, bar, detail } = layoutProgress(this.frame, elapsed);
+    const body = [
+      `${this.accent(animationFrame)}${spinner}${reset} ${label}`,
+      bar ? this.progressBar(animationFrame, bar.filled, bar.empty) : '',
+      detail,
+    ].filter(Boolean).join('  ');
+    if (body === this.painted) return;
+    this.painted = body;
     writeSync(1, `\r\x1b[K${body}`);
   }
 
@@ -56,6 +51,7 @@ class TerminalPainter {
     if (!this.frame) return;
     writeSync(1, '\r\x1b[K');
     this.frame = undefined;
+    this.painted = '';
   }
 
   private accent(frame: number): string {
@@ -64,9 +60,7 @@ class TerminalPainter {
     return `${this.rgb(160, 100, 9, 251, 191, 36, pulse)}\x1b[1m`;
   }
 
-  private progressBar(frame: number, percent: number): string {
-    const filled = Math.round(BAR_WIDTH * percent / 100);
-    const empty = BAR_WIDTH - filled;
+  private progressBar(frame: number, filled: number, empty: number): string {
     const dim = this.colors ? '\x1b[2m' : '';
     const reset = this.colors ? '\x1b[0m' : '';
     if (filled === 0) return `${dim}${this.glyphs.barEmpty.repeat(empty)}${reset}`;
@@ -74,7 +68,7 @@ class TerminalPainter {
     const shimmer = ((frame % 24) / 24) * (filled + 6) - 3;
     let result = '';
     for (let column = 0; column < filled; column += 1) {
-      if (!this.colors) {
+      if (!this.colors || this.reducedMotion) {
         result += this.glyphs.barFilled;
         continue;
       }
@@ -106,9 +100,10 @@ const painter = new TerminalPainter(
   getRawWriteGlyphs(),
   options.startTime,
   options.colors !== false,
+  options.reducedMotion === true,
 );
 let stopped = false;
-const ticker = setInterval(() => painter.draw(), FRAME_INTERVAL_MS);
+const ticker = setInterval(() => painter.draw(), options.reducedMotion ? REDUCED_MOTION_INTERVAL_MS : FRAME_INTERVAL_MS);
 
 const shutdown = (): void => {
   if (stopped) return;

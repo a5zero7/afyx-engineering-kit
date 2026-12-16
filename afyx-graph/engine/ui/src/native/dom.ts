@@ -89,13 +89,14 @@ export function empty(title: string, detail?: string): HTMLElement {
   );
 }
 
-export function failure(cause: unknown): HTMLElement {
+export function failure(cause: unknown, retry?: () => void): HTMLElement {
   const message = cause instanceof Error ? cause.message : String(cause);
   return element(
     'section',
     { className: 'emptystate native-state error', role: 'alert' },
     element('h2', {}, 'Could not load this view'),
-    element('p', {}, message)
+    element('p', {}, message),
+    retry ? button('Try again', retry) : null
   );
 }
 
