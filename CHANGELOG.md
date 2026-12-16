@@ -18,6 +18,8 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 
 ### Perbaikan
 - Saran Forge pada permintaan dampak lintas repositori tidak lagi hilang tanpa pesan.
+- Hasil `callers` dan `impact` dari Graph dikirim tanpa indentasi lewat `afyx_workflow`: 69 KB menjadi 45 KB untuk simbol dengan 41 pemanggil, dengan isi yang sama. Sebelumnya Claude Code memindahkan hasil sebesar itu ke berkas, sehingga model hanya melihat cuplikannya.
+- Instalasi global untuk Claude Code yang belum pernah dijalankan kini berhasil. Sebelumnya catatan awal yang ditulis Claude Code sendiri dianggap perubahan asing, sehingga instalasi dibatalkan. Nilai yang sudah ada dan server MCP lain tetap wajib tidak berubah.
 - Catatan workflow `trace` benar-benar ditulis, dan `uninstall --all` menghapus receipt instalasi.
 - Payload `AfyxSetup.exe` menyertakan metadata versinya.
 
@@ -27,6 +29,7 @@ Graph `2.1.0` (Technical Alpha), Context Engine `2.1.0`, Forge Core `1.0.0`, UI 
 ### Batasan yang diketahui
 - Akurasi UI Assurance pada kode React nyata belum diukur: label independen belum tersedia.
 - Envelope `full` dan envelope dengan temuan UI melampaui target ukuran 2.500 dan 5.500 byte. Owner menerima pengecualian ini.
+- Lewat `afyx_workflow`, Graph hanya dipakai bila berkas terlacak tidak punya perubahan yang belum di-commit. Tool `afyx_graph_explore` dan CLI tetap bekerja dan menyebut keadaannya.
 - macOS diuji di CI, belum oleh pengguna eksternal.
 
 ## [1.9.0-dev.7] - Belum dipublikasikan

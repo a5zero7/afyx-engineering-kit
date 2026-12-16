@@ -2845,8 +2845,8 @@
     {
       "path": "scripts/afyx-claude-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "163981e821af18c841e76d4c53b145fb3409987fc965700f68ac0ab397f44f04",
-      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
+      "reviewedSha256": "4732f77bdae4ce3451e460af2b57455fc70688b4ea9283dd1de4642095f7a3a8",
+      "evidence": "TP06: catatan awal milik Claude Code sendiri diterima saat registrasi; nilai yang sudah ada dan server MCP lain tetap wajib identik, dan pesan penolakan menyebut kuncinya."
     },
     {
       "path": "scripts/afyx-context-artifact.mjs",
@@ -2959,8 +2959,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "db0c2965a805782e2c1d25535bf576050eb5fb9d3e2aed128d9785072511b3ed",
-      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+      "reviewedSha256": "3fcfdd980fe348de8c46028e25aa03069b20d701ba34bd1fae63ccca290f241c",
+      "evidence": "TP06: JSON Graph untuk callers dan impact dikirim tanpa indentasi, lossless, agar tidak melewati batas inline host."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",

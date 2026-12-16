@@ -231,6 +231,11 @@ function requestTimeout(request, ceilingMs) {
  * @param {string} [options.nodePath] - Path to node executable
  * @returns {Object} Map of component adapters { [componentId]: (request) => Promise<result> }
  */
+/** Graph prints JSON indented for people. Drop only the indentation: hosts truncate or offload large tool results. */
+export function compactJsonText(stdout) {
+  try { return JSON.stringify(JSON.parse(stdout)); } catch { return stdout; }
+}
+
 function parseGraphContractEvidence(stdout) {
   if (Buffer.byteLength(stdout, 'utf8') > 30000) return null;
   try {
@@ -404,7 +409,7 @@ export function createInstalledHostAdapters({
         },
       });
 
-      const stdout = execResult.stdout || '';
+      const stdout = runArgs.includes('--json') ? compactJsonText(execResult.stdout || '') : execResult.stdout || '';
       const stderr = execResult.stderr || '';
 
       if (execResult.status !== 0 || execResult.error) {
