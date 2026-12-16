@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 565,
+  "totalProductionFiles": 570,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -2821,14 +2821,14 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1964426cd6081215214b2ffa6d298d227948d992ca5766a347b6ac72e0a713fb",
-      "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed budget diagnostics tracking (startedAt, deadline, closureReason, interruptionSource), structured timeout error classification, and bounded session receipt."
+      "reviewedSha256": "eb1618c0a78d11ff47d67364ac2226c7761cb1a1e98d9e3661f30ed0c99a223f",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ddd2422de03ea2700151c28f98594f75bfadfd4aa6eba27b7753a0cb16f8e2cf",
-      "evidence": "TP03 C2/Phase E: Context adapter requests ACO projection; Graph payload superseded by the recoverable projection."
+      "reviewedSha256": "3abf5b69cdc6fc3071486349bb0138dbc8114bb8160615d5b829cf47c2311ffa",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-claude-desktop.mjs",
@@ -2953,14 +2953,14 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3b3f9dd92e699c16bae08d3b1894812c46cc18eb967e545709860402087e9729",
-      "evidence": "TP03 Phase B/C2/E: in-process Context route is the default after parity, safety and performance gates; ACO projection requested; subprocess stays selectable."
+      "reviewedSha256": "db0c2965a805782e2c1d25535bf576050eb5fb9d3e2aed128d9785072511b3ed",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2adce0e7653f74c720bee206b8115a9b66a4a89d695afafa261485e7c50c9e26",
-      "evidence": "AQSA-04: reviu inkremental berbatas, verifikasi observasi independen dan kompatibilitas receipt versi pengembangan."
+      "reviewedSha256": "f0b10d22cbbefbc96075ac9087dcac0f84421243e8c2cebdc639527d871f15c3",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-host-bridge.mjs",
@@ -3073,8 +3073,8 @@
     {
       "path": "scripts/afyx-optional-capabilities.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f9a63e08e6888b2458cd1ba4263f40b5bc659eafe6298ac687fcf67588d55fab",
-      "evidence": "MB18.3 AFYX-190/AFYX-105: reviewed rich discovery metadata with required/supported action signatures, safe example calls, single-tool guidance, and explicit required argument validation per action."
+      "reviewedSha256": "a3ee3444a779c897b17c55bc7587662f4b094f3f1d1af00ef890a46c557e391e",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-provenance.mjs",
@@ -3130,6 +3130,30 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "f894983cefe55a6fb02e87dce543b0d5ebf7a2d552801887750122b2cd6796e8",
       "evidence": "Tool family routing with exported universal capability constants and adaptive routing policies (AFYX-329)."
+    },
+    {
+      "path": "scripts/afyx-ui-assurance.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "2b5cc57cb3f4e55be643d2f64f2c88f769b104d9ebf95c783b17a5cd83aeb4f2",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+    },
+    {
+      "path": "scripts/afyx-ui-rules.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "9a50aa44923c52710997a4c7345ba18e12070cf9127b0397a4bea0068868d23b",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+    },
+    {
+      "path": "scripts/afyx-ui-source.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "38aff3bc4a65b1fdd3371872318333d0fad3227524400e97c51d0d5550c4b234",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+    },
+    {
+      "path": "scripts/afyx-ui-wiring.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "5dd510ab98bbb878b699a8f46c8ff444979f55fad8cea834e01ee7b61c247371",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/afyx-universal-runtime.mjs",
@@ -3208,6 +3232,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "1ab2cde9613add573202eeb8845342747fb702a103f46e30f2c9387e7110b3d3",
       "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+    },
+    {
+      "path": "scripts/browser/ui-inspection.mjs",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "b7c88eb098acd372b708272f7cf5c8b93d515436b6c5b18e4e7dc246241d7a57",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
     },
     {
       "path": "scripts/components.json",

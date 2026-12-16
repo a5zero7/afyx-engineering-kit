@@ -293,7 +293,11 @@ export function createInstalledHostAdapters({
       const result = await githubReader.read(request.payload, { signal });
       return { ...success(result, 'scoped-github-evidence'), status: result.status === 'SUCCESS' ? 'SUCCESS' : 'FAILED', reason: result.code };
     },
-    'afyx-security-auditor': async () => {
+    'afyx-security-auditor': async (request) => {
+      if (request?.uiAssurance === true) {
+        const { executeUiAssuranceRequest } = await import('./afyx-ui-assurance.mjs');
+        return executeUiAssuranceRequest(request, resolvedProjectRoot);
+      }
       const { auditDirectory } = await import('./afyx-security-auditor.mjs');
       return success(auditDirectory(resolvedProjectRoot, trustedCapabilities.securityAudit), 'source-security-candidates');
     },

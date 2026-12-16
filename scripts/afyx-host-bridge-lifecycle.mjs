@@ -76,6 +76,11 @@ export const HOST_BRIDGE_FILES = Object.freeze([
   'browser/evidence.mjs',
   'browser/snapshot-delta.mjs',
   'browser/code-correlation.mjs',
+  'browser/ui-inspection.mjs',
+  'afyx-ui-source.mjs',
+  'afyx-ui-rules.mjs',
+  'afyx-ui-wiring.mjs',
+  'afyx-ui-assurance.mjs',
 ]);
 
 function sourceFile(source, file) {

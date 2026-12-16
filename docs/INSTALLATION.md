@@ -587,6 +587,8 @@ The `afyx_browser` actions `locate`, `click`, and `control` accept `options.loca
 {"action":"assert","options":{"action":"assertVisible","locator":{"role":"button","name":"Save"}}}
 ```
 
+`inspectUi` measures accessible names, contrast, target size, obscured controls, and overflow on the selected page. Keyboard, responsive, and performance checks are opt-in. See [UI Assurance](AFYX_UI_ASSURANCE.md).
+
 Inspect application state after `UNCERTAIN_MUTATION_OUTCOME` before dispatching any further mutation.
 
 Enable sensitive features explicitly in the trusted host configuration. `--browser-inspect-rpc` enables bounded redacted RPC errors. `--browser-source-map-root <workspace-dir>` enables local mappings when the loaded script matches the source artifact. `--browser-capture-evidence` and `--browser-export-root <dir>` enable masked PNG exports. Add `--browser-downloads` for bounded PDF, XLSX or CSV downloads. `--browser-upload-root <dir>` grants upload access under that root. `--browser-evaluation` grants explicit page evaluation. Use task-owned files and approved application origins. Screenshot masking targets visible content in trusted applications.

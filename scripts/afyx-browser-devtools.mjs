@@ -31,6 +31,7 @@ import { redactSensitiveText } from './afyx-context-source.mjs';
 import { collectEditableBackendNodeIds, exportDownload, hideEditableNode, prepareMask, restoreEditableNode, saveScreenshot } from './browser/evidence.mjs';
 import { snapshotPayload } from './browser/snapshot-delta.mjs';
 import { correlateBrowserEvidence } from './browser/code-correlation.mjs';
+import { inspectUi } from './browser/ui-inspection.mjs';
 
 // =============================================================================
 // CDP Pipe Transport
@@ -296,7 +297,7 @@ export class AfyxBrowserSession {
     // Serialize public operations so page selection/navigation cannot race.
     for (const name of ['launch', 'close', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor',
       'evaluate', 'inspectPage', 'snapshot', 'findElements', 'click', 'clickAt', 'drag', 'hover', 'fillForm', 'typeText', 'pressKey', 'handleDialog',
-      'uploadFile', 'getComputedStyles', 'takeScreenshot', 'resourceTiming', 'performanceMetrics', 'traceStart', 'traceStop', 'exportTrace', 'emulate', 'locate', 'control', 'history', 'assert', 'runScenario', 'consoleEvidence', 'captureScreenshot', 'download']) {
+      'uploadFile', 'getComputedStyles', 'takeScreenshot', 'resourceTiming', 'performanceMetrics', 'traceStart', 'traceStop', 'exportTrace', 'emulate', 'locate', 'control', 'history', 'assert', 'runScenario', 'consoleEvidence', 'captureScreenshot', 'download', 'inspectUi']) {
       const operation = this[name].bind(this);
       this[name] = (...args) => { const next = this._queue.then(() => operation(...args)); this._queue = next.catch(() => {}); return next; };
     }
@@ -1035,7 +1036,14 @@ export class AfyxBrowserSession {
     integer(width, 1280, 3840); integer(height, 800, 2160);
     if (!Number.isFinite(deviceScaleFactor) || deviceScaleFactor < 0.5 || deviceScaleFactor > 3 || typeof mobile !== 'boolean' || typeof offline !== 'boolean') throw new Error('BROWSER_INVALID_EMULATION');
     await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile }, this._page());
+    this.pages.get(this.selectedPage).metrics = { width, height, deviceScaleFactor, mobile };
     await this.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, this._page()); return { width, height, mobile, offline };
+  }
+  /** Read-only runtime UI checks on the selected page; limits are in browser/ui-inspection.mjs. */
+  async inspectUi(options) {
+    const sessionId = this._page(), page = this.pages.get(this.selectedPage);
+    return inspectUi(this, options, { redact, safeUrl, restoreViewport: () => page.metrics
+      ? this.send('Emulation.setDeviceMetricsOverride', page.metrics, sessionId) : this.send('Emulation.clearDeviceMetricsOverride', {}, sessionId) });
   }
   async traceStart({ cpuRate = 1, latencyMs = 0, downloadBytes = -1, uploadBytes = -1 } = {}) {
     if (!Number.isFinite(cpuRate) || cpuRate < 1 || cpuRate > 20 || !Number.isFinite(latencyMs) || latencyMs < 0 || latencyMs > 5000

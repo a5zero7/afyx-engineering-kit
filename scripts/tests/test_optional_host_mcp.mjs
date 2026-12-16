@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { installHostBridge, uninstallHostBridge } from '../afyx-host-bridge-lifecycle.mjs';
+import { pathToFileURL } from 'node:url';
+import { findChromeBinary } from '../afyx-browser-devtools.mjs';
+import { HOST_BRIDGE_FILES, installHostBridge, uninstallHostBridge } from '../afyx-host-bridge-lifecycle.mjs';
 
 async function client(entry, args) {
   const child = spawn(process.execPath, [entry, 'serve', '--mcp', ...args], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -75,4 +78,42 @@ test('installed MCP executable starts through an ancestor alias instead of silen
     assert.deepEqual(responses.map((message) => message.id), [1, 2]);
     assert.equal(responses[1].result.tools[0].name, 'afyx_workflow');
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
+
+test('installed bridge delivers UI assurance for every provider and inspects a page it opened', { timeout: 60_000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-installed-ui-'));
+  const runtimeRoot = join(root, 'runtime'); let active, server;
+  const page = '<!doctype html><html lang="en"><head><title>t</title></head><body><button></button></body></html>';
+  try {
+    const installed = installHostBridge({ sourceRoot: resolve('scripts'), runtimeRoot, sourceRevision: 'aua-fixture' });
+    // Every staged library must resolve its imports from the installed layout, not only from the checkout.
+    for (const file of HOST_BRIDGE_FILES.filter((name) => name.endsWith('.mjs') && !name.endsWith('-worker.mjs'))) {
+      await import(pathToFileURL(join(runtimeRoot, 'current', file)).href);
+    }
+    writeFileSync(join(root, 'page.html'), page);
+    const task = { taskType: 'ui-review', payload: { paths: ['page.html'] } };
+    for (const provider of ['antigravity', 'codex', 'claude']) {
+      active = await client(installed.entry, ['--install-root', root, '--project-root', root, '--provider', provider, '--authorize', 'afyx-security-auditor']);
+      for (const detail of ['full', 'compact']) {
+        const { result } = await active.rpc('tools/call', { name: 'afyx_workflow', arguments: { task, detail } });
+        const report = result.structuredContent.results.find((item) => item.componentId === 'afyx-security-auditor');
+        assert.equal(report?.output?.findings?.[0]?.ruleId, 'UI-NAME-01', `${provider} ${detail}: ${JSON.stringify(result).slice(0, 600)}`);
+      }
+      await active.close(); active = undefined;
+    }
+    if (!findChromeBinary()) { t.diagnostic('inspectUi over MCP NOT TESTED: compatible Chrome unavailable'); return; }
+    server = createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end(page); });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    active = await client(installed.entry, ['--project-root', root, '--capabilities', 'browser', '--browser-origins', origin]);
+    const browser = (args) => active.rpc('tools/call', { name: 'afyx_browser', arguments: args });
+    await browser({ action: 'navigate', url: `${origin}/` });
+    const inspected = await browser({ action: 'inspectUi' });
+    assert.equal(inspected.result.structuredContent?.checks?.names.issues[0].code, 'NAME_MISSING', JSON.stringify(inspected).slice(0, 600));
+    await browser({ action: 'close' });
+  } finally {
+    if (active) await active.close();
+    if (server) await new Promise((done) => server.close(done));
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  }
 });

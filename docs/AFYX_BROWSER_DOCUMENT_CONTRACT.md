@@ -54,4 +54,6 @@ Bukti real Codex lengkap berasal dari kandidat 4e5997b sebelum dua koreksi alias
 - `BROWSER_LOCATOR_SCAN_LIMIT`: pemindaian prefilter locator tahap-1 melampaui batas `100.000` elemen.
 - `BROWSER_LOCATOR_CANDIDATE_LIMIT`: jumlah kandidat locator melampaui batas `250` elemen.
 - `BROWSER_LOCATOR_TIMEOUT`: evaluasi locator di isolated world melampaui batas waktu.
+- `BROWSER_INVALID_UI_CHECK`, `BROWSER_INVALID_VIEWPORTS`: opsi `inspectUi` di luar daftar atau batas.
+- `BROWSER_PAGE_CHANGED_DURING_INSPECTION`: halaman dimuat ulang selama `inspectUi`, sehingga hasilnya dibuang.
 - `AMBIGUOUS_LOCATOR`: locator strict menemukan lebih dari satu kecocokan (melaporkan `>=2 matches` bila dihentikan lebih awal pada `stopAfter = 2`).

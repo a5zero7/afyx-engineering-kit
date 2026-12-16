@@ -342,10 +342,22 @@ export function resolveAssuranceLevel(task = {}, classification = {}) {
   if (classification.directSource) return 'L0';
   if (task?.comprehensiveAudit === true) return 'L4';
   if (task?.verifyFindings === true || (classification.riskLevel === 'HIGH' && classification.securityAudit)) return 'L3';
-  if (classification.securityAudit || classification.relational || classification.odoo || classification.architecture || classification.riskLevel === 'MEDIUM') {
+  if (classification.securityAudit || classification.relational || classification.odoo || classification.architecture || classification.uiWiring || classification.riskLevel === 'MEDIUM') {
     return 'L2';
   }
   return 'L1';
+}
+
+/**
+ * UI assurance runs only for a UI task that names its files. `uiAssurance: false`, `payload.enabled: false`
+ * and AFYX_UI_ASSURANCE=0 turn it off before anything is loaded.
+ */
+function uiAssuranceScope(task) {
+  const payload = task.payload !== null && typeof task.payload === 'object' ? task.payload : {};
+  if (task.uiAssurance === false || payload.enabled === false || /^(?:0|off|false)$/i.test(process.env.AFYX_UI_ASSURANCE ?? '')) return false;
+  const listed = payload.paths ?? payload.files;
+  const paths = Array.isArray(listed) ? listed.map((entry) => entry?.path ?? entry) : [task.filePath];
+  return paths.some((path) => typeof path === 'string' && /\.(?:html?|[jt]sx?|[cm]js|mts|s?css|xml|vue|svelte|astro|less|sass)$/i.test(path));
 }
 
 /** Cheap deterministic task classification. */
@@ -429,6 +441,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   );
   const ui = domain === 'ui' || taskType === 'ui-review' ||
     (!domain && !specifiedType && frontendFile && /\b(?:accessibility|responsive|frontend|design system|ui|ux|layout|antarmuka|tampilan|aksesibilitas|responsif|tata letak)\b/.test(intentText));
+  const uiAssurance = ui && !securityAudit && uiAssuranceScope(task);
   const customCapability = task.needsCustomCapability ?? task.customCapability ?? null;
   const customComponentId = task.customComponentId ?? null;
   const explicitSharedNeed = task.needsRelationalEvidence === true || task.needsContextOptimization === true || hasUniversalContext;
@@ -446,6 +459,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     relational,
     odoo,
     architecture,
+    uiWiring: uiAssurance && Boolean(task.payload?.baseline ?? task.payload?.baselineRef),
   });
 
   return Object.freeze({
@@ -464,7 +478,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
     telemetry,
     customCapability,
     customComponentId, documentation, usageAnalytics, github, nativeExecution, securityAudit, manualSelection,
-    unknownDomain, ambiguousDomain, ui,
+    unknownDomain, ambiguousDomain, ui, ...(uiAssurance ? { uiAssurance } : {}),
   });
 }
 
@@ -559,6 +573,7 @@ function selectionCandidates(task, classification, modularRuntimePlan, discovery
     selectedByPlanner.add(pickCandidate('afyx-usage-intelligence', 'codex-usage-tracking', discovery, modularRuntimePlan));
   }
   if (classification.ui) selectedByPlanner.add('afyx-ui-architect');
+  if (classification.uiAssurance) selectedByPlanner.add('afyx-security-auditor');
   if (classification.customComponentId) {
     selectedByPlanner.add(classification.customComponentId);
   }
@@ -574,7 +589,7 @@ function selectionCandidates(task, classification, modularRuntimePlan, discovery
     ...(classification.documentation || classification.usageAnalytics ? ['afyx-context'] : []),
     ...(classification.github ? ['afyx-native-github'] : []),
     ...(classification.nativeExecution ? ['afyx-native-execution'] : []),
-    ...(classification.securityAudit ? ['afyx-security-auditor'] : []),
+    ...(classification.securityAudit || classification.uiAssurance ? ['afyx-security-auditor'] : []),
     ...(classification.peerImpact ? ['afyx-graph'] : []),
     ...(classification.ui ? ['afyx-ui-architect'] : []),
     ...classification.manualSelection,
@@ -597,6 +612,7 @@ function selectionCandidates(task, classification, modularRuntimePlan, discovery
     'odoo-engineering': 'Odoo domain authority',
     'afyx-engineering-expert': 'Cross-disciplinary authority',
     'afyx-graph': 'Relational evidence is beneficial',
+    ...(classification.uiAssurance ? { 'afyx-security-auditor': 'UI assurance for the files named by the task' } : {}),
     'afyx-efficient-coding': 'Focused implementation authority',
     'efficient-coding': 'Focused implementation authority',
     'afyx-context': 'Bounded context optimization requested',
@@ -675,6 +691,11 @@ export function resolveAfyxCapabilityRoute(options = {}) {
       continue;
     }
     owners[discovered.capability] = componentId;
+    if (!discovered.available && componentId === 'afyx-security-auditor' && classification.uiAssurance && !(task.payload?.paths ?? task.payload?.files)) {
+      // Inferred from one file path, so its absence is reported without degrading the route.
+      diagnostics.push({ code: 'UI_ASSURANCE_UNAVAILABLE', componentId, reason: discovered.reason, severity: 'INFO' });
+      continue;
+    }
     if (!discovered.available) {
       degradations.push({
         componentId,
@@ -702,7 +723,11 @@ export function resolveAfyxCapabilityRoute(options = {}) {
         !['afyx-work-ledger', 'afyx-engineering-memory', 'afyx-impact-simulator', 'afyx-env-preflight', 'afyx-db-inspector'].includes(task.capability)) {
       continue;
     }
-    requests.push(makeRequest({ task, componentId, discovery, budgets, reason }));
+    const request = makeRequest({ task, componentId, discovery, budgets, reason });
+    requests.push(componentId === 'afyx-security-auditor' && classification.uiAssurance
+      ? Object.freeze({ ...request, uiAssurance: true, payload: request.payload !== null && typeof request.payload === 'object' && (request.payload.paths ?? request.payload.files)
+        ? request.payload : Object.freeze({ ...(typeof request.payload === 'object' ? request.payload : {}), paths: [task.filePath] }) })
+      : request);
   }
 
   const blocked = !discovery.providerKnown || classification.forgeAutonomous || inheritedBlockingDiagnostics.length > 0 ||
@@ -1090,6 +1115,10 @@ function getBuiltinLazyAdapter(componentId, capability) {
       const workspace = req.workspaceIdentity || process.cwd();
       const cap = req.capability || capability;
       const p = typeof req.payload === 'object' && req.payload ? req.payload : {};
+      if (req.uiAssurance === true) {
+        const { executeUiAssuranceRequest } = await import('./afyx-ui-assurance.mjs');
+        return executeUiAssuranceRequest(req, workspace);
+      }
       const { runSemanticAssurance } = await import('./afyx-security-auditor.mjs');
       const out = runSemanticAssurance(Array.isArray(p.files) ? p.files : [], {
         enabled: p.enabled !== false,

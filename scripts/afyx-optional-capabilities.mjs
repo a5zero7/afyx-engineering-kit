@@ -7,7 +7,7 @@ export const OPTIONAL_CAPABILITIES = Object.freeze([
   Object.freeze({ id: 'afyx-document-intelligence', contract: 'AfyxDocument/v1', tool: 'afyx_document', intent: 'document-conversion', activation: 'ON_DEMAND' }),
 ]);
 
-const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'captureScreenshot', 'download', 'consoleEvidence', 'correlate', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'emulate', 'close']);
+const BROWSER_ACTIONS = Object.freeze(['launch', 'listPages', 'newPage', 'selectPage', 'closePage', 'navigate', 'waitFor', 'findElements', 'locate', 'control', 'history', 'assert', 'runScenario', 'click', 'clickAt', 'drag', 'fillForm', 'hover', 'typeText', 'pressKey', 'handleDialog', 'uploadFile', 'snapshot', 'inspect', 'styles', 'evaluate', 'console', 'network', 'networkRequest', 'resourceTiming', 'screenshot', 'captureScreenshot', 'download', 'consoleEvidence', 'correlate', 'traceStart', 'traceStop', 'exportTrace', 'performanceMetrics', 'inspectUi', 'emulate', 'close']);
 
 export function createOptionalCapabilityHost({ projectRoot = undefined, resolveProjectRoot = null, browser = {}, document = {}, browserGraphLookup = null } = {}) {
   const enabled = browser.enabled === true || document.enabled === true;
@@ -49,6 +49,7 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
               typeText: { required: ['selector', 'text'] },
               waitFor: { required: ['selector'], optional: ['options'] },
               inspect: { optional: [] },
+              inspectUi: { optional: ['options'] },
               screenshot: { optional: [] },
               close: { optional: [] },
             },
@@ -262,6 +263,7 @@ export function createOptionalCapabilityHost({ projectRoot = undefined, resolveP
         return session.exportTrace(typeof args.path === 'string' ? resolve(activeRoot, args.path) : args.path);
       }
       case 'performanceMetrics': return session.performanceMetrics();
+      case 'inspectUi': return session.inspectUi(args.options);
       case 'emulate': return session.emulate(args.options);
       default: throw new Error('UNKNOWN_BROWSER_ACTION');
     }
