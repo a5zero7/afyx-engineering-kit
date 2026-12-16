@@ -425,6 +425,22 @@ function withoutAfyxServer(document, server) {
   return copy;
 }
 
+// The first Claude Code command in a new configuration also writes the host's own bookkeeping (start time,
+// machine id, migration version). New top-level keys are therefore accepted; every value that was already there,
+// and the complete list of other MCP servers, must be unchanged.
+export function changedUnrelatedKeys(beforeDocument, afterDocument, server) {
+  const before = withoutAfyxServer(beforeDocument, server);
+  const after = withoutAfyxServer(afterDocument, server);
+  return [...new Set([...Object.keys(before), 'mcpServers'])].filter((key) => !same(after[key] ?? null, before[key] ?? null));
+}
+
+function assertUnrelatedPreserved(before, after, server, action) {
+  const changed = changedUnrelatedKeys(before, after, server);
+  if (changed.length) {
+    throw new Error(`Claude Code configuration mutation changed unrelated configuration during ${action}. Changed: ${changed.slice(0, 5).join(', ')}. Start Claude Code once so it can finish its own updates, then try again.`);
+  }
+}
+
 function writeClaim(inspection) {
   inspection.marker.schemaVersion = 1;
   inspection.marker.entries ||= {};
@@ -610,9 +626,7 @@ export async function integrateClaude(options) {
       markerKnown = snapshot(inspection.paths.ownership);
       const after = inspectClaude(options);
       if (after.actual) throw new Error('Claude Code provider removal read-back failed.');
-      if (!same(withoutAfyxServer(after.document, inspection.server), withoutAfyxServer(inspection.document, inspection.server))) {
-        throw new Error('Claude Code configuration mutation changed unrelated configuration during removal.');
-      }
+      assertUnrelatedPreserved(inspection.document, after.document, inspection.server, 'removal');
       if (after.effective) {
         return { ...result, status: 'BLOCKED', changed: true, reason: 'EFFECTIVE_ENTRY_REMAINS', detail: `Owned ${inspection.paths.nativeScope}-scope entry was removed, but a ${after.effective.scope}-scope entry with the same name remains effective.` };
       }
@@ -671,9 +685,7 @@ export async function integrateClaude(options) {
       markerKnown = snapshot(inspection.paths.ownership);
       const after = inspectClaude(options);
       if (after.state !== 'MCP_CONFIGURED' || !after.owned) throw new Error('Claude Code provider configuration read-back failed.');
-      if (!same(withoutAfyxServer(after.document, inspection.server), withoutAfyxServer(inspection.document, inspection.server))) {
-        throw new Error('Claude Code configuration mutation changed unrelated configuration during registration.');
-      }
+      assertUnrelatedPreserved(inspection.document, after.document, inspection.server, 'registration');
       result.changed = true;
       inspection = after;
     } catch (error) {

@@ -500,3 +500,20 @@ process.exit(1);\n`,
     assert.equal(result.reason, 'INSPECTION_FAILED');
   });
 });
+
+it('host bookkeeping is accepted, while existing values and other servers stay protected', async () => {
+  const { changedUnrelatedKeys } = await import('../afyx-claude-integration.mjs');
+  const foreign = { command: 'x', args: [] };
+  const before = { mcpServers: { foreign }, theme: 'dark' };
+  const ours = { command: 'node' };
+  // What Claude Code 2.1.346 adds on the first command in a configuration that was never started.
+  const after = { ...before, mcpServers: { foreign, afyx_graph: ours }, firstStartTime: 't', machineID: 'm', migrationVersion: 15 };
+  assert.deepEqual(changedUnrelatedKeys(before, after, 'afyx_graph'), []);
+  assert.deepEqual(changedUnrelatedKeys({}, { mcpServers: { afyx_graph: ours }, userID: 'u' }, 'afyx_graph'), []);
+  assert.deepEqual(changedUnrelatedKeys(before, { ...after, theme: 'light' }, 'afyx_graph'), ['theme']);
+  assert.deepEqual(changedUnrelatedKeys(before, { mcpServers: after.mcpServers }, 'afyx_graph'), ['theme']);
+  for (const servers of [{ afyx_graph: ours }, { foreign: { command: 'y' }, afyx_graph: ours }, { foreign, other: ours, afyx_graph: ours }]) {
+    assert.deepEqual(changedUnrelatedKeys(before, { ...after, mcpServers: servers }, 'afyx_graph'), ['mcpServers']);
+  }
+  assert.deepEqual(changedUnrelatedKeys({}, { mcpServers: { other: ours } }, 'afyx_graph'), ['mcpServers']);
+});

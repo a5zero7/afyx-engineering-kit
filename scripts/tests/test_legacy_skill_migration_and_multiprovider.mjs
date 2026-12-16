@@ -261,14 +261,21 @@ test('Scenario B: Upgrade existing installation with unowned AFYX MCP adoption, 
     }, null, 2),
     'utf8'
   );
-  // Pre-populate legacy Antigravity config
+  // Pre-populate legacy Antigravity config: one entry with an AFYX ownership record, one without
+  const unownedLegacy = { command: "node", args: ["/very/old/path/afyx-graph.js", "serve", "--mcp"] };
   writeFileSync(
     join(geminiHome, 'antigravity', 'mcp_config.json'),
     JSON.stringify({
       mcpServers: {
-        afyx_graph: { command: "node", args: ["/very/old/path/afyx-graph.js", "serve", "--mcp"] },
+        afyx_graph: unownedLegacy,
+        afyx_workflow: { command: "node", args: ["/very/old/path/afyx-host-bridge.mjs", "serve", "--mcp"] },
       },
     }, null, 2),
+    'utf8'
+  );
+  writeFileSync(
+    join(geminiHome, 'antigravity', 'mcp_config.json.afyx-ownership.json'),
+    JSON.stringify({ schemaVersion: 1, entries: { afyx_workflow: { provider: 'antigravity' } } }),
     'utf8'
   );
   // Pre-populate Claude config
@@ -338,11 +345,10 @@ test('Scenario B: Upgrade existing installation with unowned AFYX MCP adoption, 
   assert.ok(claudeDoc.mcpServers.unrelated_server, 'unrelated_server in claude config must be preserved');
   assert.ok(claudeDoc.mcpServers.afyx_graph, 'afyx_graph in claude config must be adopted and configured');
 
-  // Assert legacy antigravity duplicate was cleaned up
-  if (existsSync(join(geminiHome, 'antigravity', 'mcp_config.json'))) {
-    const legacyDoc = JSON.parse(readFileSync(join(geminiHome, 'antigravity', 'mcp_config.json'), 'utf8'));
-    assert.equal(legacyDoc.mcpServers?.afyx_graph, undefined, 'legacy duplicate must be removed');
-  }
+  // Only a legacy entry with an ownership record is cleaned up (since 1.3.4); one without it is left alone
+  const legacyDoc = JSON.parse(readFileSync(join(geminiHome, 'antigravity', 'mcp_config.json'), 'utf8'));
+  assert.equal(legacyDoc.mcpServers.afyx_workflow, undefined, 'owned legacy duplicate must be removed');
+  assert.deepEqual(legacyDoc.mcpServers.afyx_graph, unownedLegacy, 'legacy entry without ownership must be preserved');
 
   // Assert companions backfilled across all roots
   const companionRoots = [
