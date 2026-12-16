@@ -219,6 +219,25 @@ function deadProfileProcess(pid) {
   try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
 }
 
+/** Chromium helpers can outlive a crashed browser for a moment and write the profile
+ * back after it was deleted. Delete until it has stayed gone for `quietMs`. */
+export async function removeProfile(directory, quietMs, limitMs = 3000) {
+  const limit = Date.now() + limitMs;
+  let goneSince = null;
+  for (;;) {
+    const found = lstatSync(directory, { throwIfNoEntry: false });
+    if (found) {
+      if (found.isSymbolicLink()) throw new Error('BROWSER_PROFILE_OWNERSHIP_FAILED');
+      rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      goneSince = null;
+    }
+    goneSince ??= Date.now();
+    if (Date.now() - goneSince >= quietMs) return !existsSync(directory);
+    if (Date.now() >= limit) return false;
+    await delay(25);
+  }
+}
+
 export function collectStaleProfiles(root) {
   const entries = opendirSync(root);
   try {
@@ -1144,11 +1163,13 @@ export class AfyxBrowserSession {
     }
     diagnosticSessions.delete(this);
     const child = this.process;
+    let closedItself = false;
     // Let Chromium close its helper processes and flush the owned profile before
     // deleting it. The fallback only signals the child launched by this session.
     if (child && child.exitCode === null && child.signalCode === null && this.isAttached) {
       await Promise.race([this.send('Browser.close').catch(() => {}), this._processExited, delay(500)]);
       await Promise.race([this._processExited, delay(1500)]);
+      closedItself = child.exitCode === 0;
     }
     this.process = null;
     this.ws?.close(); this.ws = null; this.isAttached = false; this._rejectPending('BROWSER_SESSION_CLOSED');
@@ -1170,8 +1191,9 @@ export class AfyxBrowserSession {
     if (child && child.exitCode === null && child.signalCode === null) { this.process = child; throw new Error('BROWSER_PROCESS_STOP_FAILED'); }
     if (this.userDataDir) {
       const owned = this.userDataDir;
-      if (dirname(owned) !== realpathSync(tmpdir()) || !owned.includes('afyx-browser-session-') || lstatSync(owned).isSymbolicLink()) throw new Error('BROWSER_PROFILE_OWNERSHIP_FAILED');
-      rmSync(owned, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); this.userDataDir = null;
+      if (dirname(owned) !== realpathSync(tmpdir()) || !owned.includes('afyx-browser-session-') || lstatSync(owned, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('BROWSER_PROFILE_OWNERSHIP_FAILED');
+      if (!await removeProfile(owned, closedItself ? 0 : 300)) throw new Error('BROWSER_PROFILE_REMOVE_FAILED');
+      this.userDataDir = null;
     }
     this.pages.clear(); this.selectedPage = null;
     this._snapshotHistory = undefined;

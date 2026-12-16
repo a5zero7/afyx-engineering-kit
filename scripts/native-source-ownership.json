@@ -2827,8 +2827,8 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eb1618c0a78d11ff47d67364ac2226c7761cb1a1e98d9e3661f30ed0c99a223f",
-      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+      "reviewedSha256": "a884cd936fba1659916ef9ccdb444ca858496afc1a79a9576c22eac3c2e9c04c",
+      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash."
     },
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",

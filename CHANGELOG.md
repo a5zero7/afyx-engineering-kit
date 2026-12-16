@@ -20,6 +20,7 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - Saran Forge pada permintaan dampak lintas repositori tidak lagi hilang tanpa pesan.
 - Hasil `callers` dan `impact` dari Graph dikirim tanpa indentasi lewat `afyx_workflow`: 69 KB menjadi 45 KB untuk simbol dengan 41 pemanggil, dengan isi yang sama. Sebelumnya Claude Code memindahkan hasil sebesar itu ke berkas, sehingga model hanya melihat cuplikannya.
 - Instalasi global untuk Claude Code yang belum pernah dijalankan kini berhasil. Sebelumnya catatan awal yang ditulis Claude Code sendiri dianggap perubahan asing, sehingga instalasi dibatalkan. Nilai yang sudah ada dan server MCP lain tetap wajib tidak berubah.
+- Profil sementara browser yang ditulis ulang proses pembantu Chromium setelah crash kini ikut terhapus. Sebelumnya folder itu dapat tertinggal di direktori sementara meski dilaporkan sudah dihapus.
 - Catatan workflow `trace` benar-benar ditulis, dan `uninstall --all` menghapus receipt instalasi.
 - Payload `AfyxSetup.exe` menyertakan metadata versinya.
 

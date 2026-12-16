@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { AfyxBrowserSession, PipeTransport, findChromeBinary } from '../afyx-browser-devtools.mjs';
+import { AfyxBrowserSession, PipeTransport, findChromeBinary, removeProfile } from '../afyx-browser-devtools.mjs';
 import { createOptionalCapabilityHost } from '../afyx-optional-capabilities.mjs';
 
 test('BD-18 and BD-20: discovery is lazy and overriding host settings is refused', async () => {
@@ -44,6 +46,21 @@ test('BD-21 oracle: missing, failed or incomplete autonomous cleanup cannot pass
   const attempts = observeCleanupAttempts(fake);
   await fake._close();
   assert.deepEqual([fake.calls, attempts.length], [1, 1]);
+});
+
+test('BD-21: a profile written back by a surviving helper after a crash is removed, and never reported as removed while present', async t => {
+  const profile = mkdtempSync(join(realpathSync(tmpdir()), 'afyx-browser-session-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const session = new AfyxBrowserSession();
+  session.userDataDir = profile;
+  const helper = setTimeout(() => { mkdirSync(join(profile, 'Default'), { recursive: true }); writeFileSync(join(profile, 'Default', 'late'), 'x'); }, 80);
+  t.after(() => clearTimeout(helper));
+  assert.equal((await session.close()).profileRemoved, true);
+  await new Promise(done => setTimeout(done, 120));
+  assert.equal(existsSync(profile), false);
+
+  const busy = setInterval(() => mkdirSync(profile, { recursive: true }), 20);
+  try { assert.equal(await removeProfile(profile, 300, 600), false); } finally { clearInterval(busy); }
 });
 
 test('BD-19 and BD-21: unauthorized origin, bounded output, timeout and crash cleanup', { timeout: 60_000 }, async t => {
