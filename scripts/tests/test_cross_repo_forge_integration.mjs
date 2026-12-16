@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -122,4 +123,71 @@ test('uncommitted edits that are indexed stay usable; content the index has not 
   assert.equal(fresh(), true, 'back to the indexed content');
   rmSync(join(project, 'late.js'));
   assert.equal(fresh(), false, 'deleted file');
+});
+
+test('compact callers: counts, ambiguity, the 200 limit, and what its evidence can and cannot recover', { timeout: 120000 }, async (t) => {
+  const project = realpathSync.native(mkdtempSync(join(tmpdir(), 'afyx-compact-real-')));
+  t.after(() => rmSync(project, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
+  const installRoot = join(project, '.afyx-install');
+  const stateRoot = join(project, '.afyx-state');
+  const write = (file, text) => { const path = join(project, file); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+  const source = (path) => JSON.stringify(new URL(path, import.meta.url).href);
+  const environment = { ...process.env, AFYX_GRAPH_ALLOW_UNSAFE_NODE: '1', AFYX_GRAPH_NO_DAEMON: '1' };
+  const cli = fileURLToPath(new URL('../../afyx-graph/engine/dist/bin/afyx-graph.js', import.meta.url));
+  const graph = (...args) => execFileSync(process.execPath, [cli, ...args], { cwd: project, env: environment, encoding: 'utf8', maxBuffer: 1e8 });
+  const callers = (file, symbol, prefix, count) => Array.from({ length: count }, (_, i) => write(`src/${prefix}/${prefix}-module-number-${i}.js`,
+    `import { ${symbol} } from '../${file}';\nexport function ${prefix}CallerNumber${i}() { return ${symbol}(); }\n`));
+  write('.gitignore', '.afyx*/\n');
+  write('.afyx-install/package.json', '{"type":"module"}');
+  write('.afyx-install/graph/current/lib/dist/bin/afyx-graph.js', `import(${source('../../afyx-graph/engine/dist/bin/afyx-graph.js')})`);
+  for (const name of ['engine', 'errors']) write(`.afyx-install/context/current/dist/${name}.js`, `export * from ${source(`../../afyx-context/src/${name}.js`)}`);
+  write('src/few.js', 'export function few() { return 1; }\n'); callers('few.js', 'few', 'few', 25);
+  write('src/many.js', 'export function many() { return 1; }\n'); callers('many.js', 'many', 'many', 203);
+  write('src/one.js', 'export function twice() { return 1; }\n'); callers('one.js', 'twice', 'left', 2);
+  write('src/two.js', 'export function twice() { return 2; }\n'); callers('two.js', 'twice', 'right', 3);
+  graph('init', project);
+
+  const adapters = (compactGraphResults, env = environment) => createInstalledHostAdapters({ installRoot, projectRoot: project, stateRoot, environment: env, compactGraphResults });
+  const ask = async (symbol, compact) => { const result = await adapters(compact)['afyx-graph']({ taskType: 'callers', payload: { symbol } }); assert.equal(result.status, 'SUCCESS', result.reason); return result; };
+  const listed = (value) => value.definitions.map((item) => Object.values(item.callers).flat().length);
+  const sha = (text) => createHash('sha256').update(text).digest('hex');
+  const note = (result) => result.evidence.find((item) => item.kind === 'graph-compact-result');
+
+  const full = await ask('few', false), compact = await ask('few', true);
+  assert.deepEqual([JSON.parse(full.output).callers.length, JSON.parse(full.output).limit, JSON.parse(full.output).truncated], [20, 20, true], 'the public full contract');
+  assert.deepEqual([listed(JSON.parse(compact.output)), JSON.parse(compact.output).total], [[25], 25]);
+  assert.notEqual(sha(full.output), note(compact).fullSha256, 'detail full is another query, not the hashed original');
+  const rerun = () => sha(JSON.stringify(JSON.parse(graph('callers', 'few', '--path', project, ...note(compact).query.split(' ').slice(1)))));
+  assert.equal(note(compact).query, 'callers --json --limit 200');
+  assert.equal(rerun(), note(compact).fullSha256, 'the named query repeats it while the index is unchanged');
+  write('src/few/late.js', "import { few } from '../few.js';\nexport function late() { return few(); }\n");
+  graph('sync', project);
+  assert.notEqual(rerun(), note(compact).fullSha256, 'and no longer does once the index moved');
+
+  const twice = JSON.parse((await ask('twice', true)).output);
+  assert.equal(twice.ambiguous, true);
+  assert.deepEqual(Object.fromEntries(twice.definitions.map((item) => [item.definition.filePath, Object.values(item.callers).flat().length])), { 'src/one.js': 2, 'src/two.js': 3 });
+
+  const many = await ask('many', true), value = JSON.parse(many.output);
+  assert.deepEqual([listed(value), value.total, value.limit, value.truncated], [[200], 203, 200, true]);
+  assert.ok(Buffer.byteLength(many.output) > 20_000);
+
+  // Activation: nothing for a known edit, Graph alone for a bounded answer, Graph then Context for a large one.
+  const run = async (task, env = environment, off = []) => {
+    const componentStates = Object.fromEntries(['afyx-graph', 'afyx-context'].map((id) => [id, { installed: true, enabled: !off.includes(id), healthy: true, compatible: true, authorized: true, sourceIdentity: 'fixture', indexReady: true, indexFresh: true }]));
+    const result = await executeAfyxCapabilityRoute({ task, provider: 'codex', componentStates, adapters: adapters(true, env), environment: env, budgetLimits: { maxExecutionMs: 30_000 } });
+    return { result, ran: result.results.filter((item) => item.status === 'EXECUTED').map((item) => item.componentId) };
+  };
+  assert.deepEqual((await run({ taskType: 'string-replacement', exactKnownSource: true })).ran, []);
+  assert.deepEqual((await run({ taskType: 'callers', payload: { symbol: 'few' } })).ran, ['afyx-graph']);
+  const large = { taskType: 'callers', payload: { symbol: 'many' } };
+  assert.deepEqual((await run(large, { ...environment, AFYX_CONTEXT_OPT_IN: '0' })).ran, ['afyx-graph'], 'Context OFF leaves the Graph answer');
+  assert.deepEqual((await run(large, environment, ['afyx-graph'])).ran, [], 'Graph OFF runs nothing');
+  const composed = await run(large);
+  assert.deepEqual(composed.ran, ['afyx-graph', 'afyx-context']);
+  const reduced = composed.result.results.find((item) => item.componentId === 'afyx-context');
+  const { AfyxContextEngine } = await import(new URL('../../afyx-context/src/engine.js', import.meta.url).href);
+  const { stateRoot: stateDir, owner: ownerId, session: sessionId } = reduced.output.recovery;
+  const reference = reduced.output.items.find((item) => item.reference).reference;
+  assert.equal(new AfyxContextEngine({ stateDir, ownerId, sessionId }).retrieve(reference), many.output, 'Context stored the delivered compact result exactly');
 });

@@ -236,10 +236,26 @@ export function compactJsonText(stdout) {
   try { return JSON.stringify(JSON.parse(stdout)); } catch { return stdout; }
 }
 
+const COMPACT_GRAPH_OMISSIONS = 'node ids, edge columns, and the confidence and resolver of edges at 0.9 or more';
+/** What qualifies an edge: doubt, provenance, and every metadata or edge field not known to be redundant. */
+function edgeQualifiers({ source, target, kind, line, column, provenance, metadata, ...unknown }, targetName) {
+  const { confidence, resolvedBy, refName, ...facts } = metadata && typeof metadata === 'object' ? metadata : { ...(metadata ? { metadata } : {}) };
+  const certain = typeof confidence === 'number' && confidence >= 0.9;
+  return [
+    // Containment is structure, not an inferred relationship, so Graph records no confidence for it.
+    certain || (confidence === undefined && kind === 'contains') ? null : `confidence ${confidence ?? 'not recorded'}`,
+    certain || !resolvedBy ? null : `resolvedBy ${resolvedBy}`,
+    provenance,
+    ...Object.entries({ ...(refName === targetName ? {} : { refName }), ...facts, ...unknown })
+      .filter(([, value]) => value !== null && value !== undefined)
+      .map(([name, value]) => `${name} ${typeof value === 'string' ? value : JSON.stringify(value)}`),
+  ].filter(Boolean).join(', ');
+}
+
 /**
  * Compact form of `callers` and `impact` JSON. The CLI states every dependent twice and links
  * edges by 40-character ids. This groups dependents by file and names what each one uses, so
- * only node ids and edge columns are dropped. Anything it does not recognise is returned as is.
+ * only COMPACT_GRAPH_OMISSIONS are dropped. A shape it does not recognise is returned as is.
  */
 export function compactGraphResult(stdout) {
   let value;
@@ -263,8 +279,7 @@ export function compactGraphResult(stdout) {
       const target = byId.get(edge.target);
       if (!target || !byId.has(edge.source)) return null;
       const label = named.get(target.name) > 1 ? `${target.name} (${target.filePath}:${target.startLine})` : target.name;
-      const confidence = edge.metadata?.confidence;
-      const note = [typeof confidence === 'number' && confidence < 0.9 ? `confidence ${confidence}` : null, edge.provenance].filter(Boolean).join(', ');
+      const note = edgeQualifiers(edge, target.name);
       const text = `${edge.kind} ${label}${edge.line ? ` at line ${edge.line}` : ''}${note ? ` (${note})` : ''}`;
       uses.set(edge.source, [...(uses.get(edge.source) ?? []), text]);
     }
@@ -503,7 +518,9 @@ export function createInstalledHostAdapters({
           { kind: 'graph-tool', command: operation },
           { kind: 'graph-source-root', path: graphIndexRoot ?? resolvedProjectRoot },
           ...(stdout === fullText ? [] : [{ kind: 'graph-compact-result', fullBytes: Buffer.byteLength(fullText, 'utf8'),
-            fullSha256: createHash('sha256').update(fullText).digest('hex'), fullResult: 'repeat the request with detail "full"' }]),
+            fullSha256: createHash('sha256').update(fullText).digest('hex'),
+            // The full JSON is not kept. A repeated query is a new observation, and detail "full" lists fewer callers.
+            fullStored: false, query: [operation, ...runArgs.slice(runArgs.indexOf('--json'))].join(' '), omits: COMPACT_GRAPH_OMISSIONS }]),
           ...structuredEvidence,
         ],
         followUpRequests,

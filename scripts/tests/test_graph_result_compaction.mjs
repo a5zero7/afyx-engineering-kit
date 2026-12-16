@@ -92,6 +92,26 @@ test('the adapter compacts only when asked, and names the full result', async (t
   assert.equal(compact.output, compactGraphResult(full.output));
   const note = compact.evidence.find((item) => item.kind === 'graph-compact-result');
   assert.deepEqual([note.fullBytes, note.fullSha256], [Buffer.byteLength(full.output), full64]);
+  // Nothing was stored, so the result never promises that the original can be fetched again.
+  assert.equal(note.fullStored, false);
+  assert.equal(note.query, 'impact --json');
+  assert.match(note.omits, /node ids.*edge columns.*confidence/);
+  assert.equal('fullResult' in note, false);
+});
+
+test('compact edges keep dynamic-dispatch evidence, missing confidence, and fields nobody declared', () => {
+  const edges = [
+    edge(one, base, { provenance: 'heuristic', metadata: { synthesizedBy: 'event-emitter', event: 'paid', registeredAt: 'src/a.ts:4' } }),
+    edge(two, base, { metadata: { confidence: 0.6, resolvedBy: 'name-match', refName: 'cost' }, access: { policy: 'protected' } }),
+    edge(nested, two, { kind: 'contains', metadata: null }), edge(nested, base, { metadata: 'opaque' }),
+    edge(nested, one, { metadata: { confidence: 0.95, resolvedBy: 'import', refName: 'render', futureFlag: false } }),
+  ];
+  const value = impact(); value.definitions[0].edges = edges;
+  const files = JSON.parse(compactGraphResult(JSON.stringify(value))).definitions[0].affected;
+  assert.deepEqual(files['src/a.ts'][0].uses, ['calls price at line 5 (confidence not recorded, heuristic, synthesizedBy event-emitter, event paid, registeredAt src/a.ts:4)']);
+  assert.deepEqual(files['src/b.ts'][0].uses, ['calls price at line 5 (confidence 0.6, resolvedBy name-match, refName cost, access {"policy":"protected"})']);
+  assert.deepEqual(files['src/a.ts'][1].uses, ['contains render (src/b.ts:2) at line 5', 'calls price at line 5 (confidence not recorded, metadata opaque)',
+    'calls render (src/a.ts:2) at line 5 (futureFlag false)']);
 });
 
 test('the compact envelope delivers the compact Graph result as a value; full and other output stay text', () => {

@@ -491,7 +491,7 @@ export function serveHostMcpBridge(serverOptions = {}) {
                     detail: {
                       type: 'string',
                       enum: ['compact', 'full'],
-                      description: 'Prefer compact: only the components involved, without repeated data. full (the default) adds complete discovery, tool inventories and raw Graph JSON.',
+                      description: 'Prefer compact: only the components involved, nothing repeated, up to 200 callers. full (the default) adds discovery, tool inventories and raw Graph JSON, with 20 callers.',
                     },
                   },
                   required: ['task'],

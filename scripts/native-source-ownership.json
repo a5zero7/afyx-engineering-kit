@@ -2959,8 +2959,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1b0e1475c3d8595f462e1adadbac2efd95c4e1b54f8429a84f622e4f569b6062",
-      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
+      "reviewedSha256": "7e13b6e75a191e0bc7b81d771f1d919bc50d3db356844df3805fefdb538ab25e",
+      "evidence": "TP07: bukti hasil Graph ringkas dan metadata relasi."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
@@ -2971,8 +2971,8 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2868d7fcd084ef98ba9fdd5cdb734e05874e7fe6c6f45c6e1e98ed8a1cfaad77",
-      "evidence": "TP07: deskripsi kapabilitas opsional mengikuti kontrak MB18."
+      "reviewedSha256": "6bfefea8a0da30e5a3f4ef30032578ba220a1ac1048a2c698ee68444cb2170c3",
+      "evidence": "TP07: bukti hasil Graph ringkas dan metadata relasi."
     },
     {
       "path": "scripts/afyx-incremental-review.mjs",
