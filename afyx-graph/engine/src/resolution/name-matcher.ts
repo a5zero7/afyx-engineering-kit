@@ -688,6 +688,47 @@ function isBareJsCall(ref: UnresolvedRef, context: ResolutionContext): boolean {
   return !/[.\w$\]\)]\s*$/.test(line.slice(0, ref.column)) || /\b(?:return|await|yield|typeof|void|new|else|case|throw|in|of|instanceof)\s*$/.test(line.slice(0, ref.column));
 }
 
+/**
+ * How a Python call that carries only a name was written. The extractor drops
+ * the `self.` of `self.total()`, so the source at the call position is the
+ * only place that still tells it apart from a bare `total()`.
+ */
+function pythonCallForm(ref: UnresolvedRef, context: ResolutionContext): 'self' | 'bare' | null {
+  if (ref.language !== 'python' || ref.referenceKind !== 'calls' || ref.referenceName.includes('.')) return null;
+  const line = context.getFileLines?.(ref.filePath)?.[ref.line - 1]
+    ?? context.readFile(ref.filePath)?.split('\n')[ref.line - 1];
+  if (line === undefined || /[.\w]$/.test(line.slice(0, ref.column))) return null;
+  const at = line.slice(ref.column), prefix = /^self\s*\.\s*/.exec(at)?.[0] ?? '';
+  const rest = at.slice(prefix.length);
+  if (!rest.startsWith(ref.referenceName) || !/^\s*\(/.test(rest.slice(ref.referenceName.length))) return null;
+  return prefix ? 'self' : 'bare';
+}
+
+/**
+ * `self.total()` inside a class that defines `total` means that method, however
+ * many other classes or imports share the name. An inherited or assigned
+ * attribute returns null and keeps the name-based search.
+ */
+export function matchPythonOwnMethod(ref: UnresolvedRef, context: ResolutionContext): ResolvedRef | null {
+  if (pythonCallForm(ref, context) !== 'self') return null;
+  const nodes = context.getNodesInFile(ref.filePath);
+  let owner: Node | undefined;
+  for (const node of nodes) {
+    if (node.kind === 'class' && node.startLine <= ref.line && node.endLine >= ref.line &&
+        (!owner || node.startLine > owner.startLine)) owner = node;
+  }
+  if (!owner) return null;
+  const qualifiedName = `${owner.qualifiedName}::${ref.referenceName}`;
+  // A later definition in the same class body replaces an earlier one.
+  let target: Node | undefined;
+  for (const node of nodes) {
+    if (node.kind === 'method' && node.qualifiedName === qualifiedName &&
+        node.startLine >= owner.startLine && node.endLine <= owner.endLine &&
+        (!target || node.startLine > target.startLine)) target = node;
+  }
+  return target ? { original: ref, targetNodeId: target.id, confidence: 0.95, resolvedBy: 'exact-match' } : null;
+}
+
 /** Per-context memo: `file\0name` → "the file binds this name locally". */
 const LOCAL_BINDING_MEMO = new WeakMap<ResolutionContext, Map<string, boolean>>();
 
@@ -748,6 +789,29 @@ export function matchByExactName(
   ref: UnresolvedRef,
   context: ResolutionContext
 ): ResolvedRef | null {
+  const match = rankByExactName(ref, context, () => true);
+  if (!match || pythonCallForm(ref, context) !== 'bare') return match;
+  // A bare Python call cannot reach a method of another file. In its own file the node
+  // may be a function nested in a method, so that match stands.
+  const foreignMethod = (n: Node) => n.kind === 'method' && n.filePath !== ref.filePath;
+  const named = context.getNodesByName(ref.referenceName);
+  if (!named.some((n) => n.id === match.targetNodeId && foreignMethod(n))) return match;
+  // The runner-up is usually a namesake of a local variable (`f(x)`). It needs evidence
+  // of its own: the only file below the module that this file imports the name from.
+  const source = context.getImportMappings(ref.filePath, ref.language).find((m) => m.localName === ref.referenceName)?.source;
+  const modulePath = source?.replace(/^\.+/, '').replace(/\./g, '/');
+  if (!modulePath) return null;
+  const imported = named.filter((n) => n.kind !== 'import' && !foreignMethod(n) &&
+    (`/${n.filePath}`.includes(`/${modulePath}/`) || `/${n.filePath}`.endsWith(`/${modulePath}.py`)));
+  if (new Set(imported.map((n) => n.filePath)).size !== 1) return null;
+  return rankByExactName(ref, context, (n) => imported.includes(n));
+}
+
+function rankByExactName(
+  ref: UnresolvedRef,
+  context: ResolutionContext,
+  eligible: (node: Node) => boolean
+): ResolvedRef | null {
   // `import`-kind nodes are import STATEMENTS, not definitions, so a reference
   // resolving to a sibling file's `import` is a meaningless edge — the real
   // import→definition resolution is the import resolver's job (resolveViaImport),
@@ -763,7 +827,7 @@ export function matchByExactName(
     if (storeAction) return storeAction;
   }
   const candidates = applyLanguageGate(context.getNodesByName(ref.referenceName), ref)
-    .filter((n) => n.kind !== 'import')
+    .filter((n) => n.kind !== 'import' && eligible(n))
     // Nested locals are only reachable from inside their container (#1230).
     .filter((n) => isLexicallyReachable(n, ref, context))
     // Preserve import ranking; calls reject the winner without promoting another.
@@ -3307,6 +3371,8 @@ export function matchFuzzy(
     !(isBareJsCall(ref, context) &&
       (finalCandidates[0]!.kind === 'method' ||
         (finalCandidates[0]!.filePath !== ref.filePath && isLocallyBoundJsName(ref.referenceName, ref.filePath, context)))) &&
+    !(finalCandidates[0]!.kind === 'method' && finalCandidates[0]!.filePath !== ref.filePath &&
+      pythonCallForm(ref, context) === 'bare') &&
     isLexicallyReachable(finalCandidates[0]!, ref, context)
   ) {
     const isCrossLanguage = finalCandidates[0]!.language !== ref.language;

@@ -2006,8 +2006,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/index.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e5018f2bedd69fe015170187f405a878a1c32cb281343a63a621f6f92157abf5",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and reference resolution orchestration."
+      "reviewedSha256": "48a34e065a376736e428f16d907281b4d145e7e69ba7cd8cbc2685918d8fd856",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime"
     },
     {
       "path": "afyx-graph/engine/src/resolution/js-builtins.ts",
@@ -2031,8 +2031,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/name-matcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0dc6674ef1e39449786a9803c0499d88c7cb925a5e619f667c2ae9be9a623299",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "155462a02202e45e10bb84edae532702f15b2fa36ad6fcc83fb5959de12567fe",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime"
     },
     {
       "path": "afyx-graph/engine/src/resolution/next-router-synthesizer.ts",
