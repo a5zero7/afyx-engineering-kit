@@ -26,6 +26,7 @@ nothing here is a billed cost.**
 | Workflow results fit the frozen size limits | 2,500 and 5,500 bytes | Default `full` result without UI findings: 9,066 bytes | Accepted exception: `full` stays the default, and `compact` (2,106 bytes) is opt-in. A broad impact result is larger: about 51,500 bytes `full` and 12,200 bytes `compact` for 40 callers | NOT_MET |
 | Graph works while files have uncommitted changes | The previous 2.0.0 candidate, both installed | Edited and indexed: 40 of 40 callers; the previous candidate did not use Graph. Edited but not indexed: refused, with the command to run | Generated JavaScript project, no model called | MEASURED |
 | AFYX adds less fixed text to every session | The previous 2.0.0 candidate | Server instructions, tool list, and skill descriptions: 6,550 bytes against 7,951 with the default authorization | Bytes, not tokens. The managed `CLAUDE.md` text is not included | MEASURED |
+| Installed for one project, AFYX adds nothing to other projects | A global installation, `recommended`, Claude Code 2.1.346 | First request compared with no AFYX: 0 bytes and no server against 3,533 bytes and two servers | Bytes the host sends, read by a local stand-in for the model. Not tokens or cost | MEASURED |
 | AFYX adds input tokens to every request, even when unused | Native agent, first request, 24 runs per arm | Reported by the provider: 2,755 more tokens (range 2,750 to 2,757) for the earlier candidate; 2,638 for 1.8.0. Without Graph, 6 runs: 1,306 | Cached input included. Not measured again since the text above became shorter | MEASURED |
 | AFYX makes an agent more correct, faster, or cheaper | Native agent and released 1.8.0 | Correct: 24 of 24 in every arm. The candidate cost 8% more than the native agent and 4% less than 1.8.0; time about equal | Eight small tasks; see [Live comparison](#live-comparison) | NOT_MET |
 | It works in real Claude Code, Codex, and Antigravity sessions | Direct output of the same build | Same results in all six requests per host: simple edit, impact, cross-repository advice, UI review, OFF, and repeated log | One passing session per host on Windows | MEASURED |
@@ -37,6 +38,11 @@ projects on an earlier 2.0.0 candidate. Tool descriptions, compact Graph results
 the check for a current index have changed since, and were not repeated in a host.
 
 ## Live comparison
+
+**Limit found on 2026-12-17.** These runs used folders under the system temporary
+directory, where Claude Code does not load `CLAUDE.md`. The AFYX arms therefore ran
+without the managed text that a global installation adds there: about 1.2 KB more per
+session, and the only text that suggests AFYX outside the skills and servers.
 
 2026-12-16, Claude Code with `claude-sonnet-5-5` at medium effort, 87 runs. Three
 runs per cell, interleaved, with a fresh copy and session each time. Checks did not

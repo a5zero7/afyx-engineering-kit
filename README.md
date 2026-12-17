@@ -101,6 +101,8 @@ Then ask your agent something that crosses files, for example: *"Use Afyx Graph 
 
 **Turn a component off** without removing it: set `AFYX_GRAPH_OPT_IN=0`, `AFYX_CONTEXT_OPT_IN=0`, `AFYX_FORGE_OPT_IN=0`, `AFYX_CONTEXT_MEMORY=0`, or `AFYX_UI_ASSURANCE=0` for the host.
 
+**Keep other projects native:** on Claude Code, install with `--provider-scope workspace` so that AFYX loads only in the projects you choose. [How to switch](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLATION.md#use-afyx-only-in-the-projects-that-need-it)
+
 **Update:** `npx afyx-engineering-kit@<version> update`. There is no self-update over the network.
 
 **Roll back:** every replacement is backed up and restored automatically if it fails. To return to an older version, run that version's package with `update --allow-downgrade`.

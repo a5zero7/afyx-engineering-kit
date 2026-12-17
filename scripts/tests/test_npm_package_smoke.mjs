@@ -563,6 +563,48 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.equal(existsSync(join(f.workspace, '.claude', 'skills', 'afyx-efficient-coding', 'SKILL.md')), false);
   });
 
+  test('packaged Claude integration moves from every project to one project and back', () => {
+    const f = fixture(join(tempRoot, 'native-first'), tools, mockBinDir, true);
+    const claude = f.env.CLAUDE_CONFIG_DIR, globalSkills = join(claude, 'skills'), projectSkills = join(f.workspace, '.claude', 'skills');
+    const owned = root => (existsSync(root) ? readdirSync(root) : []).filter(name => name.startsWith('afyx-')).sort();
+    const companions = ['afyx-context', 'afyx-forge'], all = ['afyx-context', 'afyx-efficient-coding', 'afyx-forge'];
+    const runtimes = ['AFYX_CONTEXT_RUNTIME_ROOT', 'AFYX_FORGE_RUNTIME_ROOT', 'AFYX_GRAPH_RUNTIME_ROOT'].map(name => join(f.env[name], 'current'));
+    mkdirSync(join(globalSkills, 'mine'), { recursive: true });
+    writeFileSync(join(globalSkills, 'mine', 'SKILL.md'), 'my own skill');
+    writeFileSync(join(claude, 'CLAUDE.md'), '# My rules\n');
+    const selection = ['--preset', 'custom', ...['afyx-efficient-coding', 'afyx-graph', 'afyx-context', 'afyx-forge'].flatMap(id => ['--custom-component', id])];
+    const everywhere = ['--provider', 'claude', '--provider-scope', 'global'];
+    const here = ['--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', f.workspace];
+    const assertGlobal = present => {
+      assert.deepEqual(owned(globalSkills), present ? all : []);
+      const rules = readFileSync(join(claude, 'CLAUDE.md'), 'utf8');
+      assert.equal(rules.includes('AFYX:BEGIN'), present);
+      assert.ok(rules.startsWith('# My rules'));
+      assert.equal(readFileSync(join(globalSkills, 'mine', 'SKILL.md'), 'utf8'), 'my own skill');
+      for (const runtime of runtimes) assert.ok(existsSync(runtime), 'Runtime was removed: ' + runtime);
+    };
+
+    runLifecycle(f, 'install', [...everywhere, ...selection, ...installSafety]);
+    assertGlobal(true);
+    // Naming one component removes only that one; the companions belong to runtimes that stay registered here.
+    runLifecycle(f, 'uninstall', [...everywhere, '--component', 'afyx-efficient-coding', '--non-interactive']);
+    assert.deepEqual(owned(globalSkills), companions);
+    runLifecycle(f, 'uninstall', [...everywhere, '--remove-provider-configuration', '--dry-run']);
+    assert.deepEqual(owned(globalSkills), companions, 'A dry run removed a skill');
+    runLifecycle(f, 'uninstall', [...everywhere, '--remove-provider-configuration', '--non-interactive']);
+    assertGlobal(false);
+
+    runLifecycle(f, 'install', [...here, ...selection, ...installSafety]);
+    assertGlobal(false);
+    assert.deepEqual(owned(projectSkills), all);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(f.workspace, '.mcp.json'), 'utf8')).mcpServers).sort(), ['afyx_graph', 'afyx_workflow']);
+    runLifecycle(f, 'verify', [...here, ...selection]);
+    runLifecycle(f, 'uninstall', [...here, '--remove-provider-configuration', '--non-interactive']);
+    assert.deepEqual(owned(projectSkills), []);
+    runLifecycle(f, 'install', [...everywhere, ...selection, ...installSafety]);
+    assertGlobal(true);
+  });
+
   test('packaged CLI doctor runs diagnostic checks with isolated mock host', () => {
     const res = spawnSync(process.execPath, [
       cliPath,

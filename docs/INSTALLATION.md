@@ -229,6 +229,31 @@ to validate config file serialization, schema contracts, and isolation boundarie
 Actual live host acceptance has been verified for native Antigravity IDE and Codex CLI;
 Claude Code live host acceptance is evaluated separately.
 
+### Use AFYX only in the projects that need it
+
+With `--provider-scope global`, the command-line default, the host loads AFYX in every session: the skill descriptions, the MCP servers, and on Claude Code a short block in `CLAUDE.md`. A task that needs none of it still carries that text and starts the servers.
+
+On Claude Code you can keep every other project native:
+
+```bash
+# Only if AFYX is already installed globally. The runtimes and project indexes stay.
+npx afyx-engineering-kit uninstall --provider claude --provider-scope global --remove-provider-configuration
+
+# In each project that should have AFYX
+npx afyx-engineering-kit install --preset recommended --provider claude --provider-scope workspace --workspace-root .
+```
+
+To go back, run the same two commands with the scopes exchanged: remove `workspace` in the project, then install `global`. A global install started inside such a project is refused until the project entries are removed. With `workspace` scope AFYX writes nothing to `CLAUDE.md`.
+
+For one session on a global installation:
+
+| Host | Start the session with |
+|---|---|
+| Claude Code | `AFYX_GRAPH_OPT_IN=0` in the environment. Graph then shows no tools and no instructions; `claude --strict-mcp-config` skips every MCP server |
+| Codex CLI | `codex -c mcp_servers.afyx_graph.enabled=false -c mcp_servers.afyx_workflow.enabled=false` |
+
+AFYX registers MCP only globally for Codex and Antigravity, so the per-project form is not available there.
+
 ### Claude Desktop and team workspaces
 
 Select `--provider claude-desktop --provider-scope global` with a preset that includes Graph to register the Desktop MCP servers. AFYX resolves the configuration in `%APPDATA%` or the discovered MSIX package cache on Windows, `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or `~/.config` on Linux. It preserves foreign entries and backs up the configuration before an owned change. Restart Claude Desktop, then upload the generated skill ZIPs in **Settings → Skills**. The local Code tab can use the native Claude skill directory. CLI and IDE detection are separate from account authentication.
@@ -269,6 +294,9 @@ scope arguments. Remove provider configuration only when explicitly requested:
 ```bash
 ./uninstall.sh --remove-provider-configuration --provider antigravity --provider-scope global
 ```
+
+Removing a host's whole configuration also removes the Context and Forge skills
+AFYX placed there; the runtimes stay. With `--component`, only the named skills go.
 
 Removal requires a matching Afyx ownership marker. A matching but unowned entry
 is preserved and reported as blocked. Backups remain under `AFYX_BACKUP_ROOT` or

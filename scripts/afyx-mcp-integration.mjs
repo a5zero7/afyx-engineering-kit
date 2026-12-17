@@ -268,6 +268,8 @@ export async function probeMcp(node, entry, options = {}) {
     // state before provider configuration has even been consented.
     delete probeEnv.AFYX_GRAPH_STATE_DIR;
     delete probeEnv.NODE_COMPILE_CACHE;
+    // Turning Graph off for a session must not make a healthy runtime look broken to the installer.
+    delete probeEnv.AFYX_GRAPH_OPT_IN;
     const launchArgs = Array.isArray(options.args) ? options.args : [entry, 'serve', '--mcp'];
     const expectedTool = options.tool || 'afyx_graph_explore';
     const child = spawn(node, launchArgs, {

@@ -43,9 +43,9 @@ import * as path from 'path';
 import type * as net from 'net';
 import { spawn, StdioOptions } from 'child_process';
 import { resolveServerRoot, getAfyxGraphDir, getDatabasePath, usesExternalStateDir } from '../directory';
-import { StdioTransport } from './transport';
+import { ErrorCodes, StdioTransport } from './transport';
 import { MCPEngine } from './engine';
-import { MCPSession } from './session';
+import { MCPSession, PROTOCOL_VERSION, SERVER_INFO } from './session';
 import {
   AcquireResult,
   Daemon,
@@ -151,6 +151,11 @@ function isTruthyEnvFlag(raw: string | undefined): boolean {
 /** Whether `AFYX_GRAPH_NO_DAEMON` was set to a truthy value. */
 function daemonOptOutSet(): boolean {
   return isTruthyEnvFlag(process.env.AFYX_GRAPH_NO_DAEMON);
+}
+
+/** Whether the user turned the component off. Only `0` counts, as for every other AFYX component switch. */
+function switchedOff(): boolean {
+  return process.env.AFYX_GRAPH_OPT_IN?.trim() === '0';
 }
 
 /** Whether this process was spawned to BE the detached daemon. */
@@ -326,7 +331,8 @@ export class MCPServer {
   }
 
   /**
-   * Start the MCP server. Decision order:
+   * Start the MCP server. With `AFYX_GRAPH_OPT_IN=0` no index
+   * is opened and no daemon is started. Otherwise the decision order is:
    *   1. `AFYX_GRAPH_DAEMON_INTERNAL=1` → this process IS the detached daemon; listen.
    *   2. `AFYX_GRAPH_NO_DAEMON=1` → direct mode (the unchanged pre-#411 behavior).
    *   3. No `.afyx-graph/` reachable → direct mode (the daemon's lockfile and socket both live under it).
@@ -340,6 +346,9 @@ export class MCPServer {
     // re-interpret its own internal marker as an opt-out signal.
     if (daemonInternalSet()) {
       return this.startDaemonProcess();
+    }
+    if (switchedOff()) {
+      return this.startSwitchedOff();
     }
     if (daemonOptOutSet()) {
       return this.startDirect('AFYX_GRAPH_NO_DAEMON set');
@@ -401,6 +410,39 @@ export class MCPServer {
     this.engine?.stop();
     this.engine = null;
     process.exit(0);
+  }
+
+  /**
+   * Answer the handshake with no instructions and no tools. Exiting instead
+   * would make the host report a broken server, and keeping the tools listed
+   * would cost context in every session that asked for none.
+   */
+  private startSwitchedOff(): void {
+    const transport = new StdioTransport();
+    transport.start(async (message) => {
+      if (!('id' in message)) return;
+      switch (message.method) {
+        case 'initialize':
+          transport.sendResult(message.id, { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: SERVER_INFO });
+          break;
+        case 'ping':
+          transport.sendResult(message.id, {});
+          break;
+        case 'tools/list':
+          transport.sendResult(message.id, { tools: [] });
+          break;
+        case 'tools/call':
+          transport.sendError(message.id, ErrorCodes.InvalidRequest, 'Afyx Graph is turned off (AFYX_GRAPH_OPT_IN=0).');
+          break;
+        default:
+          transport.sendError(message.id, ErrorCodes.MethodNotFound, `Method not found: ${message.method}`);
+      }
+    });
+    treatStdinFailureAsShutdown(() => this.stop());
+    armStartupHandshakeTimeout(() => this.stop());
+    this.mode = 'direct';
+    this.installSignalHandlers();
+    this.installPpidWatchdog();
   }
 
   /** Single-process stdio MCP session — the pre-issue-#411 code path. */

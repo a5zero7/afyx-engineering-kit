@@ -1508,8 +1508,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "3ba8e8ffac5cbc53ed1f38b2cdd5f472cf88e5926caee7844ab8df6cabef810c",
-      "evidence": "AFYX public module barrel export surface; exposes stable interface without independent algorithmic logic."
+      "reviewedSha256": "6ee113d032e3d042e862768b826077e95e42c4dd25c5fce1cc5ffb951e33ece4",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga"
     },
     {
       "path": "afyx-graph/engine/src/mcp/inventory-tool.ts",
@@ -3031,8 +3031,8 @@
     {
       "path": "scripts/afyx-mcp-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ec9b0f1c3492cd1cf10c3f0820056442c72cff6cfa141436c02c1005dfa89771",
-      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts."
+      "reviewedSha256": "1c739d6b0510b90a9ce0fefee7f9cbbc51b9221dcd0f9feba31d3e68835563f9",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga"
     },
     {
       "path": "scripts/afyx-midnight-circuit.mjs",
@@ -3410,15 +3410,15 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3d1ac46cbb70cb29be4050f3f9fc70614555826967787d58132abf9f3b7708ea",
-      "evidence": "TP06: uninstall penuh menghapus receipt milik AFYX dan cadangan terverifikasi skill pendamping Context dan Forge; sisa yang tidak terverifikasi dilaporkan apa adanya.",
+      "reviewedSha256": "1c2ddefd09d102a6f9c9589e1aa87180e713d6348fa1d43400dfef94f05986e2",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga",
       "sha256": "3c211bce99fc4292c161dd68f63a0aa5267e75d8a502bfa053ce7318ed091b52"
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b69ed9155df6faca0226bdba74b23900bc43c507aef86fd0272f511206abcbba",
-      "evidence": "TP06: uninstall penuh menghapus receipt milik AFYX dan cadangan terverifikasi skill pendamping Context dan Forge; sisa yang tidak terverifikasi dilaporkan apa adanya.",
+      "reviewedSha256": "ee0d9127b99d13a118b49b54f6e94e2cb72561627744b2912af16a99f8837178",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {

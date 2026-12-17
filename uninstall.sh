@@ -260,9 +260,12 @@ if [[ -e "$graph_root" ]]; then
     if "$dry_run"; then printf '+ scripts/install-afyx-graph.sh --uninstall\n'; else bash "$root/scripts/install-afyx-graph.sh" --uninstall; fi
   else printf 'Afyx Graph: kept\n'; fi
 fi
-if "$remove_afyx_context"; then
-  # Separate provider companion is removed only under the explicit Context
-  # uninstall operation and only after existing Afyx ownership is verified.
+# Removing a host's whole configuration also removes the Context and Forge companion skills there.
+# The host would otherwise keep loading their descriptions in every session; the runtimes stay.
+remove_companions=false
+if "$remove_provider_configuration" && (("${#selected_components[@]}" == 0)); then remove_companions=true; fi
+if "$remove_afyx_context" || "$remove_companions"; then
+  # A companion is removed only after existing Afyx ownership is verified.
   for context_skill_root in "$skills_root" ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
     context_skill_target="$context_skill_root/afyx-context"
     if "$dry_run"; then
@@ -276,10 +279,12 @@ if "$remove_afyx_context"; then
       (skills_root="$context_skill_root"; afyx_remove_skill afyx-context "$context_skill_target" afyx)
     fi
   done
+fi
+if "$remove_afyx_context"; then
   if "$dry_run"; then bash "$root/scripts/install-afyx-context.sh" --runtime-root "$context_root" --validate-only
   else bash "$root/scripts/install-afyx-context.sh" --runtime-root "$context_root" --uninstall; fi
 elif [[ -e "$context_root" ]]; then printf 'Afyx Context Engine: kept\n'; fi
-if "$remove_afyx_forge"; then
+if "$remove_afyx_forge" || "$remove_companions"; then
   for forge_skill_root in "$skills_root" ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
     forge_skill_target="$forge_skill_root/afyx-forge"
     if "$dry_run"; then
@@ -293,6 +298,8 @@ if "$remove_afyx_forge"; then
       (skills_root="$forge_skill_root"; afyx_remove_skill afyx-forge "$forge_skill_target" afyx)
     fi
   done
+fi
+if "$remove_afyx_forge"; then
   if "$dry_run"; then bash "$root/scripts/install-afyx-forge.sh" --runtime-root "$forge_root" --validate-only
   else bash "$root/scripts/install-afyx-forge.sh" --runtime-root "$forge_root" --uninstall; fi
 elif [[ -e "$forge_root" ]]; then printf 'Afyx Forge Core: kept\n'; fi
@@ -305,8 +312,8 @@ if "$purge_backups" || "$prune_backups"; then
     afyx_purge_skill_backups "$component_id" "$dry_run" "$backup_keep"
   done
   # Context and Forge companions are runtime components, so the loop above skips them.
-  if "$remove_afyx_context"; then afyx_purge_skill_backups afyx-context "$dry_run" "$backup_keep"; fi
-  if "$remove_afyx_forge"; then afyx_purge_skill_backups afyx-forge "$dry_run" "$backup_keep"; fi
+  if "$remove_afyx_context" || "$remove_companions"; then afyx_purge_skill_backups afyx-context "$dry_run" "$backup_keep"; fi
+  if "$remove_afyx_forge" || "$remove_companions"; then afyx_purge_skill_backups afyx-forge "$dry_run" "$backup_keep"; fi
   command -v node >/dev/null 2>&1 || { printf 'Node.js required to verify provider backup ownership.\n' >&2; exit 2; }
   provider_backup_args=(prune-owned "$provider_list" "$backup_keep")
   "$dry_run" && provider_backup_args+=(--dry-run)
