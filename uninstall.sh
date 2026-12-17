@@ -226,23 +226,38 @@ if "$remove_provider_configuration"; then
           exit 1
         fi
       }
-      if [[ ",$effective_provider_list," == *,claude-desktop,* ]]; then
-        desktop_install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
-        desktop_bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$desktop_install_root/host-bridge}"
-        desktop_wf_json="$(node "$root/scripts/afyx-provider-integration.mjs" --providers claude-desktop --scope global --workspace-root "$workspace_root" --node "$(command -v node)" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --uninstall --apply)" || {
-          rc=$?
+      # Remove workflow registrations using the same supported scopes as install.
+      workflow_providers=()
+      workflow_count=0
+      for workflow_provider in "${effective_providers[@]}"; do
+        if [[ "$workflow_provider" == claude || "$provider_scope" == global || "$workflow_provider" == antigravity ]]; then
+          workflow_providers+=("$workflow_provider")
+          workflow_count=$((workflow_count + 1))
+        fi
+      done
+      install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+      bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$install_root/host-bridge}"
+      if ((workflow_count > 0)); then
+        workflow_list="$(IFS=','; printf '%s' "${workflow_providers[*]}")"
+        workflow_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$(command -v node)" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize afyx-graph,afyx-context --uninstall --apply)
+        command -v codex >/dev/null 2>&1 && workflow_args+=(--codex "$(command -v codex)")
+        if command -v claude >/dev/null 2>&1; then workflow_args+=(--claude "$(command -v claude)")
+        elif [[ "${provider_args[*]}" == *--claude-extension* ]]; then workflow_args+=(--claude-extension); fi
+        [[ -n "$claude_config_dir" ]] && workflow_args+=(--claude-config-dir "$claude_config_dir")
+        workflow_json="$(node "${workflow_args[@]}")" || {
           if "$uninstall_all"; then
             provider_removal_blocked=true
-            wf_detail="$(printf '%s' "$desktop_wf_json" | node -e "const fs=require('fs');const s=fs.readFileSync(0,'utf8').trim();try{const d=JSON.parse(s);const list=Array.isArray(d.providers)?d.providers:[d];console.log(list.map(p=>[p.provider,p.status,p.reason||p.detail].filter(Boolean).join(':')).join('; ')||s);}catch{console.log(s);}" 2>/dev/null || true)"
-            blocked_provider_details="${blocked_provider_details:+$blocked_provider_details; }${wf_detail:-claude-desktop workflow blocked}"
-            printf 'PARTIAL: Claude Desktop workflow removal blocked (%s); continuing core runtime cleanup.\n' "${wf_detail:-see stderr}" >&2
+            blocked_provider_details="${blocked_provider_details:+$blocked_provider_details; }${workflow_json:-workflow removal blocked}"
+            printf 'PARTIAL: workflow removal blocked; keeping the host bridge. %s\n' "$workflow_json" >&2
           else
-            exit "$rc"
+            printf 'Workflow removal failed: %s\n' "$workflow_json" >&2
+            exit 1
           fi
         }
-        if "$uninstall_all"; then
-          node "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$desktop_bridge_root" --uninstall || exit $?
-        fi
+      fi
+      # Other providers can still reference the bridge on a scoped uninstall.
+      if "$uninstall_all" && ! "$provider_explicit" && ! "$provider_removal_blocked" && ! "$codex_removal_blocked"; then
+        node "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$bridge_root" --uninstall || exit $?
       fi
     fi
   fi

@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+
+test('POSIX installer and uninstaller wire the workflow only to supported scopes', {
+  skip: process.platform === 'win32',
+  timeout: 60_000,
+}, (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'afyx-posix-workflow-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const home = join(temp, 'home');
+  const bin = join(temp, 'bin');
+  const graph = join(temp, 'graph');
+  const entryDir = join(graph, 'current', 'lib', 'dist', 'bin');
+  const log = join(temp, 'calls');
+  for (const dir of [home, bin, entryDir]) mkdirSync(dir, { recursive: true });
+  writeFileSync(join(entryDir, 'afyx-graph.js'), 'export {};\n');
+  // Exercise the real bridge lifecycle while recording provider calls without
+  // invoking real host CLIs or changing a user's configuration.
+  const shim = join(bin, 'node');
+  writeFileSync(shim, `#!/usr/bin/env bash
+if [[ "$1" == */afyx-provider-integration.mjs ]]; then
+  printf '%s\\n' "$*" >> "$AFYX_TEST_LOG"
+  if [[ "\${AFYX_TEST_FAIL_WORKFLOW:-}" == 1 && "$*" == *"--mode workflow"* ]]; then
+    printf '{"status":"BLOCKED"}\\n'
+    exit 2
+  fi
+  printf '{"status":"READY","providers":[]}\\n'
+else
+  exec "$AFYX_TEST_NODE" "$@"
+fi
+`);
+  chmodSync(shim, 0o755);
+  for (const name of ['claude', 'codex', 'agy', 'antigravity']) {
+    const path = join(bin, name);
+    writeFileSync(path, '#!/bin/sh\necho "1.0.0"\n');
+    chmodSync(path, 0o755);
+  }
+  const env = {
+    ...process.env, HOME: home, USERPROFILE: home, CI: '1',
+    PATH: `${bin}:${process.env.PATH}`, CODEX_HOME: join(home, '.codex'),
+    CODEX_SKILLS_ROOT: join(home, '.agents', 'skills'),
+    CLAUDE_CONFIG_DIR: join(home, '.claude'), AFYX_GEMINI_HOME: join(home, '.gemini'),
+    AFYX_INSTALL_ROOT: join(home, '.afyx'), AFYX_GRAPH_RUNTIME_ROOT: graph,
+    AFYX_CONTEXT_RUNTIME_ROOT: join(home, '.afyx', 'context'),
+    AFYX_FORGE_RUNTIME_ROOT: join(home, '.afyx', 'forge'),
+    AFYX_BACKUP_ROOT: join(temp, 'backups'),
+    AFYX_TEST_NODE: process.execPath, AFYX_TEST_LOG: log,
+  };
+  delete env.AFYX_HOST_BRIDGE_RUNTIME_ROOT;
+  const run = (script, args, overrides = {}, expectedStatus = 0) => {
+    const result = spawnSync('bash', [join(root, script), ...args], {
+      cwd: root, env: { ...env, ...overrides }, encoding: 'utf8', timeout: 40_000,
+    });
+    assert.equal(result.status, expectedStatus, `${script}: ${result.error || ''}\n${result.stdout}\n${result.stderr}`);
+  };
+  const calls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+  const install = ['--component', 'afyx-graph=skip', '--provider', 'claude',
+    '--provider-scope', 'workspace', '--workspace-root', join(temp, 'project')];
+  run('install.sh', install);
+  const workflow = calls().find(line => line.includes('--mode workflow'));
+  assert.ok(workflow?.includes('--providers claude --scope workspace'));
+  assert.ok(workflow.includes('--server afyx_workflow'));
+  assert.ok(existsSync(join(home, '.afyx', 'host-bridge', 'current', 'afyx-host-bridge.mjs')));
+
+  writeFileSync(log, '');
+  run('uninstall.sh', ['--remove-provider-configuration', '--non-interactive',
+    '--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', join(temp, 'project')]);
+  assert.ok(calls().some(line => line.includes('--mode workflow') && line.includes('--uninstall')));
+  assert.ok(existsSync(join(home, '.afyx', 'host-bridge')), 'scoped removal must keep shared bridge');
+
+  writeFileSync(log, '');
+  run('install.sh', ['--component', 'afyx-graph=skip', '--provider', 'codex,antigravity,claude',
+    '--provider-scope', 'global']);
+  assert.ok(calls().some(line => line.includes('--providers claude,codex,antigravity --scope global') && line.includes('--mode workflow')));
+  writeFileSync(log, '');
+  run('install.sh', [...install, '--skip-graph-mcp']);
+  assert.ok(!calls().some(line => line.includes('--mode workflow')), 'explicit MCP skip must be respected');
+  run('uninstall.sh', ['--remove-provider-configuration', '--non-interactive',
+    '--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', join(temp, 'project')],
+    { AFYX_TEST_FAIL_WORKFLOW: '1' }, 1);
+  assert.ok(existsSync(join(home, '.afyx', 'host-bridge')), 'failed removal must retain the bridge');
+});

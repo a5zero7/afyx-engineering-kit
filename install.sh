@@ -769,11 +769,46 @@ if ! "$skip_graph_mcp" && ! "$skip_provider_configuration" && [[ ",$provider_lis
   fi
 fi
 
-if ! "$skip_provider_configuration" && ! "$skip_graph_mcp" && [[ ",$provider_list," == *,claude-desktop,* && -f "$graph_root/current/lib/dist/bin/afyx-graph.js" ]]; then
-  if ! "$dry_run"; then
-    node "$PACKAGE_ROOT/scripts/afyx-host-bridge-lifecycle.mjs" --install --source-root "$PACKAGE_ROOT/scripts" --runtime-root "$desktop_bridge_root" || exit $?
-    node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --apply || exit $?
-    node "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$desktop_bridge_root/current/afyx-host-bridge.mjs" --install-root "$desktop_install_root" --server afyx_workflow --mode workflow --apply || exit $?
+if ! "$skip_provider_configuration" && ! "$skip_graph_mcp"; then
+  # Codex and Antigravity currently support native global MCP configuration.
+  workflow_providers=()
+  workflow_count=0
+  if [[ ",$provider_list," == *,claude,* ]]; then workflow_providers+=(claude); workflow_count=1; fi
+  if [[ "$provider_scope" == global ]]; then
+    for workflow_provider in codex antigravity claude-desktop; do
+      if [[ ",$provider_list," == *,"$workflow_provider",* ]]; then
+        workflow_providers+=("$workflow_provider")
+        workflow_count=$((workflow_count + 1))
+      fi
+    done
+  fi
+  if ((workflow_count > 0)); then
+    if "$dry_run"; then
+      printf 'Dry-run: would install host bridge and configure workflow MCP for %s.\n' "${workflow_providers[*]}"
+    else
+      node_cmd="$(command -v node || command -v node.exe || true)"
+      [[ -n "$node_cmd" ]] || { printf 'Node.js is required for workflow MCP configuration.\n' >&2; exit 1; }
+      install_root="${AFYX_INSTALL_ROOT:-$HOME/.afyx}"
+      bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$install_root/host-bridge}"
+      source_revision="$(cat "$PACKAGE_ROOT/.afyx-source-revision" 2>/dev/null || true)"
+      if [[ -e "$PACKAGE_ROOT/.git" ]]; then
+        source_revision="$(git -C "$PACKAGE_ROOT" rev-parse HEAD)"
+      fi
+      [[ "$source_revision" =~ ^[0-9a-f]{40}$ ]] || source_revision=UNKNOWN
+      if [[ ",$provider_list," == *,claude-desktop,* && -f "$graph_root/current/lib/dist/bin/afyx-graph.js" ]]; then
+        "$node_cmd" "$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" "${desktop_args[@]}" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --apply || exit $?
+      fi
+      "$node_cmd" "$PACKAGE_ROOT/scripts/afyx-host-bridge-lifecycle.mjs" --install --source-root "$PACKAGE_ROOT/scripts" --runtime-root "$bridge_root" --source-revision "$source_revision" || exit $?
+      workflow_list="$(IFS=','; printf '%s' "${workflow_providers[*]}")"
+      workflow_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize afyx-graph,afyx-context)
+      command -v codex >/dev/null 2>&1 && workflow_args+=(--codex "$(command -v codex)")
+      if command -v claude >/dev/null 2>&1; then workflow_args+=(--claude "$(command -v claude)")
+      elif "$claude_vscode_detected"; then workflow_args+=(--claude-extension); fi
+      [[ -n "$claude_config_dir" ]] && workflow_args+=(--claude-config-dir "$claude_config_dir")
+      if "$portable_workspace" && [[ "$provider_scope" == workspace ]]; then workflow_args+=(--portable-workspace); fi
+      workflow_json="$("$node_cmd" "${workflow_args[@]}" --apply)" || { printf 'Workflow MCP configuration failed: %s\n' "$workflow_json" >&2; exit 1; }
+      printf 'Workflow MCP: %s\n' "$workflow_json"
+    fi
   fi
 fi
 context_result=skipped
