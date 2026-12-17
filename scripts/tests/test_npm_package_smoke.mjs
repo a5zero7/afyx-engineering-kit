@@ -579,7 +579,7 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
       assert.deepEqual(owned(globalSkills), present ? all : []);
       const rules = readFileSync(join(claude, 'CLAUDE.md'), 'utf8');
       assert.equal(rules.includes('AFYX:BEGIN'), present);
-      assert.ok(rules.startsWith('# My rules'));
+      if (present) assert.ok(rules.includes('# My rules')); else assert.equal(rules, '# My rules\n');
       assert.equal(readFileSync(join(globalSkills, 'mine', 'SKILL.md'), 'utf8'), 'my own skill');
       for (const runtime of runtimes) assert.ok(existsSync(runtime), 'Runtime was removed: ' + runtime);
     };
