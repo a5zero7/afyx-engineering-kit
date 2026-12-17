@@ -597,7 +597,9 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     runLifecycle(f, 'install', [...here, ...selection, ...installSafety]);
     assertGlobal(false);
     assert.deepEqual(owned(projectSkills), all);
-    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(f.workspace, '.mcp.json'), 'utf8')).mcpServers).sort(), ['afyx_graph', 'afyx_workflow']);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(f.workspace, '.mcp.json'), 'utf8')).mcpServers).sort(),
+      // The Bash installer registers only Graph for Claude Code.
+      windows ? ['afyx_graph', 'afyx_workflow'] : ['afyx_graph']);
     runLifecycle(f, 'verify', [...here, ...selection]);
     runLifecycle(f, 'uninstall', [...here, '--remove-provider-configuration', '--non-interactive']);
     assert.deepEqual(owned(projectSkills), []);
