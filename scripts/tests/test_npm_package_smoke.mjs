@@ -554,6 +554,8 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.deepEqual(installed.foreign, foreign);
     assert.equal(installed.afyx_graph.command, 'node');
     assert.ok(installed.afyx_graph.args[0].startsWith('${AFYX_GRAPH_RUNTIME_ROOT}/'));
+    assert.ok(installed.afyx_workflow.args[0].startsWith('${AFYX_HOST_BRIDGE_RUNTIME_ROOT}/'));
+    assert.equal(installed.afyx_workflow.args[installed.afyx_workflow.args.indexOf('--project-root') + 1], '.');
     assert.ok(existsSync(join(f.workspace, '.claude', 'skills', 'afyx-efficient-coding', 'SKILL.md')));
     const claimFile = join(f.workspace, '.claude', '.afyx-provider-ownership.json');
     assert.equal(JSON.parse(readFileSync(claimFile, 'utf8')).entries.afyx_graph.configPath, '.mcp.json');
@@ -598,8 +600,7 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assertGlobal(false);
     assert.deepEqual(owned(projectSkills), all);
     assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(f.workspace, '.mcp.json'), 'utf8')).mcpServers).sort(),
-      // The Bash installer registers only Graph for Claude Code.
-      windows ? ['afyx_graph', 'afyx_workflow'] : ['afyx_graph']);
+      ['afyx_graph', 'afyx_workflow']);
     runLifecycle(f, 'verify', [...here, ...selection]);
     runLifecycle(f, 'uninstall', [...here, '--remove-provider-configuration', '--non-interactive']);
     assert.deepEqual(owned(projectSkills), []);
