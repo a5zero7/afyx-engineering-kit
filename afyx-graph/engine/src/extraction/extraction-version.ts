@@ -36,4 +36,5 @@
 // v32: add qualified polyglot schema dispatch and bounded reflection edges.
 // v33: Python `async def`, wrapped signatures and column-zero comments no longer cut a function
 // short. Older indexes miss or misattribute the calls inside those functions until rebuilt.
-export const EXTRACTION_VERSION = 33;
+// v34: resolve direct calls on unambiguous local Python class constructions.
+export const EXTRACTION_VERSION = 34;

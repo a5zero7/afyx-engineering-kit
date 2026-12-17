@@ -715,8 +715,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eeea51497b8da81f9d791359a261659c9b732da8a3294564dd5bc0f669d6b603",
-      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
+      "reviewedSha256": "0241568edfa9931fa73dd9fa81cb9030d73f13b95989f8f76c64f90c4f73b383",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Versi 34 untuk resolusi konstruktor Python lokal."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extractor-registry.ts",
@@ -2006,8 +2006,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/index.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "48a34e065a376736e428f16d907281b4d145e7e69ba7cd8cbc2685918d8fd856",
-      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime"
+      "reviewedSha256": "8d68b585b4bd7538fbe0c12932a54888f45ad819a049ee407cf134fac091657f",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi konstruktor Python lokal sebelum fallback."
     },
     {
       "path": "afyx-graph/engine/src/resolution/js-builtins.ts",
@@ -2031,8 +2031,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/name-matcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "155462a02202e45e10bb84edae532702f15b2fa36ad6fcc83fb5959de12567fe",
-      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime"
+      "reviewedSha256": "facc29e5abe68a54596199ab0fdca9e560cf6063a7beb875255703b5f4690421",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi metode pada konstruksi kelas Python lokal yang tidak ambigu, dengan batasan binding."
     },
     {
       "path": "afyx-graph/engine/src/resolution/next-router-synthesizer.ts",
@@ -2806,8 +2806,8 @@
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "351895a8319cecf31258c6cbe05b72f7a7a81603492e164a6a58df8335027304",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
+      "reviewedSha256": "591bb4c62bfdfc0a59a8c343d0713fc0880510990ae9f9a1add3800005983f00",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. Registrasi workflow MCP POSIX melalui adapter dan host bridge.",
       "sha256": "313cc4e5343ab57c8660c82566ae3ff5b4c7bb05622c2b6c50b6c9bba7a44f25"
     },
     {
@@ -3417,8 +3417,8 @@
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ee0d9127b99d13a118b49b54f6e94e2cb72561627744b2912af16a99f8837178",
-      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga",
+      "reviewedSha256": "6e43b292a325726f2510a1ca85b01ad3356f586eb9d0f6516476d6cd1b640b02",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga Pencopotan workflow POSIX menjaga runtime bersama saat gagal atau scope terbatas.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {

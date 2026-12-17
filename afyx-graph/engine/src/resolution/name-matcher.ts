@@ -729,6 +729,37 @@ export function matchPythonOwnMethod(ref: UnresolvedRef, context: ResolutionCont
   return target ? { original: ref, targetNodeId: target.id, confidence: 0.95, resolvedBy: 'exact-match' } : null;
 }
 
+/**
+ * Resolve a direct Python construction such as Order().save() when the
+ * constructor is an unambiguous, plain class in this file. Dynamic bindings,
+ * decorators and inheritance are left to the existing resolver.
+ */
+export function matchPythonConstructedMethod(ref: UnresolvedRef, context: ResolutionContext): ResolvedRef | null {
+  if (ref.language !== 'python' || ref.referenceKind !== 'calls') return null;
+  const call = /^([A-Za-z_]\w*)\(\)\.([A-Za-z_]\w*)$/.exec(ref.referenceName);
+  if (!call) return null;
+  const [, className, methodName] = call;
+  const nodes = context.getNodesInFile(ref.filePath);
+  const classes = nodes.filter(node => node.kind === 'class' && node.qualifiedName === className);
+  if (classes.length !== 1) return null;
+  const owner = classes[0]!;
+  const source = context.readFile(ref.filePath);
+  if (!source) return null;
+  const lines = source.split('\n');
+  // Restrict inference to undecorated, non-inheriting classes. A name bound
+  // elsewhere may refer to something other than this class at the call site.
+  const declaration = new RegExp('^\\s*class\\s+' + className + '\\s*:\\s*(?:#.*)?$');
+  if (!declaration.test(lines[owner.startLine - 1] ?? '') ||
+      (owner.startLine > 1 && (lines[owner.startLine - 2] ?? '').trim() !== '')) return null;
+  const binding = new RegExp('\\b' + className + '\\s*(?:=(?!=)|:=)|\\b(?:def|lambda)\\b[^:]*\\b' + className + '\\b|^\\s*(?:from|import)\\s+[^\\n]*\\b' + className + '\\b|\\b(?:as|for|global|nonlocal)\\s+' + className + '\\b|^\\s*' + className + '\\s*:', 'm');
+  if (binding.test(source) || nodes.some(node => node.qualifiedName === className + '::__new__')) return null;
+  const methods = nodes.filter(node => node.kind === 'method' &&
+    node.qualifiedName === className + '::' + methodName &&
+    node.startLine >= owner.startLine && node.endLine <= owner.endLine);
+  if (methods.length !== 1) return null;
+  return { original: ref, targetNodeId: methods[0]!.id, confidence: 0.95, resolvedBy: 'exact-match' };
+}
+
 /** Per-context memo: `file\0name` → "the file binds this name locally". */
 const LOCAL_BINDING_MEMO = new WeakMap<ResolutionContext, Map<string, boolean>>();
 
