@@ -257,6 +257,7 @@ function classifyNativeRegion(source: string, language: Language, offset: number
   const key = nativeLanguageKey(language);
   const scan = key === 'cobol' ? scanCobolSource(source) : scanSource(source, {
     hashComments: key === 'python' || key === 'ruby' || key === 'r' || key === 'nix' || key === 'terraform',
+    pythonSyntax: key === 'python',
     rustSyntax: key === 'rust',
     tripleQuotedStrings: key === 'kotlin' || key === 'scala',
     backtickIdentifiers: key === 'kotlin',

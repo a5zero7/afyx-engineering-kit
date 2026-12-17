@@ -34,4 +34,6 @@
 // v31: link indexed GraphQL and Protobuf declarations to static server
 // bindings and index inline gRPC handler implementations.
 // v32: add qualified polyglot schema dispatch and bounded reflection edges.
-export const EXTRACTION_VERSION = 32;
+// v33: Python `async def`, wrapped signatures and column-zero comments no longer cut a function
+// short. Older indexes miss or misattribute the calls inside those functions until rebuilt.
+export const EXTRACTION_VERSION = 33;

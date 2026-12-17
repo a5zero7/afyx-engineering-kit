@@ -1021,12 +1021,13 @@ function extractPythonImports(content: string): ImportMapping[] {
   const mappings: ImportMapping[] = [];
 
   // from X import Y
-  const fromImportRegex = /from\s+([\w.]+)\s+import\s+([^#\n]+)/g;
+  // The name list may be parenthesized over several lines, with comments, or continued by `\`.
+  const fromImportRegex = /from\s+([\w.]+)\s+import\s+(\((?:[^()#]|#[^\n]*)*\)|(?:[^#\n\\]|\\\r?\n)+)/g;
   let match;
 
   while ((match = fromImportRegex.exec(content)) !== null) {
     const [, source, imports] = match;
-    const names = imports!.split(',').map((s) => s.trim());
+    const names = imports!.replace(/#[^\n]*|[()\\]/g, '').split(',').map((s) => s.trim());
 
     for (const name of names) {
       const aliasMatch = name.match(/(\w+)\s+as\s+(\w+)/);
@@ -1051,7 +1052,7 @@ function extractPythonImports(content: string): ImportMapping[] {
   }
 
   // import X
-  const importRegex = /^import\s+([\w.]+)(?:\s+as\s+(\w+))?/gm;
+  const importRegex = /^[ \t]*import\s+([\w.]+)(?:\s+as\s+(\w+))?/gm;
   while ((match = importRegex.exec(content)) !== null) {
     const [, source, alias] = match;
     const localName = alias || source!.split('.').pop()!;
@@ -1819,6 +1820,19 @@ function resolvePythonModuleMember(
   // The immediate member of the module (first segment after the receiver).
   const member = ref.referenceName.substring(dotIdx + 1).split('.')[0];
   if (!member) return null;
+
+  // `pkg.mod.func()` after `import pkg` or `import pkg.mod`: everything before the last
+  // segment is a module path. Only a module file on disk that defines the name proves it.
+  const path = ref.referenceName.split('.');
+  const name = path.pop()!;
+  for (const imp of path.length > 1 ? imports : []) {
+    if (!imp.isNamespace) continue;
+    const [root, ...nested] = imp.source.split('.');
+    const base = imp.localName === receiver ? imp.source : root === receiver && nested.at(-1) === imp.localName ? root : undefined;
+    const file = base && findPythonModuleFile([base, ...path.slice(1)].join('.'), context, ref.filePath);
+    const target = file && findPythonImportedSymbol(file.filePath, name, context);
+    if (target) return { original: ref, targetNodeId: target.id, confidence: 0.85, resolvedBy: 'import' };
+  }
 
   for (const imp of imports) {
     if (imp.localName !== receiver) continue;

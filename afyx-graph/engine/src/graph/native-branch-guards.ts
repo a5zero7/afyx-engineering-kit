@@ -44,6 +44,7 @@ export function supportsNativeBranchGuards(language: Language): boolean {
 function viewOf(source: string, language: Language): NativeView {
   const scanned = scanSource(source, {
     hashComments: language === 'python',
+    pythonSyntax: language === 'python',
     tripleQuotedStrings: language === 'kotlin',
     backtickIdentifiers: language === 'kotlin',
     cppRawStrings: language === 'cpp',

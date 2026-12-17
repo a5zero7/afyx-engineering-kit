@@ -22,6 +22,8 @@ export interface NativeScanResult {
 export interface NativeScanOptions {
   /** Treat `#` through end-of-line as a comment (Python/Ruby/R-style). */
   readonly hashComments?: boolean;
+  /** Python: both triple-quoted string forms, one-line plain strings, and `//` as an operator. */
+  readonly pythonSyntax?: boolean;
   /** Recognize Rust lifetimes, raw strings, and nested block comments. */
   readonly rustSyntax?: boolean;
   /** Consume Kotlin/Scala-style triple-quoted strings as one opaque token. */
@@ -146,7 +148,7 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
       }
     }
 
-    if (char === '/' && next === '/') {
+    if (!options.pythonSyntax && char === '/' && next === '/') {
       const start = position();
       advance();
       advance();
@@ -155,7 +157,7 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
       continue;
     }
 
-    if (char === '/' && next === '*') {
+    if (!options.pythonSyntax && char === '/' && next === '*') {
       const start = position();
       advance();
       advance();
@@ -318,6 +320,29 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
           break;
         }
         advance();
+      }
+      emit('string', start);
+      if (!closed) unterminated.push('string');
+      continue;
+    }
+
+    if (options.pythonSyntax && (char === '"' || char === "'")) {
+      const start = position();
+      const suffix = source.startsWith(char.repeat(3), offset) ? char.repeat(3) : char;
+      for (let index = 0; index < suffix.length; index += 1) advance();
+      let closed = false;
+      while (offset < source.length) {
+        if (source.startsWith(suffix, offset)) {
+          for (let index = 0; index < suffix.length; index += 1) advance();
+          closed = true;
+          break;
+        }
+        // A plain string cannot span lines, so an unfinished one must not swallow the rest of the file.
+        if (suffix.length === 1 && source[offset] === '\n') break;
+        if (advance() === '\\' && offset < source.length) {
+          if (source[offset] === '\r' && source[offset + 1] === '\n') advance();
+          advance();
+        }
       }
       emit('string', start);
       if (!closed) unterminated.push('string');

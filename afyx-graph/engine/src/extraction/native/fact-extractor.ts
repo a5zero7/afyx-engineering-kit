@@ -219,6 +219,7 @@ export function extractNativeFacts(filePath: string, source: string, language: L
   const started = Date.now();
   const scan = scanSource(source, {
     hashComments: ['python', 'ruby', 'r'].includes(language),
+    pythonSyntax: language === 'python',
     rustSyntax: language === 'rust',
     tripleQuotedStrings: language === 'kotlin' || language === 'scala',
     backtickIdentifiers: language === 'kotlin',
@@ -630,18 +631,25 @@ export function extractNativeFacts(filePath: string, source: string, language: L
           }
         }
       }
+      const isAsync = tokens[i - 1]?.text === 'async';
+      // The block is indented relative to the statement, which starts at `async` when present.
+      const start = isAsync ? i - 1 : i;
+      const indent = tokens[start]!.start.column;
       let end = tokens.length - 1;
       for (let j = i + 2; j < tokens.length; j += 1) {
         const candidate = tokens[j]!;
-        if (candidate.start.line > keyword.start.line && candidate.start.column <= keyword.start.column) {
+        // Comments and anything inside brackets (a wrapped signature) carry no indentation meaning.
+        if (candidate.kind !== 'comment' && candidate.start.line > keyword.start.line && candidate.start.column <= indent) {
           end = j - 1;
+          while (tokens[end]!.kind === 'comment' && tokens[end]!.start.column <= indent) end -= 1;
           break;
         }
+        j = Math.max(j, scan.pairs.get(j) ?? j);
       }
       declarations.push({
         kind: keyword.text === 'class' ? 'class' : 'function',
-        name: name.text, start: i, end, bodyStart: i + 1, bodyEnd: end,
-        async: tokens[i - 1]?.text === 'async',
+        name: name.text, start, end, bodyStart: i + 1, bodyEnd: end,
+        async: isAsync,
         extendsNames,
       });
     }
@@ -2648,7 +2656,10 @@ export function extractNativeFacts(filePath: string, source: string, language: L
       const moduleTokens = tokens.slice(i + 1, importIndex).filter((token) => token.kind === 'identifier' || token.text === '.');
       const moduleName = moduleTokens.map((token) => token.text).join('');
       if (!moduleName) continue;
-      const lineTokens = tokens.slice(importIndex + 1).filter((token) => token.start.line === tokens[i]!.start.line);
+      // `from m import (` continues to the closing parenthesis, not to the end of the line.
+      const close = tokens[importIndex + 1]?.text === '(' ? scan.pairs.get(importIndex + 1) : undefined;
+      const lineTokens = close !== undefined ? tokens.slice(importIndex + 1, close + 1)
+        : tokens.slice(importIndex + 1).filter((token) => token.start.line === tokens[i]!.start.line);
       const last = lineTokens.at(-1) ?? moduleTokens.at(-1)!;
       const importNode: Node = {
         id: generateNodeId(filePath, 'import', moduleName, tokens[i]!.start.line),

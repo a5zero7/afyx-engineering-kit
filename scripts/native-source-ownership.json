@@ -715,8 +715,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "748cf4ce9543700ebbd04e219664b29410a2ee75a9c022faa7334dd7f23eb624",
-      "evidence": "Independently authored AFYX native component tracking engine schema and extraction version state."
+      "reviewedSha256": "eeea51497b8da81f9d791359a261659c9b732da8a3294564dd5bc0f669d6b603",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extractor-registry.ts",
@@ -835,8 +835,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/fact-extractor.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ed02979c5e6f7b632d00927f0dfe493aee0a83991b642ea980f42c42bd5d5d85",
-      "evidence": "Independently authored AFYX native component implementing source-grounded grammar and AST symbol extraction."
+      "reviewedSha256": "154dabb834119005aeb5b3f31b10f98fb18235d35ee1155e0201b3e7ede6c13b",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/java-lombok-facts.ts",
@@ -901,8 +901,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/scanner.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2bcbad0be78ac46e0264ed209e60d210c9854877e398110603572bfe2a4c0c9a",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "70cdde94bdc25bd76c4ead20730f66017fa2b170b9be2862405d981bf3489918",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/shell-facts.ts",
@@ -1039,8 +1039,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/syntax-tokens.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7a70a67b9644995f1178a32a344ba4503d7f6781808e217a777e4b7bb4b38a3d",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "d12b35bdf7fab7f509e8d62c598bd7611fcca4c7ba20bcb7e1aa2efd04396549",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/extraction/taxonomy.ts",
@@ -1154,8 +1154,8 @@
     {
       "path": "afyx-graph/engine/src/graph/native-branch-guards.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4bcfd1b17273797d371f9d89522271f86ed45d6340267f247204b8fd95c0dc6b",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "b6ba3144f50f66491679151785ebe92ba0c5414aeb700e0407b0a11356b8e6d7",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/graph/queries.ts",
@@ -1166,8 +1166,8 @@
     {
       "path": "afyx-graph/engine/src/graph/relations.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "80c966ec13f0aff4ffd86e75581008004a919664df46e7b95af81588b8404887",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "3cffb86f1adb20655edd87178db3929470c7bb784b3fc3acf49670d0de48907a",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/graph/relationship-presentation.ts",
@@ -2000,8 +2000,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/import-resolver.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e8667c7578fa6855e569dc5daa0dd4957f87b1f58212e28a0f5abe21d837fc93",
-      "evidence": "Independently authored AFYX native component resolving import paths, aliases, and module bindings."
+      "reviewedSha256": "8916f9224005c981063ae83d023c0a28bc3e30b5109a7ff0744fa7361ae00708",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/resolution/index.ts",
@@ -2085,8 +2085,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/schema-binding-source.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d5b73fe751136ab4140cd45f4e7fdf19fca3d339d04eacf622563df680e4c1d0",
-      "evidence": "AFYX native shared helpers for revision-checked source reads, token-based binding discovery and heuristic dispatch evidence."
+      "reviewedSha256": "6032cc3f9f3d2195b7a4b71e38eefb3483e5e115c1965b2ebf784a77fa1d42fc",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
     },
     {
       "path": "afyx-graph/engine/src/resolution/static-reflection.ts",

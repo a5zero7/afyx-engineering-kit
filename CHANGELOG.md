@@ -17,6 +17,8 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- **Graph pada kode Python kini lengkap.** Fungsi `async def`, fungsi dengan parameter beberapa baris, dan semua fungsi sesudah docstring yang memuat URL atau tanda kutip sebelumnya hilang atau tercatat di bawah simbol lain. Impor berkurung beberapa baris dapat tersambung ke fungsi bernama sama di modul lain, dan `paket.modul.fungsi()` tidak tersambung. Terhadap pembanding independen berbasis `ast`, edge panggilan yang ditemukan naik dari 13,5% ke 97,7% (litellm), 28,6% ke 98,7% (huggingface_hub), dan 84,6% ke 96,4% (networkx). Indeks yang dibuat versi pengembangan sebelumnya perlu dibangun ulang dengan `afyx-graph index --force`; `status` akan menyarankannya.
+- `callers` dan `impact` dengan kedalaman lebih dari satu tidak lagi kehilangan simbol yang lebih dulu dicapai lewat jalur yang lebih panjang. Ini berlaku untuk semua bahasa; hasil untuk simbol yang banyak dipakai dapat lebih panjang dari sebelumnya.
 - Saran Forge pada permintaan dampak lintas repositori tidak lagi hilang tanpa pesan.
 - Hasil `callers` dan `impact` dari Graph dikirim tanpa indentasi lewat `afyx_workflow`: 69 KB menjadi 45 KB untuk simbol dengan 41 pemanggil, dengan isi yang sama. Sebelumnya Claude Code memindahkan hasil sebesar itu ke berkas, sehingga model hanya melihat cuplikannya.
 - Graph kini dapat dipakai lewat `afyx_workflow` saat ada perubahan yang belum di-commit, selama isinya sudah terindeks. Sebelumnya pohon kerja yang kotor selalu menolak Graph. Bila indeks tertinggal, hasilnya menyebut perintah `afyx-graph sync`. `affected --explain` memakai aturan yang sama.

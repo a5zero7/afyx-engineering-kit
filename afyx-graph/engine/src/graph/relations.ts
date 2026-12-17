@@ -4,7 +4,9 @@
  *
  * Every walk here is an explicit-stack pre-order descent with a membership set, so
  * cycles terminate and depth costs heap, not call stack. Results list nodes in the
- * order the descent first meets them.
+ * order the descent first meets them. Depth-bounded walks also remember how deep each
+ * node was opened and open it again when a shorter route turns up; otherwise a longer
+ * route met first would hide what lies within the limit.
  */
 
 import type { Edge, EdgeKind, Node, Subgraph } from '../types';
@@ -36,18 +38,17 @@ interface HopFrame {
 /**
  * Nodes reached by repeatedly following calling edges from `startId` on one side.
  *
- * A node is marked as soon as it is met — including at the depth boundary, where it is
- * reported but not expanded — so it is reported once even when several edges lead to
- * it. The start node is never reported.
+ * A node at the depth boundary is reported but not expanded. Each node is reported once
+ * even when several edges lead to it. The start node is never reported.
  */
 function followCalls(store: GraphReader, startId: string, maxDepth: number, side: Side): Reached[] {
   const out: Reached[] = [];
-  const met = new Set<string>();
+  const met = new Map<string, number>();
   const endOf = (edge: Edge): string => (side === 'incoming' ? edge.source : edge.target);
 
   const open = (id: string, depth: number): HopFrame | null => {
-    if (met.has(id)) return null;
-    met.add(id);
+    if ((met.get(id) ?? Infinity) <= depth) return null;
+    met.set(id, depth);
     if (depth >= maxDepth) return null;
     const edges =
       side === 'incoming' ? store.getIncomingEdges(id, CALLING_KINDS) : store.getOutgoingEdges(id, CALLING_KINDS);
@@ -67,8 +68,8 @@ function followCalls(store: GraphReader, startId: string, maxDepth: number, side
     }
     const edge = frame.edges[frame.cursor++]!;
     const node = frame.found.get(endOf(edge));
-    if (!node || met.has(node.id)) continue;
-    out.push({ node, edge });
+    if (!node) continue;
+    if (!met.has(node.id)) out.push({ node, edge });
     const next = open(node.id, frame.depth + 1);
     if (next) stack.push(next);
   }
@@ -169,6 +170,8 @@ interface ReachFrame {
   dependents: Array<{ edge: Edge; dependent: Node | undefined }>;
   nextMember: number;
   nextDependent: number;
+  /** Opened before at a greater depth, so its edges are already recorded. */
+  again: boolean;
 }
 
 /**
@@ -186,12 +189,14 @@ export function impactOf(store: GraphReader, nodeId: string, maxDepth: number): 
 
   const nodes = new Map<string, Node>([[focal.id, focal]]);
   const edges: Edge[] = [];
-  const met = new Set<string>();
+  const met = new Map<string, number>();
 
   const open = (node: Node, depth: number): ReachFrame | null => {
-    if (met.has(node.id)) return null;
-    met.add(node.id);
+    const before = met.get(node.id) ?? Infinity;
+    if (before <= depth) return null;
+    met.set(node.id, depth);
     if (depth >= maxDepth) return null;
+    const again = before < maxDepth;
 
     let members: ReachFrame['members'] = [];
     if (MEMBER_HOLDING_KINDS.has(node.kind)) {
@@ -212,7 +217,7 @@ export function impactOf(store: GraphReader, nodeId: string, maxDepth: number): 
       const found = store.getNodesByIds(Array.from(incomingSources));
       dependents = incoming.map((edge) => ({ edge, dependent: found.get(edge.source) }));
     }
-    return { depth, members, dependents, nextMember: 0, nextDependent: 0 };
+    return { depth, members, dependents, nextMember: 0, nextDependent: 0, again };
   };
 
   const root = open(focal, 0);
@@ -221,9 +226,11 @@ export function impactOf(store: GraphReader, nodeId: string, maxDepth: number): 
     const frame = stack[stack.length - 1]!;
     if (frame.nextMember < frame.members.length) {
       const { edge, member } = frame.members[frame.nextMember++]!;
-      if (member && !met.has(member.id)) {
-        nodes.set(member.id, member);
-        edges.push(edge);
+      if (member) {
+        if (!met.has(member.id)) {
+          nodes.set(member.id, member);
+          edges.push(edge);
+        }
         // A member is part of the same symbol, so it is explored at the same depth.
         const next = open(member, frame.depth);
         if (next) stack.push(next);
@@ -231,12 +238,10 @@ export function impactOf(store: GraphReader, nodeId: string, maxDepth: number): 
     } else if (frame.nextDependent < frame.dependents.length) {
       const { edge, dependent } = frame.dependents[frame.nextDependent++]!;
       if (!dependent) continue;
-      edges.push(edge);
-      if (!met.has(dependent.id)) {
-        nodes.set(dependent.id, dependent);
-        const next = open(dependent, frame.depth + 1);
-        if (next) stack.push(next);
-      }
+      if (!frame.again) edges.push(edge);
+      nodes.set(dependent.id, dependent);
+      const next = open(dependent, frame.depth + 1);
+      if (next) stack.push(next);
     } else {
       stack.pop();
     }

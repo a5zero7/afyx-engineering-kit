@@ -66,7 +66,8 @@ export class BindingSource {
     this.scan = scanSource(sourceText, {
       rustSyntax: file.endsWith('.rs'),
       hashComments: python || /\.(?:rb|php|gql|graphql)$/.test(file),
-      tripleQuotedStrings: python || file.endsWith('.java'),
+      pythonSyntax: python,
+      tripleQuotedStrings: file.endsWith('.java'),
       javascriptRegex: JS_SOURCE.test(file),
     });
     // Keep original indexes so delimiter pairs survive comment removal.

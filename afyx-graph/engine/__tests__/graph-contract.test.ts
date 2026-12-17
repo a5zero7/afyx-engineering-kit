@@ -9,6 +9,10 @@
  *
  * The golden must never be regenerated to make a change pass. Recording is opt-in and
  * only meant for adding corpus categories: AFYX_GRAPH_CONTRACT_WRITE=1.
+ *
+ * Corrected by hand once: ten `impact` records of `mixed` had lost the edge start -> stop, because a
+ * member met first at the depth limit was never opened. `relation-depth.test.ts` proves the
+ * corrected behavior without this file.
  */
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';

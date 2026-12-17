@@ -202,3 +202,100 @@ describe('Graph resolution for imported external translation', () => {
     expect(graph.isIndexStale()).toBe(false);
   });
 });
+
+describe('Python strings and wrapped imports', () => {
+  let temp: string;
+  let graph: AfyxGraph | undefined;
+  beforeEach(() => { temp = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-python-source-')); });
+  afterEach(() => { graph?.close(); fs.rmSync(temp, { recursive: true, force: true }); });
+  const functions = (source: string) => extractNativeFacts('strings.py', source, 'python').nodes
+    .filter((node) => node.kind === 'function' || node.kind === 'method').map((node) => node.name);
+
+  it('keeps every definition after strings that look like comments or quotes', () => {
+    expect(functions([
+      'class Card:', '    """', '    Internal URLs like "http://0.0.0.0:8001/" or "http://localhost/" are wrong. Don\'t use them.', '    """',
+      '    def first(self):', "        '''It's a \"half\" quote: \" and /* not a comment '''", '        return 7 // 2', '',
+      'def second(x):', '    pattern = r"\\"', '    text = "a\\', 'def not_code(): b"', '    return text', '',
+      'def third():', '    broken = "unfinished', '',
+      'def fourth():', '    return """', 'def also_not_code():', '"""', '',
+    ].join('\n'))).toEqual(['first', 'second', 'third', 'fourth']);
+  });
+
+  it('links wrapped imports and dotted module calls to the module they name', async () => {
+    fs.mkdirSync(path.join(temp, 'pkg'));
+    fs.writeFileSync(path.join(temp, 'pkg', '__init__.py'), '');
+    fs.writeFileSync(path.join(temp, 'pkg', 'utils.py'), 'def now():\n    return 1\n');
+    fs.writeFileSync(path.join(temp, 'pkg', 'other.py'), 'def now():\n    return 2\n');
+    fs.writeFileSync(path.join(temp, 'wrapped.py'), ['from pkg.utils import (', '    missing,  # kept (for now), see', '    now,', ')', '', 'def wrapped():', '    return now()', ''].join('\n'));
+    fs.writeFileSync(path.join(temp, 'continued.py'), ['from pkg.utils import missing, \\', '    now as clock', '', 'def continued():', '    return clock()', ''].join('\n'));
+    fs.writeFileSync(path.join(temp, 'dotted.py'), ['import pkg', 'import pkg.other', 'import pkg as p', '', 'def dotted():', '    return pkg.utils.now()', '',
+      'def aliased():', '    return p.utils.now()', '', 'def unknown():', '    return pkg.absent.now()', '', 'def late():', '    import pkg.utils as u', '    return u.now()', '', 'def other():', '    return pkg.other.now()', ''].join('\n'));
+    graph = AfyxGraph.initSync(temp);
+    await graph.indexAll();
+    const callers = (file: string) => {
+      const target = graph!.searchNodes('now').map((result) => result.node).find((node) => node.name === 'now' && node.filePath === file)!;
+      return graph!.getCallers(target.id).filter(({ edge }) => edge.kind === 'calls').map(({ node }) => node.name).sort();
+    };
+    expect(callers('pkg/utils.py')).toEqual(['aliased', 'continued', 'dotted', 'late', 'wrapped']);
+    expect(callers('pkg/other.py')).toEqual(['other']);
+  });
+});
+
+describe('Depth-bounded relations', () => {
+  let temp: string;
+  let graph: AfyxGraph | undefined;
+  beforeEach(() => { temp = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-depth-')); });
+  afterEach(() => { graph?.close(); fs.rmSync(temp, { recursive: true, force: true }); });
+
+  it('never loses a caller because a longer route reached it first', async () => {
+    // target <- long <- shared <- top <- beyond, and target <- shared directly: top is two hops away.
+    fs.writeFileSync(path.join(temp, 'chain.py'), [
+      'def target():', '    return 1', '', 'def long():', '    return target()', '',
+      'def shared():', '    long()', '    return target()', '', 'def top():', '    return shared()', '', 'def beyond():', '    return top()', '',
+    ].join('\n'));
+    graph = AfyxGraph.initSync(temp);
+    await graph.indexAll();
+    const target = graph.searchNodes('target').map((result) => result.node).find((node) => node.name === 'target')!;
+    const callers = (depth: number) => graph!.getCallers(target.id, depth).map(({ node }) => node.name).filter((name) => !name.endsWith('.py')).sort();
+    const impact = (depth: number) => [...graph!.getImpactRadius(target.id, depth).nodes.values()].map((node) => node.name).filter((name) => !name.endsWith('.py')).sort();
+    expect(callers(1)).toEqual(['long', 'shared']);
+    expect(callers(2)).toEqual(['long', 'shared', 'top']);
+    expect(callers(3)).toEqual(['beyond', 'long', 'shared', 'top']);
+    expect(impact(1)).toEqual(['long', 'shared', 'target']);
+    expect(impact(2)).toEqual(['long', 'shared', 'target', 'top']);
+    expect(impact(3)).toEqual(['beyond', 'long', 'shared', 'target', 'top']);
+  });
+});
+
+describe('Python function extent', () => {
+  let temp: string;
+  let graph: AfyxGraph | undefined;
+  beforeEach(() => { temp = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-python-extent-')); });
+  afterEach(() => { graph?.close(); fs.rmSync(temp, { recursive: true, force: true }); });
+
+  it('attributes calls to the function that makes them, whatever its layout', async () => {
+    fs.writeFileSync(path.join(temp, 'base.py'), 'def target(x):\n    return x\n');
+    fs.writeFileSync(path.join(temp, 'use.py'), [
+      'from base import target', '', '',
+      'async def plain_async(x):', '    return target(x)', '', '',
+      'def wrapped(', '    x,', '    y=(1, 2),', ') -> int:', '    value = target(x)', '    return value', '', '',
+      '@router.post("/x")', 'async def wrapped_async(', '    x,', '):', '    return target(x)', '', '',
+      'def commented(x):', '    y = x', '# disabled = 1', '    return target(y)', '', '',
+      '# Belongs to the next function.', 'def documented(x):', '    return target(x)', '', '',
+      'class Service:', '    async def method(self, x):', '        async def inner():', '            return target(x)', '', '        return {"seconds": dict(seconds=target(x))}', '',
+      '    def wrapped_method(', '        self,', '        x,', '    ):', '        return target(x)', '',
+      '    limit = 1', '', '',
+      'def outside():', '    return 1', '',
+    ].join('\n'));
+    graph = AfyxGraph.initSync(temp);
+    await graph.indexAll();
+    const target = graph.searchNodes('target').map((result) => result.node).find((node) => node.filePath === 'base.py')!;
+    const callers = graph.getCallers(target.id).filter(({ edge }) => edge.kind === 'calls').map(({ node }) => `${node.kind} ${node.name}`).sort();
+    expect(callers).toEqual(['function commented', 'function documented', 'function plain_async', 'function wrapped', 'function wrapped_async',
+      'method inner', 'method method', 'method wrapped_method']);
+    const extent = (name: string) => { const node = graph!.searchNodes(name).map((result) => result.node).find((item) => item.name === name)!; return [node.startLine, node.endLine]; };
+    expect(extent('wrapped')).toEqual([8, 13]);
+    expect(extent('commented')).toEqual([23, 26]);
+    expect(extent('Service')).toEqual([34, 47]);
+  });
+});
