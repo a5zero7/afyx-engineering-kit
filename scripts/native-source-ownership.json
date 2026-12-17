@@ -715,7 +715,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0241568edfa9931fa73dd9fa81cb9030d73f13b95989f8f76c64f90c4f73b383",
+      "reviewedSha256": "8ed90caab437d7c48b32e1d0d2e863a058ef5304a47b9939b59ac047da8b3a09",
       "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Versi 34 untuk resolusi konstruktor Python lokal."
     },
     {
@@ -835,8 +835,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/fact-extractor.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "154dabb834119005aeb5b3f31b10f98fb18235d35ee1155e0201b3e7ede6c13b",
-      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
+      "reviewedSha256": "d4a45c6071e196c3551a3343c94bcb0b0a69a93f628b67c609e33cc5027041cf",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Ekstraksi panggilan sederhana pada f-string Python dengan posisi sumber."
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/java-lombok-facts.ts",

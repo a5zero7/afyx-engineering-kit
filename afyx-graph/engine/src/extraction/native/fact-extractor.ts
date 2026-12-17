@@ -1928,6 +1928,44 @@ export function extractNativeFacts(filePath: string, source: string, language: L
     return (owners[0] && nodeByDeclaration.get(owners[0])) ?? fileNode;
   };
 
+  if (language === 'python') {
+    for (let i = 1; i < tokens.length; i += 1) {
+      const token = tokens[i]!;
+      const prefix = tokens[i - 1]!;
+      if (token.kind !== 'string' || !/^(?:f|fr|rf)$/i.test(prefix.text) ||
+          prefix.end.offset !== token.start.offset) continue;
+      const quote = token.text[0]!;
+      const width = token.text.startsWith(quote.repeat(3)) ? 3 : 1;
+      if (!token.text.endsWith(quote.repeat(width))) continue;
+      const body = token.text.slice(width, -width);
+      // Quoted expressions and nested format fields need a full Python parser.
+      // Leave them opaque to avoid creating edges from literal text.
+      if (body.includes("'") || body.includes('"')) continue;
+      for (let cursor = 0; cursor < body.length; cursor += 1) {
+        if (body.startsWith('{{', cursor) || body.startsWith('}}', cursor)) { cursor += 1; continue; }
+        if (body[cursor] !== '{') continue;
+        const start = cursor;
+        let depth = 1;
+        while (++cursor < body.length && depth > 0) {
+          if (body[cursor] === '{') depth += 1;
+          else if (body[cursor] === '}') depth -= 1;
+        }
+        if (depth !== 0) break;
+        const expression = body.slice(start + 1, cursor - 1);
+        const call = /^(\s*)(?:(self)\s*\.\s*)?([A-Za-z_]\w*)\s*\([^(){}]*\)\s*(?:![sra])?(?::[^{}]*)?$/.exec(expression);
+        cursor -= 1;
+        if (!call) continue;
+        const before = body.slice(0, start + 1 + call[1]!.length);
+        const parts = before.split('\n');
+        refs.push({
+          fromNodeId: ownerAt(i).id, referenceName: call[3]!, referenceKind: 'calls',
+          line: token.start.line + parts.length - 1,
+          column: parts.length === 1 ? token.start.column + width + before.length : parts.at(-1)!.length,
+        });
+      }
+    }
+  }
+
   if (language === 'go') {
     for (let i = 0; i < tokens.length; i += 1) {
       // Qualified and local composite literals (`pkg.Type{}` / `Type{}`).
