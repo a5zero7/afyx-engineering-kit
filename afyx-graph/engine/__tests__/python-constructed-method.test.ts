@@ -35,6 +35,8 @@ describe('Python constructed method calls', () => {
       ['class Order:', '    def save(self):', '        pass', '', 'def submit(Order):', '    return Order().save()'],
       ['@factory', 'class Order:', '    def save(self):', '        pass', '', 'def submit():', '    return Order().save()'],
       ['class Order(Base):', '    def save(self):', '        pass', '', 'def submit():', '    return Order().save()'],
+      ['from factory import Order', '', 'def submit():', '    return Order().save()'],
+      ['class Order:', '    def save(self):', '        pass', '', 'class Order:', '    def save(self):', '        pass'],
     ];
     for (const lines of variants) {
       const source = lines.join('\n');
@@ -43,5 +45,14 @@ describe('Python constructed method calls', () => {
       const ref = { language: 'python', referenceKind: 'calls', referenceName: 'Order().save', filePath: 'orders.py' } as UnresolvedRef;
       expect(matchPythonConstructedMethod(ref, context)).toBeNull();
     }
+  });
+
+  it('keeps argumentful constructors and textual shadow signals outside exact resolution', () => {
+    const source = 'class Order:\n    def save(self):\n        pass\n\ndef submit():\n    # Order = factory\n    return Order().save()';
+    const nodes = extractNativeFacts('orders.py', source, 'python').nodes;
+    const context = { getNodesInFile: () => nodes, readFile: () => source } as unknown as ResolutionContext;
+    const ref = { language: 'python', referenceKind: 'calls', referenceName: 'Order().save', filePath: 'orders.py' } as UnresolvedRef;
+    expect(matchPythonConstructedMethod(ref, context)).toBeNull();
+    expect(matchPythonConstructedMethod({ ...ref, referenceName: 'Order(arg).save' }, context)).toBeNull();
   });
 });

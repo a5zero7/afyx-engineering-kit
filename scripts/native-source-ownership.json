@@ -715,8 +715,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8ed90caab437d7c48b32e1d0d2e863a058ef5304a47b9939b59ac047da8b3a09",
-      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Versi 34 untuk resolusi konstruktor Python lokal."
+      "reviewedSha256": "0bd37fe5414ca7d40dd56e99f359c7ce671b9072c6c825fc586beb86c272f08a",
+      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extractor-registry.ts",
@@ -835,8 +835,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/fact-extractor.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d4a45c6071e196c3551a3343c94bcb0b0a69a93f628b67c609e33cc5027041cf",
-      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Ekstraksi panggilan sederhana pada f-string Python dengan posisi sumber."
+      "reviewedSha256": "c5a44ffdb581e2ea09311f2459a93169de0c58351e8ed68be9d22f43788675b9",
+      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python."
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/java-lombok-facts.ts",
@@ -901,8 +901,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/scanner.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "70cdde94bdc25bd76c4ead20730f66017fa2b170b9be2862405d981bf3489918",
-      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
+      "reviewedSha256": "9d46f9a2b6876c19b94709a2f22a70f8780b8602f627ad1bc858bc7fda4c6c47",
+      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python."
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/shell-facts.ts",
@@ -3417,8 +3417,8 @@
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6e43b292a325726f2510a1ca85b01ad3356f586eb9d0f6516476d6cd1b640b02",
-      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga Pencopotan workflow POSIX menjaga runtime bersama saat gagal atau scope terbatas.",
+      "reviewedSha256": "20524c061dfebc3079744654957b088918a67cfdaf6a4f81c991830cc4456cd8",
+      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {

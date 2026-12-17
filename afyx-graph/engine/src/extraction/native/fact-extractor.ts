@@ -24,6 +24,10 @@ const CALL_EXCLUSIONS = new Set([
   'if', 'for', 'while', 'switch', 'catch', 'with', 'function', 'typeof', 'delete',
   'return', 'throw', 'new', 'class', 'interface', 'enum', 'constructor',
 ]);
+const PYTHON_EXPRESSION_KEYWORDS = new Set([
+  'and', 'or', 'not', 'await', 'yield', 'lambda', 'if', 'else', 'for', 'in', 'is',
+  'async', 'True', 'False', 'None',
+]);
 
 const MODIFIERS = new Set([
   'export', 'default', 'declare', 'async', 'public', 'private', 'protected',
@@ -1929,40 +1933,35 @@ export function extractNativeFacts(filePath: string, source: string, language: L
   };
 
   if (language === 'python') {
-    for (let i = 1; i < tokens.length; i += 1) {
-      const token = tokens[i]!;
-      const prefix = tokens[i - 1]!;
-      if (token.kind !== 'string' || !/^(?:f|fr|rf)$/i.test(prefix.text) ||
-          prefix.end.offset !== token.start.offset) continue;
-      const quote = token.text[0]!;
-      const width = token.text.startsWith(quote.repeat(3)) ? 3 : 1;
-      if (!token.text.endsWith(quote.repeat(width))) continue;
-      const body = token.text.slice(width, -width);
-      // Quoted expressions and nested format fields need a full Python parser.
-      // Leave them opaque to avoid creating edges from literal text.
-      if (body.includes("'") || body.includes('"')) continue;
-      for (let cursor = 0; cursor < body.length; cursor += 1) {
-        if (body.startsWith('{{', cursor) || body.startsWith('}}', cursor)) { cursor += 1; continue; }
-        if (body[cursor] !== '{') continue;
-        const start = cursor;
-        let depth = 1;
-        while (++cursor < body.length && depth > 0) {
-          if (body[cursor] === '{') depth += 1;
-          else if (body[cursor] === '}') depth -= 1;
+    // Keep replacement fields out of the outer declaration and delimiter scans.
+    const visitFields = (token: NativeToken, base: number, baseLine: number, baseColumn: number,
+      ownerId: string, depth = 0): void => {
+      if (!token.pythonFields || depth > 32) return;
+      for (const field of token.pythonFields) {
+        const offset = base + field.start.offset;
+        const line = baseLine + field.start.line - 1;
+        const column = (field.start.line === 1 ? baseColumn : 0) + field.start.column;
+        const inner = scanSource(source.slice(offset, base + field.end), { pythonSyntax: true, hashComments: true });
+        const expression = inner.tokens.filter(part => part.kind !== 'comment');
+        for (let i = 0; i < expression.length; i += 1) {
+          const part = expression[i]!;
+          visitFields(part, offset, line, column, ownerId, depth + 1);
+          if (part.kind !== 'identifier' || expression[i + 1]?.text !== '(' ||
+            PYTHON_EXPRESSION_KEYWORDS.has(part.text)) continue;
+          let first = i;
+          while (expression[first - 1]?.text === '.' && expression[first - 2]?.kind === 'identifier') first -= 2;
+          if (expression[first - 1]?.text === '.') continue;
+          const names = expression.slice(first, i + 1).map(item => item.text).join('');
+          const at = expression[first]!.start;
+          refs.push({ fromNodeId: ownerId,
+            referenceName: /^self\.[^.]+$/.test(names) ? part.text : names,
+            referenceKind: 'calls', line: line + at.line - 1,
+            column: (at.line === 1 ? column : 0) + at.column });
         }
-        if (depth !== 0) break;
-        const expression = body.slice(start + 1, cursor - 1);
-        const call = /^(\s*)(?:(self)\s*\.\s*)?([A-Za-z_]\w*)\s*\([^(){}]*\)\s*(?:![sra])?(?::[^{}]*)?$/.exec(expression);
-        cursor -= 1;
-        if (!call) continue;
-        const before = body.slice(0, start + 1 + call[1]!.length);
-        const parts = before.split('\n');
-        refs.push({
-          fromNodeId: ownerAt(i).id, referenceName: call[3]!, referenceKind: 'calls',
-          line: token.start.line + parts.length - 1,
-          column: parts.length === 1 ? token.start.column + width + before.length : parts.at(-1)!.length,
-        });
       }
+    };
+    for (const [index, token] of tokens.entries()) {
+      if (token.pythonFields?.length) visitFields(token, 0, 1, 0, ownerAt(index).id);
     }
   }
 

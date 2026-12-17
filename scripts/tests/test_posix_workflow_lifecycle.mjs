@@ -79,6 +79,15 @@ fi
   run('install.sh', ['--component', 'afyx-graph=skip', '--provider', 'codex,antigravity,claude',
     '--provider-scope', 'global']);
   assert.ok(calls().some(line => line.includes('--providers claude,codex,antigravity --scope global') && line.includes('--mode workflow')));
+  const workspaceProviders = ['--provider', 'codex,antigravity', '--provider-scope', 'workspace',
+    '--workspace-root', join(temp, 'project')];
+  writeFileSync(log, '');
+  run('install.sh', ['--component', 'afyx-graph=skip', ...workspaceProviders], {}, 1);
+  run('install.sh', ['--component', 'afyx-graph=skip', '--skip-graph-mcp', ...workspaceProviders]);
+  assert.ok(!calls().some(line => line.includes('--mode workflow')), 'install must respect workspace scope');
+  writeFileSync(log, '');
+  run('uninstall.sh', ['--remove-provider-configuration', '--non-interactive', ...workspaceProviders]);
+  assert.ok(!calls().some(line => line.includes('--mode workflow')), 'uninstall must respect workspace scope');
   writeFileSync(log, '');
   run('install.sh', [...install, '--skip-graph-mcp']);
   assert.ok(!calls().some(line => line.includes('--mode workflow')), 'explicit MCP skip must be respected');

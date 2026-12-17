@@ -11,6 +11,7 @@ export interface NativeToken {
   readonly text: string;
   readonly start: NativePosition;
   readonly end: NativePosition;
+  readonly pythonFields?: readonly { start: NativePosition; end: number }[];
 }
 
 export interface NativeScanResult {
@@ -96,6 +97,90 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
   const emit = (kind: NativeTokenKind, start: NativePosition): void => {
     tokens.push({ kind, text: source.slice(start.offset, offset), start, end: position() });
   };
+
+  const pythonPrefix = /(?:fr|rf|f)(?=['"])/iy;
+  function fStringPrefix(at: number): number {
+    const first = source[at];
+    if (first !== 'f' && first !== 'F' && first !== 'r' && first !== 'R') return 0;
+    if (at && isIdentifierContinue(source[at - 1]!)) return 0;
+    pythonPrefix.lastIndex = at;
+    return pythonPrefix.exec(source)?.[0].length ?? 0;
+  }
+
+  function pythonString(fields: Array<{ start: NativePosition; end: number }> | null, depth = 0): boolean {
+    const quote = source[offset]!;
+    const suffix = source.startsWith(quote.repeat(3), offset) ? quote.repeat(3) : quote;
+    const consumeSuffix = () => {
+      for (let i = 0; i < suffix.length; i += 1) advance();
+    };
+    consumeSuffix();
+    while (offset < source.length) {
+      if (source.startsWith(suffix, offset)) { consumeSuffix(); return true; }
+      const char = source[offset];
+      if (suffix.length === 1 && char === '\n') return false;
+      if (fields && (source.startsWith('{{', offset) || source.startsWith('}}', offset))) {
+        advance(); advance();
+      } else if (fields && char === '{') {
+        if (!pythonField(fields, depth + 1)) return false;
+      } else if (advance() === '\\' && offset < source.length) {
+        if (source[offset] === '\r' && source[offset + 1] === '\n') advance();
+        // Backslashes do not escape the start of a replacement field.
+        if (!fields || !/[{}]/.test(source[offset]!)) advance();
+      }
+    }
+    return false;
+  }
+
+  function pythonField(fields: Array<{ start: NativePosition; end: number }>, depth: number): boolean {
+    if (depth > 32) return false;
+    advance(); // {
+    const start = position();
+    const delimiters: string[] = [];
+    while (offset < source.length) {
+      const char = source[offset]!;
+      const next = source[offset + 1];
+      // Python requires parentheses around assignment expressions in a field.
+      // At depth zero even ":=" starts a format specifier.
+      if (!delimiters.length && (char === '}' || char === ':' ||
+        (char === '!' && next !== '='))) {
+        fields.push({ start, end: offset });
+        if (char === '!') {
+          advance();
+          if (!['r', 's', 'a'].includes(source[offset]!)) return false;
+          advance();
+        }
+        if (source[offset] === ':') {
+          advance();
+          while (offset < source.length && source[offset] !== '}') {
+            if (source[offset] === '{') {
+              if (!pythonField(fields, depth + 1)) return false;
+            } else advance();
+          }
+        }
+        if (source[offset] !== '}') return false;
+        advance();
+        return true;
+      }
+      if (char === '#') {
+        while (offset < source.length && source[offset] !== '\n') advance();
+        continue;
+      }
+      const nestedPrefix = fStringPrefix(offset);
+      if (nestedPrefix) {
+        for (let i = 0; i < nestedPrefix; i += 1) advance();
+        if (!pythonString([], depth)) return false;
+        continue;
+      }
+      if (char === '"' || char === "'") {
+        if (!pythonString(null)) return false;
+        continue;
+      }
+      if (OPEN_TO_CLOSE[char]) delimiters.push(OPEN_TO_CLOSE[char]!);
+      else if (CLOSE.has(char) && delimiters.pop() !== char) return false;
+      advance();
+    }
+    return false;
+  }
 
   while (offset < source.length) {
     const char = source[offset]!;
@@ -326,25 +411,14 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
       continue;
     }
 
-    if (options.pythonSyntax && (char === '"' || char === "'")) {
+    const fPrefix = options.pythonSyntax ? fStringPrefix(offset) : 0;
+    if (options.pythonSyntax && (fPrefix || char === '"' || char === "'")) {
       const start = position();
-      const suffix = source.startsWith(char.repeat(3), offset) ? char.repeat(3) : char;
-      for (let index = 0; index < suffix.length; index += 1) advance();
-      let closed = false;
-      while (offset < source.length) {
-        if (source.startsWith(suffix, offset)) {
-          for (let index = 0; index < suffix.length; index += 1) advance();
-          closed = true;
-          break;
-        }
-        // A plain string cannot span lines, so an unfinished one must not swallow the rest of the file.
-        if (suffix.length === 1 && source[offset] === '\n') break;
-        if (advance() === '\\' && offset < source.length) {
-          if (source[offset] === '\r' && source[offset + 1] === '\n') advance();
-          advance();
-        }
-      }
-      emit('string', start);
+      for (let i = 0; i < fPrefix; i += 1) advance();
+      const fields = fPrefix ? [] : null;
+      const closed = pythonString(fields);
+      tokens.push({ kind: 'string', text: source.slice(start.offset, offset), start, end: position(),
+        ...(closed && fields ? { pythonFields: fields } : {}) });
       if (!closed) unterminated.push('string');
       continue;
     }

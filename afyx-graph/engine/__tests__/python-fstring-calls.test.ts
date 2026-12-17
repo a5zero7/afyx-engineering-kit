@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 describe('Python f-string call extraction', () => {
-  it('extracts simple expressions with source positions and ignores literal or unsupported text', () => {
+  it('extracts replacement expressions with source positions and ignores literal text', () => {
     const lines = [
       'def render(self, value):',
       '    a = f"literal fake() {{escaped()}} {format_value(value)!r}"',
@@ -18,11 +18,34 @@ describe('Python f-string call extraction', () => {
     ];
     const facts = extractNativeFacts('sample.py', lines.join('\n'), 'python');
     const calls = facts.unresolvedReferences.filter(ref => ref.referenceKind === 'calls');
-    const relevant = calls.filter(ref => ['format_value', 'total', 'fake', 'escaped', 'not_called', 'outer', 'inner', 'width'].includes(ref.referenceName));
-    expect(relevant.map(ref => [ref.referenceName, ref.line, ref.column])).toEqual([
+    expect(calls.map(ref => [ref.referenceName, ref.line, ref.column])).toEqual([
       ['format_value', 2, lines[1]!.indexOf('format_value')],
       ['total', 3, lines[2]!.indexOf('self.total')],
+      ['outer', 5, lines[4]!.indexOf('outer')],
+      ['inner', 5, lines[4]!.indexOf('inner')],
+      ['width', 6, lines[5]!.indexOf('width')],
       ['format_value', 7, lines[6]!.indexOf('format_value')],
+    ]);
+  });
+
+  it('supports raw prefixes, nested delimiters, strings, debug equals and multiline fields', () => {
+    const lines = [
+      'def render():',
+      '    a = rf"{helper()}"',
+      '    b = Fr"{a.b()=!s:{width()}}"',
+      '    c = f"""{ {"key": [helper()]}["key"]!r}',
+      '    {(x := helper())} {fn("not_called()")} {f\'{nested()}\'}"""',
+      '    d = br"{byte_literal()}"',
+      '    e = suffixf"{bad_prefix()}"',
+      '    z = f"{{escaped()}} {left() != right()}"',
+      '    fmt = f"{value:=not_called()}"',
+      '    return actual()',
+    ];
+    const calls = extractNativeFacts('sample.py', lines.join('\n'), 'python').unresolvedReferences
+      .filter(ref => ref.referenceKind === 'calls');
+    expect(calls.map(ref => [ref.referenceName, ref.line])).toEqual([
+      ['helper', 2], ['a.b', 3], ['width', 3], ['helper', 4],
+      ['helper', 5], ['fn', 5], ['nested', 5], ['left', 8], ['right', 8], ['actual', 10],
     ]);
   });
 

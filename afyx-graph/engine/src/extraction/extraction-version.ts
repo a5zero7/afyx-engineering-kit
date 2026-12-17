@@ -37,4 +37,5 @@
 // v33: Python `async def`, wrapped signatures and column-zero comments no longer cut a function
 // short. Older indexes miss or misattribute the calls inside those functions until rebuilt.
 // v34: resolve direct local Python constructors and simple f-string calls.
-export const EXTRACTION_VERSION = 34;
+// v35: scan Python f-string replacement expressions and nested format fields.
+export const EXTRACTION_VERSION = 35;

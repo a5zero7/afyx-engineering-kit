@@ -199,11 +199,16 @@ if "$remove_provider_configuration"; then
     effective_providers+=("$prov")
   done
   if ((${#effective_providers[@]} > 0)); then
+    node_cmd="$(command -v node || command -v node.exe || true)"
+    if ! "$dry_run" && [[ -z "$node_cmd" ]]; then
+      printf 'Node.js is required for provider MCP removal.\n' >&2
+      exit 1
+    fi
     effective_provider_list="$(IFS=','; printf '%s' "${effective_providers[*]}")"
-    provider_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$effective_provider_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$(command -v node)" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --uninstall)
+    provider_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$effective_provider_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$graph_root/current/lib/dist/bin/afyx-graph.js" --uninstall)
     command -v codex >/dev/null 2>&1 && provider_args+=(--codex "$(command -v codex)")
-    if command -v node >/dev/null 2>&1; then
-      claude_host_json="$(node "$root/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
+    if [[ -n "$node_cmd" ]]; then
+      claude_host_json="$("$node_cmd" "$root/scripts/afyx-provider-inventory.mjs" --claude-host 2>/dev/null || true)"
       if [[ "$claude_host_json" == *'"cliPresent":true'* ]] && command -v claude >/dev/null 2>&1; then
         provider_args+=(--claude "$(command -v claude)")
       elif [[ "$claude_host_json" == *'"configurationSupported":true'* ]]; then
@@ -215,7 +220,7 @@ if "$remove_provider_configuration"; then
     [[ -n "$claude_config_dir" ]] && provider_args+=(--claude-config-dir "$claude_config_dir")
     if "$dry_run"; then printf 'Dry-run: would remove only Afyx-owned provider MCP entries at %s scope.\n' "$provider_scope"
     else
-      provider_json="$(node ${provider_args[@]+"${provider_args[@]}"} --apply)" || {
+      provider_json="$("$node_cmd" ${provider_args[@]+"${provider_args[@]}"} --apply)" || {
         if "$uninstall_all"; then
           provider_removal_blocked=true
           blocked_detail="$(printf '%s' "$provider_json" | node -e "const fs=require('fs');const s=fs.readFileSync(0,'utf8').trim();try{const d=JSON.parse(s);const list=Array.isArray(d.providers)?d.providers:[d];console.log(list.filter(p=>p&&p.status&&p.status!=='REMOVED'&&p.status!=='NOT_FOUND').map(p=>[p.provider,p.status,p.reason||p.detail].filter(Boolean).join(':')).join('; ')||s);}catch{console.log(s);}" 2>/dev/null || true)"
@@ -230,7 +235,7 @@ if "$remove_provider_configuration"; then
       workflow_providers=()
       workflow_count=0
       for workflow_provider in "${effective_providers[@]}"; do
-        if [[ "$workflow_provider" == claude || "$provider_scope" == global || "$workflow_provider" == antigravity ]]; then
+        if [[ "$workflow_provider" == claude || "$provider_scope" == global ]]; then
           workflow_providers+=("$workflow_provider")
           workflow_count=$((workflow_count + 1))
         fi
@@ -239,12 +244,12 @@ if "$remove_provider_configuration"; then
       bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$install_root/host-bridge}"
       if ((workflow_count > 0)); then
         workflow_list="$(IFS=','; printf '%s' "${workflow_providers[*]}")"
-        workflow_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$(command -v node)" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize afyx-graph,afyx-context --uninstall --apply)
+        workflow_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize afyx-graph,afyx-context --uninstall --apply)
         command -v codex >/dev/null 2>&1 && workflow_args+=(--codex "$(command -v codex)")
         if command -v claude >/dev/null 2>&1; then workflow_args+=(--claude "$(command -v claude)")
         elif [[ "${provider_args[*]}" == *--claude-extension* ]]; then workflow_args+=(--claude-extension); fi
         [[ -n "$claude_config_dir" ]] && workflow_args+=(--claude-config-dir "$claude_config_dir")
-        workflow_json="$(node "${workflow_args[@]}")" || {
+        workflow_json="$("$node_cmd" "${workflow_args[@]}")" || {
           if "$uninstall_all"; then
             provider_removal_blocked=true
             blocked_provider_details="${blocked_provider_details:+$blocked_provider_details; }${workflow_json:-workflow removal blocked}"
