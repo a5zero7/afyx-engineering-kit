@@ -155,7 +155,9 @@ export class BrowserLocators {
     } finally { await frame.send('Runtime.releaseObject', { objectId }).catch(() => {}); }
   }
 
-  // Map the isolated-world prefilter result to DOM node ids, releasing every handle.
+  // Map the isolated-world prefilter result to backend node ids, releasing every handle.
+  // DOM.requestNode would push every ancestor's children to the client: megabytes
+  // of node descriptions on a page with tens of thousands of siblings.
   async #prefiltered(frame, kind, value, mode, stopAfter = MAX_CANDIDATES + 1) {
     matcher(value, mode); // Validates the locator before any page work.
     await frame.send('DOM.getDocument', { depth: 0 });
@@ -173,8 +175,8 @@ export class BrowserLocators {
       if (elements.length > MAX_CANDIDATES) throw Error('BROWSER_LOCATOR_CANDIDATE_LIMIT');
       const ids = [];
       for (const property of elements) {
-        const { nodeId } = await frame.send('DOM.requestNode', { objectId: property.value.objectId });
-        ids.push(nodeId);
+        const { node } = await frame.send('DOM.describeNode', { objectId: property.value.objectId, depth: 0 });
+        ids.push(node.backendNodeId);
       }
       return ids;
     } finally {
@@ -240,7 +242,7 @@ export class BrowserLocators {
       const ids = key === 'css' ? await this.#query(frame, this.#selector(locator.css))
         : await this.#prefiltered(frame, key, locator[key], mode, stopAfter);
       truncated = key !== 'css' && stopAfter === 2 && ids.length >= 2;
-      candidates = ids.map(nodeId => ({ nodeId }));
+      candidates = ids.map(id => key === 'css' ? { nodeId: id } : { backendNodeId: id });
     }
     if (all) return { frame, targets: candidates };
     if (locator.index === undefined && locator.strict !== false && candidates.length > 1) {

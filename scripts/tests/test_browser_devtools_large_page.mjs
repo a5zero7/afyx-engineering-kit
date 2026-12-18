@@ -209,11 +209,22 @@ test('F-02/OPT-02: 50,000-node page resolves text and label locators under 2000m
   await session.launch();
   await session.navigate(origin);
 
+  const pushedNodeLists = [];
+  const handleMessage = session._handleMessage.bind(session);
+  session._handleMessage = (message) => {
+    if (message.method === 'DOM.setChildNodes') pushedNodeLists.push(message.params?.nodes?.length ?? 0);
+    return handleMessage(message);
+  };
+
   const t0 = performance.now();
   assert.equal((await session.locate({ text: 'Final invoice total' })).tag, 'p');
+  const textMs = performance.now() - t0;
   assert.equal((await session.locate({ label: 'Billing email' })).tag, 'input');
   const elapsedMs = performance.now() - t0;
+  t.diagnostic(`text locator ${textMs.toFixed(1)}ms, label locator ${(elapsedMs - textMs).toFixed(1)}ms`);
   assert.ok(elapsedMs < 2000, `Expected < 2000ms on 50k-node page, got ${elapsedMs.toFixed(1)}ms`);
+  // Resolving a match must not copy the 25,000 sibling rows to the client.
+  assert.deepEqual(pushedNodeLists, []);
 
   // Verify Runtime.evaluate timeout maps distinctly to BROWSER_LOCATOR_TIMEOUT.
   const origSend = session.send.bind(session);

@@ -3224,8 +3224,8 @@
     {
       "path": "scripts/browser/locators.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c2e2752f0306d49e6b7cb835205a453cbc9760a8744205742ea61fd2f7fe3500",
-      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures."
+      "reviewedSha256": "eb10650b1b8ed06bce3ffebe502e6c615857ae4d30ec3e395026eb6cfcce18dc",
+      "evidence": "AFYX-387: native implementation authored from the CDP interface and verified with synthetic local browser fixtures. AFYX-463: prefilter matches map to backend node ids without pushing sibling node lists; verified with synthetic local browser fixtures."
     },
     {
       "path": "scripts/browser/scenario-runner.mjs",

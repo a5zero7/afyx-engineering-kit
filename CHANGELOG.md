@@ -17,6 +17,7 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- Locator teks dan label Browser DevTools tidak lagi menyalin seluruh daftar elemen saudara dari Chromium ke Node untuk setiap kecocokan. Di halaman uji dengan 25.000 baris, data per locate turun dari sekitar 3,8 MB menjadi di bawah 7 KB, dan dua locate turun dari sekitar 545 ms menjadi 104 ms (median lokal Windows).
 - Installer dan uninstaller POSIX memakai scope `afyx_workflow` yang sama dengan Windows. Claude Code mendukung workspace dan global. Codex, Antigravity dan Claude Desktop didaftarkan atau dilepas pada scope global.
 - Graph memakai extraction version `35` untuk panggilan di ekspresi f-string Python. Jalankan `afyx-graph index --force` untuk membangun ulang indeks lama.
 - **Graph pada kode Python kini lengkap.** Fungsi `async def`, fungsi dengan parameter beberapa baris, dan semua fungsi sesudah docstring yang memuat URL atau tanda kutip sebelumnya hilang atau tercatat di bawah simbol lain. Impor berkurung beberapa baris dapat tersambung ke fungsi bernama sama di modul lain, dan `paket.modul.fungsi()` tidak tersambung. Terhadap pembanding independen berbasis `ast`, edge panggilan yang ditemukan naik dari 13,5% ke 97,7% (litellm), 28,6% ke 98,7% (huggingface_hub), dan 84,6% ke 96,4% (networkx). Indeks yang dibuat versi pengembangan sebelumnya perlu dibangun ulang dengan `afyx-graph index --force`; `status` akan menyarankannya.
