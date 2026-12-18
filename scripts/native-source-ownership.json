@@ -715,8 +715,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0bd37fe5414ca7d40dd56e99f359c7ce671b9072c6c825fc586beb86c272f08a",
-      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python."
+      "reviewedSha256": "a2ead7d215ad542137c690a6e0323690c32f885152bf5d3805d09eefc32b9f3a",
+      "evidence": "AFYX-463: v36 menandai indeks lama yang belum memuat edge method dari konstruktor dalam f-string Python."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extractor-registry.ts",
@@ -835,8 +835,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/fact-extractor.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c5a44ffdb581e2ea09311f2459a93169de0c58351e8ed68be9d22f43788675b9",
-      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python."
+      "reviewedSha256": "9a9b05dcd24b16fcc7677c3c9395686abfe5f94fd7ed62d774d16134c7f9c22e",
+      "evidence": "AFYX-463: perbaikan native call-site f-string untuk konstruktor langsung tanpa argumen, memakai resolver Python yang ada dan menjaga batas binding dinamis."
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/java-lombok-facts.ts",

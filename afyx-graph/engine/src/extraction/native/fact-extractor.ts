@@ -1935,7 +1935,7 @@ export function extractNativeFacts(filePath: string, source: string, language: L
   if (language === 'python') {
     // Keep replacement fields out of the outer declaration and delimiter scans.
     const visitFields = (token: NativeToken, base: number, baseLine: number, baseColumn: number,
-      ownerId: string, depth = 0): void => {
+      ownerId: string, depth = 0, allowConstructed = true): void => {
       if (!token.pythonFields || depth > 32) return;
       for (const field of token.pythonFields) {
         const offset = base + field.start.offset;
@@ -1943,14 +1943,27 @@ export function extractNativeFacts(filePath: string, source: string, language: L
         const column = (field.start.line === 1 ? baseColumn : 0) + field.start.column;
         const inner = scanSource(source.slice(offset, base + field.end), { pythonSyntax: true, hashComments: true });
         const expression = inner.tokens.filter(part => part.kind !== 'comment');
+        // Comprehensions and lambdas can introduce receiver bindings inside a
+        // replacement expression, including around a nested f-string.
+        const directConstruction = allowConstructed && !expression.some(part =>
+          part.kind === 'identifier' && (part.text === 'for' || part.text === 'lambda'));
         for (let i = 0; i < expression.length; i += 1) {
           const part = expression[i]!;
-          visitFields(part, offset, line, column, ownerId, depth + 1);
+          visitFields(part, offset, line, column, ownerId, depth + 1, directConstruction);
           if (part.kind !== 'identifier' || expression[i + 1]?.text !== '(' ||
             PYTHON_EXPRESSION_KEYWORDS.has(part.text)) continue;
           let first = i;
           while (expression[first - 1]?.text === '.' && expression[first - 2]?.kind === 'identifier') first -= 2;
-          if (expression[first - 1]?.text === '.') continue;
+          if (expression[first - 1]?.text === '.') {
+            // Retain only the direct, zero-argument constructor shape already
+            // understood by matchPythonConstructedMethod. Never strip arguments
+            // or a qualified/dynamic receiver to manufacture that shape.
+            const constructor = i - 4;
+            if (!directConstruction || first !== i || expression[i - 2]?.text !== ')' ||
+              expression[i - 3]?.text !== '(' || expression[constructor]?.kind !== 'identifier' ||
+              expression[constructor - 1]?.text === '.') continue;
+            first = constructor;
+          }
           const names = expression.slice(first, i + 1).map(item => item.text).join('');
           const at = expression[first]!.start;
           refs.push({ fromNodeId: ownerId,

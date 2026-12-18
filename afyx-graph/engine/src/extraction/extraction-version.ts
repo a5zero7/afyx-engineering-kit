@@ -38,4 +38,5 @@
 // short. Older indexes miss or misattribute the calls inside those functions until rebuilt.
 // v34: resolve direct local Python constructors and simple f-string calls.
 // v35: scan Python f-string replacement expressions and nested format fields.
-export const EXTRACTION_VERSION = 35;
+// v36: retain direct zero-argument constructor-method calls inside Python f-strings.
+export const EXTRACTION_VERSION = 36;
