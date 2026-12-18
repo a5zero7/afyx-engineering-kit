@@ -39,4 +39,7 @@
 // v34: resolve direct local Python constructors and simple f-string calls.
 // v35: scan Python f-string replacement expressions and nested format fields.
 // v36: retain direct zero-argument constructor-method calls inside Python f-strings.
-export const EXTRACTION_VERSION = 36;
+// v37: drop Python call edges from member calls on literals and subscripts, from
+// external module-qualified calls, from parameter/local shadowing, and from unrelated
+// receivers; existing indexes keep those false edges until rebuilt.
+export const EXTRACTION_VERSION = 37;

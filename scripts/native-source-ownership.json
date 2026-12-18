@@ -715,8 +715,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a2ead7d215ad542137c690a6e0323690c32f885152bf5d3805d09eefc32b9f3a",
-      "evidence": "AFYX-463: v36 menandai indeks lama yang belum memuat edge method dari konstruktor dalam f-string Python."
+      "reviewedSha256": "139dbade0003ca1457f69d1479d79e73286e0399a65a352ed526d92784359b58",
+      "evidence": "AFYX-463: v37 menandai indeks lama yang masih memuat edge panggilan Python palsu (member call pada literal/subscript, modul eksternal, shadowing lokal, receiver tak terkait)."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extractor-registry.ts",
