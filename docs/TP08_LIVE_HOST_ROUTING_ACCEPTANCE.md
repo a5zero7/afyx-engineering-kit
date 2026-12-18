@@ -106,6 +106,8 @@ node --test scripts/tests/test_host_bridge.mjs scripts/tests/test_capability_orc
 
 Hasil yang dilaporkan operator: **62/62 PASS, 0 FAIL**, durasi 3,173.17 ms.
 
+Dijalankan ulang secara independen pada 2026-12-19, commit `f535e3f` (sumber sama dengan `fa88897`), dengan `--test-concurrency=1`: **62/62 PASS, 0 FAIL**, 6.091 ms. Test compact dan bukti Graph terkait (`test_graph_result_compaction`, `test_workflow_envelope_projection`, `test_graph_evidence_consumption`, `test_cross_repo_forge_integration`, `test_graph_context_supersede`): **30/30 PASS**.
+
 Cakupan yang dilaporkan:
 - tugas relasi relevan → Graph + Context;
 - edit sederhana → direct source, tanpa invocation Graph;
@@ -126,7 +128,7 @@ Hasil ini mendukung correctness jalur lokal dalam cakupan tes tersebut. Hasil in
 | Item | Hasil | Jenis bukti |
 |---|---:|---|
 | `afyx-global-routing-policy.md` | 774 byte | Ukuran byte |
-| Policy dengan marker `CLAUDE.md` | 812 byte | Ukuran byte |
+| Policy dengan marker `CLAUDE.md` | 812 byte (811 byte blok ditambah satu akhir baris) | Ukuran byte |
 | `SERVER_INSTRUCTIONS` | 974 byte | Ukuran byte |
 
 Ukuran byte tidak boleh dilabeli sebagai token.
@@ -219,3 +221,4 @@ Engineering agent tidak boleh membuat label pengganti atau menyatakan acceptance
 - Tidak ada hasil historis yang dipindahkan menjadi hasil kandidat.
 - Tidak ada missing measurement yang dinaikkan menjadi PASS.
 - Tidak ada benchmark live, perubahan Jira, atau operasi release yang dilakukan.
+- 2026-12-19: test deterministik pada bagian 5 dijalankan ulang secara independen (62/62 PASS). Ukuran permukaan statis diukur ulang pada `fa88897` dan sama dengan TP07 (6.550 byte, ditambah blok `CLAUDE.md` 811 byte). Source implementation tetap **NO_CHANGE**.
