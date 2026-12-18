@@ -180,6 +180,36 @@ function redact(value) {
     .replace(/(\b(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|CLIENT[_-]?SECRET|DATABASE[_-]?URL)|password|passwd|secret|token|api[_-]?key|credential|authorization|cookie)\s*["']?\s*[=:]\s*)(?:"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`|[^\s,;'"`]+)/gi, '$1[REDACTED]')
     .slice(0, 4096);
 }
+// The first CDP reply includes cold Chromium startup on loaded hosts.
+export const FIRST_REPLY_TIMEOUT_MS = 25000;
+const STDERR_TAIL_CHARS = 2048;
+const MISSING_EXECUTABLE = new Set(['ENOENT', 'EACCES', 'EPERM', 'ENOTDIR', 'EISDIR', 'ENOEXEC']);
+
+/** Name why a launch failed, from the error and what the owned process did. */
+export function classifyLaunchFailure(error, diagnostics = {}) {
+  const message = String(error?.message ?? error ?? '');
+  if (diagnostics.spawnErrorCode) return MISSING_EXECUTABLE.has(diagnostics.spawnErrorCode) ? 'EXECUTABLE_UNAVAILABLE' : 'SPAWN_FAILED';
+  if (diagnostics.exitCode !== null && diagnostics.exitCode !== undefined) return 'EXITED_DURING_STARTUP';
+  if (diagnostics.signal) return 'EXITED_DURING_STARTUP';
+  if (message.startsWith('BROWSER_CDP_TIMEOUT:')) return diagnostics.phase === 'first-reply' ? 'STARTUP_TIMEOUT' : 'SETUP_TIMEOUT';
+  if (message === 'BROWSER_LAUNCH_FAILED' && diagnostics.phase === 'spawn') return 'SPAWN_FAILED';
+  if (message === 'BROWSER_CDP_DISCONNECTED') return 'CDP_DISCONNECTED';
+  return 'SETUP_FAILED';
+}
+
+/** Chromium stderr, bounded, without local paths, credentials, or URL queries. */
+export function sanitizeLaunchStderr(text, paths = []) {
+  let value = String(text ?? '');
+  for (const [path, label] of paths) {
+    if (!path) continue;
+    for (const form of new Set([path, path.replaceAll('\\', '/'), path.replaceAll('/', '\\')])) value = value.split(form).join(label);
+  }
+  // The local pass first: it removes a whole `Bearer <token>`, which the shared pass reduces to its key.
+  value = redactSensitiveText(redact(value.replace(/\b(https?|wss?|file):\/\/[^\s"'<>]+/gi, (url) => safeUrl(url))))
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
+  return value.length > STDERR_TAIL_CHARS ? value.slice(-STDERR_TAIL_CHARS) : value;
+}
+
 function safeUrl(value) {
   try { const url = new URL(value); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; return url.href; }
   catch { return '[invalid-url]'; }
@@ -301,7 +331,7 @@ export class AfyxBrowserSession {
       sessionTimeoutMs: integer(options.sessionTimeoutMs, 300000, 1800000),
       maxTraceBytes: integer(options.maxTraceBytes, 2_000_000, 8_000_000) });
     this.process = null; this.userDataDir = null; this.ws = null; this.port = 0; this.wsUrl = null;
-    this.isAttached = false; this.pendingCallbacks = new Map(); this.messageId = 1;
+    this.isAttached = false; this.pendingCallbacks = new Map(); this.messageId = 1; this.launchDiagnostics = null;
     this.pages = new Map(); this.selectedPage = null; this.consoleLogs = []; this.networkRequests = [];
     this.locators = new BrowserLocators(this);
     this.dialog = null; this.trace = null; this.commandCount = 0; this._queue = Promise.resolve();
@@ -341,6 +371,16 @@ export class AfyxBrowserSession {
     this.budgetDiagnostics.closureReason = null;
     this.budgetDiagnostics.interruptionSource = null;
     const tempRoot = realpathSync(tmpdir());
+    // What the launch did, kept on the session and attached to a launch error. Paths, environment
+    // and page content are never recorded; stderr is kept only until the browser is ready.
+    const diagnostics = this.launchDiagnostics = { contract: 'afyx-browser-launch/v1', outcome: 'STARTING', classification: null,
+      phase: 'spawn', executable: basename(this.chromePath), pid: null, spawnErrorCode: null, exitCode: null, signal: null,
+      processAlive: null, firstReplyTimeoutMs: FIRST_REPLY_TIMEOUT_MS, firstReplyMs: null, readyMs: null, elapsedMs: null,
+      browser: null, stderrTail: '' };
+    const launchStarted = performance.now();
+    const sinceLaunch = () => Math.round(performance.now() - launchStarted);
+    let stderrTail = '';
+    let ownedChild = null;
     try { collectStaleProfiles(tempRoot); } catch { /* Cleanup is best effort. */ }
     this.userDataDir = mkdtempSync(join(tempRoot, 'afyx-browser-session-'));
     const flags = ['--remote-debugging-pipe', `--user-data-dir=${this.userDataDir}`,
@@ -356,8 +396,20 @@ export class AfyxBrowserSession {
     flags.push('about:blank');
     try {
       // fd 3 carries commands to Chromium and fd 4 carries its replies.
-      this.process = spawn(this.chromePath, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
-      const ownedChild = this.process;
+      // stderr is drained for the whole session so Chromium never blocks on a full pipe.
+      this.process = spawn(this.chromePath, flags, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
+      ownedChild = this.process;
+      diagnostics.pid = ownedChild.pid ?? null;
+      ownedChild.once('error', (error) => { diagnostics.spawnErrorCode = typeof error?.code === 'string' ? error.code : 'UNKNOWN'; });
+      // Only an exit before the launch settles is the browser's own; a later one is the session closing it.
+      ownedChild.once('exit', (code, signal) => { if (diagnostics.outcome === 'STARTING') { diagnostics.exitCode = code; diagnostics.signal = signal; } });
+      const stderr = ownedChild.stdio?.[2];
+      if (stderr) {
+        stderr.setEncoding('utf8');
+        stderr.on('data', (chunk) => { if (diagnostics.outcome === 'STARTING') stderrTail = (stderrTail + chunk).slice(-4 * STDERR_TAIL_CHARS); });
+        stderr.on('error', () => {});
+        stderr.unref?.();
+      }
       const profileStat = lstatSync(this.userDataDir);
       try {
         writeFileSync(join(this.userDataDir, PROFILE_RECEIPT), JSON.stringify({
@@ -382,11 +434,13 @@ export class AfyxBrowserSession {
       if (!this.process.stdio?.[3] || !this.process.stdio?.[4]) throw new Error('BROWSER_LAUNCH_FAILED');
       this.ws = new PipeTransport(this.process.stdio[3], this.process.stdio[4]);
       await this._connect();
+      diagnostics.phase = 'first-reply';
       // The first reply proves Chromium is serving CDP on the owned pipe.
       const version = await Promise.race([
         this.send('Browser.getVersion'),
         this._processExited.then(() => { throw new Error('BROWSER_LAUNCH_FAILED'); }),
       ]);
+      diagnostics.firstReplyMs = sinceLaunch(); diagnostics.browser = version.product ?? null; diagnostics.phase = 'session-setup';
       await this.send('Browser.setDownloadBehavior', { behavior: 'deny' });
       await this.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
       const targets = await this.send('Target.getTargets');
@@ -406,10 +460,22 @@ export class AfyxBrowserSession {
       this._exitCleanup = () => { this.process?.kill(); };
       process.once('exit', this._exitCleanup);
       diagnosticSessions.set(this, { child: this.process, socket: this.ws, profile: this.userDataDir });
+      Object.assign(diagnostics, { outcome: 'READY', classification: 'READY', phase: 'ready', processAlive: true, readyMs: sinceLaunch(), elapsedMs: sinceLaunch() });
       return { transport: 'pipe', browser: version.product, protocolVersion: version.protocolVersion,
         pageId: this.selectedPage, profile: 'ISOLATED_EPHEMERAL',
         budget: { sessionTimeoutMs: this.policy.sessionTimeoutMs, maxCommands: this.policy.maxCommands } };
-    } catch (error) { await this._close(); throw error; }
+    } catch (error) {
+      // A browser that dies closes its pipe before Node reports the exit; wait briefly so the exit is seen.
+      if (ownedChild && ownedChild.exitCode === null && ownedChild.signalCode === null && !String(error?.message).startsWith('BROWSER_CDP_TIMEOUT:')) {
+        await Promise.race([this._processExited, delay(500)]);
+      }
+      diagnostics.processAlive = ownedChild ? ownedChild.exitCode === null && ownedChild.signalCode === null : false;
+      Object.assign(diagnostics, { outcome: 'FAILED', elapsedMs: sinceLaunch(), classification: classifyLaunchFailure(error, diagnostics),
+        stderrTail: sanitizeLaunchStderr(stderrTail, [[this.userDataDir, '<profile>'], [tempRoot, '<tmp>'], [homedir(), '<home>']]) });
+      await this._close();
+      if (error && typeof error === 'object') error.launchDiagnostics = { ...diagnostics };
+      throw error;
+    }
   }
 
   async _connect() {
@@ -440,8 +506,7 @@ export class AfyxBrowserSession {
       if (this.internalCommandCount > MAX_INTERNAL_COMMANDS) throw new Error('BROWSER_INTERNAL_BUDGET_EXHAUSTED');
     } else if (++this.commandCount > this.policy.maxCommands) throw new Error('BROWSER_COMMAND_BUDGET_EXHAUSTED');
     const id = this.messageId++;
-    // The initial pipe command includes cold Chromium startup on loaded hosts.
-    const timeoutMs = method === 'Browser.getVersion' ? 25000 : method === 'Tracing.start' ? 20000 : 10000;
+    const timeoutMs = method === 'Browser.getVersion' ? FIRST_REPLY_TIMEOUT_MS : method === 'Tracing.start' ? 20000 : 10000;
     return new Promise((resolveCommand, reject) => {
       const timer = setTimeout(() => { this.pendingCallbacks.delete(id); reject(new Error(`BROWSER_CDP_TIMEOUT:${method}`)); }, timeoutMs);
       this.pendingCallbacks.set(id, { resolve: resolveCommand, reject, timer });
@@ -482,7 +547,8 @@ export class AfyxBrowserSession {
         : event.args?.map((arg) => typeof arg.value === 'string' ? arg.value : arg.type === 'number' ? arg.value : `[${arg.type}]`).join(' ');
       const exception = event.exceptionDetails;
       this.consoleLogs.push({ type: event.type ?? 'error',
-        text: redact(redactSensitiveText(String(exception?.exception?.description ?? text ?? '').slice(0, 16_384))),
+        // The local pass first: the shared policy rewrites `Authorization: Bearer x` so the scheme no longer matches.
+        text: redactSensitiveText(redact(String(exception?.exception?.description ?? text ?? '').slice(0, 16_384))),
         timestamp: event.timestamp ?? null, stack: stackFrames(exception?.stackTrace ?? event.stackTrace, safeUrl, redactSensitiveText),
         pageSession: message.sessionId });
       if (this.consoleLogs.length > LIMIT) this.consoleLogs.shift();
@@ -502,7 +568,7 @@ export class AfyxBrowserSession {
           this._rpcPending ??= new Set();
           if (this._rpcPending.size < 16) {
             let pending;
-            pending = captureRpcFailure(this.send.bind(this), item, event.encodedDataLength, value => redact(redactSensitiveText(value)))
+            pending = captureRpcFailure(this.send.bind(this), item, event.encodedDataLength, value => redactSensitiveText(redact(value)))
               .finally(() => { this._rpcPending.delete(pending); });
             this._rpcPending.add(pending);
           }

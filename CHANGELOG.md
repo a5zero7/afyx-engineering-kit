@@ -17,6 +17,9 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- Peluncuran browser Browser DevTools yang gagal kini membawa `launchDiagnostics`: klasifikasi (`EXECUTABLE_UNAVAILABLE`, `EXITED_DURING_STARTUP`, `STARTUP_TIMEOUT`, dan lainnya), waktu sampai jawaban CDP pertama, kode keluar, dan potongan stderr Chromium tanpa path lokal atau kredensial. Sesi yang berhasil mencatat linimasa yang sama di `session.launchDiagnostics`. Ambang 25 detik dan pesan error tidak berubah.
+- Console dan kegagalan RPC Browser DevTools kini menyamarkan kredensial `Bearer`/`Basic` tanpa angka, termasuk bentuk `Authorization: Bearer <nilai>`. Sebelumnya nilai itu lolos karena kebijakan bersama menulis ulang skemanya lebih dulu.
+- `uninstall.sh` memakai Node yang sama (`node` atau `node.exe`) untuk seluruh pelepasan provider dan workflow, termasuk ringkasan provider yang terhalang dan pelepasan host bridge.
 - Locator teks dan label Browser DevTools tidak lagi menyalin seluruh daftar elemen saudara dari Chromium ke Node untuk setiap kecocokan. Di halaman uji dengan 25.000 baris, data per locate turun dari sekitar 3,8 MB menjadi di bawah 7 KB, dan dua locate turun dari sekitar 545 ms menjadi 104 ms (median lokal Windows).
 - Installer dan uninstaller POSIX memakai scope `afyx_workflow` yang sama dengan Windows. Claude Code mendukung workspace dan global. Codex, Antigravity dan Claude Desktop didaftarkan atau dilepas pada scope global.
 - Graph memakai extraction version `35` untuk panggilan di ekspresi f-string Python. Jalankan `afyx-graph index --force` untuk membangun ulang indeks lama.

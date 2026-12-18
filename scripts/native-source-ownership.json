@@ -2831,8 +2831,8 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a884cd936fba1659916ef9ccdb444ca858496afc1a79a9576c22eac3c2e9c04c",
-      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash."
+      "reviewedSha256": "08bcda4e98d71dbd021ddb52bb42e667c6e0b2af34ec948e09faa48a2515ef00",
+      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash. AFYX-463 B4-E: diagnostik peluncuran browser (klasifikasi, linimasa, kode keluar, stderr tersanitasi) tanpa mengubah ambang 25 s; redaksi lokal dijalankan sebelum kebijakan bersama pada console dan RPC agar kredensial Bearer/Basic tanpa angka tidak lolos."
     },
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
@@ -3421,8 +3421,8 @@
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "20524c061dfebc3079744654957b088918a67cfdaf6a4f81c991830cc4456cd8",
-      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python.",
+      "reviewedSha256": "678016b610dc9619a07c72b8bf81f8cd4c88b58984f74a439412e406efb06257",
+      "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python. AFYX-463: pelepasan provider dan workflow memakai node_cmd (node atau node.exe) yang sama.",
       "sha256": "2db8ab74d26847afe14350d6502b012a42bea01e0ae453f68f957e50dc588f61"
     },
     {

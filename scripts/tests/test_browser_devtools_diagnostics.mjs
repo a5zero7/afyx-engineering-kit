@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { AfyxBrowserSession, findChromeBinary } from '../afyx-browser-devtools.mjs';
+import { redactSensitiveText } from '../afyx-context-source.mjs';
 
 test('trace finalization failure closes the session and discards partial evidence', async () => {
   const session = new AfyxBrowserSession();
@@ -146,4 +147,39 @@ test('concurrent and delayed RPC loadingFinished events preserve every redacted 
   assert.equal(r2?.rpcError?.name, 'odoo.exceptions.UserError');
   assert.ok(Number.isFinite(r2?.durationMs));
   assert.equal(rInvalid?.rpcError, undefined);
+});
+
+// Credentials without digits: the shared policy leaves prose such as "Bearer authentication" alone,
+// so the browser's own stricter pass must run first. No Chromium is needed.
+const digitFree = ['Authorization: Bearer alphaOnlySecret', 'Authorization: Basic dXNlcjpwYXNz', 'retry with Bearer alphaOnlySecret now', 'authorization=Basic dXNlcjpwYXNz'];
+const leaked = /alphaOnlySecret|dXNlcjpwYXNz/;
+
+test('the shared policy keeps prose and leaves digit-free schemes to the browser pass', () => {
+  assert.equal(redactSensitiveText('Use Bearer authentication for the gateway'), 'Use Bearer authentication for the gateway');
+  // Pinned here so a change to the shared policy is noticed: it does not remove these values on its own.
+  assert.match(redactSensitiveText('Authorization: Bearer alphaOnlySecret'), /alphaOnlySecret/);
+});
+
+test('console evidence redacts digit-free Bearer and Basic credentials', async () => {
+  const session = new AfyxBrowserSession();
+  session._page = () => 'page';
+  for (const value of digitFree) session._handleMessage({ method: 'Runtime.consoleAPICalled', sessionId: 'page', params: { type: 'error', args: [{ type: 'string', value }] } });
+  session._handleMessage({ method: 'Runtime.exceptionThrown', sessionId: 'page', params: { exceptionDetails: { text: 'Uncaught', exception: { description: 'Error: Authorization: Bearer alphaOnlySecret' } } } });
+  const rows = await session.consoleEvidence({ limit: 8 });
+  assert.equal(rows.length, digitFree.length + 1);
+  assert.doesNotMatch(JSON.stringify(rows), leaked);
+  assert.deepEqual(rows.slice(0, 2).map((row) => row.text), ['Authorization: [REDACTED]', 'Authorization: [REDACTED]']);
+});
+
+test('RPC failure capture redacts digit-free Bearer and Basic credentials', async () => {
+  const session = new AfyxBrowserSession({ inspectRpc: true });
+  const body = JSON.stringify({ error: { code: 200, message: 'Authorization: Bearer alphaOnlySecret', data: { name: 'Basic dXNlcjpwYXNz', debug: 'Traceback\nheaders Authorization: Basic dXNlcjpwYXNz' } } });
+  session.send = async (method) => { assert.equal(method, 'Network.getResponseBody'); return { body, base64Encoded: false }; };
+  session._handleMessage({ method: 'Network.requestWillBeSent', sessionId: 'page', params: { requestId: 'r1', timestamp: 1, request: { url: 'https://erp.example.test/web/dataset/call_kw/res.partner/save', method: 'POST' } } });
+  session._handleMessage({ method: 'Network.loadingFinished', sessionId: 'page', params: { requestId: 'r1', timestamp: 2, encodedDataLength: body.length } });
+  await Promise.all([...session._rpcPending]);
+  const [item] = session.getNetworkRequests({ limit: 1 });
+  assert.equal(item.rpcError.code, 200);
+  assert.doesNotMatch(JSON.stringify(item.rpcError), leaked);
+  assert.equal(item.rpcError.message, 'Authorization: [REDACTED]');
 });

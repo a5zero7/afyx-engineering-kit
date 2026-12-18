@@ -166,6 +166,12 @@ test('N8 & N11 & verify.sh: installer/uninstaller/verifier lifecycle contracts a
   assert.match(uninstallPs1, /Codex MCP: skipped/);
   assert.match(uninstallSh, /codex_removal_blocked/);
   assert.match(uninstallSh, /Codex MCP removal skipped/);
+  // Provider and workflow removal run the Node found once (node or node.exe), never a bare `node`.
+  const providerRemoval = uninstallSh.slice(uninstallSh.indexOf('node_cmd="$(command -v node || command -v node.exe'),
+    uninstallSh.indexOf('if ! "$uninstall_all" && "$codex_removal_blocked"'));
+  assert.ok(providerRemoval.length > 1000, 'provider removal block found');
+  assert.doesNotMatch(providerRemoval, /(?:^[ \t]*|\|[ \t]*|\$\()node\s/m);
+  assert.match(providerRemoval, /\| "\$node_cmd" -e "/);
 
   // N11: explicit rollback state tracking and restored ownership verification
   assert.match(lifecyclePs, /movedToOld/);

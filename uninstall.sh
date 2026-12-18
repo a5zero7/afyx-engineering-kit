@@ -223,7 +223,7 @@ if "$remove_provider_configuration"; then
       provider_json="$("$node_cmd" ${provider_args[@]+"${provider_args[@]}"} --apply)" || {
         if "$uninstall_all"; then
           provider_removal_blocked=true
-          blocked_detail="$(printf '%s' "$provider_json" | node -e "const fs=require('fs');const s=fs.readFileSync(0,'utf8').trim();try{const d=JSON.parse(s);const list=Array.isArray(d.providers)?d.providers:[d];console.log(list.filter(p=>p&&p.status&&p.status!=='REMOVED'&&p.status!=='NOT_FOUND').map(p=>[p.provider,p.status,p.reason||p.detail].filter(Boolean).join(':')).join('; ')||s);}catch{console.log(s);}" 2>/dev/null || true)"
+          blocked_detail="$(printf '%s' "$provider_json" | "$node_cmd" -e "const fs=require('fs');const s=fs.readFileSync(0,'utf8').trim();try{const d=JSON.parse(s);const list=Array.isArray(d.providers)?d.providers:[d];console.log(list.filter(p=>p&&p.status&&p.status!=='REMOVED'&&p.status!=='NOT_FOUND').map(p=>[p.provider,p.status,p.reason||p.detail].filter(Boolean).join(':')).join('; ')||s);}catch{console.log(s);}" 2>/dev/null || true)"
           blocked_provider_details="${blocked_provider_details:+$blocked_provider_details; }${blocked_detail:-provider removal blocked}"
           printf 'PARTIAL: provider removal blocked/partial (%s); continuing core runtime and unblocked provider cleanup.\n' "${blocked_detail:-see stderr}" >&2
         else
@@ -262,7 +262,7 @@ if "$remove_provider_configuration"; then
       fi
       # Other providers can still reference the bridge on a scoped uninstall.
       if "$uninstall_all" && ! "$provider_explicit" && ! "$provider_removal_blocked" && ! "$codex_removal_blocked"; then
-        node "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$bridge_root" --uninstall || exit $?
+        "$node_cmd" "$root/scripts/afyx-host-bridge-lifecycle.mjs" --runtime-root "$bridge_root" --uninstall || exit $?
       fi
     fi
   fi
