@@ -191,3 +191,73 @@ test('compact callers: counts, ambiguity, the 200 limit, and what its evidence c
   const reference = reduced.output.items.find((item) => item.reference).reference;
   assert.equal(new AfyxContextEngine({ stateDir, ownerId, sessionId }).retrieve(reference), many.output, 'Context stored the delivered compact result exactly');
 });
+
+test('compact callers and impact on real Python: 40 callers, a redefinition, and a caller the index has not seen', { timeout: 120000 }, async (t) => {
+  const project = realpathSync.native(mkdtempSync(join(tmpdir(), 'afyx-compact-python-')));
+  t.after(() => rmSync(project, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
+  const installRoot = join(project, '.afyx-install');
+  const write = (file, text) => { const path = join(project, file); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+  const environment = { ...process.env, AFYX_GRAPH_ALLOW_UNSAFE_NODE: '1', AFYX_GRAPH_NO_DAEMON: '1' };
+  const cli = fileURLToPath(new URL('../../afyx-graph/engine/dist/bin/afyx-graph.js', import.meta.url));
+  const graph = (...args) => execFileSync(process.execPath, [cli, ...args], { cwd: project, env: environment, encoding: 'utf8', maxBuffer: 1e8 });
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd: project, stdio: 'ignore' });
+  write('.gitignore', '.afyx*/\n');
+  write('.afyx-install/package.json', '{"type":"module"}');
+  write('.afyx-install/graph/current/lib/dist/bin/afyx-graph.js', `import(${JSON.stringify(new URL('../../afyx-graph/engine/dist/bin/afyx-graph.js', import.meta.url).href)})`);
+  // The B1 audit fixture: 40 callers of hub in 8 files, one second-level caller per file, and a redefined ovl.
+  write('py/single/hub.py', 'def hub(x):\n    if x > 0:\n        return hub(x - 1)\n    return x\n');
+  for (let f = 1; f <= 8; f++) {
+    let text = 'from py.single.hub import hub\n';
+    for (let i = 1; i <= 5; i++) text += `def caller_${String((f - 1) * 5 + i).padStart(2, '0')}(v):\n    return hub(v)\n\n`;
+    write(`py/single/c${f}.py`, `${text}def mid_${f}(v):\n    return caller_${String((f - 1) * 5 + 1).padStart(2, '0')}(v)\n`);
+  }
+  write('py/overload/ov.py', 'def ovl(x):\n    return x\n\ndef ovl(x, y=0):\n    return x + y\n');
+  write('py/overload/use.py', 'from py.overload.ov import ovl\n' + [1, 2, 3].map((i) => `def ov_user_${i}(v):\n    return ovl(v)\n`).join('\n'));
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'fixture');
+  graph('init', project);
+
+  const adapter = (compactGraphResults) => createInstalledHostAdapters({ installRoot, projectRoot: project, stateRoot: join(project, '.afyx-state'), environment, compactGraphResults })['afyx-graph'];
+  const ask = async (taskType, symbol, compact = true) => { const result = await adapter(compact)({ taskType, payload: { symbol } }); assert.equal(result.status, 'SUCCESS', result.reason); return result; };
+  const note = (result) => result.evidence.find((item) => item.kind === 'graph-compact-result');
+  const names = (value, list) => value.definitions.flatMap((item) => (Array.isArray(item[list]) ? item[list] : Object.values(item[list]).flat()).map((node) => node.name)).sort();
+  const sizes = {};
+
+  // 40 callers at the same limit: the same callers, counts, and no node ids.
+  const hubFull = JSON.parse(graph('callers', 'hub', '--path', project, '--json', '--limit', '200'));
+  const hub = await ask('callers', 'hub'), hubCompact = JSON.parse(hub.output);
+  assert.deepEqual([hubCompact.total, hubFull.total, 'truncated' in hubCompact], [40, 40, false]);
+  assert.deepEqual(names(hubCompact, 'callers'), names(hubFull, 'callers'));
+  assert.equal(names(hubCompact, 'callers').filter((name) => /^caller_\d\d$/.test(name)).length, 40);
+  assert.equal(/"id":/.test(hub.output), false);
+  assert.equal(note(hub).query, 'callers --json --limit 200');
+  sizes.callersFull = note(hub).fullBytes; sizes.callersCompact = Buffer.byteLength(hub.output);
+  assert.ok(sizes.callersCompact < sizes.callersFull);
+
+  const impactFull = JSON.parse(graph('impact', 'hub', '--path', project, '--json'));
+  const impact = await ask('impact', 'hub'), impactCompact = JSON.parse(impact.output);
+  assert.deepEqual(names(impactCompact, 'affected'), names(impactFull, 'affected'));
+  assert.ok(names(impactCompact, 'affected').includes('mid_8'), 'second-level callers are kept');
+  sizes.impactFull = note(impact).fullBytes; sizes.impactCompact = Buffer.byteLength(impact.output);
+
+  // A redefinition gives one definition two roots: the full result is delivered, at the compact limit.
+  const ovlFull = JSON.parse(graph('callers', 'ovl', '--path', project, '--json', '--limit', '200'));
+  assert.ok(ovlFull.definitions.some((item) => item.roots.length > 1), 'the fixture still has several roots');
+  const ovl = await ask('callers', 'ovl');
+  assert.deepEqual(JSON.parse(ovl.output), ovlFull, 'every overload location stays');
+  assert.equal(note(ovl), undefined, 'no compact evidence for a result that was not compacted');
+
+  // Caller 41 written but not indexed: status reports the index stale and routing does not use Graph.
+  write('py/single/c9.py', 'from py.single.hub import hub\ndef caller_41(v):\n    return hub(v)\n');
+  const stale = inspectGraphIndex(project, cli, process.execPath, environment, 30_000);
+  assert.deepEqual([stale.indexReady, stale.indexFresh], [true, false]);
+  const componentStates = { 'afyx-graph': { installed: true, enabled: true, healthy: true, compatible: true, authorized: true, sourceIdentity: 'fixture', indexReady: stale.indexReady, indexFresh: stale.indexFresh } };
+  const route = await executeAfyxCapabilityRoute({ task: { taskType: 'callers', payload: { symbol: 'hub' } }, provider: 'codex', componentStates, adapters: { 'afyx-graph': adapter(true) }, environment, budgetLimits: { maxExecutionMs: 30_000 } });
+  assert.equal(route.results.some((item) => item.componentId === 'afyx-graph' && item.status === 'EXECUTED'), false, 'a stale index is not used');
+  graph('sync', project);
+  assert.equal(inspectGraphIndex(project, cli, process.execPath, environment, 30_000).indexFresh, true);
+  const after = await ask('callers', 'hub');
+  assert.equal(JSON.parse(after.output).total, 41);
+  assert.ok(names(JSON.parse(after.output), 'callers').includes('caller_41'));
+  assert.notEqual(note(after).fullSha256, note(hub).fullSha256, 'the earlier hash does not match the new index');
+  t.diagnostic(`bytes ${JSON.stringify(sizes)}`);
+});
