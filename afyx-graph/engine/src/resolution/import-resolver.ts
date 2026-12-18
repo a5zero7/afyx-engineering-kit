@@ -2102,27 +2102,35 @@ function findPythonModuleFile(
   return pkgFile ?? null;
 }
 
-/** Whether a bare imported Python call lacks evidence for a cross-file fallback. */
+/** Whether an imported Python call (bare or module-qualified) lacks evidence for a cross-file fallback. */
 export function isUnprovenPythonImportedTarget(
   ref: UnresolvedRef,
   target: Node,
   context: ResolutionContext,
 ): boolean {
-  if (ref.language !== 'python' || ref.referenceKind !== 'calls' ||
-      ref.referenceName.includes('.') || target.filePath === ref.filePath) return false;
+  if (ref.language !== 'python' || ref.referenceKind !== 'calls' || target.filePath === ref.filePath) return false;
+  const dotIdx = ref.referenceName.indexOf('.');
+  const bindingName = dotIdx > 0 ? ref.referenceName.slice(0, dotIdx) : ref.referenceName;
   const bindings = context.getImportMappings(ref.filePath, ref.language)
-    .filter((imp) => imp.localName === ref.referenceName);
+    .filter((imp) => imp.localName === bindingName);
   if (bindings.length === 0) return false;
   return bindings.every((imp) => {
+    const fullModule = dotIdx > 0
+      ? (imp.isNamespace
+        ? imp.source
+        : imp.source.endsWith('.')
+          ? `${imp.source}${imp.exportedName}`
+          : `${imp.source}.${imp.exportedName}`)
+      : imp.source;
     // Relative imports or indexed modules may use re-exports the importer
     // cannot follow directly; retain the existing conservative fallback.
-    if (!imp.source || imp.source.startsWith('.') || findPythonModuleFile(imp.source, context, ref.filePath)) return false;
-    const modulePath = imp.source.replace(/\./g, '/');
+    if (!fullModule || fullModule.startsWith('.') || findPythonModuleFile(fullModule, context, ref.filePath)) return false;
+    const modulePath = fullModule.replace(/\./g, '/');
     const file = target.filePath.replace(/\\/g, '/');
     if (file === `${modulePath}.py` || file.endsWith(`/${modulePath}.py`) ||
         file.startsWith(`${modulePath}/`) || file.includes(`/${modulePath}/`)) return false;
     // Odoo add-ons may be indexed without the outer odoo/addons directory.
-    const addon = /^odoo\.addons\.([^.]+)/.exec(imp.source)?.[1];
+    const addon = /^odoo\.addons\.([^.]+)/.exec(fullModule)?.[1];
     if (addon && (file.startsWith(`${addon}/`) || file.includes(`/${addon}/`))) return false;
     return true;
   });

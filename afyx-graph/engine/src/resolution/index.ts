@@ -2102,7 +2102,10 @@ export class ReferenceResolver {
           const capitalized = receiver.charAt(0).toUpperCase() + receiver.slice(1);
           const isKnownClass = this.context.getNodesByName(capitalized).some((node) =>
             node.language === 'python' &&
-            (node.kind === 'class' || node.kind === 'struct' || node.kind === 'interface')
+            (node.kind === 'class' || node.kind === 'struct' || node.kind === 'interface') &&
+            this.context.getNodesInFile(node.filePath).some((m) =>
+              m.kind === 'method' && m.name === method && m.qualifiedName.includes(node.name)
+            )
           );
           const isProjectModule =
             !isKnownClass && this.isPythonProjectModule(ref, receiver);

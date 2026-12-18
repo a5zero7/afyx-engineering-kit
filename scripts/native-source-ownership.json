@@ -835,8 +835,9 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/fact-extractor.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9a9b05dcd24b16fcc7677c3c9395686abfe5f94fd7ed62d774d16134c7f9c22e",
-      "evidence": "AFYX-463: perbaikan native call-site f-string untuk konstruktor langsung tanpa argumen, memakai resolver Python yang ada dan menjaga batas binding dinamis."
+      "reviewedSha256": "63412203de8f6260a65d6d657fc344d614f7ecb2361d109fdcb92e34111ca111",
+      "evidence": "AFYX-463: perbaikan native call-site f-string untuk konstruktor langsung tanpa argumen, memakai resolver Python yang ada dan menjaga batas binding dinamis. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards.",
+      "sha256": "63412203de8f6260a65d6d657fc344d614f7ecb2361d109fdcb92e34111ca111"
     },
     {
       "path": "afyx-graph/engine/src/extraction/native/java-lombok-facts.ts",
@@ -2000,14 +2001,16 @@
     {
       "path": "afyx-graph/engine/src/resolution/import-resolver.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8916f9224005c981063ae83d023c0a28bc3e30b5109a7ff0744fa7361ae00708",
-      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change."
+      "reviewedSha256": "152c4c95d1ffb4d66b179cbd1f00629cbb1bf4d6eba89ac8f3914f868570b689",
+      "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards.",
+      "sha256": "152c4c95d1ffb4d66b179cbd1f00629cbb1bf4d6eba89ac8f3914f868570b689"
     },
     {
       "path": "afyx-graph/engine/src/resolution/index.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8d68b585b4bd7538fbe0c12932a54888f45ad819a049ee407cf134fac091657f",
-      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi konstruktor Python lokal sebelum fallback."
+      "reviewedSha256": "43fa9540da84e2acf40a2771d17d99cca664e3dc46d37817e47d84987a0629ad",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi konstruktor Python lokal sebelum fallback. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards.",
+      "sha256": "43fa9540da84e2acf40a2771d17d99cca664e3dc46d37817e47d84987a0629ad"
     },
     {
       "path": "afyx-graph/engine/src/resolution/js-builtins.ts",
@@ -2031,8 +2034,9 @@
     {
       "path": "afyx-graph/engine/src/resolution/name-matcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "facc29e5abe68a54596199ab0fdca9e560cf6063a7beb875255703b5f4690421",
-      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi metode pada konstruksi kelas Python lokal yang tidak ambigu, dengan batasan binding."
+      "reviewedSha256": "0c96103d5306ddf080a9c53f07ee630f7fd238765061b457119b95b55332a553",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi metode pada konstruksi kelas Python lokal yang tidak ambigu, dengan batasan binding. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards.",
+      "sha256": "0c96103d5306ddf080a9c53f07ee630f7fd238765061b457119b95b55332a553"
     },
     {
       "path": "afyx-graph/engine/src/resolution/next-router-synthesizer.ts",

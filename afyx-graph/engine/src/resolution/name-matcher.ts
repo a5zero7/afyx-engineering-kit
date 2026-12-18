@@ -814,6 +814,50 @@ function isLocallyBoundJsName(name: string, filePath: string, context: Resolutio
 }
 
 /**
+ * True when a bare Python call name is shadowed by an enclosing parameter or
+ * local binding in the caller's scope (so it cannot refer to an unrelated file's
+ * function by name alone).
+ */
+function isLocallyBoundPythonName(ref: UnresolvedRef, context: ResolutionContext): boolean {
+  if (ref.language !== 'python' || ref.referenceKind !== 'calls' || ref.referenceName.includes('.')) {
+    return false;
+  }
+  const name = ref.referenceName;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const source = context.readFile(ref.filePath);
+  if (!source) return false;
+  const nodesInFile = context.getNodesInFile(ref.filePath);
+  // If the file itself declares a top-level/nested callable with this name,
+  // same-file resolution handles it; we only block cross-file leakage.
+  const enclosing = nodesInFile
+    .filter((n) => (n.kind === 'function' || n.kind === 'method') && n.startLine <= ref.line && n.endLine >= ref.line)
+    .sort((a, b) => (a.endLine - a.startLine) - (b.endLine - b.startLine))[0];
+  const lines = source.split('\n');
+  if (enclosing) {
+    // Check parameter list in enclosing def header up to `:`
+    const headerSlice = lines.slice(Math.max(0, enclosing.startLine - 1), Math.min(ref.line, enclosing.startLine + 8)).join('\n');
+    const colonIdx = headerSlice.indexOf(':');
+    const header = colonIdx >= 0 ? headerSlice.slice(0, colonIdx) : headerSlice;
+    const parenIdx = header.indexOf('(');
+    if (parenIdx >= 0) {
+      const params = header.slice(parenIdx + 1).replace(/#[^\n]*/g, '');
+      if (new RegExp(`(?:^|[,(\\s*])${escaped}\\b(?:\\s*:|\\s*=|\\s*[,)])`).test(params)) {
+        return true;
+      }
+    }
+    // Check local assignments / for-targets / with-as / except-as inside enclosing body before ref.line
+    const bodyBefore = lines.slice(enclosing.startLine, Math.max(enclosing.startLine, ref.line - 1)).join('\n');
+    const cleanBody = blankStringContents(stripCommentsForRegex(bodyBefore, 'python'));
+    if (
+      new RegExp(`(?:^|\\n)\\s*(?:${escaped}\\s*(?::[^=\\n]+)?=(?!=)|for\\s+[^\\n]*\\b${escaped}\\b[^\\n]*\\bin\\b|with\\b[^\\n]*\\bas\\s+${escaped}\\b|except\\b[^\\n]*\\bas\\s+${escaped}\\b)`).test(cleanBody)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Try to resolve a reference by exact name match
  */
 export function matchByExactName(
@@ -866,9 +910,10 @@ function rankByExactName(
       !ESM_FAMILY.has(n.language) || !isSealedModule(n.filePath, context))
     // A receiver-less JS/TS call cannot reach a method (#1714).
     .filter((n) => !(bareJs && n.kind === 'method'))
-    // A name the file binds itself (a parameter, a const) shadows every other
-    // file's symbol of that name, so a bare call has no cross-file candidate.
+    // A name the file binds itself (a parameter, a const, or a Python local/param)
+    // shadows every other file's symbol of that name, so a bare call has no cross-file candidate.
     .filter((n) => !(bareJs && n.filePath !== ref.filePath && isLocallyBoundJsName(ref.referenceName, ref.filePath, context)))
+    .filter((n) => !(n.filePath !== ref.filePath && isLocallyBoundPythonName(ref, context)))
     // An `extends`/`implements` ref names a supertype, so anything that can't
     // BE one is not a candidate at all. This is eligibility, not
     // ranking: kind is only a scoring bonus below (and none is awarded for
@@ -2733,8 +2778,18 @@ export function matchMethodCall(
     const sameLanguageMethods = methods.filter(m => m.language === ref.language);
     const targetMethods = sameLanguageMethods.length > 0 ? sameLanguageMethods : methods;
 
-    // If only one same-language method with this name exists, use it
+    // If only one same-language method with this name exists, use it — except in
+    // Python when the receiver has zero word overlap with the target class, which
+    // would link an ambiguous receiver by method-name coincidence alone.
     if (targetMethods.length === 1 && targetMethods[0]!.language === ref.language) {
+      if (ref.language === 'python') {
+        const receiverWords = splitCamelCase(objectOrClass!);
+        const classWords = splitCamelCase(targetMethods[0]!.qualifiedName);
+        const overlap = receiverWords.some((w) =>
+          classWords.some((cw) => cw.toLowerCase() === w.toLowerCase())
+        );
+        if (!overlap) return null;
+      }
       return {
         original: ref,
         targetNodeId: targetMethods[0]!.id,
@@ -3402,6 +3457,7 @@ export function matchFuzzy(
     !(isBareJsCall(ref, context) &&
       (finalCandidates[0]!.kind === 'method' ||
         (finalCandidates[0]!.filePath !== ref.filePath && isLocallyBoundJsName(ref.referenceName, ref.filePath, context)))) &&
+    !(finalCandidates[0]!.filePath !== ref.filePath && isLocallyBoundPythonName(ref, context)) &&
     !(finalCandidates[0]!.kind === 'method' && finalCandidates[0]!.filePath !== ref.filePath &&
       pythonCallForm(ref, context) === 'bare') &&
     isLexicallyReachable(finalCandidates[0]!, ref, context)

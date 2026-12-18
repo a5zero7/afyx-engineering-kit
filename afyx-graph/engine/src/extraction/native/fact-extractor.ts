@@ -2548,9 +2548,14 @@ export function extractNativeFacts(filePath: string, source: string, language: L
       .map((ref) => `${ref.referenceName}\0${ref.line}\0${ref.column}`));
     for (let i = 0; i < tokens.length - 1; i += 1) {
       const callee = tokens[i]!;
-      if (tokens[i - 1]?.text === '.' && tokens[i - 2]?.text === ')') continue;
       if (callee.kind !== 'identifier' || tokens[i + 1]?.text !== '(' || CALL_EXCLUSIONS.has(callee.text)) continue;
       if (tokens[i - 1]?.text === 'def' || tokens[i - 1]?.text === 'class') continue;
+      if (tokens[i - 1]?.text === '.' || tokens[i - 1]?.text === '?.') {
+        // Member calls on non-identifier receivers (e.g. "\n".join(), d[k].get(), fn().run())
+        // or intermediate segments of a dotted chain (a.b.c(), already emitted above) must never
+        // be re-emitted as bare or truncated calls.
+        if (tokens[i - 2]?.kind !== 'identifier' || tokens[i - 3]?.text === '.' || tokens[i - 3]?.text === '?.') continue;
+      }
       const receiver = tokens[i - 2]?.kind === 'identifier' && tokens[i - 1]?.text === '.' ? tokens[i - 2] : undefined;
       const referenceName = receiver?.text === 'self'
         ? callee.text
