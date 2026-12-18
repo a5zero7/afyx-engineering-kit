@@ -259,13 +259,20 @@ function writePrivateBackup(file, contents) {
         '$rules = @($verified.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))',
         'if (-not $verified.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $sid.Value -or $rules[0].AccessControlType -ne "Allow") { exit 2 }',
       ].join('; ');
+      const parsedTimeout = Number.parseInt(process.env.AFYX_BACKUP_ACL_TIMEOUT_MS || '', 10);
+      const aclTimeoutMs = Number.isSafeInteger(parsedTimeout) && parsedTimeout >= 50 && parsedTimeout <= 120000
+        ? parsedTimeout
+        : 30000;
       const secured = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', command], {
         env: { ...process.env, AFYX_PRIVATE_BACKUP_TARGET: file },
-        stdio: 'ignore', timeout: 10000, windowsHide: true,
+        stdio: 'ignore', timeout: aclTimeoutMs, windowsHide: true,
       });
       const current = lstatSync(file);
       if (secured.status !== 0 || !current.isFile() || current.isSymbolicLink() ||
           current.ino !== created.ino || current.dev !== created.dev) {
+        if (secured.error?.code === 'ETIMEDOUT') {
+          throw new Error(`PROVIDER_BACKUP_PERMISSION_UNVERIFIED: Windows ACL verification timed out after ${aclTimeoutMs}ms`);
+        }
         throw new Error('PROVIDER_BACKUP_PERMISSION_UNVERIFIED');
       }
     }

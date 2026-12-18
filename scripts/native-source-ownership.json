@@ -3091,9 +3091,9 @@
     {
       "path": "scripts/afyx-provider-backup.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "cac7ded2004023a4a3fe9322a466a3074735a92c3f4ddedae59b148a9cc1312c",
-      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts.",
-      "sha256": "eb5c32f122b14bb08090e2b6f4dd0bb629e2d916147497e567aabd4483e8802b"
+      "reviewedSha256": "d480edce74d523903204b6a790d2c05d813add7b955af1e5fd5bac00733fdb5e",
+      "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts. AFYX-463: Windows ACL verification timeout raised to 30000ms with fail-closed timeout diagnostic.",
+      "sha256": "d480edce74d523903204b6a790d2c05d813add7b955af1e5fd5bac00733fdb5e"
     },
     {
       "path": "scripts/afyx-provider-integration.mjs",
