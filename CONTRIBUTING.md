@@ -6,6 +6,19 @@ verified releases and follow the release gates before promotion. Keep one
 coherent change per commit, with a concise conventional or bracketed subject
 and no AI attribution trailers.
 
+## One writer at a time
+
+People and coding agents share this checkout, so only one of them writes at a
+time. Before changing files, confirm that `HEAD` equals `origin/dev`, that every
+change in `git status` is yours, and that the reflog shows no checkout, reset,
+or commit you did not make. If another writer may be active, stop and ask
+instead of working around it. Other sessions may read, search, and run tests
+that write only outside the repository. Do not switch branches, reset, stash,
+or clean the shared checkout, and never force-push. The writer who commits also
+pushes through the pre-push hook and leaves the tree clean. Branch protection
+on GitHub is a separate control: it can block force pushes and branch
+deletion, but it does not stop two local writers.
+
 ## Source and distribution
 
 Contribute original AFYX-native implementations under the applicable AFYX

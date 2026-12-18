@@ -252,9 +252,9 @@ For one session on a global installation:
 | Claude Code | `AFYX_GRAPH_OPT_IN=0` in the environment. Graph then shows no tools and no instructions; `claude --strict-mcp-config` skips every MCP server |
 | Codex CLI | `codex -c mcp_servers.afyx_graph.enabled=false -c mcp_servers.afyx_workflow.enabled=false` |
 
-Pada Linux dan macOS, pemasangan dan pelepasan `afyx_workflow` mengikuti
-scope yang sama dengan Windows. Claude Code mendukung scope workspace
-dan global. Codex, Antigravity, dan Claude Desktop mendukung scope global.
+On Linux and macOS, installing and removing `afyx_workflow` uses the same
+scopes as on Windows. Claude Code supports the workspace and global scopes.
+Codex, Antigravity, and Claude Desktop support the global scope.
 
 AFYX registers MCP only globally for Codex and Antigravity, so the per-project form is not available there.
 
