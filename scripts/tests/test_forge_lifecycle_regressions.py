@@ -7,6 +7,7 @@ atomic swap preservation, and full lifecycle operations.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -68,6 +69,43 @@ class ForgeLifecycleTests(unittest.TestCase):
             res = subprocess.run([bash, str(SH_INSTALLER), "--runtime-root", source_root], capture_output=True, text=True)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("overlap", res.stderr)
+
+    def test_unix_double_dots_inside_a_name_are_not_traversal(self) -> None:
+        """B15: only a whole `..` segment is traversal; `my..rt` or `x..` are ordinary names."""
+        bash = bash_cmd()
+        if not bash:
+            self.skipTest("Bash unavailable")
+
+        with tempfile.TemporaryDirectory(prefix="afyx-forge-dots-") as temp_dir:
+            runtime = Path(temp_dir).resolve() / "my..rt"
+            res = subprocess.run([bash, str(SH_INSTALLER), "--runtime-root", runtime.as_posix()], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+            def verify_with_extra_entry(relative: str) -> subprocess.CompletedProcess[str]:
+                """Add one manifest entry for `relative` (file content "x") and re-seal the manifest digest."""
+                manifest = runtime / "integrity.sha256"
+                lines = original_manifest.splitlines()
+                target = runtime.joinpath(*relative.split("/"))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"x")
+                lines.append(f"{hashlib.sha256(b'x').hexdigest()}  {relative}")
+                manifest.write_bytes(("\n".join(lines) + "\n").encode())
+                meta = json.loads(original_metadata)
+                meta["artifact_digest"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+                (runtime / "metadata.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+                return subprocess.run([bash, str(SH_INSTALLER), "--runtime-root", runtime.as_posix(), "--verify"], capture_output=True, text=True)
+
+            original_manifest = (runtime / "integrity.sha256").read_text(encoding="utf-8")
+            original_metadata = (runtime / "metadata.json").read_text(encoding="utf-8")
+            # A directory name ending in `..` is what the old substring check refused;
+            # Windows drops trailing dots from names, so there the dots sit inside it.
+            ok = verify_with_extra_entry("current/x..y/f.txt" if WINDOWS else "current/x../f.txt")
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertIn("State: HEALTHY", ok.stdout)
+            # A real `..` segment stays rejected even with a matching digest.
+            bad = verify_with_extra_entry("current/x/../f.txt")
+            self.assertNotEqual(bad.returncode, 0, bad.stdout)
+            self.assertNotIn("State: HEALTHY", bad.stdout)
 
     def test_unix_installer_refuses_foreign_unowned_directory(self) -> None:
         bash = bash_cmd()

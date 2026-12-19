@@ -7,9 +7,28 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { PACKAGE_ROOT, subprocessEnvironment } from '../afyx-npm-installer.mjs';
 
+const MODULE = join(PACKAGE_ROOT, 'scripts/lib/AfyxSkillLifecycle.psm1');
+// The first start of each shell in a fresh CI job (runtime, JIT, module import)
+// took 12-20 s while every later probe took about 1 s, so one cold start hit
+// the 20 s probe cap (Installer UX, 8d48739). Each shell is started once,
+// importing the same module, under its own cap; the probes keep 20 s, so a
+// probe that hangs still fails.
+const warmed = new Set();
+const warmUp = (t, shell) => {
+  if (warmed.has(shell)) return;
+  const started = performance.now();
+  const result = spawnSync(shell, ['-NoProfile', '-Command', `Import-Module '${MODULE.replace(/'/g, "''")}' -Force -DisableNameChecking`], {
+    encoding: 'utf8', timeout: 120_000, windowsHide: true, env: subprocessEnvironment(shell),
+  });
+  t.diagnostic(JSON.stringify({ shell, warmUpMs: Math.round(performance.now() - started), status: result.status, error: result.error?.code }));
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, `${shell} warm-up: ${result.stderr}`);
+  warmed.add(shell);
+};
+
 for (const format of ['canonical', 'legacy-nls']) {
   test(`PS5.1/7 ${format} ownership stays valid without rewriting markers; changed files still fail`,
-    { skip: process.platform !== 'win32', timeout: 60_000 }, (t) => {
+    { skip: process.platform !== 'win32', timeout: 300_000 }, (t) => {
       const root = mkdtempSync(join(realpathSync(tmpdir()), 'afyx-skill-digest-parity-'));
       t.after(() => rmSync(root, { recursive: true, force: true }));
       const skill = join(root, 'skill'); mkdirSync(join(skill, 'references'), { recursive: true });
@@ -34,9 +53,9 @@ for (const format of ['canonical', 'legacy-nls']) {
         `[ordered]@{canonical=(Get-AfyxSkillDigest -Directory $Skill);legacy=(Get-AfyxSkillDigest -Directory $Skill -LegacyNls);ownership=(Get-AfyxSkillOwnership -Target $Skill -Component afyx-engineering-expert -ExpectedOwner afyx);provenance=(Get-AfyxLegacySkillProvenance -Target $Unmarked -Component afyx-engineering-expert -Owner afyx -LegacyContentSha256 $marker.content_sha256)}|ConvertTo-Json -Compress\n`);
       const inspect = (expected) => {
         for (const shell of ['powershell.exe', 'pwsh.exe']) {
+          warmUp(t, shell);
           const started = performance.now();
-          const result = spawnSync(shell, ['-NoProfile', '-File', probe, '-Module',
-            join(PACKAGE_ROOT, 'scripts/lib/AfyxSkillLifecycle.psm1'), '-Skill', skill, '-Unmarked', unmarked], {
+          const result = spawnSync(shell, ['-NoProfile', '-File', probe, '-Module', MODULE, '-Skill', skill, '-Unmarked', unmarked], {
             encoding: 'utf8', timeout: 20_000, windowsHide: true, env: subprocessEnvironment(shell),
           });
           t.diagnostic(JSON.stringify({ shell, format, expected, elapsedMs: Math.round(performance.now() - started),

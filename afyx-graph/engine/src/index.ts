@@ -49,6 +49,7 @@ import {
   IndexResult,
   SyncResult,
   extractFromSource,
+  type ChangedFilesOptions,
 } from './extraction';
 import {
   ReferenceResolver,
@@ -1357,8 +1358,8 @@ export class AfyxGraph {
   /**
    * Get files that have changed since last index
    */
-  getChangedFiles(): { added: string[]; modified: string[]; removed: string[] } {
-    return this.orchestrator.getChangedFiles();
+  getChangedFiles(options?: ChangedFilesOptions): { added: string[]; modified: string[]; removed: string[] } {
+    return this.orchestrator.getChangedFiles(options);
   }
 
   /**

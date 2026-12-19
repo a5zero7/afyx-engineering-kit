@@ -894,8 +894,10 @@ program
     // working tree (e.g. a nested worktree borrowing the main checkout's index).
     const startPath = path.resolve(pathArg || process.cwd());
     const worktreeMismatch = detectWorktreeIndexMismatch(startPath, projectPath);
-    const { getFreshness } = await import('../freshness');
-    const freshness = getFreshness(projectPath);
+    const { getFreshnessObserved } = await import('../freshness');
+    // The HEAD and git status freshness read are reused for pending changes:
+    // one read of each per status (AFYX-425).
+    const { report: freshness, gitHead, gitStatus } = getFreshnessObserved(projectPath);
 
     try {
       if (!isInitialized(projectPath)) {
@@ -920,7 +922,7 @@ program
       const { default: AfyxGraph } = await loadAfyxGraph();
       const cg = await AfyxGraph.open(projectPath);
       const stats = cg.getStats();
-      const changes = cg.getChangedFiles();
+      const changes = cg.getChangedFiles({ gitHead, gitStatus });
       const backend = cg.getBackend();
       const journalMode = cg.getJournalMode();
 

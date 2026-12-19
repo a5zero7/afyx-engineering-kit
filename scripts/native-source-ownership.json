@@ -283,8 +283,8 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f72f1339c5aebd392c6de37eecb89ccfff60afe4d28e25a9713144f298681230",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "f7c8ff128b5bce2b6926e3950875335e01e846d4dbfe36fcd11f0b4e872ae89a",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-parser.ts",
@@ -745,8 +745,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "ba08daec76be528dd498f6ef066d43bab7bb2ebfa2b4a16df0c4fc303616f904",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
+      "reviewedSha256": "3e76cabf46461c5843275171748ae2ff2449a3cf1a133e61cf6a6dd4df4b7fb6",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "afyx-graph/engine/src/extraction/k8s-extractor.ts",
@@ -1070,8 +1070,8 @@
     {
       "path": "afyx-graph/engine/src/freshness.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "179f52ff7e12f9f115b8a7d5cbe6bab490bc365b22f745a124e10e97b21fddf8",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
+      "reviewedSha256": "d5c9c97d99c235013176b9e0d4ecf9a701cf14b8a425f9c73d8a115ac7862312",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "afyx-graph/engine/src/graph/branch-guard-policy.ts",
@@ -1269,8 +1269,8 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "80fefb84bf757ec669476ffd97ffc22bfda93139c4cc4369fce909b894cf30b6",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "c3f31c66e2b3ca5a4db6ab57e8c5000084e683cb86fc86cfa4a53a5192bbc755",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "afyx-graph/engine/src/installer/config-writer.ts",
@@ -2325,8 +2325,8 @@
     {
       "path": "afyx-graph/engine/src/sync/worktree.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4798eb5ae8d5a873e0f947a5e9b7d7c7fc1050442fa57c1c165148dbd33b6537",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "cce82ca193082d15e82b2362c9743ab685a52c07f401e85d4581ee21e8ba0e45",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "afyx-graph/engine/src/types.ts",
@@ -2885,8 +2885,8 @@
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "fba71fd5e964240478a3a8af9aab638badd6bb17731118500d94a6fdb7a14446",
-      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
+      "reviewedSha256": "fea428d434da859563eefaf101a52185efc4c7ea437678cc035d8518e41125ba",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "scripts/afyx-document-archive.mjs",
@@ -3270,8 +3270,8 @@
     {
       "path": "scripts/install-afyx-context.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d6f0a614fbe6bd217ceed8ef41a8f416d80accb1b03a0b4517abd6d2bb470703",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
+      "reviewedSha256": "d0651d9ad542fe0aa96552c8e027e5e0d77cb0a8670edca12ca371311b045a49",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "scripts/install-afyx-forge.ps1",
@@ -3282,8 +3282,8 @@
     {
       "path": "scripts/install-afyx-forge.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c93b73922681c6f3efee4ca5851d36f5b61d0cadc45d1d3d9dd02011acdd8056",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
+      "reviewedSha256": "69e7e2c957c80c1f2985b380a53736410d73b231da07616218008ac79a78f063",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "scripts/install-afyx-graph.ps1",
@@ -3306,8 +3306,8 @@
     {
       "path": "scripts/lib/afyx-components.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "38ed24d7154508ca2c160d702a8088d55a21f57905733ae93b12cf2060151209",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+      "reviewedSha256": "dc5d2187a7b3c9f9bc035bd97b4e0ecf9bd3f96647abbe05b8d505d99477e6b3",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
       "path": "scripts/lib/afyx-skill-lifecycle.sh",

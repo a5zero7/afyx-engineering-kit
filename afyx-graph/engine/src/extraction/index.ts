@@ -1327,7 +1327,7 @@ export type EmbeddedRepoStamps = Readonly<Record<string, string>>;
  * gained its first commit, or a recorded repo whose `.git` is gone (moved or
  * deleted) returns null, so the caller rescans in full. (AFYX-427)
  */
-export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null, repoStamps?: EmbeddedRepoStamps | null): GitChanges | null {
+export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null, repoStamps?: EmbeddedRepoStamps | null, rootStatus?: string): GitChanges | null {
   try {
     // `git status` only ever describes the WORKING TREE, so a change that has
     // been committed leaves no entry and never enters the candidate set — the
@@ -1341,7 +1341,7 @@ export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null,
     // Custom extension → language overrides from the project's afyx-graph.json,
     // so change detection sees the same custom-extension files the full index does.
     const overrides = loadExtensionOverrides(rootDir);
-    collectGitStatus(rootDir, '', changes, overrides, loadIncludeIgnoredMatcher(rootDir), loadExcludeMatcher(rootDir), sinceCommit ?? undefined, repoStamps ?? undefined);
+    collectGitStatus(rootDir, '', changes, overrides, loadIncludeIgnoredMatcher(rootDir), loadExcludeMatcher(rootDir), sinceCommit ?? undefined, repoStamps ?? undefined, rootStatus);
     if (repoStamps) {
       const visited = new Set(changes.repos);
       for (const prefix of Object.keys(repoStamps)) {
@@ -1371,6 +1371,32 @@ export interface GitIndexSnapshot {
   repos: EmbeddedRepoStamps | null;
   /** No tracked source change in the root or an embedded repo when capture began. */
   trackedClean: boolean;
+}
+
+/** Options for {@link ExtractionOrchestrator.getChangedFiles}. */
+export interface ChangedFilesOptions {
+  /**
+   * Root HEAD sha the calling command has just read (as `afyx-graph status`
+   * does for freshness). Omitted: read it now.
+   */
+  gitHead?: string;
+  /**
+   * Root {@link readGitStatus} output the calling command has just read.
+   * Omitted: read it now.
+   */
+  gitStatus?: string;
+}
+
+const GIT_STATUS_ARGS = ['status', '--porcelain', '--no-renames', '-z', '-uall'];
+
+/**
+ * `git status --porcelain --no-renames -z -uall` of one repository, the read
+ * change detection is built on. Throws when git fails.
+ */
+export function readGitStatus(repoDir: string): string {
+  return execFileSync('git', GIT_STATUS_ARGS, {
+    cwd: repoDir, encoding: 'utf-8', timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+  });
 }
 
 /** HEAD's commit sha, or null in a non-git repo or one with no commits yet. */
@@ -1441,19 +1467,15 @@ function embeddedSinceCommit(repoDir: string, prefix: string, stamps: EmbeddedRe
   return undefined; // still no commits: git status lists every file
 }
 
-function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, overrides?: Record<string, Language>, includeIgnored: AfyxIgnoreMatcher | null = null, exclude: AfyxIgnoreMatcher | null = null, sinceCommit?: string, repoStamps?: EmbeddedRepoStamps): void {
+function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, overrides?: Record<string, Language>, includeIgnored: AfyxIgnoreMatcher | null = null, exclude: AfyxIgnoreMatcher | null = null, sinceCommit?: string, repoStamps?: EmbeddedRepoStamps, statusOutput?: string): void {
   if (prefix) out.repos.push(prefix);
-  const output = execFileSync(
-    'git',
-    // `-uall` lists individual untracked files instead of collapsing an
-    // entirely-untracked directory into one `?? dir/` entry, which would
-    // otherwise be dropped here (only embedded git repos are recursed into
-    // below). Nested untracked git repos still collapse to `?? repo/` even
-    // with `-uall` — git never crosses a repo boundary — so the recursion
-    // still handles them. (#1213)
-    ['status', '--porcelain', '--no-renames', '-z', '-uall'],
-    { cwd: repoDir, encoding: 'utf-8', timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
-  );
+  // `-uall` lists individual untracked files instead of collapsing an
+  // entirely-untracked directory into one `?? dir/` entry, which would
+  // otherwise be dropped here (only embedded git repos are recursed into
+  // below). Nested untracked git repos still collapse to `?? repo/` even
+  // with `-uall` — git never crosses a repo boundary — so the recursion
+  // still handles them. (#1213)
+  const output = statusOutput ?? readGitStatus(repoDir);
 
   // This repo's own ignore rules — built-in defaults (#407) plus its .gitignore.
   // Change detection must exclude the SAME files the full index does, but git
@@ -3123,11 +3145,11 @@ export class ExtractionOrchestrator {
    * Get files that have changed since last index.
    * Uses git status as a fast path when available, falling back to full scan.
    */
-  getChangedFiles(): { added: string[]; modified: string[]; removed: string[] } {
-    return withGitExcludesMemo(() => this.detectChangedFiles());
+  getChangedFiles(options: ChangedFilesOptions = {}): { added: string[]; modified: string[]; removed: string[] } {
+    return withGitExcludesMemo(() => this.detectChangedFiles(options));
   }
 
-  private detectChangedFiles(): { added: string[]; modified: string[]; removed: string[] } {
+  private detectChangedFiles(options: ChangedFilesOptions): { added: string[]; modified: string[]; removed: string[] } {
     // The commit this index was last brought up to date at. Absent on an index
     // built before stamping existed — getGitChangedFiles then declines the fast
     // path and the full scan below answers correctly, once, until a sync or a
@@ -3140,13 +3162,14 @@ export class ExtractionOrchestrator {
     // them stamps none, so any embedded repo forces the full scan (AFYX-427).
     // HEAD is read once: when the index stamp IS HEAD nothing was committed since,
     // so the committed-changes diff is skipped rather than run against itself.
-    const head = dirtyPaths !== null ? getGitHeadSha(this.rootDir) : null;
+    // A caller that read HEAD moments ago in the same command passes it in.
+    const head = dirtyPaths === null ? null : options.gitHead ?? getGitHeadSha(this.rootDir);
     // An embedded repository whose info/exclude or config changed since the
     // last index makes `git status` answer under a different ignore policy:
     // scan in full instead (AFYX-427).
     const gitChanges = dirtyPaths !== null && canTrustGitFastPath(this.rootDir, sinceCommit, head)
       && !embeddedGitPolicyChanged(this.rootDir)
-      ? getGitChangedFiles(this.rootDir, sinceCommit === head ? null : sinceCommit, state?.repos ?? {})
+      ? getGitChangedFiles(this.rootDir, sinceCommit === head ? null : sinceCommit, state?.repos ?? {}, options.gitStatus)
       : null;
 
     if (gitChanges) {

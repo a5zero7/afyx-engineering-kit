@@ -263,7 +263,7 @@ afyx_component_evaluate() {
         if [[ ${#expected_digest} -ne 64 || "$actual_digest" != "$expected_digest" ]]; then AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but runtime integrity differs'; return 0; fi
         while IFS= read -r line; do
           expected_hash="${line%%  *}"; relative="${line#*  }"
-          if [[ ! "$expected_hash" =~ ^[0-9a-f]{64}$ || "$relative" != current/* || "$relative" == *../* || ! -f "$path/$relative" || -L "$path/$relative" ]]; then AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but runtime integrity differs'; return 0; fi
+          if [[ ! "$expected_hash" =~ ^[0-9a-f]{64}$ || "$relative" != current/* || "/$relative/" == */../* || ! -f "$path/$relative" || -L "$path/$relative" ]]; then AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but runtime integrity differs'; return 0; fi
           if command -v sha256sum >/dev/null 2>&1; then actual_hash="$(sha256sum "$path/$relative" | awk '{print $1}')"
           else actual_hash="$(shasum -a 256 "$path/$relative" | awk '{print $1}')"; fi
           if [[ "$actual_hash" != "$expected_hash" ]]; then AFYX_STATE=DRIFTED; AFYX_DETAIL='Afyx ownership verified but runtime integrity differs'; return 0; fi

@@ -39,11 +39,11 @@ def snapshot(*roots: Path) -> str:
     return digest.hexdigest()
 
 
-def run_bash(skills: Path, project: Path) -> tuple[int, str]:
+def run_bash(skills: Path, project: Path, env: dict[str, str] | None = None) -> tuple[int, str]:
     bash = shutil.which("bash")
     if not bash:
         return -1, ""
-    done = subprocess.run([bash, str(SH_DOCTOR), "--skills-root", skills.as_posix(), "--project", project.as_posix()], capture_output=True, encoding="utf-8", errors="replace")
+    done = subprocess.run([bash, str(SH_DOCTOR), "--skills-root", skills.as_posix(), "--project", project.as_posix()], capture_output=True, encoding="utf-8", errors="replace", env=env)
     return done.returncode, done.stdout
 
 
@@ -96,7 +96,8 @@ class DoctorTests(unittest.TestCase):
         return f"{digest(git_dir / 'info' / 'exclude')}:{digest(git_dir / 'config')}"
 
     def index(self, head: str | None, header: bytes = SQLITE_HEADER, meta: bool = True, tracked_clean: bool = True,
-              embedded: dict[str, str] | None = {}, gitlinks: int | None = 0, policy: bool = True) -> None:
+              embedded: dict[str, str] | None = {}, gitlinks: int | None = 0, policy: bool = True,
+              layout: str = "engine") -> None:
         state = self.project / ".afyx-graph"
         state.mkdir(exist_ok=True)
         (state / "afyx-graph.db").write_bytes(header)
@@ -108,8 +109,18 @@ class DoctorTests(unittest.TestCase):
                     record["embedded_git_policy"] = {prefix: self.policy(prefix) for prefix in embedded}
             if gitlinks is not None:
                 record["gitlinks"] = gitlinks
-            # Same layout the engine writes (JSON.stringify(record, null, 2)).
-            write(state / "freshness.json", json.dumps(record, indent=2) + "\n")
+            if layout == "engine":
+                # Same layout the engine writes (JSON.stringify(record, null, 2)).
+                text = json.dumps(record, indent=2) + "\n"
+            elif layout == "minified":
+                text = json.dumps(record, separators=(",", ":"))
+            elif layout == "reordered":
+                # Keys in reverse order, nested objects included, 4-space indent.
+                flip = lambda value: {k: flip(value[k]) for k in reversed(list(value))} if isinstance(value, dict) else value
+                text = json.dumps(flip(record), indent=4)
+            else:
+                text = layout
+            write(state / "freshness.json", text)
 
     def embedded_repo(self, name: str = "sub") -> str:
         repo = self.project / name
@@ -232,6 +243,50 @@ class DoctorTests(unittest.TestCase):
         for shell, (_code, out) in self.doctors().items():
             self.assertIn("Afyx Graph index: STALE", out, f"{shell}: {out}")
             self.assertIn("git HEAD of embedded repository sub/ changed", out, f"{shell}: {out}")
+
+    def test_freshness_json_layout_is_not_part_of_the_contract(self) -> None:
+        """Minified or reordered JSON gets the same verdicts as the engine's layout (bash parses JSON, not lines)."""
+        head = self.git_project()
+        write(self.project / ".git" / "info" / "exclude", "sub/\n")
+        sub = self.embedded_repo()
+        for layout in ("minified", "reordered"):
+            cases = [
+                ("FRESH", "matches git HEAD", lambda: self.index(head, embedded={"sub/": sub}, layout=layout)),
+                ("FRESH", "matches git HEAD", lambda: self.index(head, layout=layout)),
+                ("STALE", "uncommitted changes", lambda: self.index(head, tracked_clean=False, layout=layout)),
+                ("UNKNOWN", "tracks submodule gitlinks", lambda: self.index(head, gitlinks=2, layout=layout)),
+                ("UNKNOWN", "embedded repository ignore policy not recorded", lambda: self.index(head, embedded={"sub/": sub}, policy=False, layout=layout)),
+                ("INVALID", "malformed embedded repository state", lambda: self.index(head, embedded={"../sub/": sub}, layout=layout)),
+                ("STALE", "embedded repository gone/ was removed or moved", lambda: self.index(head, embedded={"sub/": sub, "gone/": sub}, layout=layout)),
+            ]
+            for expected, detail, arrange in cases:
+                with self.subTest(layout=layout, expected=expected, detail=detail):
+                    shutil.rmtree(self.project / ".afyx-graph", ignore_errors=True)
+                    arrange()
+                    for shell, (_code, out) in self.doctors().items():
+                        self.assertIn(f"Afyx Graph index: {expected}", out, f"{shell}: {out}")
+                        self.assertIn(detail, out, f"{shell}: {out}")
+        with self.subTest(layout="not JSON"):
+            self.index(head, layout='{"schema_version": 1, "git_head": ')
+            for shell, (_code, out) in self.doctors().items():
+                self.assertIn("Afyx Graph index: INVALID", out, f"{shell}: {out}")
+                self.assertIn("freshness.json is not valid JSON", out, f"{shell}: {out}")
+
+    def test_bash_doctor_fails_closed_without_node(self) -> None:
+        if not shutil.which("bash"):
+            self.skipTest("bash is not available")
+        head = self.git_project()
+        self.index(head, layout="minified")
+        # PATH without any directory that holds a Node.js executable.
+        has = lambda d, names: any(os.path.isfile(os.path.join(d, n)) for n in names)
+        dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+        node_dirs = [d for d in dirs if has(d, ("node", "node.exe"))]
+        if any(has(d, ("bash", "bash.exe", "sed", "sed.exe", "git", "git.exe")) for d in node_dirs):
+            self.skipTest("Node.js shares a PATH directory with the shell tools")
+        path = os.pathsep.join(d for d in dirs if d not in node_dirs)
+        _code, out = run_bash(self.skills, self.project, env={**os.environ, "PATH": path})
+        self.assertIn("Afyx Graph index: UNKNOWN", out, out)
+        self.assertIn("cannot be read here without Node.js", out, out)
 
     def test_stale_when_the_index_was_built_from_uncommitted_edits(self) -> None:
         head = self.git_project()

@@ -123,6 +123,9 @@ export function detectWorktreeIndexMismatch(
   startPath: string,
   indexRoot: string,
 ): WorktreeIndexMismatch | null {
+  // Run from the index root itself: the start's working tree is the index's,
+  // so no git call can find a mismatch.
+  if (resolveRealPath(startPath) === resolveRealPath(indexRoot)) return null;
   const start = gitLocation(startPath);
   if (!start) return null;
   const { worktreeRoot } = start;

@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import AfyxGraph, { getFreshness } from '../src';
 import { hashContent } from '../src/extraction/content-hash';
-import { FRESHNESS_FILE_NAME } from '../src/freshness';
+import { FRESHNESS_FILE_NAME, getFreshnessObserved } from '../src/freshness';
 import { getAfyxGraphDir } from '../src/directory';
 
 let root: string;
@@ -99,6 +99,49 @@ describe('embedded repository freshness', { timeout: 120_000 }, () => {
         git(root, 'commit', '-q', '-m', 'r1');
       }
       embeddedRepo('sub', 'subV1');
+    });
+
+    it('the HEAD and git status that status read for freshness give the same verdict and pending changes (AFYX-425)', async () => {
+      await indexProject();
+      // Clean tracked tree plus an untracked file: the shared status proves it clean.
+      write('untracked.ts', source('loose'));
+      let seen = getFreshnessObserved(root);
+      expect(seen.report).toEqual(getFreshness(root));
+      if (rootState === 'committed') {
+        expect(seen.report.state).toBe('FRESH');
+        expect(seen.gitHead).toBe(git(root, 'rev-parse', 'HEAD'));
+        expect(seen.gitStatus).toContain('?? untracked.ts');
+      } else {
+        // An unborn root has no HEAD to record, so freshness stops before reading git.
+        expect(seen.gitHead).toBeUndefined();
+        expect(seen.gitStatus).toBeUndefined();
+      }
+      let cg = await AfyxGraph.open(root);
+      try {
+        expect(cg.getChangedFiles({ gitHead: seen.gitHead, gitStatus: seen.gitStatus })).toEqual(cg.getChangedFiles());
+      } finally { cg.close(); }
+
+      // Tracked and embedded changes.
+      write('a.ts', source('rootB'));
+      if (rootState === 'committed') git(root, 'commit', '-q', '-am', 'r2');
+      commitEmbedded('sub', 'subV2');
+      seen = getFreshnessObserved(root);
+      expect(seen.report).toEqual(getFreshness(root));
+      cg = await AfyxGraph.open(root);
+      try {
+        const reused = cg.getChangedFiles({ gitHead: seen.gitHead, gitStatus: seen.gitStatus });
+        expect(reused).toEqual(cg.getChangedFiles());
+        expect(reused.modified.sort()).toEqual(['a.ts', 'sub/s.ts']);
+      } finally { cg.close(); }
+    });
+
+    it('a tracked edit is STALE through the shared status read as well (AFYX-425)', async () => {
+      if (rootState === 'unborn') return;
+      await indexProject();
+      write('a.ts', source('rootDirty'));
+      const seen = getFreshnessObserved(root);
+      expect(seen.report).toEqual({ state: 'STALE', detail: 'tracked files changed since the last index' });
+      expect(seen.report).toEqual(getFreshness(root));
     });
 
     it('reports a commit made inside an embedded repository while no watcher ran', async () => {

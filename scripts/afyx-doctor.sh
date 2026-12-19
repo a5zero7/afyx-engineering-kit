@@ -65,6 +65,32 @@ afyx_git_policy() {
   printf '%s:%s' "$exclude" "$config"
 }
 
+# Reads freshness.json ($1) as JSON and prints NUL-terminated key/value pairs:
+# a "verdict" ("STATE:detail") when the file itself decides, otherwise head,
+# clean, gitlinks, heads, policy and one "entry" ("<prefix>\t<head>\t<policy>")
+# per embedded repository. The rules match src/freshness.ts and afyx-doctor.ps1.
+AFYX_FRESHNESS_READER='
+const fs = require("fs"), path = require("path");
+const out = (k, v) => process.stdout.write(k + "\0" + v + "\0");
+let raw, m;
+try { raw = fs.readFileSync(process.argv[1], "utf8"); } catch { out("verdict", "UNKNOWN:freshness.json cannot be read here; run \"afyx-graph status\""); process.exit(0); }
+try { m = JSON.parse(raw); } catch { out("verdict", "INVALID:freshness.json is not valid JSON"); process.exit(0); }
+if (!m || typeof m !== "object" || Array.isArray(m) || !("schema_version" in m)) { out("verdict", "INVALID:freshness.json is not valid"); process.exit(0); }
+out("head", typeof m.git_head === "string" ? m.git_head : "");
+out("clean", m.tracked_clean === true ? "true" : "false");
+out("gitlinks", typeof m.gitlinks !== "number" ? "none" : m.gitlinks > 0 ? "some" : "zero");
+const heads = m.embedded_git_heads, policy = m.embedded_git_policy;
+const safe = (k) => k.endsWith("/") && !k.startsWith("/") && !path.isAbsolute(k) && !k.split("/").includes("..") && !/[\t\r\n]/.test(k);
+if (heads === undefined || heads === null) { out("heads", "none"); process.exit(0); }
+if (typeof heads !== "object" || Array.isArray(heads) || Object.entries(heads).some(([k, v]) => typeof v !== "string" || !safe(k))) { out("heads", "malformed"); process.exit(0); }
+out("heads", "recorded");
+out("policy", policy && typeof policy === "object" && !Array.isArray(policy) ? "recorded" : "none");
+for (const [k, v] of Object.entries(heads)) {
+  const want = policy && typeof policy === "object" && typeof policy[k] === "string" ? policy[k] : "";
+  out("entry", k + "\t" + v + "\t" + want);
+}
+'
+
 # ---- Freshness: cheap local evidence only (never opens the database) -------------------
 # .afyx-graph/freshness.json is written by Afyx Graph after each index/sync:
 #   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null,
@@ -87,58 +113,67 @@ graph_freshness() {
   if [[ ! -f "$db" ]]; then FRESH_STATE=MISSING; FRESH_DETAIL='no index in this project; run "afyx-graph init"'; return 0; fi
   if [[ "$(LC_ALL=C head -c 15 "$db" 2>/dev/null || true)" != 'SQLite format 3' ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='database is not a SQLite file'; return 0; fi
   if [[ ! -f "$meta" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='index metadata not recorded yet; run "afyx-graph sync" with a current release'; return 0; fi
-  if ! grep -q '"schema_version"' "$meta"; then FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json is not valid'; return 0; fi
+  # The sidecar is parsed as JSON, never matched line by line: its layout
+  # (indentation, key order, one line or many) is not part of the contract.
+  local node_cmd key val sidecar_verdict='' recorded_head='' recorded_clean='' gitlinks='' heads='' policy='' entries=()
+  node_cmd="$(command -v node || command -v node.exe || true)"
+  if [[ -z "$node_cmd" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='freshness.json cannot be read here without Node.js; run "afyx-graph status"'; return 0; fi
+  while IFS= read -r -d '' key && IFS= read -r -d '' val; do
+    case "$key" in
+      verdict) sidecar_verdict="$val" ;;
+      head) recorded_head="$val" ;;
+      clean) recorded_clean="$val" ;;
+      gitlinks) gitlinks="$val" ;;
+      heads) heads="$val" ;;
+      policy) policy="$val" ;;
+      entry) entries+=("$val") ;;
+    esac
+  done < <("$node_cmd" -e "$AFYX_FRESHNESS_READER" "$meta" 2>/dev/null || true)
+  if [[ -n "$sidecar_verdict" ]]; then FRESH_STATE="${sidecar_verdict%%:*}"; FRESH_DETAIL="${sidecar_verdict#*:}"; return 0; fi
+  # No verdict and no embedded state: the reader did not finish. Fail closed.
+  if [[ -z "$heads" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='freshness.json cannot be read here; run "afyx-graph status"'; return 0; fi
   if ! command -v git >/dev/null 2>&1 || [[ ! -e "$root/.git" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='not a git working tree; freshness cannot be proven cheaply'; return 0; fi
-  recorded="$(sed -n 's/.*"git_head"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta" | head -n 1)"
-  if [[ -z "$recorded" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='index metadata has no git head'; return 0; fi
+  if [[ -z "$recorded_head" ]]; then FRESH_STATE=UNKNOWN; FRESH_DETAIL='index metadata has no git head'; return 0; fi
   head="$(git -C "$root" rev-parse HEAD 2>/dev/null || true)"
-  if [[ "$head" != "$recorded" ]]; then FRESH_STATE=STALE; FRESH_DETAIL='git HEAD changed since the last index'; return 0; fi
+  if [[ "$head" != "$recorded_head" ]]; then FRESH_STATE=STALE; FRESH_DETAIL='git HEAD changed since the last index'; return 0; fi
   if [[ -n "$(git -C "$root" status --porcelain --untracked-files=no 2>/dev/null || true)" ]]; then FRESH_STATE=STALE; FRESH_DETAIL='tracked files changed since the last index'; return 0; fi
-  if ! grep -Eq '"tracked_clean"[[:space:]]*:[[:space:]]*true' "$meta"; then FRESH_STATE=STALE; FRESH_DETAIL='the index was built while tracked files had uncommitted changes'; return 0; fi
+  if [[ "$recorded_clean" != true ]]; then FRESH_STATE=STALE; FRESH_DETAIL='the index was built while tracked files had uncommitted changes'; return 0; fi
   # Tracked submodule gitlinks (AFYX-427): the index does not prove their contents.
-  if ! grep -Eq '"gitlinks"[[:space:]]*:[[:space:]]*[0-9]+' "$meta"; then
+  if [[ "$gitlinks" == none ]]; then
     FRESH_STATE=UNKNOWN; FRESH_DETAIL='submodule gitlink state not recorded; run "afyx-graph sync" with a current release'; return 0
   fi
-  if ! grep -Eq '"gitlinks"[[:space:]]*:[[:space:]]*0([^0-9]|$)' "$meta"; then
+  if [[ "$gitlinks" != zero ]]; then
     FRESH_STATE=UNKNOWN; FRESH_DETAIL='the repository tracks submodule gitlinks; their contents are not proven fresh'; return 0
   fi
   # Embedded repositories inside the project (AFYX-427): each recorded one must
   # still be at its indexed commit with a clean tracked tree and the same
   # info/exclude and config.
-  if ! grep -q '"embedded_git_heads"' "$meta" || grep -Eq '"embedded_git_heads"[[:space:]]*:[[:space:]]*null' "$meta"; then
+  if [[ "$heads" == none ]]; then
     FRESH_STATE=UNKNOWN; FRESH_DETAIL='embedded repository state not recorded; run "afyx-graph sync" with a current release'; return 0
   fi
-  if ! grep -Eq '"embedded_git_heads"[[:space:]]*:[[:space:]]*\{[[:space:]]*\}' "$meta"; then
-    local line prefix want repo_head repo_status policy_block policy_want policy_now
-    if ! grep -Eq '^[[:space:]]*"embedded_git_heads"[[:space:]]*:[[:space:]]*\{[[:space:]]*$' "$meta"; then
-      FRESH_STATE=UNKNOWN; FRESH_DETAIL='embedded repository state cannot be read here; run "afyx-graph status"'; return 0
-    fi
-    if ! grep -Eq '^[[:space:]]*"embedded_git_policy"[[:space:]]*:[[:space:]]*\{[[:space:]]*$' "$meta"; then
-      FRESH_STATE=UNKNOWN; FRESH_DETAIL='embedded repository ignore policy not recorded; run "afyx-graph sync" with a current release'; return 0
-    fi
-    policy_block="$(sed -n '/^[[:space:]]*"embedded_git_policy"[[:space:]]*:[[:space:]]*{[[:space:]]*$/,/^[[:space:]]*}/p' "$meta" | sed '1d;$d')"
-    while IFS= read -r line; do
-      if [[ ! "$line" =~ ^[[:space:]]*\"([^\"\\]*/)\"[[:space:]]*:[[:space:]]*\"([0-9a-f]*)\",?[[:space:]]*$ ]]; then
-        FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json has malformed embedded repository state'; return 0
-      fi
-      prefix="${BASH_REMATCH[1]}"; want="${BASH_REMATCH[2]}"
-      if [[ "$prefix" == /* || "/$prefix" == */../* ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json has malformed embedded repository state'; return 0; fi
-      if [[ ! -e "$root/$prefix.git" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="embedded repository $prefix was removed or moved since the last index"; return 0; fi
-      repo_head="$(git -C "$root/$prefix" rev-parse --verify -q HEAD 2>/dev/null || true)"
-      if [[ "$repo_head" != "$want" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="git HEAD of embedded repository $prefix changed since the last index"; return 0; fi
-      if ! repo_status="$(git -C "$root/$prefix" status --porcelain --untracked-files=no 2>/dev/null)"; then
-        FRESH_STATE=UNKNOWN; FRESH_DETAIL="git could not report the working tree state of $prefix"; return 0
-      fi
-      if [[ -n "$repo_status" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="tracked files in embedded repository $prefix changed since the last index"; return 0; fi
-      policy_want="$(printf '%s\n' "$policy_block" | grep -F "\"$prefix\":" | sed -E 's/^[^:]*:[[:space:]]*"([^"]*)".*$/\1/' | head -n 1)"
-      if ! policy_now="$(afyx_git_policy "$root/$prefix")"; then
-        FRESH_STATE=UNKNOWN; FRESH_DETAIL="ignore policy of embedded repository $prefix cannot be read here; run \"afyx-graph status\""; return 0
-      fi
-      if [[ "$policy_now" != "$policy_want" ]]; then
-        FRESH_STATE=UNKNOWN; FRESH_DETAIL="info/exclude or config of embedded repository $prefix changed since the last index"; return 0
-      fi
-    done < <(sed -n '/^[[:space:]]*"embedded_git_heads"[[:space:]]*:[[:space:]]*{[[:space:]]*$/,/^[[:space:]]*}/p' "$meta" | sed '1d;$d')
+  if [[ "$heads" != recorded ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='freshness.json has malformed embedded repository state'; return 0; fi
+  if (( ${#entries[@]} > 0 )) && [[ "$policy" != recorded ]]; then
+    FRESH_STATE=UNKNOWN; FRESH_DETAIL='embedded repository ignore policy not recorded; run "afyx-graph sync" with a current release'; return 0
   fi
+  local entry prefix want repo_head repo_status policy_want policy_now
+  for entry in "${entries[@]}"; do
+    # "<prefix>\t<recorded head>\t<recorded policy>"; the reader rejects a tab in a prefix.
+    prefix="${entry%%$'\t'*}"; entry="${entry#*$'\t'}"
+    want="${entry%%$'\t'*}"; policy_want="${entry#*$'\t'}"
+    if [[ ! -e "$root/$prefix.git" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="embedded repository $prefix was removed or moved since the last index"; return 0; fi
+    repo_head="$(git -C "$root/$prefix" rev-parse --verify -q HEAD 2>/dev/null || true)"
+    if [[ "$repo_head" != "$want" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="git HEAD of embedded repository $prefix changed since the last index"; return 0; fi
+    if ! repo_status="$(git -C "$root/$prefix" status --porcelain --untracked-files=no 2>/dev/null)"; then
+      FRESH_STATE=UNKNOWN; FRESH_DETAIL="git could not report the working tree state of $prefix"; return 0
+    fi
+    if [[ -n "$repo_status" ]]; then FRESH_STATE=STALE; FRESH_DETAIL="tracked files in embedded repository $prefix changed since the last index"; return 0; fi
+    if ! policy_now="$(afyx_git_policy "$root/$prefix")"; then
+      FRESH_STATE=UNKNOWN; FRESH_DETAIL="ignore policy of embedded repository $prefix cannot be read here; run \"afyx-graph status\""; return 0
+    fi
+    if [[ "$policy_now" != "$policy_want" ]]; then
+      FRESH_STATE=UNKNOWN; FRESH_DETAIL="info/exclude or config of embedded repository $prefix changed since the last index"; return 0
+    fi
+  done
   FRESH_STATE=FRESH; FRESH_DETAIL='matches git HEAD with a clean tracked tree'
 }
 

@@ -41,6 +41,19 @@ jobs:
         run: node --test scripts/tests/test_prepare_interactive_dogfood_session.mjs
       - name: Check Bash syntax
         run: bash -n install.sh update.sh uninstall.sh verify.sh scripts/install-afyx-graph.sh scripts/install-afyx-forge.sh scripts/afyx-doctor.sh scripts/afyx-project.sh scripts/lib/afyx-components.sh scripts/lib/afyx-skill-lifecycle.sh
+      - name: ShellCheck active shell scripts (B17)
+        # Every finding at warning level or above is printed and counted; errors fail the job.
+        run: |
+          files=(install.sh update.sh uninstall.sh verify.sh scripts/afyx-doctor.sh scripts/afyx-project.sh
+            scripts/install-afyx-context.sh scripts/install-afyx-forge.sh scripts/install-afyx-graph.sh
+            scripts/lib/afyx-cli-options.sh scripts/lib/afyx-components.sh scripts/lib/afyx-installer-progress.sh
+            scripts/lib/afyx-skill-lifecycle.sh)
+          shellcheck --version
+          report="$RUNNER_TEMP/shellcheck.txt"
+          shellcheck --shell=bash --severity=warning --format=gcc "${files[@]}" > "$report" || true
+          cat "$report"
+          printf 'ShellCheck findings: error=%s warning=%s\n' "$(grep -c ': error: ' "$report" || true)" "$(grep -c ': warning: ' "$report" || true)"
+          shellcheck --shell=bash --severity=error "${files[@]}"
       - name: UI Architect installer lifecycle and automated TUI regression
         run: node --test scripts/tests/test_ui_architect_lifecycle.mjs
       - name: Validate Afyx Graph identity and metadata

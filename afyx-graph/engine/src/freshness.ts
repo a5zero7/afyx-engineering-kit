@@ -39,7 +39,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { getAfyxGraphDir, getDatabasePath } from './directory';
-import { getGitChangedFiles } from './extraction';
+import { getGitChangedFiles, readGitStatus } from './extraction';
 
 export type FreshnessState = 'MISSING' | 'FRESH' | 'STALE' | 'INVALID' | 'UNKNOWN';
 
@@ -253,6 +253,47 @@ function readSidecarRecord(sidecarPath: string): { record: Partial<FreshnessReco
 
 /** Read-only freshness verdict for a project root. */
 export function getFreshness(rootDir: string): FreshnessReport {
+  return evaluateFreshness(rootDir, null);
+}
+
+/** What {@link getFreshnessObserved} read from git on the way to its verdict. */
+export interface FreshnessObservation {
+  /** Root HEAD; undefined when the verdict came before HEAD was read. */
+  gitHead?: string;
+  /** Root `readGitStatus` output; undefined when it was not read. */
+  gitStatus?: string;
+}
+
+/**
+ * {@link getFreshness}, plus the root HEAD and `git status` it read. A command
+ * that goes on to detect changes (`afyx-graph status`) passes them on instead
+ * of asking git again (AFYX-425). The verdict is the same as getFreshness's.
+ */
+export function getFreshnessObserved(rootDir: string): { report: FreshnessReport } & FreshnessObservation {
+  const observed: FreshnessObservation = {};
+  return { report: evaluateFreshness(rootDir, observed), ...observed };
+}
+
+/**
+ * Whether no tracked file differs from HEAD, from the full status change
+ * detection reads next. `-uall` reports every change `--untracked-files=no`
+ * does, plus untracked files: an output of untracked entries only proves the
+ * tracked tree clean. Anything else, or a failed read, is decided by
+ * {@link isTrackedTreeClean} exactly as before.
+ */
+function observedTrackedTreeClean(rootDir: string, observed: FreshnessObservation): boolean | null {
+  let status: string;
+  try {
+    status = readGitStatus(rootDir);
+  } catch {
+    return isTrackedTreeClean(rootDir);
+  }
+  observed.gitStatus = status;
+  const onlyUntracked = status.split('\0').every((entry) => entry === '' || entry.startsWith('?? '));
+  return onlyUntracked ? true : isTrackedTreeClean(rootDir);
+}
+
+function evaluateFreshness(rootDir: string, observed: FreshnessObservation | null): FreshnessReport {
   const dbPath = getDatabasePath(rootDir);
   if (!fs.existsSync(dbPath)) {
     return { state: 'MISSING', detail: 'no Afyx Graph database; run "afyx-graph init"' };
@@ -277,9 +318,10 @@ export function getFreshness(rootDir: string): FreshnessReport {
 
   const currentHead = currentGitHead(rootDir);
   if (currentHead === null) return { state: 'UNKNOWN', detail: 'git could not report HEAD' };
+  if (observed) observed.gitHead = currentHead;
   if (currentHead !== recordedHead) return { state: 'STALE', detail: 'git HEAD changed since the last index' };
 
-  const treeIsCleanNow = isTrackedTreeClean(rootDir);
+  const treeIsCleanNow = observed ? observedTrackedTreeClean(rootDir, observed) : isTrackedTreeClean(rootDir);
   if (treeIsCleanNow === null) return { state: 'UNKNOWN', detail: 'git could not report the working tree state' };
   if (!treeIsCleanNow) return { state: 'STALE', detail: 'tracked files changed since the last index' };
   if (meta.tracked_clean !== true) {

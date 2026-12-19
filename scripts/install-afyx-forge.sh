@@ -186,7 +186,7 @@ healthy_runtime() {
     [[ -n "$line" ]] || continue
     expected="${line%%  *}"
     relative="${line#*  }"
-    [[ "$expected" =~ ^[0-9a-f]{64}$ && "$relative" == current/* && "$relative" != *../* ]] || return 1
+    [[ "$expected" =~ ^[0-9a-f]{64}$ && "$relative" == current/* && "/$relative/" != */../* ]] || return 1
     [[ -f "$root/$relative" && ! -L "$root/$relative" ]] || return 1
     actual="$(sha256_file "$root/$relative")"
     [[ "$actual" == "$expected" ]] || return 1
