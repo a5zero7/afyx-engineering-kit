@@ -123,7 +123,9 @@ resolve_source_revision() {
         if [[ "$rev" == ref:\ * ]]; then
           ref_path="${rev#ref: }"
           common_dir="$(cd "$gitdir_wsl/../.." && pwd)"
-          [[ -f "$common_dir/$ref_path" ]] && rev="$(tr -d '\r\n' < "$common_dir/$ref_path")"
+          # Only a branch ref inside the repository; never a path that climbs out of it.
+          [[ "$ref_path" =~ ^refs/[A-Za-z0-9._/-]+$ && "/$ref_path/" != */../* ]] || ref_path=
+          [[ -n "$ref_path" && -f "$common_dir/$ref_path" ]] && rev="$(tr -d '\r\n' < "$common_dir/$ref_path")"
         fi
       fi
     fi

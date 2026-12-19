@@ -31,6 +31,18 @@ const FILES: Record<string, string> = {
   'api.py': 'from typed import fetch\n\n\nclass Api:\n    def fetch(self):\n        return fetch(1)\n',
   'geometry/missing_f.py': 'from vendor.maths import f\n\n\ndef guess():\n    return f(1)\n',
   'remote_one.py': 'class One:\n    def fetch_one(self):\n        return 1\n',
+  // The shape ANTLR generates: one context class per rule, nested in the parser,
+  // each with an accessor named like the parser's own rule method.
+  'parser.py': [
+    'class Parser:',
+    '    class StatContext:',
+    '        def expr(self):', '            return 1', '',
+    '    def stat(self):', '        return self.expr()', '',
+    '    def expr(self):', '        return 2', '',
+    '    class ExprContext:',
+    '        def expr(self):', '            return 3', '',
+    '        def inner(self):', '            return self.expr()', '',
+  ].join('\n'),
 };
 
 describe('Python call targets', () => {
@@ -61,6 +73,17 @@ describe('Python call targets', () => {
   it('prefers the own method over an imported function, and keeps the bare call on the import', () => {
     expect(callersOf('order.py', 'Order::normalize')).toEqual(['save']);
     expect(callersOf('tax.py', 'normalize')).toEqual(['bare']);
+  });
+
+  it('links self.m() to the class itself, not to a same-named method of a class nested in it', () => {
+    const expr = graph.getNodesInFile('parser.py').filter((node) => node.kind === 'method' && node.name === 'expr')
+      .sort((a, b) => a.startLine - b.startLine);
+    expect(expr.map((node) => node.startLine)).toEqual([3, 9, 13]);
+    const callers = (line: number) => graph.getCallers(expr.find((node) => node.startLine === line)!.id)
+      .filter(({ edge }) => edge.kind === 'calls').map(({ node }) => node.name);
+    expect(callers(9)).toEqual(['stat']);
+    expect(callers(13)).not.toContain('stat');
+    expect(callers(3)).not.toContain('stat');
   });
 
   it('still finds an inherited method by name', () => {

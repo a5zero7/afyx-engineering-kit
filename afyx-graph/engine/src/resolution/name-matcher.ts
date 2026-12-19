@@ -719,11 +719,16 @@ export function matchPythonOwnMethod(ref: UnresolvedRef, context: ResolutionCont
   }
   if (!owner) return null;
   const qualifiedName = `${owner.qualifiedName}::${ref.referenceName}`;
+  // A method of a class nested in the owner can carry the owner's qualified
+  // name (ANTLR parsers nest one context class per rule); it is not the owner's.
+  const nested = nodes.filter((node) => node.kind === 'class' && node !== owner &&
+    node.startLine > owner!.startLine && node.endLine <= owner!.endLine);
   // A later definition in the same class body replaces an earlier one.
   let target: Node | undefined;
   for (const node of nodes) {
     if (node.kind === 'method' && node.qualifiedName === qualifiedName &&
         node.startLine >= owner.startLine && node.endLine <= owner.endLine &&
+        !nested.some((inner) => inner.startLine <= node.startLine && inner.endLine >= node.endLine) &&
         (!target || node.startLine > target.startLine)) target = node;
   }
   return target ? { original: ref, targetNodeId: target.id, confidence: 0.95, resolvedBy: 'exact-match' } : null;

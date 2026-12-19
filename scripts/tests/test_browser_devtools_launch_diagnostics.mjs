@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -56,6 +57,37 @@ test('stderr is bounded and keeps no local path, credential, or URL query', () =
   assert.match(clean, /<home>/);
   assert.match(clean, /https:\/\/example\.test\/path/);
   assert.ok(sanitizeLaunchStderr('x'.repeat(10_000)).length <= 2048);
+});
+
+test('a Windows profile path is removed in any letter case and with mixed separators', { skip: process.platform !== 'win32' }, () => {
+  const profile = 'C:\\Users\\Runner\\AppData\\Local\\Temp\\afyx-browser-session-xyz';
+  const raw = [
+    `open ${profile.toUpperCase()}\\Default\\Cookies`,
+    `open ${profile.toLowerCase().replaceAll('\\', '/')}/Default`,
+    'open c:/users\\RUNNER/appdata\\local/temp\\AFYX-browser-session-xyz\\Local State',
+    `keep ${profile}2\\other`,
+  ].join('\n');
+  const clean = sanitizeLaunchStderr(raw, [[profile, '<profile>']]);
+  assert.equal(/afyx-browser-session-xyz(?!2)/i.test(clean), false, clean);
+  assert.equal(clean.match(/<profile>/g)?.length, 3, clean);
+  assert.match(clean, /afyx-browser-session-xyz2/i, 'a longer sibling name is not a match');
+});
+
+test('a profile path is also removed as the file system resolves it', (t) => {
+  const real = mkdtempSync(join(tmpdir(), 'afyx-sanitize-real-'));
+  const link = `${real}-link`;
+  try {
+    try { symlinkSync(real, link, 'junction'); } catch (error) { t.skip(`no link: ${error.code}`); return; }
+    const resolved = realpathSync.native(link);
+    const raw = `open ${resolved}/Default and ${link}/Default and ${resolved.replaceAll('\\', '/')}/x`;
+    const clean = sanitizeLaunchStderr(raw, [[link, '<profile>']]);
+    assert.equal(clean.includes(resolved), false, clean);
+    assert.equal(clean.includes(resolved.replaceAll('\\', '/')), false, clean);
+    assert.equal(clean.match(/<profile>/g)?.length, 3, clean);
+  } finally {
+    rmSync(link, { force: true, recursive: false });
+    rmSync(real, { recursive: true, force: true });
+  }
 });
 
 test('a missing executable is reported as EXECUTABLE_UNAVAILABLE', async () => {

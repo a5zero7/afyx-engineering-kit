@@ -29,6 +29,8 @@ import type { ResolutionContext } from '../resolution/types';
 import { createYielder } from '../resolution/cooperative-yield';
 import { hashContent } from './content-hash';
 import { ExtractorRegistry } from './extractor-registry';
+// Called only at run time, so the import cycle with freshness.ts is harmless.
+import { embeddedGitPolicyChanged } from '../freshness';
 import { definitionDelta, reconcileSources } from './reconciliation';
 import {
   ExtractionAdmission,
@@ -1413,8 +1415,7 @@ function gitCommittedChangesSince(repoDir: string, sinceCommit: string): string[
  * index behind them (the exported `getGitChangedFiles`) never ask this — a
  * working-tree diff is the whole of what they wanted. (#1829)
  */
-export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null): boolean {
-  const head = getGitHeadSha(rootDir);
+export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null, head: string | null = getGitHeadSha(rootDir)): boolean {
   if (head == null) return true; // no commits (or not a git repo — caller handles that)
   if (!sinceCommit) return false;
   if (sinceCommit === head) return true;
@@ -3137,8 +3138,15 @@ export class ExtractionOrchestrator {
     const dirtyPaths = state?.paths ?? null;
     // Embedded repos diff from their own recorded commits. An index without
     // them stamps none, so any embedded repo forces the full scan (AFYX-427).
-    const gitChanges = dirtyPaths !== null && canTrustGitFastPath(this.rootDir, sinceCommit)
-      ? getGitChangedFiles(this.rootDir, sinceCommit, state?.repos ?? {})
+    // HEAD is read once: when the index stamp IS HEAD nothing was committed since,
+    // so the committed-changes diff is skipped rather than run against itself.
+    const head = dirtyPaths !== null ? getGitHeadSha(this.rootDir) : null;
+    // An embedded repository whose info/exclude or config changed since the
+    // last index makes `git status` answer under a different ignore policy:
+    // scan in full instead (AFYX-427).
+    const gitChanges = dirtyPaths !== null && canTrustGitFastPath(this.rootDir, sinceCommit, head)
+      && !embeddedGitPolicyChanged(this.rootDir)
+      ? getGitChangedFiles(this.rootDir, sinceCommit === head ? null : sinceCommit, state?.repos ?? {})
       : null;
 
     if (gitChanges) {

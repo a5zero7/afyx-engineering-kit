@@ -96,7 +96,9 @@ if [[ ! "$revision" =~ ^[0-9a-f]{40}$ && -f "$PACKAGE_ROOT/.git" ]] && command -
     if [[ "$revision" == ref:\ * ]]; then
       ref_path="${revision#ref: }"
       common_dir="$(cd "$gitdir_wsl/../.." && pwd)"
-      [[ -f "$common_dir/$ref_path" ]] && revision="$(tr -d '\r\n' < "$common_dir/$ref_path")"
+      # Only a branch ref inside the repository; never a path that climbs out of it.
+      [[ "$ref_path" =~ ^refs/[A-Za-z0-9._/-]+$ && "/$ref_path/" != */../* ]] || ref_path=
+      [[ -n "$ref_path" && -f "$common_dir/$ref_path" ]] && revision="$(tr -d '\r\n' < "$common_dir/$ref_path")"
     fi
   fi
 fi

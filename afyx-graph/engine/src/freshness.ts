@@ -4,12 +4,21 @@
  * After every successful index/sync the engine records a tiny sidecar,
  * `<state-dir>/freshness.json`:
  *   { "schema_version": 1, "indexed_at": ISO-8601, "git_head": "<sha>"|null, "tracked_clean": true|false|null,
- *     "embedded_git_heads": { "<embedded-root>/": "<sha>"|"" } | null }
+ *     "embedded_git_heads": { "<embedded-root>/": "<sha>"|"" } | null,
+ *     "embedded_git_policy": { "<embedded-root>/": "<sha256 info/exclude|->:<sha256 config|->" } | null,
+ *     "gitlinks": <count of tracked gitlinks>|null }
  *
  * `git_head` and `embedded_git_heads` are the commits the index was built
  * from, captured before any file was read. `embedded_git_heads` covers the
  * embedded repositories inside the project (AFYX-427); a sidecar without it
  * predates them and proves nothing about them.
+ *
+ * `embedded_git_policy` fingerprints each embedded repository's
+ * `info/exclude` and `config`: they decide which files git reports, and an
+ * edit to them made while no watcher ran changes no HEAD and no tracked file.
+ * `gitlinks` counts tracked submodule gitlinks (mode 160000); the index does
+ * not prove a submodule's contents, so any gitlink keeps the verdict UNKNOWN.
+ * Submodule indexing is out of scope for 2.0.0 (AFYX-427).
  *
  * `getFreshness` compares that record with the working tree using only local
  * git and never opens the database, so it is safe for doctors, status and
@@ -17,13 +26,15 @@
  *
  *   MISSING  no database
  *   INVALID  database is not a SQLite file, or the sidecar is unreadable
- *   UNKNOWN  no sidecar yet, not a git working tree, no recorded head, or no recorded embedded repository state
+ *   UNKNOWN  no sidecar yet, not a git working tree, no recorded head, no recorded embedded repository state,
+ *            a tracked gitlink, or an embedded repository's info/exclude or config changed
  *   STALE    a HEAD moved, tracked files changed, a recorded embedded repository is gone, or the index was built from uncommitted edits
  *   FRESH    same HEADs, clean tracked trees, and the index was built from clean trees
  *
  * scripts/afyx-doctor.{ps1,sh} implement the same rules over the same file.
  */
 
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
@@ -48,6 +59,8 @@ interface FreshnessRecord {
   git_head: string | null;
   tracked_clean: boolean | null;
   embedded_git_heads?: Record<string, string> | null;
+  embedded_git_policy?: Record<string, string> | null;
+  gitlinks?: number | null;
 }
 
 /** What an index or sync was built from, as the engine captured it before reading files. */
@@ -84,6 +97,59 @@ function currentGitHead(rootDir: string): string | null {
 function isTrackedTreeClean(rootDir: string): boolean | null {
   const out = runGit(rootDir, ['status', '--porcelain', '--untracked-files=no']);
   return out === null ? null : out.trim().length === 0;
+}
+
+/** Tracked gitlinks (submodules) in the root index; null when git cannot say. */
+function trackedGitlinkCount(rootDir: string): number | null {
+  try {
+    const out = execFileSync('git', ['ls-files', '--stage', '-z'], {
+      cwd: rootDir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: 512 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    });
+    return out.split('\0').filter((entry) => entry.startsWith('160000 ')).length;
+  } catch {
+    return null;
+  }
+}
+
+/** The directory holding a repository's shared `config` and `info/exclude`; null when unresolvable. */
+function gitCommonDir(repoDir: string): string | null {
+  const dotGit = path.join(repoDir, '.git');
+  try {
+    let gitDir = dotGit;
+    if (fs.lstatSync(dotGit).isFile()) {
+      const match = /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(fs.readFileSync(dotGit, 'utf-8'));
+      if (!match) return null;
+      gitDir = path.resolve(repoDir, match[1]!);
+    }
+    const commonFile = path.join(gitDir, 'commondir');
+    return fs.existsSync(commonFile) ? path.resolve(gitDir, fs.readFileSync(commonFile, 'utf-8').trim()) : gitDir;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `<sha256 info/exclude>:<sha256 config>` for one repository, `-` for an absent
+ * file; null when the git directory cannot be resolved. The doctors compute the
+ * same value from the same bytes.
+ */
+export function gitPolicyFingerprint(repoDir: string): string | null {
+  const commonDir = gitCommonDir(repoDir);
+  if (commonDir === null) return null;
+  const digest = (file: string): string => {
+    try {
+      return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '-';
+      throw error;
+    }
+  };
+  try {
+    return `${digest(path.join(commonDir, 'info', 'exclude'))}:${digest(path.join(commonDir, 'config'))}`;
+  } catch {
+    return null;
+  }
 }
 
 function isInsideGitTree(rootDir: string): boolean {
@@ -125,12 +191,20 @@ export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): v
       if (clean !== true) break;
       clean = isTrackedTreeClean(path.join(rootDir, prefix));
     }
+    let policy: Record<string, string> | null = embedded ? {} : null;
+    for (const prefix of Object.keys(embedded ?? {})) {
+      const fingerprint = gitPolicyFingerprint(path.join(rootDir, prefix));
+      if (fingerprint === null) { policy = null; break; }
+      policy![prefix] = fingerprint;
+    }
     const record: FreshnessRecord = {
       schema_version: SCHEMA_VERSION,
       indexed_at: new Date().toISOString(),
       git_head: inGitTree ? (evidence && evidence.gitHead !== undefined ? evidence.gitHead : currentGitHead(rootDir)) : null,
       tracked_clean: clean,
       embedded_git_heads: embedded ? { ...embedded } : null,
+      embedded_git_policy: policy,
+      gitlinks: inGitTree ? trackedGitlinkCount(rootDir) : null,
     };
     writeAtomically(freshnessSidecarPath(rootDir), JSON.stringify(record, null, 2) + '\n');
   } catch {
@@ -211,12 +285,45 @@ export function getFreshness(rootDir: string): FreshnessReport {
   if (meta.tracked_clean !== true) {
     return { state: 'STALE', detail: 'the index was built while tracked files had uncommitted changes' };
   }
-  return embeddedFreshness(rootDir, meta.embedded_git_heads)
+  // HEAD and the tracked tree are unchanged, so the gitlinks are the ones recorded.
+  if (typeof meta.gitlinks !== 'number') {
+    return { state: 'UNKNOWN', detail: 'submodule gitlink state not recorded; run "afyx-graph sync"' };
+  }
+  if (meta.gitlinks > 0) {
+    return { state: 'UNKNOWN', detail: 'the repository tracks submodule gitlinks; their contents are not proven fresh' };
+  }
+  return embeddedFreshness(rootDir, meta.embedded_git_heads, meta.embedded_git_policy)
     ?? { state: 'FRESH', detail: 'matches git HEAD with a clean tracked tree' };
 }
 
+/**
+ * Whether an embedded repository's `info/exclude` or `config` differs from what
+ * the last index recorded, or was never recorded. Change detection then scans
+ * in full instead of trusting `git status` under a changed ignore policy.
+ */
+export function embeddedGitPolicyChanged(rootDir: string): boolean {
+  try {
+    const sidecar = readSidecarRecord(freshnessSidecarPath(rootDir));
+    if ('error' in sidecar) return true;
+    const heads = sidecar.record.embedded_git_heads;
+    if (!heads || typeof heads !== 'object') return true;
+    const prefixes = Object.keys(heads);
+    if (prefixes.length === 0) return false;
+    const policy = sidecar.record.embedded_git_policy;
+    if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return true;
+    return prefixes.some((prefix) => !isSafePrefix(prefix)
+      || (policy as Record<string, unknown>)[prefix] !== gitPolicyFingerprint(path.join(rootDir, prefix)));
+  } catch {
+    return true;
+  }
+}
+
+function isSafePrefix(prefix: string): boolean {
+  return prefix.endsWith('/') && !path.isAbsolute(prefix) && !prefix.split('/').includes('..');
+}
+
 /** Null when every recorded embedded repository still matches; otherwise the verdict. */
-function embeddedFreshness(rootDir: string, recorded: unknown): FreshnessReport | null {
+function embeddedFreshness(rootDir: string, recorded: unknown, recordedPolicy: unknown): FreshnessReport | null {
   if (recorded === undefined || recorded === null) {
     return { state: 'UNKNOWN', detail: 'embedded repository state not recorded; run "afyx-graph sync"' };
   }
@@ -225,9 +332,12 @@ function embeddedFreshness(rootDir: string, recorded: unknown): FreshnessReport 
   }
   const entries = Object.entries(recorded as Record<string, unknown>);
   for (const [prefix, head] of entries) {
-    if (typeof head !== 'string' || !prefix.endsWith('/') || path.isAbsolute(prefix) || prefix.split('/').includes('..')) {
+    if (typeof head !== 'string' || !isSafePrefix(prefix)) {
       return { state: 'INVALID', detail: 'freshness.json has malformed embedded repository state' };
     }
+  }
+  if (entries.length && (!recordedPolicy || typeof recordedPolicy !== 'object' || Array.isArray(recordedPolicy))) {
+    return { state: 'UNKNOWN', detail: 'embedded repository ignore policy not recorded; run "afyx-graph sync"' };
   }
   for (const [prefix, head] of entries as Array<[string, string]>) {
     const dir = path.join(rootDir, prefix);
@@ -240,6 +350,9 @@ function embeddedFreshness(rootDir: string, recorded: unknown): FreshnessReport 
     const clean = isTrackedTreeClean(dir);
     if (clean === null) return { state: 'UNKNOWN', detail: `git could not report the working tree state of ${prefix}` };
     if (!clean) return { state: 'STALE', detail: `tracked files in embedded repository ${prefix} changed since the last index` };
+    if ((recordedPolicy as Record<string, unknown>)[prefix] !== gitPolicyFingerprint(dir)) {
+      return { state: 'UNKNOWN', detail: `info/exclude or config of embedded repository ${prefix} changed since the last index` };
+    }
   }
   return null;
 }

@@ -96,3 +96,75 @@ fi
     { AFYX_TEST_FAIL_WORKFLOW: '1' }, 1);
   assert.ok(existsSync(join(home, '.afyx', 'host-bridge')), 'failed removal must retain the bridge');
 });
+
+test('uninstall --all runs provider and bridge removal with the Node it found, even when only node.exe exists', {
+  skip: process.platform === 'win32',
+  timeout: 90_000,
+}, (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'afyx-posix-node-cmd-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const home = join(temp, 'home');
+  const project = join(temp, 'project');
+  const installBin = join(temp, 'install-bin');
+  const onlyExe = join(temp, 'only-exe-bin');
+  const graph = join(temp, 'graph');
+  const log = join(temp, 'calls');
+  for (const dir of [home, project, installBin, onlyExe, join(graph, 'current', 'lib', 'dist', 'bin')]) mkdirSync(dir, { recursive: true });
+  writeFileSync(join(graph, 'current', 'lib', 'dist', 'bin', 'afyx-graph.js'), 'export {};\n');
+  // One recording shim: provider registration is answered here, everything else runs the real Node.
+  const shim = `#!/usr/bin/env bash
+if [[ "$1" == */afyx-provider-integration.mjs ]]; then
+  printf 'provider %s\\n' "$*" >> "$AFYX_TEST_LOG"
+  if [[ "\${AFYX_TEST_BLOCK_PROVIDER:-}" == 1 && "$*" != *"--mode workflow"* ]]; then
+    printf '{"providers":[{"provider":"claude","status":"BLOCKED","reason":"HOST_RUNNING"}]}\\n'
+    exit 2
+  fi
+  printf '{"status":"READY","providers":[]}\\n'
+  exit 0
+fi
+[[ "$1" == */afyx-host-bridge-lifecycle.mjs ]] && printf 'bridge %s\\n' "$*" >> "$AFYX_TEST_LOG"
+exec "$AFYX_TEST_NODE" "$@"
+`;
+  for (const [dir, name] of [[installBin, 'node'], [onlyExe, 'node.exe']]) {
+    writeFileSync(join(dir, name), shim);
+    chmodSync(join(dir, name), 0o755);
+    for (const host of ['claude', 'codex', 'agy', 'antigravity']) { writeFileSync(join(dir, host), '#!/bin/sh\necho "1.0.0"\n'); chmodSync(join(dir, host), 0o755); }
+  }
+  // The uninstall PATH keeps system tools but no directory that holds a `node`.
+  const withoutNode = (process.env.PATH ?? '').split(':').filter((dir) => dir && !existsSync(join(dir, 'node')));
+  const env = {
+    ...process.env, HOME: home, USERPROFILE: home, CI: '1', CODEX_HOME: join(home, '.codex'),
+    CODEX_SKILLS_ROOT: join(home, '.agents', 'skills'), CLAUDE_CONFIG_DIR: join(home, '.claude'),
+    AFYX_GEMINI_HOME: join(home, '.gemini'), AFYX_INSTALL_ROOT: join(home, '.afyx'),
+    AFYX_CONTEXT_RUNTIME_ROOT: join(home, '.afyx', 'context'), AFYX_FORGE_RUNTIME_ROOT: join(home, '.afyx', 'forge'),
+    AFYX_BACKUP_ROOT: join(temp, 'backups'), AFYX_TEST_NODE: process.execPath, AFYX_TEST_LOG: log,
+  };
+  delete env.AFYX_HOST_BRIDGE_RUNTIME_ROOT;
+  const run = (script, args, overrides) => spawnSync('bash', [join(root, script), ...args], {
+    cwd: root, env: { ...env, ...overrides }, encoding: 'utf8', timeout: 60_000 });
+  const scope = ['--provider-scope', 'workspace', '--workspace-root', project];
+  const installed = run('install.sh', ['--component', 'afyx-graph=skip', '--provider', 'claude', ...scope],
+    { PATH: `${installBin}:${process.env.PATH}`, AFYX_GRAPH_RUNTIME_ROOT: graph });
+  assert.equal(installed.status, 0, installed.stderr);
+  const bridge = join(home, '.afyx', 'host-bridge');
+  assert.ok(existsSync(join(bridge, 'current', 'afyx-host-bridge.mjs')));
+  const uninstallEnv = { PATH: [onlyExe, ...withoutNode].join(':'), AFYX_GRAPH_RUNTIME_ROOT: join(temp, 'no-graph') };
+  assert.equal(spawnSync('bash', ['-c', 'command -v node'], { env: { ...env, ...uninstallEnv } }).status, 1, 'no node on the uninstall PATH');
+
+  // A blocked provider: its JSON is summarized by node.exe, and the shared bridge stays.
+  writeFileSync(log, '');
+  const blocked = run('uninstall.sh', ['--all', '--non-interactive', '--provider', 'claude', ...scope], { ...uninstallEnv, AFYX_TEST_BLOCK_PROVIDER: '1' });
+  assert.equal(blocked.status, 1, blocked.stderr);
+  assert.match(blocked.stderr, /provider removal blocked\/partial \(claude:BLOCKED:HOST_RUNNING\)/);
+  assert.ok(existsSync(bridge), 'a blocked removal keeps the bridge');
+  assert.ok(!readFileSync(log, 'utf8').includes('bridge '), 'no bridge removal while blocked');
+
+  // Unscoped --all: provider and workflow entries go, then node.exe removes the bridge.
+  writeFileSync(log, '');
+  const all = run('uninstall.sh', ['--all', '--non-interactive', ...scope], uninstallEnv);
+  assert.equal(all.status, 0, `${all.stdout}\n${all.stderr}`);
+  const calls = readFileSync(log, 'utf8');
+  assert.match(calls, /provider .*--mode workflow.*--uninstall/);
+  assert.match(calls, /bridge .*afyx-host-bridge-lifecycle\.mjs --runtime-root .* --uninstall/);
+  assert.equal(existsSync(join(bridge, 'current')), false, 'bridge removed');
+});

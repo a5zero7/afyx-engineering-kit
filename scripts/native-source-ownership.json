@@ -151,8 +151,8 @@
     {
       "path": "afyx-context/src/privacy.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f74fc8efd8e5a7ccfb383a9bb3fb12ee50edc225e08a181316da2c19a7f74a04",
-      "evidence": "AFYX-383: Native Context admission policy rejects credential-bearing segments from persistent storage."
+      "reviewedSha256": "15baa3adf32ac63142aac9e4718358e315650eef9377f71052b9d757907acdd4",
+      "evidence": "AFYX-383: Native Context admission policy rejects credential-bearing segments from persistent storage. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "afyx-context/src/projection.js",
@@ -715,8 +715,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "139dbade0003ca1457f69d1479d79e73286e0399a65a352ed526d92784359b58",
-      "evidence": "AFYX-463: v37 menandai indeks lama yang masih memuat edge panggilan Python palsu (member call pada literal/subscript, modul eksternal, shadowing lokal, receiver tak terkait)."
+      "reviewedSha256": "570e89937fa5dbb15c3cbd6ccba4fe1ff1de03736135490c0aac3ccc1d37a826",
+      "evidence": "AFYX-463: v37 menandai indeks lama yang masih memuat edge panggilan Python palsu (member call pada literal/subscript, modul eksternal, shadowing lokal, receiver tak terkait). AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extractor-registry.ts",
@@ -745,8 +745,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "5185c2897f1355569b3e197460e3bf7cfebfd0c95c2d647f14631412d1dac95e",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "ba08daec76be528dd498f6ef066d43bab7bb2ebfa2b4a16df0c4fc303616f904",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "afyx-graph/engine/src/extraction/k8s-extractor.ts",
@@ -1070,8 +1070,8 @@
     {
       "path": "afyx-graph/engine/src/freshness.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0f5dce9365f14b912e13486e1805d96af5dd901420f337bdc680a2fc05c03307",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "179f52ff7e12f9f115b8a7d5cbe6bab490bc365b22f745a124e10e97b21fddf8",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "afyx-graph/engine/src/graph/branch-guard-policy.ts",
@@ -2034,9 +2034,9 @@
     {
       "path": "afyx-graph/engine/src/resolution/name-matcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0c96103d5306ddf080a9c53f07ee630f7fd238765061b457119b95b55332a553",
-      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi metode pada konstruksi kelas Python lokal yang tidak ambigu, dengan batasan binding. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards.",
-      "sha256": "0c96103d5306ddf080a9c53f07ee630f7fd238765061b457119b95b55332a553"
+      "reviewedSha256": "7bf9b2c1b2fb67f4b103d9127cb4dfd99430ad25a08255787c4a2ffd6826be0d",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi metode pada konstruksi kelas Python lokal yang tidak ambigu, dengan batasan binding. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard.",
+      "sha256": "7bf9b2c1b2fb67f4b103d9127cb4dfd99430ad25a08255787c4a2ffd6826be0d"
     },
     {
       "path": "afyx-graph/engine/src/resolution/next-router-synthesizer.ts",
@@ -2578,8 +2578,8 @@
     {
       "path": "afyx-graph/engine/src/utils.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d3e8912de8c0dcab579b8166060deaef6327019db3a0729948b7027bc5b04a65",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "192c6564a972abb59ab3e9a7f72542a36718451d4a237d25ed66b17cfa1b9111",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "afyx-graph/engine/ui/src/index.ts",
@@ -2831,8 +2831,8 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "08bcda4e98d71dbd021ddb52bb42e667c6e0b2af34ec948e09faa48a2515ef00",
-      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash. AFYX-463 B4-E: diagnostik peluncuran browser (klasifikasi, linimasa, kode keluar, stderr tersanitasi) tanpa mengubah ambang 25 s; redaksi lokal dijalankan sebelum kebijakan bersama pada console dan RPC agar kredensial Bearer/Basic tanpa angka tidak lolos."
+      "reviewedSha256": "9f9e0117705d78c2e8e509393b93ddd271803f4d3684dbbab3693606ed4b4643",
+      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash. AFYX-463 B4-E: diagnostik peluncuran browser (klasifikasi, linimasa, kode keluar, stderr tersanitasi) tanpa mengubah ambang 25 s; redaksi lokal dijalankan sebelum kebijakan bersama pada console dan RPC agar kredensial Bearer/Basic tanpa angka tidak lolos. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
@@ -2879,14 +2879,14 @@
     {
       "path": "scripts/afyx-doctor.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3ae9d54d1c26ea1e8a13f7444dd0aa1861a9e6506ef84c2f047143594b76c40c",
-      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
+      "reviewedSha256": "ad82c333380c557e6a2d5d69707c31499d458dd378419d1e0bfa636c79df1c11",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c5cb5cd57cfc1cb73e1f1e8d214d47d2fb562192450e39e3b4e10d9a7cf4746c",
-      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
+      "reviewedSha256": "fba71fd5e964240478a3a8af9aab638badd6bb17731118500d94a6fdb7a14446",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "scripts/afyx-document-archive.mjs",
@@ -3270,8 +3270,8 @@
     {
       "path": "scripts/install-afyx-context.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "88c310a1be9f1e5c111efaf3f4595f791e0599ad7250e740f47fb463e3293940",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+      "reviewedSha256": "d6f0a614fbe6bd217ceed8ef41a8f416d80accb1b03a0b4517abd6d2bb470703",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "scripts/install-afyx-forge.ps1",
@@ -3282,8 +3282,8 @@
     {
       "path": "scripts/install-afyx-forge.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "48b22525234ad3db1ddbf174897aaac169db09d5a94f5ec40afafeb80157c323",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
+      "reviewedSha256": "c93b73922681c6f3efee4ca5851d36f5b61d0cadc45d1d3d9dd02011acdd8056",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "scripts/install-afyx-graph.ps1",
@@ -3294,8 +3294,8 @@
     {
       "path": "scripts/install-afyx-graph.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "61bfd87435d39ba8a4c2746685bc97e97fba8d0a77edcadba920dcf809bb6b0e",
-      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
+      "reviewedSha256": "395420fe755836218fcf4760f06aeb6dbc10d87da53c10d3508a1cc2cace7ec5",
+      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard."
     },
     {
       "path": "scripts/lib/afyx-cli-options.sh",

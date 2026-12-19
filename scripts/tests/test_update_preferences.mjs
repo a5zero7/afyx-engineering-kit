@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { preferences, binding, legacyAdvice, forget } from '../afyx-update-preferences.mjs';
 
 const currentVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -71,5 +73,32 @@ test('Receipt rilis lama mendapat satu perintah pasti, dan uninstall penuh mengh
     assert.equal(forget(root), true);
     assert.equal(existsSync(file), false);
     assert.equal(forget(root), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('F1: urutan preferensi receipt sama untuk CLI, install.sh, dan install.ps1 (AFYX-424)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-f1-'));
+  try {
+    const receipt = { schema: 1, contract: 'AfyxInstallReceipt/v1', owner: 'afyx', kitVersion: currentVersion,
+      providerScope: 'workspace', providers: ['claude'], preset: 'custom', customComponents: ['afyx-context', 'afyx-forge'],
+      effectiveComponents: ['afyx-context', 'afyx-forge'], components: [{ id: 'afyx-context' }, { id: 'afyx-forge' }],
+      issuedAt: new Date().toISOString(), installBinding: binding(root, 'workspace', root),
+      skipProviderConfiguration: false, skipGraphMcp: true, portableWorkspace: true, skipGraphPathUpdate: false };
+    writeFileSync(join(root, 'install-receipt.json'), JSON.stringify(receipt), { mode: 0o600 });
+    const cli = spawnSync(process.execPath, [fileURLToPath(new URL('../afyx-update-preferences.mjs', import.meta.url)), 'read', root, root],
+      { encoding: 'utf8', timeout: 30000 });
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.equal(cli.stdout.trim(), 'claude|custom|workspace|afyx-context;afyx-forge|false|true|true|false');
+    // Both installers read the same eight fields in the same order.
+    const sh = readFileSync(new URL('../../install.sh', import.meta.url), 'utf8');
+    assert.ok(sh.includes(`IFS='|' read -r saved_providers saved_preset saved_scope saved_custom saved_skip saved_graph saved_portable saved_path <<< "$saved"`));
+    assert.ok(sh.includes('"skipGraphPathUpdate": ${saved_path:-false}'), 'install.sh must carry the Windows-only flag forward');
+    const ps = readFileSync(new URL('../../install.ps1', import.meta.url), 'utf8');
+    for (const line of ["$Provider = $preferences[0] -split ','", '$ProviderScope = $preferences[2]', '$Preset = $preferences[1]',
+      "$CustomComponent = $preferences[3] -split ';'", "if ($preferences[4] -eq 'true') { $SkipProviderConfiguration = $true }",
+      "if ($preferences[5] -eq 'true') { $SkipGraphMcp = $true }", "if ($preferences[6] -eq 'true') { $PortableWorkspace = $true }",
+      "if ($preferences[7] -eq 'true') { $SkipGraphPathUpdate = $true }"]) {
+      assert.ok(ps.includes(line), `install.ps1 lost: ${line}`);
+    }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

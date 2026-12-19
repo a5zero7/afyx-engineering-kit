@@ -202,12 +202,30 @@ export function sanitizeLaunchStderr(text, paths = []) {
   let value = String(text ?? '');
   for (const [path, label] of paths) {
     if (!path) continue;
-    for (const form of new Set([path, path.replaceAll('\\', '/'), path.replaceAll('/', '\\')])) value = value.split(form).join(label);
+    for (const pattern of localPathPatterns(path)) value = value.replace(pattern, label);
   }
   // The local pass first: it removes a whole `Bearer <token>`, which the shared pass reduces to its key.
   value = redactSensitiveText(redact(value.replace(/\b(https?|wss?|file):\/\/[^\s"'<>]+/gi, (url) => safeUrl(url))))
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
   return value.length > STDERR_TAIL_CHARS ? value.slice(-STDERR_TAIL_CHARS) : value;
+}
+
+/**
+ * Patterns for one local path as Chromium may print it: either separator, the
+ * path as given and as the file system resolves it (a Windows 8.3 short name or
+ * a macOS /var -> /private/var link), and on Windows in any letter case. A
+ * match must end where a path segment ends, so `C:\\Users\\a` keeps `C:\\Users\\ab`.
+ */
+function localPathPatterns(path) {
+  const forms = new Set([path]);
+  try { forms.add(realpathSync.native(path)); } catch { /* a path that does not exist is matched as given */ }
+  const flags = process.platform === 'win32' ? 'gi' : 'g';
+  return [...forms]
+    .map((form) => form.replace(/[\\/]+$/, ''))
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((form) => new RegExp(form.split(/[\\/]+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+')
+      + '(?![A-Za-z0-9_-])', flags));
 }
 
 function safeUrl(value) {

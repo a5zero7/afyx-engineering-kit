@@ -129,6 +129,12 @@ export function isSensitiveFilePath(filePath: string): boolean {
 const SECRET_KEY_SUFFIX = '(?:PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIALS?|(?:API|SECRET|SIGNING|ENCRYPTION|ACCESS|PRIVATE|MASTER)[_-]?KEY|AUTH[_-]?TOKEN|CLIENT[_-]?SECRET|DATABASE[_-]?URL)';
 const SECRET_IDENTIFIER = `(?:[A-Za-z0-9_-]{0,64}?${SECRET_KEY_SUFFIX}|(?:[A-Za-z0-9]{1,32}[_-])?(?:PASS|PWD))`;
 
+/** Whether a value is base64 of `user:password`, the shape of HTTP Basic credentials. */
+function isBasicCredential(value: string): boolean {
+  if (value.length % 4 !== 0) return false;
+  return /^[\x21-\x7e][\x20-\x7e]{0,511}:[\x20-\x7e]{0,512}$/.test(Buffer.from(value, 'base64').toString('latin1'));
+}
+
 /** Whether a quoted literal looks like a real secret rather than prose, a placeholder, or a template. */
 function isSecretLiteral(value: string): boolean {
   if (value.length < 8 || value.length > 4096) return false;
@@ -153,6 +159,10 @@ export function redactSourceLiterals(text: string): string {
   // Only token-shaped credentials: long enough and containing a digit or '=' —
   // never prose such as "Basic implementation" or "Bearer authentication".
   const bearerBasic = /\b(Bearer|Basic)([ \t]{1,16})(?=[A-Za-z0-9._~+/=-]{0,1024}[0-9=])([A-Za-z0-9._~+/=-]{8,1024})/g;
+  // An explicit Authorization header makes any value a credential; elsewhere a digit-free
+  // Basic value counts only when it is base64 of `user:password`.
+  const authContext = /(\b(?:Proxy-)?Authorization["']?[ \t]{0,16}[:=][ \t]{0,16}["']?(?:Bearer|Basic)[ \t]{1,16})([A-Za-z0-9._~+/=-]{4,1024})/gi;
+  const basicCredential = /\b(Basic[ \t]{1,16})([A-Za-z0-9+/]{8,1024}={0,2})(?![A-Za-z0-9._~+/=-])/gi;
   const credUrl = /(\b(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/)([^\s"'<>:@/]{1,256}:[^\s"'<>@/]{1,256})(@[^\s"'<>]{1,512})/gi;
   const knownToken = /(?:\b(?:AKIA[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{16,255}|github_pat_[A-Za-z0-9_]{20,255}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,512}|xox[baprs]-[A-Za-z0-9-]{12,255}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,255}|npm_[A-Za-z0-9]{20,255})(?![A-Za-z0-9_-])|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,4096}\.eyJ[A-Za-z0-9_-]{10,4096}\.[A-Za-z0-9_-]{10,4096}(?![A-Za-z0-9_-]))/g;
   const privateKeyLine = /-----BEGIN (?:[A-Z0-9]{1,16} ){0,4}PRIVATE KEY(?: BLOCK)?-----/g;
@@ -160,7 +170,9 @@ export function redactSourceLiterals(text: string): string {
   return text
     .replace(privateKeyLine, (match) => '*'.repeat(match.length))
     .replace(credUrl, (_m, scheme: string, creds: string, host: string) => scheme + '*'.repeat(creds.length) + host)
+    .replace(authContext, (_m, prefix: string, val: string) => prefix + '*'.repeat(val.length))
     .replace(bearerBasic, (_m, scheme: string, ws: string, val: string) => scheme + ws + '*'.repeat(val.length))
+    .replace(basicCredential, (match, prefix: string, val: string) => (isBasicCredential(val) ? prefix + '*'.repeat(val.length) : match))
     .replace(knownToken, (match) => '*'.repeat(match.length))
     .replace(quotedAssignment, (match, prefix: string, quote: string, value: string) =>
       isSecretLiteral(value) ? prefix + quote + '*'.repeat(value.length) + quote : match)

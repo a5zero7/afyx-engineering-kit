@@ -76,12 +76,21 @@ elif [ -f "$PACKAGE_ROOT/.git" ] && command -v wslpath >/dev/null 2>&1; then
       ref:\ *)
         ref_path="${requested_revision#ref: }"
         common_dir="$(cd "$gitdir_wsl/../.." && pwd)"
-        if [ -f "$common_dir/$ref_path" ]; then
+        # Only a branch ref inside the repository; never a path that climbs out of it.
+        case "/$ref_path/" in
+          */../*|*[!A-Za-z0-9._/-]*) ref_path= ;;
+          /refs/*) ;;
+          *) ref_path= ;;
+        esac
+        if [ -n "$ref_path" ] && [ -f "$common_dir/$ref_path" ]; then
           requested_revision="$(tr -d '\r\n' < "$common_dir/$ref_path")"
         fi
         ;;
     esac
   fi
+  # Whatever was read, only a full commit id is a revision.
+  case "$requested_revision" in *[!0-9a-f]*|'') requested_revision=UNKNOWN ;; esac
+  [ "${#requested_revision}" -eq 40 ] || requested_revision=UNKNOWN
 elif [ -f "$PACKAGE_ROOT/.afyx-source-revision" ]; then
   requested_revision="$(cat "$PACKAGE_ROOT/.afyx-source-revision")"
   case "$requested_revision" in *[!0-9a-f]*|'') printf 'Packaged source revision marker is invalid.\n' >&2; exit 1 ;; esac

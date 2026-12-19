@@ -42,4 +42,6 @@
 // v37: drop Python call edges from member calls on literals and subscripts, from
 // external module-qualified calls, from parameter/local shadowing, and from unrelated
 // receivers; existing indexes keep those false edges until rebuilt.
-export const EXTRACTION_VERSION = 37;
+// v38: `self.m()` in a Python class no longer resolves to a same-named method of a
+// class nested inside it; existing indexes keep those wrong-class edges until rebuilt.
+export const EXTRACTION_VERSION = 38;

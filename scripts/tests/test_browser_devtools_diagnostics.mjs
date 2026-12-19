@@ -154,10 +154,11 @@ test('concurrent and delayed RPC loadingFinished events preserve every redacted 
 const digitFree = ['Authorization: Bearer alphaOnlySecret', 'Authorization: Basic dXNlcjpwYXNz', 'retry with Bearer alphaOnlySecret now', 'authorization=Basic dXNlcjpwYXNz'];
 const leaked = /alphaOnlySecret|dXNlcjpwYXNz/;
 
-test('the shared policy keeps prose and leaves digit-free schemes to the browser pass', () => {
+test('the shared policy keeps prose and removes digit-free credentials on its own', () => {
   assert.equal(redactSensitiveText('Use Bearer authentication for the gateway'), 'Use Bearer authentication for the gateway');
-  // Pinned here so a change to the shared policy is noticed: it does not remove these values on its own.
-  assert.match(redactSensitiveText('Authorization: Bearer alphaOnlySecret'), /alphaOnlySecret/);
+  assert.equal(redactSensitiveText('Basic implementation of the parser'), 'Basic implementation of the parser');
+  // Header and assignment forms; a bare `Bearer word` cannot be told from prose, so the browser pass covers it.
+  for (const value of digitFree.filter((item) => /authorization/i.test(item))) assert.doesNotMatch(redactSensitiveText(value), leaked, value);
 });
 
 test('console evidence redacts digit-free Bearer and Basic credentials', async () => {

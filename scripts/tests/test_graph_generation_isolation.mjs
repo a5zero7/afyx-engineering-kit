@@ -140,6 +140,9 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     assert.equal(Object.hasOwn(legacyFreshAfter, 'embedded_git_heads'), false);
     const g2FreshAfter = JSON.parse(readFileSync(g2FreshPath, 'utf8'));
     assert.equal(Object.hasOwn(g2FreshAfter, 'embedded_git_heads'), true);
+    // F2: the older writer cannot rewrite the g2 record in its own format (AFYX-427).
+    assert.deepEqual(g2FreshAfter, g2FreshBefore);
+    assert.equal(g2FreshAfter.gitlinks, 0);
 
     const statusA = runNode(ENGINE_BIN, ['status', '--json'], projA);
     assert.equal(statusA.status, 0, statusA.stderr);

@@ -89,8 +89,14 @@ class DoctorTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.project), *env, "commit", "-q", "-m", "init"], check=True)
         return subprocess.run(["git", "-C", str(self.project), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
+    def policy(self, prefix: str) -> str:
+        """The engine's gitPolicyFingerprint, computed independently: sha256 of info/exclude and config."""
+        git_dir = self.project / prefix / ".git"
+        digest = lambda f: hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else "-"
+        return f"{digest(git_dir / 'info' / 'exclude')}:{digest(git_dir / 'config')}"
+
     def index(self, head: str | None, header: bytes = SQLITE_HEADER, meta: bool = True, tracked_clean: bool = True,
-              embedded: dict[str, str] | None = {}) -> None:
+              embedded: dict[str, str] | None = {}, gitlinks: int | None = 0, policy: bool = True) -> None:
         state = self.project / ".afyx-graph"
         state.mkdir(exist_ok=True)
         (state / "afyx-graph.db").write_bytes(header)
@@ -98,6 +104,10 @@ class DoctorTests(unittest.TestCase):
             record = {"schema_version": 1, "indexed_at": "2026-01-01T00:00:00Z", "git_head": head, "tracked_clean": tracked_clean}
             if embedded is not None:
                 record["embedded_git_heads"] = embedded
+                if policy:
+                    record["embedded_git_policy"] = {prefix: self.policy(prefix) for prefix in embedded}
+            if gitlinks is not None:
+                record["gitlinks"] = gitlinks
             # Same layout the engine writes (JSON.stringify(record, null, 2)).
             write(state / "freshness.json", json.dumps(record, indent=2) + "\n")
 
@@ -188,6 +198,9 @@ class DoctorTests(unittest.TestCase):
             ("UNKNOWN", "embedded repository state not recorded", lambda: self.index(head, embedded=None)),
             ("STALE", "embedded repository gone/ was removed or moved", lambda: self.index(head, embedded={"sub/": sub, "gone/": sub})),
             ("INVALID", "malformed embedded repository state", lambda: self.index(head, embedded={"../sub/": sub})),
+            ("UNKNOWN", "embedded repository ignore policy not recorded", lambda: self.index(head, embedded={"sub/": sub}, policy=False)),
+            ("UNKNOWN", "submodule gitlink state not recorded", lambda: self.index(head, embedded={"sub/": sub}, gitlinks=None)),
+            ("UNKNOWN", "tracks submodule gitlinks", lambda: self.index(head, embedded={"sub/": sub}, gitlinks=1)),
         ]
         for expected, detail, arrange in cases:
             with self.subTest(expected=expected):
@@ -196,6 +209,23 @@ class DoctorTests(unittest.TestCase):
                 for shell, (_code, out) in self.doctors().items():
                     self.assertIn(f"Afyx Graph index: {expected}", out, f"{shell}: {out}")
                     self.assertIn(detail, out, f"{shell}: {out}")
+        # An edit to the embedded info/exclude or config after the index is not FRESH (AFYX-427).
+        for rel in (("info", "exclude"), ("config",)):
+            with self.subTest(policy="/".join(rel)):
+                self.index(head, embedded={"sub/": sub})
+                target = self.project.joinpath("sub", ".git", *rel)
+                original = target.read_bytes() if target.is_file() else None
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((original or b"") + b"lib.py\n" if rel[0] == "info" else (original or b"") + b"[afyx]\n\tprobe = 1\n")
+                try:
+                    for shell, (_code, out) in self.doctors().items():
+                        self.assertIn("Afyx Graph index: UNKNOWN", out, f"{shell}: {out}")
+                        self.assertIn("info/exclude or config of embedded repository sub/ changed", out, f"{shell}: {out}")
+                finally:
+                    if original is None:
+                        target.unlink()
+                    else:
+                        target.write_bytes(original)
         # A commit inside the embedded repository after the index is not FRESH.
         self.index(head, embedded={"sub/": sub})
         self.commit_embedded()

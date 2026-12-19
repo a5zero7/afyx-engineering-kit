@@ -155,6 +155,64 @@ describe('embedded repository freshness', { timeout: 120_000 }, () => {
       fs.writeFileSync(file, JSON.stringify(record));
       expect(getFreshness(root).state).toBe('UNKNOWN');
     });
+
+    it('never proves freshness from a sidecar without gitlink or ignore-policy state', async () => {
+      await indexProject();
+      const file = path.join(getAfyxGraphDir(root), FRESHNESS_FILE_NAME);
+      const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+      expect(record.gitlinks).toBe(0);
+      expect(Object.keys(record.embedded_git_policy)).toEqual(['sub/']);
+      fs.writeFileSync(file, JSON.stringify({ ...record, gitlinks: undefined }));
+      expect(getFreshness(root).state).toBe('UNKNOWN');
+      fs.writeFileSync(file, JSON.stringify({ ...record, embedded_git_policy: null }));
+      expect(getFreshness(root).state).toBe('UNKNOWN');
+    });
+
+    it.each([
+      ['info/exclude', 'info/exclude', 'extra.ts\n'],
+      ['config', 'config', '[core]\n\texcludesFile = elsewhere\n'],
+    ])('is UNKNOWN, not FRESH, after the embedded %s changed while no watcher ran', async (_label, rel, text) => {
+      await indexProject();
+      expect(getFreshness(root).state).toBe('FRESH');
+      fs.appendFileSync(path.join(root, 'sub', '.git', rel), text);
+      expect(getFreshness(root)).toEqual({ state: 'UNKNOWN', detail: 'info/exclude or config of embedded repository sub/ changed since the last index' });
+      await syncProject();
+      expect(getFreshness(root).state).toBe('FRESH');
+    });
+
+    it('falls back to the full scan when an embedded info/exclude hides an indexed file', async () => {
+      write('sub/extra.ts', source('extraV1'));
+      await indexProject();
+      expect((await inspect('sub/s.ts')).pending).toBe(0);
+      fs.appendFileSync(path.join(root, 'sub', '.git', 'info', 'exclude'), 'extra.ts\n');
+      const cg = await AfyxGraph.open(root);
+      try {
+        expect(cg.getChangedFiles().removed).toEqual(['sub/extra.ts']);
+      } finally { cg.close(); }
+    });
+
+    it('is UNKNOWN, not FRESH, while the root repository tracks a submodule gitlink', async () => {
+      const dep = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-gitlink-'));
+      try {
+        fs.writeFileSync(path.join(dep, 'd.ts'), source('dep'));
+        git(dep, 'init', '-q');
+        git(dep, 'add', '.');
+        git(dep, 'commit', '-q', '-m', 'd1');
+        const sha = git(dep, 'rev-parse', 'HEAD');
+        // An uninitialised submodule is an empty directory in the working tree.
+        fs.mkdirSync(path.join(root, 'vendor', 'dep'), { recursive: true });
+        git(root, 'update-index', '--add', '--cacheinfo', `160000,${sha},vendor/dep`);
+        git(root, 'commit', '-q', '-m', 'gitlink');
+        await indexProject();
+        expect(getFreshness(root)).toEqual({ state: 'UNKNOWN', detail: 'the repository tracks submodule gitlinks; their contents are not proven fresh' });
+        git(root, 'rm', '-q', '--cached', 'vendor/dep');
+        git(root, 'commit', '-q', '-m', 'drop gitlink');
+        await syncProject();
+        expect(getFreshness(root).state).toBe('FRESH');
+      } finally {
+        try { fs.rmSync(dep, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* Windows may hold handles briefly */ }
+      }
+    });
   });
 
   describe('fails closed on index metadata it cannot trust', () => {
