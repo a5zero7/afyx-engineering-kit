@@ -81,13 +81,14 @@ class ForgeLifecycleTests(unittest.TestCase):
             res = subprocess.run([bash, str(SH_INSTALLER), "--runtime-root", runtime.as_posix()], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
-            def verify_with_extra_entry(relative: str) -> subprocess.CompletedProcess[str]:
+            def verify_with_extra_entry(relative: str, write_file: bool = True) -> subprocess.CompletedProcess[str]:
                 """Add one manifest entry for `relative` (file content "x") and re-seal the manifest digest."""
                 manifest = runtime / "integrity.sha256"
                 lines = original_manifest.splitlines()
-                target = runtime.joinpath(*relative.split("/"))
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(b"x")
+                if write_file:
+                    target = runtime.joinpath(*relative.split("/"))
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(b"x")
                 lines.append(f"{hashlib.sha256(b'x').hexdigest()}  {relative}")
                 manifest.write_bytes(("\n".join(lines) + "\n").encode())
                 meta = json.loads(original_metadata)
@@ -106,6 +107,10 @@ class ForgeLifecycleTests(unittest.TestCase):
             bad = verify_with_extra_entry("current/x/../f.txt")
             self.assertNotEqual(bad.returncode, 0, bad.stdout)
             self.assertNotIn("State: HEALTHY", bad.stdout)
+            # A trailing `..` segment must also stay rejected (B15).
+            bad_trailing = verify_with_extra_entry("current/x/..", write_file=False)
+            self.assertNotEqual(bad_trailing.returncode, 0, bad_trailing.stdout)
+            self.assertNotIn("State: HEALTHY", bad_trailing.stdout)
 
     def test_unix_installer_refuses_foreign_unowned_directory(self) -> None:
         bash = bash_cmd()

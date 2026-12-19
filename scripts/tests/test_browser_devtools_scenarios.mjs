@@ -31,8 +31,8 @@ test('BD-10 and BD-11: scenario receipts are deterministic and failures stop lat
     { action: 'assertNoFailedRpc' },
   ];
   const passed = await session.runScenario({ steps });
-  assert.equal(passed.status, 'PASS');
-  assert.ok(passed.steps.every(step => step.status === 'PASS'));
+  assert.equal(passed.status, 'PASS', `Scenario failed steps: ${JSON.stringify(passed.steps.filter(step => step.status !== 'PASS'))}`);
+  assert.ok(passed.steps.every(step => step.status === 'PASS'), `Non-PASS steps: ${JSON.stringify(passed.steps.filter(step => step.status !== 'PASS'))}`);
   assert.equal(passed.json.steps.length, steps.length);
   assert.match(passed.markdown, /\| 9 \| assertText \| PASS \|/);
   assert.deepEqual(await session.runScenario({ steps }), passed);
