@@ -800,7 +800,7 @@ if ! "$skip_provider_configuration" && ! "$skip_graph_mcp"; then
       fi
       "$node_cmd" "$PACKAGE_ROOT/scripts/afyx-host-bridge-lifecycle.mjs" --install --source-root "$PACKAGE_ROOT/scripts" --runtime-root "$bridge_root" --source-revision "$source_revision" || exit $?
       workflow_list="$(IFS=','; printf '%s' "${workflow_providers[*]}")"
-      workflow_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize afyx-graph,afyx-context)
+      workflow_args=("$PACKAGE_ROOT/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize 'afyx-graph,afyx-context')
       command -v codex >/dev/null 2>&1 && workflow_args+=(--codex "$(command -v codex)")
       if command -v claude >/dev/null 2>&1; then workflow_args+=(--claude "$(command -v claude)")
       elif "$claude_vscode_detected"; then workflow_args+=(--claude-extension); fi

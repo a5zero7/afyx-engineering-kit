@@ -99,7 +99,7 @@ for (const [k, v] of Object.entries(heads)) {
 #     "gitlinks": <count>|null }
 # The same rules as src/freshness.ts in the engine.
 graph_freshness() {
-  local root="$1" base_name="${AFYX_GRAPH_DIR:-.afyx-graph}" base_dir gen_dir state_dir db meta head recorded
+  local root="$1" base_name="${AFYX_GRAPH_DIR:-.afyx-graph}" base_dir gen_dir state_dir db meta head
   base_dir="$1/$base_name"
   gen_dir="$1/$base_name-g2"
   if [[ -L "$gen_dir" ]]; then FRESH_STATE=INVALID; FRESH_DETAIL='g2 state directory is a symlink'; return 0; fi
@@ -180,11 +180,10 @@ graph_freshness() {
 printf 'Afyx Engineering Doctor\n'
 
 printf '\nCORE\n'
-for id in afyx-efficient-coding; do
-  afyx_component_evaluate "$id"
-  name="$(afyx_component_field "$id" name)"
-  if [[ "$AFYX_STATE" == HEALTHY ]]; then line OK "$name" "$AFYX_VERSION"; else line FAIL "$name" "$AFYX_STATE: $AFYX_DETAIL"; fi
-done
+id=afyx-efficient-coding
+afyx_component_evaluate "$id"
+name="$(afyx_component_field "$id" name)"
+if [[ "$AFYX_STATE" == HEALTHY ]]; then line OK "$name" "$AFYX_VERSION"; else line FAIL "$name" "$AFYX_STATE: $AFYX_DETAIL"; fi
 
 printf '\nOPTIONAL\n'
 afyx_component_evaluate afyx-engineering-expert

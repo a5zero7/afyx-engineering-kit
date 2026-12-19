@@ -38,7 +38,7 @@ first_number() { grep -Eo '[0-9]+' | head -n 1; }
 
 # Nearest ancestor (including the start directory) carrying a root marker wins.
 start="$(cd -- "$path" && pwd)"
-root="$start"; root_evidence=start-directory
+root="$start"; root_evidence='start-directory'
 cursor="$start"
 while :; do
   if [[ -e "$cursor/.git" ]]; then root="$cursor"; root_evidence=.git; break; fi

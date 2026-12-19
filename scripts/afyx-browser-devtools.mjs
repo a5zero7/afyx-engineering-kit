@@ -1067,7 +1067,11 @@ export class AfyxBrowserSession {
       this._downloadEvent = undefined;
       if (guid) await this.send('Browser.cancelDownload', { guid }).catch(() => {});
       await this.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => this._close());
-      rmSync(dir, { recursive: true, force: true });
+      // Chromium may still write or drop the cancelled partial file here, so a
+      // first removal can meet ENOTEMPTY. Retry, and never let cleanup replace
+      // the result or the download's own error: the directory lies inside the
+      // session profile, whose removal on close is checked.
+      try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* removed with the profile */ }
     }
   }
   async readDiagnostics({ relevant = false, optIn = false, authorize, limit = 25 } = {}) {

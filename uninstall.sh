@@ -244,7 +244,7 @@ if "$remove_provider_configuration"; then
       bridge_root="${AFYX_HOST_BRIDGE_RUNTIME_ROOT:-$install_root/host-bridge}"
       if ((workflow_count > 0)); then
         workflow_list="$(IFS=','; printf '%s' "${workflow_providers[*]}")"
-        workflow_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize afyx-graph,afyx-context --uninstall --apply)
+        workflow_args=("$root/scripts/afyx-provider-integration.mjs" --providers "$workflow_list" --scope "$provider_scope" --workspace-root "$workspace_root" --gemini-home "$gemini_home" --codex-home "$codex_home" --node "$node_cmd" --entry "$bridge_root/current/afyx-host-bridge.mjs" --install-root "$install_root" --server afyx_workflow --mode workflow --tool afyx_workflow --authorize 'afyx-graph,afyx-context' --uninstall --apply)
         command -v codex >/dev/null 2>&1 && workflow_args+=(--codex "$(command -v codex)")
         if command -v claude >/dev/null 2>&1; then workflow_args+=(--claude "$(command -v claude)")
         elif [[ "${provider_args[*]}" == *--claude-extension* ]]; then workflow_args+=(--claude-extension); fi

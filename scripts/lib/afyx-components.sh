@@ -1,4 +1,7 @@
 # shellcheck shell=bash
+# The AFYX_* globals set here are this library's results; install.sh, verify.sh
+# and the doctor read them after sourcing it, which ShellCheck cannot see.
+# shellcheck disable=SC2034
 # Canonical component model for the Afyx Codex Engineering Kit (Bash 3.2+).
 # The data lives once in scripts/components.json; installer, updater,
 # uninstaller, verifier and doctor all ask this library for component state.
@@ -206,7 +209,8 @@ afyx_component_evaluate() {
   [[ -n "$path" ]] || { AFYX_DETAIL='component root is not defined'; return 0; }
 
   list="$(afyx_component_field "$id" required_files)"
-  local extra="$(afyx_component_field "$id" "required_files_$platform")"
+  local extra
+  extra="$(afyx_component_field "$id" "required_files_$platform")"
   [[ -n "$extra" ]] && list="${list:+$list;}$extra"
 
   case "$type" in
@@ -292,7 +296,8 @@ afyx_component_evaluate() {
       if ((present == 0)); then AFYX_STATE='NOT INSTALLED'; AFYX_DETAIL='not installed'
       elif ((present == total)); then
         AFYX_STATE=HEALTHY; AFYX_DETAIL='runtime files installed'
-        local vsource="$(afyx_component_field "$id" version_source)"
+        local vsource
+        vsource="$(afyx_component_field "$id" version_source)"
         local vfile="${vsource%%#*}"; local vfield="${vsource#*#}"
         if [[ -n "$vfile" && -f "$path/$vfile" ]]; then
           AFYX_VERSION="$(sed -n "s/.*\"$vfield\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" "$path/$vfile" | head -n 1)"
