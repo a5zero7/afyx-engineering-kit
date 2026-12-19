@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +101,8 @@ test('uninstall --all runs provider and bridge removal with the Node it found, e
   skip: process.platform === 'win32',
   timeout: 90_000,
 }, (t) => {
-  const temp = mkdtempSync(join(tmpdir(), 'afyx-posix-node-cmd-'));
+  // macOS tmpdir() is under /var, a symlink; installers refuse runtime paths that traverse one.
+  const temp = realpathSync(mkdtempSync(join(tmpdir(), 'afyx-posix-node-cmd-')));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const home = join(temp, 'home');
   const project = join(temp, 'project');
