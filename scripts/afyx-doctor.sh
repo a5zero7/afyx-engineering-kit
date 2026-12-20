@@ -76,6 +76,7 @@ let raw, m;
 try { raw = fs.readFileSync(process.argv[1], "utf8"); } catch { out("verdict", "UNKNOWN:freshness.json cannot be read here; run \"afyx-graph status\""); process.exit(0); }
 try { m = JSON.parse(raw); } catch { out("verdict", "INVALID:freshness.json is not valid JSON"); process.exit(0); }
 if (!m || typeof m !== "object" || Array.isArray(m) || !("schema_version" in m)) { out("verdict", "INVALID:freshness.json is not valid"); process.exit(0); }
+if (typeof m.writer_generation === "string" && m.writer_generation !== "g2") { out("verdict", "UNKNOWN:index metadata belongs to an incompatible generation; run \"afyx-graph sync\" with a current release"); process.exit(0); }
 out("head", typeof m.git_head === "string" ? m.git_head : "");
 out("clean", m.tracked_clean === true ? "true" : "false");
 out("gitlinks", typeof m.gitlinks !== "number" ? "none" : m.gitlinks > 0 ? "some" : "zero");

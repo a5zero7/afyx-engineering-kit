@@ -38,7 +38,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { getAfyxGraphDir, getDatabasePath } from './directory';
+import { COMPATIBILITY_GENERATION, GENERATION_META_FILE_NAME, getAfyxGraphDir, getDatabasePath } from './directory';
 import { getGitChangedFiles, readGitStatus } from './extraction';
 
 export type FreshnessState = 'MISSING' | 'FRESH' | 'STALE' | 'INVALID' | 'UNKNOWN';
@@ -55,6 +55,7 @@ const GIT_TIMEOUT_MS = 10_000;
 
 interface FreshnessRecord {
   schema_version: number;
+  writer_generation?: string;
   indexed_at: string;
   git_head: string | null;
   tracked_clean: boolean | null;
@@ -173,6 +174,42 @@ function currentEmbeddedHeads(rootDir: string): Record<string, string> | null {
   return Object.fromEntries(status.repos.map((prefix) => [prefix, currentGitHead(path.join(rootDir, prefix)) ?? '']));
 }
 
+function parseGenerationOrdinal(generation: unknown): number | null {
+  if (typeof generation !== 'string') return null;
+  const match = /^g(\d+)$/.exec(generation.trim());
+  return match ? Number(match[1]) : null;
+}
+
+function isWriteFencedByGeneration(afyxGraphDir: string, sidecarPath: string): boolean {
+  try {
+    const genPath = path.join(afyxGraphDir, GENERATION_META_FILE_NAME);
+    if (fs.existsSync(genPath)) {
+      const genMeta = JSON.parse(fs.readFileSync(genPath, 'utf-8')) as { generation?: unknown };
+      if (typeof genMeta.generation === 'string' && genMeta.generation !== COMPATIBILITY_GENERATION) {
+        return true;
+      }
+    }
+  } catch {
+    /* ignore unreadable generation metadata */
+  }
+  try {
+    if (fs.existsSync(sidecarPath)) {
+      const existing = JSON.parse(fs.readFileSync(sidecarPath, 'utf-8')) as Partial<FreshnessRecord>;
+      const existingGen = existing?.writer_generation;
+      if (typeof existingGen === 'string' && existingGen !== COMPATIBILITY_GENERATION) {
+        const currentOrd = parseGenerationOrdinal(COMPATIBILITY_GENERATION);
+        const existingOrd = parseGenerationOrdinal(existingGen);
+        if (existingOrd === null || currentOrd === null || existingOrd > currentOrd) {
+          return true;
+        }
+      }
+    }
+  } catch {
+    /* allow active generation to repair corrupt sidecar */
+  }
+  return false;
+}
+
 /**
  * Record what the index was just built from. Best effort: never throws, never
  * fails an index. `evidence` is the build's own snapshot; without it the
@@ -182,6 +219,8 @@ export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): v
   try {
     const afyxGraphDir = getAfyxGraphDir(rootDir);
     if (!fs.existsSync(afyxGraphDir)) return;
+    const sidecarPath = freshnessSidecarPath(rootDir);
+    if (isWriteFencedByGeneration(afyxGraphDir, sidecarPath)) return;
 
     const inGitTree = isInsideGitTree(rootDir);
     const embedded = inGitTree ? (evidence ? evidence.embeddedGitHeads : currentEmbeddedHeads(rootDir)) : null;
@@ -199,6 +238,7 @@ export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): v
     }
     const record: FreshnessRecord = {
       schema_version: SCHEMA_VERSION,
+      writer_generation: COMPATIBILITY_GENERATION,
       indexed_at: new Date().toISOString(),
       git_head: inGitTree ? (evidence && evidence.gitHead !== undefined ? evidence.gitHead : currentGitHead(rootDir)) : null,
       tracked_clean: clean,
@@ -206,7 +246,7 @@ export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): v
       embedded_git_policy: policy,
       gitlinks: inGitTree ? trackedGitlinkCount(rootDir) : null,
     };
-    writeAtomically(freshnessSidecarPath(rootDir), JSON.stringify(record, null, 2) + '\n');
+    writeAtomically(sidecarPath, JSON.stringify(record, null, 2) + '\n');
   } catch {
     /* freshness is advisory */
   }
@@ -309,6 +349,9 @@ function evaluateFreshness(rootDir: string, observed: FreshnessObservation | nul
   const sidecar = readSidecarRecord(sidecarPath);
   if ('error' in sidecar) return sidecar.error;
   const meta = sidecar.record;
+  if (typeof meta.writer_generation === 'string' && meta.writer_generation !== COMPATIBILITY_GENERATION) {
+    return { state: 'UNKNOWN', detail: 'index metadata belongs to an incompatible generation; run "afyx-graph sync"' };
+  }
 
   if (!isInsideGitTree(rootDir)) {
     return { state: 'UNKNOWN', detail: 'not a git working tree; freshness cannot be proven cheaply' };

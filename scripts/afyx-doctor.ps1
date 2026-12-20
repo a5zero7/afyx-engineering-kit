@@ -87,6 +87,10 @@ function Get-GraphFreshness([string]$Root) {
     $metaFile = Join-Path $stateDirectory 'freshness.json'
     if (-not (Test-Path -LiteralPath $metaFile -PathType Leaf)) { return @{ State = 'UNKNOWN'; Detail = 'index metadata not recorded yet; run "afyx-graph sync" with a current release' } }
     try { $meta = Get-Content -Raw -LiteralPath $metaFile -Encoding utf8 | ConvertFrom-Json } catch { return @{ State = 'INVALID'; Detail = 'freshness.json is not valid JSON' } }
+    $writerGen = $meta.PSObject.Properties['writer_generation']
+    if ($writerGen -and ($writerGen.Value -is [string]) -and $writerGen.Value -ne 'g2') {
+        return @{ State = 'UNKNOWN'; Detail = 'index metadata belongs to an incompatible generation; run "afyx-graph sync" with a current release' }
+    }
     if (-not (Get-Command git -ErrorAction SilentlyContinue) -or -not (Test-Path -LiteralPath (Join-Path $Root '.git'))) {
         return @{ State = 'UNKNOWN'; Detail = 'not a git working tree; freshness cannot be proven cheaply' }
     }

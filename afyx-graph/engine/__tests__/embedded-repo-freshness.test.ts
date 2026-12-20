@@ -211,6 +211,32 @@ describe('embedded repository freshness', { timeout: 120_000 }, () => {
       expect(getFreshness(root).state).toBe('UNKNOWN');
     });
 
+    it('records writer_generation and refuses to overwrite or trust an incompatible generation', async () => {
+      await indexProject();
+      const stateDir = getAfyxGraphDir(root);
+      const file = path.join(stateDir, FRESHNESS_FILE_NAME);
+      const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+      expect(record.writer_generation).toBe('g2');
+
+      // Incompatible writer_generation in freshness.json must never report FRESH.
+      fs.writeFileSync(file, JSON.stringify({ ...record, writer_generation: 'g1' }));
+      expect(getFreshness(root)).toEqual({
+        state: 'UNKNOWN',
+        detail: 'index metadata belongs to an incompatible generation; run "afyx-graph sync"',
+      });
+
+      // Newer generation sidecar or generation.json fences writeFreshness from downgrading it.
+      const newerRecord = { ...record, writer_generation: 'g3', indexed_at: '2099-01-01T00:00:00.000Z' };
+      fs.writeFileSync(file, JSON.stringify(newerRecord));
+      await syncProject();
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(newerRecord);
+
+      fs.writeFileSync(file, JSON.stringify(record));
+      fs.writeFileSync(path.join(stateDir, 'generation.json'), JSON.stringify({ schema_version: 1, generation: 'g3' }));
+      await syncProject();
+      expect(JSON.parse(fs.readFileSync(file, 'utf8')).indexed_at).toBe(record.indexed_at);
+    });
+
     it.each([
       ['info/exclude', 'info/exclude', 'extra.ts\n'],
       ['config', 'config', '[core]\n\texcludesFile = elsewhere\n'],

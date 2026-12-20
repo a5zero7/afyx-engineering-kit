@@ -271,6 +271,15 @@ class DoctorTests(unittest.TestCase):
             for shell, (_code, out) in self.doctors().items():
                 self.assertIn("Afyx Graph index: INVALID", out, f"{shell}: {out}")
                 self.assertIn("freshness.json is not valid JSON", out, f"{shell}: {out}")
+        with self.subTest(layout="incompatible writer_generation"):
+            shutil.rmtree(self.project / ".afyx-graph", ignore_errors=True)
+            self.index(head, layout=json.dumps({
+                "schema_version": 1, "writer_generation": "g1", "indexed_at": "2026-01-01T00:00:00Z",
+                "git_head": head, "tracked_clean": True, "gitlinks": 0, "embedded_git_heads": {},
+            }))
+            for shell, (_code, out) in self.doctors().items():
+                self.assertIn("Afyx Graph index: UNKNOWN", out, f"{shell}: {out}")
+                self.assertIn("incompatible generation", out, f"{shell}: {out}")
 
     def test_bash_doctor_fails_closed_without_node(self) -> None:
         if not shutil.which("bash"):
