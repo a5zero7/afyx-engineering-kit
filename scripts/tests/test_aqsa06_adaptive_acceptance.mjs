@@ -79,6 +79,17 @@ test('AQSA-06.2 Provider-neutral security-audit routing across Antigravity, Code
     componentStates: readyStates(false),
   });
   assert.ok(offRun.degradations.some((d) => d.componentId === 'afyx-security-auditor'));
+
+  const forgedOffOptions = {
+    provider: 'codex',
+    task: { id: 'aqsa06-forged-off', taskType: 'security-audit', intent: 'Audit disabled' },
+    componentStates: readyStates(false),
+  };
+  const forgedClassification = { directSource: true, securityAudit: false, riskLevel: 'LOW', manualSelection: [] };
+  const forgedRoute = resolveAfyxCapabilityRoute(forgedOffOptions, forgedClassification);
+  assert.ok(forgedRoute.degradations.some((d) => d.componentId === 'afyx-security-auditor'));
+  const forgedRun = await executeAfyxCapabilityRoute(forgedOffOptions, forgedClassification);
+  assert.ok(forgedRun.degradations.some((d) => d.componentId === 'afyx-security-auditor'));
 });
 
 test('AQSA-06.3 Bounded AFYX self-assurance on assurance.js reports 0 critical/high findings', () => {

@@ -43,6 +43,7 @@ function cat(a, z) {
   return { b: a.b + z.b, u: a.u + z.u, nl: a.nl + z.nl, r: a.r + z.r - (!a.lw && !z.fw ? 1 : 0), empty: false, fw: a.fw, lw: z.lw };
 }
 const measure = (s) => (s.empty ? { bytes: 0, tokens: 0, lines: 0 } : { bytes: s.b, tokens: Math.max(s.r, Math.ceil(s.u / 4)), lines: s.nl + 1 });
+const MIN_TRUNCATION_MARKER = ofStr('\n<!-- AFYX-TRUNCATED: 0 characters omitted -->\n');
 
 function prefix(chars) {
   const n = chars.length;
@@ -76,6 +77,12 @@ export function compressContextItems(items, budget = {}, { allowPartial = true }
   let rendered = EMPTY;
   const fits = (cand) => { const size = measure(admitted.length ? cat(cat(rendered, SEP), cand) : cand); return size.bytes <= limits.maxBytes && size.tokens <= limits.maxTokens && size.lines <= limits.maxLines; };
   for (const item of [...items].sort((a, b) => (b.priority || 0) - (a.priority || 0))) {
+    const originalBytes = Buffer.byteLength(item.text, 'utf8');
+    const availableBytes = limits.maxBytes - rendered.b - (admitted.length ? SEP.b : 0);
+    if (originalBytes > availableBytes && (!allowPartial || !fits(MIN_TRUNCATION_MARKER))) {
+      omitted.push({ id: item.id, originalBytes, references: item.references || [] });
+      continue;
+    }
     const orig = ofStr(item.text);
     let text = item.text, textStats = orig, status = 'FULL';
     if (!fits(orig)) {
@@ -84,7 +91,7 @@ export function compressContextItems(items, budget = {}, { allowPartial = true }
       // the marker's digit count can shrink, and the newline-delimited marker never merges word
       // runs), so when the bare marker does not fit, no truncation fits: omit without slicing.
       if (!item.text || !fits(ofStr(`\n<!-- AFYX-TRUNCATED: ${orig.cp} characters omitted -->\n`))) {
-        omitted.push({ id: item.id, originalBytes: orig.b, references: item.references || [] });
+        omitted.push({ id: item.id, originalBytes, references: item.references || [] });
         continue;
       }
       const chars = Array.from(item.text);

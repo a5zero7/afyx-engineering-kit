@@ -25,6 +25,29 @@ import {
 
 const relationalTask = { taskType: 'callers', needsRelationalEvidence: true, payload: { symbol: 'createProject' } };
 
+test('workflow reads host file metadata once for preflight and once for route classification', async (t) => {
+  const fx = fixture();
+  t.after(() => fx.cleanup());
+  const cases = [
+    { task: { taskType: 'simple-edit', exactKnownSource: true }, direct: true },
+    { task: { taskType: 'impact-analysis', payload: { symbol: 'createProject' } }, direct: false },
+  ];
+
+  for (const { task, direct } of cases) {
+    let fileReads = 0;
+    const hostMetadata = {
+      get file() {
+        fileReads += 1;
+        return { path: 'src/example.js', framework: 'node' };
+      },
+    };
+    const result = await runInstalledAfyxWorkflow({ ...fx, provider: 'codex', task, hostMetadata });
+    assert.equal(fileReads, 2);
+    assert.equal(result.directSourceFastPath, direct);
+    assert.equal(result.metrics.toolCalls, 0);
+  }
+});
+
 test('trusted host cold window covers initialization and query; warm stays at five seconds', async (t) => {
   const fx = fixture();
   t.after(() => fx.cleanup());

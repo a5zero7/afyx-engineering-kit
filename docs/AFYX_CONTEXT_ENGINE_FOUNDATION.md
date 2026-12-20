@@ -1,6 +1,13 @@
 # AFYX-290 — Native Afyx Context Engine Foundation
 
-Status: **REVIEW CORRECTIONS IMPLEMENTED; NEW EXACT-HEAD CI PENDING**
+Status: **B0 diterima; B2 mempertahankan ACE JS/TS dan mengoptimalkan ACO/konteks**
+
+Keputusan Owner AFYX-460 mempertahankan ACE JavaScript/TypeScript, mengoptimalkan
+ACO dan kapabilitas konteks AWA yang berlaku, serta menunda migrasi Rust ACE.
+Amendment Jira 15 Desember tetap menjadi bukti perencanaan historis dan untuk
+B2 digantikan secara prospektif oleh
+[`Keputusan B2 ACE/ACO`](AFYX_B2_ACE_ACO_DECISION.md). Catatan lama tidak dihapus;
+roadmap sembilan batch B0–B8 tetap berlaku.
 
 ## Architecture decision
 

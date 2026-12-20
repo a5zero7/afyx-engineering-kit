@@ -394,10 +394,6 @@ function discoverDynamicComponents({
 }) {
   const componentsRoot = join(installRoot, 'components');
   const states = {};
-  const bundledStates = Object.fromEntries(['afyx-native-execution', 'afyx-native-github', 'afyx-security-auditor'].map((id) => [id, {
-    installed: true, enabled: componentEnabled(id, componentSettings?.[id], environment), healthy: true, compatible: true,
-    authorized: authorizations[id] === true, sourceIdentity: sha256File(fileURLToPath(new URL(`./${id}.mjs`, import.meta.url))), observationSource: 'BUNDLED_HOST_CAPABILITY',
-  }]));
   const adapters = {};
   const evidence = [];
   if (!existsSync(componentsRoot) || !statSync(componentsRoot).isDirectory()) {
@@ -694,14 +690,14 @@ export async function runInstalledAfyxWorkflow(options = {}) {
     hostMetadata: options.hostMetadata,
     loadCapabilityDetails: options.loadCapabilityDetails,
   };
-  if (classifyTaskIntent(task, options.hostMetadata).directSource) {
+  const classification = classifyTaskIntent(task, options.hostMetadata);
+  if (classification.directSource) {
     return executeAfyxCapabilityRoute({
       ...routeOptions,
       componentStates: {},
       adapters: {},
     });
   }
-  const classification = classifyTaskIntent(task, options.hostMetadata);
   const exclusive = classification.odoo || classification.forgeAdvice || classification.documentation || classification.usageAnalytics ||
     classification.github || classification.nativeExecution || classification.securityAudit || classification.unknownDomain || classification.ambiguousDomain;
   const runtime = createInstalledAfyxRuntime({ ...options, probeTimeoutMs: Math.max(1, Math.min(10_000, routeOptions.budgetLimits.maxExecutionMs)),

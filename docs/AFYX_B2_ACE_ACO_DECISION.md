@@ -1,0 +1,85 @@
+# AFYX B2 — Keputusan ACE dan ACO
+
+## Keputusan Owner dan rekonsiliasi
+
+Prompt Owner B2 menetapkan ACE JS/TS `KEEP`, ACO `OPTIMIZE`, kapabilitas konteks AWA yang berlaku `OPTIMIZE`, orkestrasi/discovery `CONSOLIDATE`, Graph TS `KEEP`, ACE Rust `DEFERRED`, dan PoC AFYX-440 tambahan `NOT_APPLICABLE`. Prompt yang dipakai memiliki SHA-256 `96c6c0aa0d4bbe2113357dfdf5e642a1630ceb49bcc8e83939ac8b7cefa8fc22`.
+
+Keputusan ini menggantikan secara prospektif amendment Jira AFYX-460 tanggal 15 Desember. Bukti Rust historis tetap utuh. Dossier B1 dan kontrak TP03 K1–K16 direkonsiliasi dengan keputusan langsung Owner. Pada penerimaan final, Owner mengonfirmasi urutan resmi B0–B8, mengotorisasi konsolidasi roadmap dan memberikan [`AFYX_TASK_PROMPT_ENGINEERING_STANDARD.md`](AFYX_TASK_PROMPT_ENGINEERING_STANDARD.md) v2.0.0 revisi 2026-11-29, SHA-256 `CDA56C3E87A04A57CF5098FC375F93A4F576FB5B6EE92E8E11EA9D620EFB3A7C`. Standard bagian 5–8, 10–13 diterapkan pada keputusan, bukti, gate, dan checkpoint. Rekonsiliasi B2 `PASS` berdasarkan sumber tersebut.
+
+### Roadmap konsolidasi B0–B8
+
+Urutan resmi dikonfirmasi Owner pada 20 Desember 2026. Konsolidasi ini menggunakan keputusan Owner, dossier B1 (`AD211A37EAEDB0F4A233D523D104BE45EBC7327563683E327F3E12859577F222`), kontrak TP03 (`2023630C75B846B7B5485C0ECC59F09EFB20CDA9595F6145AF8424CCFDCA2335`), dokumen komponen, `PRODUCT_EVIDENCE.md`, dan `RELEASE_READINESS.md`. Roadmap V1 tetap arsip perencanaan historis. Setiap tahap mengikuti urutan dan kontrak penerimaan yang sudah disahkan, tanpa mendefinisikan ID atau requirement baru.
+
+| Batch | Ruang lingkup resmi | Status saat ini |
+|---|---|---|
+| B0 | Evidence & Residual Resolution | GO teknis, baseline `aebc7df` |
+| B1 | Consolidated RCA (AFYX-436–441) | Owner Decision Gate APPROVED |
+| B2 | ACE & ACO Native Optimization (AFYX-460) | Local acceptance PASS; technical final menunggu exact-SHA CI; Post-B2 Owner Decision Gate terpisah |
+| B3 | AUA | DEFERRED hingga keputusan pasca-B2 |
+| B4 | UHC/PXR | DEFERRED sesuai urutan |
+| B5 | AWA | DEFERRED sesuai urutan; scope Context B2 terbatas pada kontrak AFYX-460 |
+| B6 | AQSA | DEFERRED sesuai urutan; integritas bukti B2 wajib dipertahankan |
+| B7 | TP07/TP08 | DEFERRED; G1–G4 historis NOT_MET dan efektivitas kandidat NOT_TESTED |
+| B8 | TP09 Official Release | HOLD; memerlukan acceptance terkait dan otorisasi rilis terpisah |
+
+Dependency antar-batch, ID task historis, dan acceptance contract yang ada tetap berlaku. Fast-init concurrency, AFYX-428, holdout UI, dan actual-host acceptance mengikuti disposisi pada bagian penerimaan. Tidak ada persetujuan otomatis atas B3 atau rilis.
+
+## Batas implementasi
+
+B2 hanya mengubah jalur ACE/ACO yang sudah ada dan optimasi orchestration/discovery yang bukti sumbernya menunjukkan pekerjaan ganda. Graph tetap TypeScript. WorkLedger, Memory, Usage, AQSA, Native Execution, installer, siklus hidup dan pekerjaan B3–B8 tidak dimigrasikan atau diambil alih. Tidak ada dependency, daemon, proxy, model runtime atau engine kedua.
+
+Full workflow tetap kontrak publik default. Compact tersedia secara eksplisit dan mempertahankan semua relasi yang disertakan oleh query. Perubahan ini tidak mengubah format tool MCP, `ace:v1`, mode OFF, otorisasi, scope workspace, freshness atau writer ownership. Pemeriksaan Graph tetap fail closed dan JIT tetap memerlukan kebutuhan relasional serta izin yang berlaku.
+
+## Optimasi dan bukti
+
+Pada setiap klasifikasi, metadata file host dibaca sekali, bukan dua kali. Workflow memakai satu klasifikasi untuk preflight; lapisan orkestrator membuat klasifikasi eksekusi kedua dan membaginya antara pemeriksaan JIT dan resolusi route. Total pembacaan metadata file turun dari delapan menjadi dua untuk workflow biasa. API publik tidak menerima classification override; tes membuktikan objek palsu tidak dapat melewati audit keamanan atau OFF. Bukti ada di `scripts/tests/test_graph_jit_initialization.mjs` dan `scripts/tests/test_aqsa06_adaptive_acceptance.mjs`.
+
+Runtime juga menghitung hash tiga modul capability bawaan di discovery dinamis, membuang hasil tersebut, lalu menghitung hash yang sama lagi untuk state capability. Perhitungan pertama yang tidak digunakan telah dihapus. State dan hash yang dikonsumsi router tetap berasal dari perhitungan yang dipakai.
+
+Pada `compressContextItems`, budget yang tak dapat memuat item dan marker truncation menghindari pemindaian penuh teks item. Hasil omitted dan byte asli tetap dicatat. Full-suite ACE lulus 143 tes, 0 gagal, 1 skip; oracle lama cocok pada 120 fixture acak dan tes lain mencakup konten terproteksi, pemulihan, concurrency, timeout, dan fallback.
+
+Benchmark reproduksibel `testing/integration/afyx-b2-ace-aco-20261220/bench-context-k6.mjs` membandingkan fixture 40 item × 4.096 byte dengan oracle `referenceCompress` pada `afyx-context/test/budget-and-request-contract.test.js`. Pada Windows 11 x64, Ryzen 5 8645HS, Node.js 26.12.1, 20 pasangan terinterleaved menghasilkan:
+
+| Ukuran | Ambang K6 | Hasil B2 | Status |
+|---|---:|---:|---|
+| `compressContextItems` median | ≤ 7 ms | 0,338–0,698 ms | `PASS` |
+| Speedup terhadap oracle | ≥ 5× | 12,80–13,02× | `PASS` |
+| Output JSON oracle/kandidat | Identik | 18.707/18.707 byte | `PASS` |
+| Kesetaraan output | Identik | Identik | `PASS` |
+
+Median oracle berada pada 4,325–9,093 ms; median kandidat 0,338–0,698 ms pada dua pengambilan 20 pasangan diselang-seling. Fixture berisi 40 item × 4.096 byte, budget 16.000 byte/4.000 token/250 baris, SHA-256 `b367c80f15fbfb8c119b1ca16c13f23b0d16a1d4ad09e1f5d0817dbfffff9fb6`. Kedua pengukuran menghasilkan 18.707 byte JSON yang identik. SHA-256 `budget.js` kandidat `1fa7d7e127a37acefedc9b94658ea20d5f5335f4fdc3fb5d05aace2fafc5a668`. Bukti lengkap terbaru ada di `../testing/integration/afyx-b2-ace-aco-20261220/evidence/k6-measurement-final.json`. Hasil hanya berlaku pada fixture dan mesin ini, bukan klaim manfaat token atau model. TP08 G1–G4 tetap `NOT_MET`; target tugas sederhana ≤2%, reduksi token relasional ≥15%, mutu tanpa penurunan, serta biaya lebih rendah per tugas diterima belum terbukti pada kandidat B2.
+
+## Acceptance dan status
+
+| Gerbang | Hasil saat ini |
+|---|---|
+| ACE integrity, recovery, privacy, OFF dan fallback | `PASS` pada suite ACE lokal; 143 pass, 0 fail, 1 skip platform |
+| Graph JIT, routing, OFF, Context supersede dan envelope | `PASS` pada tes terfokus final, 66/66 |
+| K6 performa Context | `PASS` pada fixture terukur di atas |
+| K7 p50 dingin 25 KB | `PASS` pada run follow-up sebanding 30 sampel/arm: oracle `87a6a8e` 37,37 ms, accepted B0 `aebc7df` 23,76 ms, kandidat B2 23,31 ms. |
+| K8 p95 hangat 25 KB | `PASS`: 25,95 ms ≤30 ms |
+| K9 kenaikan RSS host 1 MiB | `PASS`: 9,02 MiB ≤33,4 MiB |
+| K10 binary | `NOT_APPLICABLE`; tidak ada binary/runtime baru |
+| K11 latensi AWA/simple | `PASS` pada workload TP03: noncoding p50 −1,56%, direct-source −0,54%; Context tidak dipanggil. |
+| K12/K13 default full | `NOT_MET`, pengecualian Owner yang diterima tetap berlaku |
+| K14 Graph+Context envelope dan pemulihan eksak | `PASS` pada fixture 25 KB, ≥30% hemat dan byte pemulihan identik |
+| K15 OFF, bypass, JIT, freshness, fallback | `PASS` pada regression suite terarah dan hermetik |
+| K16 hermetic | `PASS` pada source final: 874 lulus, 0 gagal, 12 skip, audit legacy `PASS` |
+| Rekonsiliasi roadmap/standard kanonis | `PASS` berdasarkan konfirmasi resmi Owner dan identitas standard v2.0.0 |
+| Freshness/concurrency B0 | Source Graph tidak diubah; baseline B0 dan CI digunakan ulang |
+| UI independent holdout | `BLOCKED` sampai tersedia reviewer independen dan label sah |
+| Efektivitas produk/TP08 pada kandidat ini | `NOT_TESTED`; tidak ada model live |
+| CI exact SHA | `NOT_TESTED` karena kandidat belum memiliki commit; otorisasi push bersyarat pada kelulusan gate lokal |
+| Rilis v2.0.0 | `HOLD` |
+
+Tes terfokus pada working tree final lulus 66/66. Run hermetik terdahulu 872 lulus, 2 gagal, 12 skip tetap dipertahankan sebagai bukti historis. Pemilihan executable Python 3.12.10 melalui PATH dan `PYTHON_EXECUTABLE` khusus proses menyelesaikan Python ENOENT, dan tes Bash terisolasi lulus dengan timeout asli. Run final `npm test` exit 0, 874 lulus, 0 gagal, 12 skip, 886 tes dalam 22 menit 37 detik, audit legacy `PASS`. Tes TUI dan Bash yang sebelumnya gagal juga lulus dalam run tersebut. Akar timeout Bash historis masih `INCONCLUSIVE`.
+
+Pengukuran K7–K9 dan K11 memakai fixture serta metode TP03 beku, 30 sampel interleaved, kandidat working tree di atas `aebc7df53f959697c8c3df6fdcd9124946fca5b4`. Pengukuran tiga sisi yang terisolasi menunjukkan K7 p50 oracle `87a6a8e` 37,37 ms, accepted B0 `aebc7df` 23,76 ms, kandidat B2 23,31 ms. K7 `PASS` terhadap target ≤25 ms. Run terdahulu 37,73 ms tumpang tindih dengan suite hermetik aktif dan mencerminkan beban CPU, bukan regresi B2. `engine.js` reduce dan dependensinya tidak berubah dari B0. K8 (25,95 ms), K9 (9,02 MiB) dan K11 lulus. Bukti pengukuran dan suite final ada di direktori evidence B2 pada workspace luar repository.
+
+Rekomendasi pasca-B2: ACE JS/TS, Graph TS, ACO, AWA Context, konsolidasi orchestration/discovery, dan integritas AQSA `KEEP` berdasarkan bukti fungsi yang ada. Migrasi Rust dan perluasan baru `DEFERRED`; keputusan untuk melanjutkan B3 menunggu penerimaan B2. K12/K13 `NOT_MET` dengan pengecualian Owner yang sama. UI independen tetap `BLOCKED`, actual-host acceptance `DEFERRED`, TP08 kandidat B2 `NOT_TESTED`, dan rilis v2.0.0 tetap `HOLD`.
+
+**Status:** `B2_IMPLEMENTATION: REVIEW_READY`, `B2_LOCAL_ACCEPTANCE: PASS`, `B2_INTEGRATION: PENDING`, `B2_EXACT_SHA_CI: NOT_TESTED`, `B2_TECHNICAL_READINESS: PENDING` sampai CI exact-SHA, `POST_B2_OWNER_DECISION: PENDING` untuk keputusan B3, `RELEASE_READINESS: HOLD`. Commit/push diotorisasi secara bersyarat dan seluruh gate lokal telah lulus. Fast-init SQLite concurrency tetap `DEFERRED`, AFYX-428 tetap limitation diterima dengan monitoring, dan batasan legacy writers tetap berlaku.
+
+## Ringkasan siap Jira AFYX-460
+
+B2 mempertahankan ACE JS/TS dan Graph TS; K6 `PASS` 12,80–13,02× dengan output identik; pembacaan metadata turun dari delapan menjadi dua per workflow. Rekonsiliasi roadmap dan standard selesai. Tes terfokus 66/66, K7/K8/K9/K11/K14/K15 lulus; K16 final 874 lulus, 0 gagal, 12 skip. K12/K13 tetap `NOT_MET` dengan pengecualian Owner. Integrasi menunggu commit/push bersyarat, CI exact-SHA belum berjalan, teknis menunggu CI. TP08, actual-host, dan UI tetap pada disposisi masing-masing. Rilis `HOLD`. Tidak ada perubahan Jira.

@@ -367,7 +367,8 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const domain = String(task.domain ?? hostMetadata.domain ?? '').toLowerCase();
   const knownDomains = new Set(['odoo', 'github', 'documentation', 'local-cli', 'engineering', 'security', 'ui']);
   const unknownDomain = Boolean(domain && !knownDomains.has(domain));
-  const framework = task.project?.framework ?? task.framework ?? hostMetadata.project?.framework ?? hostMetadata.file?.framework;
+  const hostFile = hostMetadata.file;
+  const framework = task.project?.framework ?? task.framework ?? hostMetadata.project?.framework ?? hostFile?.framework;
   const intentText = `${task.intent ?? ''} ${task.operation ?? ''}`.toLowerCase();
   const taskType = String(task.taskType ?? 'generic').toLowerCase();
   const textualDomains = [/\bodoo\b/, /\bgithub\b/, /\bdocumentation\b/].filter((pattern) => pattern.test(intentText));
@@ -437,7 +438,7 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const riskLevel = highRiskIntent ? 'HIGH' : (relational || architecture || contractValidation || forgeAdvice ? 'MEDIUM' : 'LOW');
   const manualSelection = Array.isArray(task.manualSelection) ? task.manualSelection.filter((id) => typeof id === 'string').slice(0, 4) : [];
   const frontendFile = /\.(?:css|scss|html|jsx|tsx|vue|svelte)$/i.test(
-    String(task.filePath ?? hostMetadata.file?.path ?? '')
+    String(task.filePath ?? hostFile?.path ?? '')
   );
   const ui = domain === 'ui' || taskType === 'ui-review' ||
     (!domain && !specifiedType && frontendFile && /\b(?:accessibility|responsive|frontend|design system|ui|ux|layout|antarmuka|tampilan|aksesibilitas|responsif|tata letak)\b/.test(intentText));
@@ -630,11 +631,10 @@ function selectionCandidates(task, classification, modularRuntimePlan, discovery
 }
 
 /** Resolve an executable, deterministic route without invoking a component. */
-export function resolveAfyxCapabilityRoute(options = {}) {
+function resolveAfyxCapabilityRouteInternal(options = {}, classification) {
   const task = options.task ?? {};
   const budgets = normalizeBudgets(options.budgetLimits);
   const discovery = discoverAfyxCapabilities(options);
-  const classification = classifyTaskIntent(task, options.hostMetadata);
   const modularRuntimePlan = resolveModularRuntimeActivation({
     task,
     provider: options.provider ?? null,
@@ -1151,6 +1151,11 @@ function failedExecutionResult(request, reason, durationMs) {
   });
 }
 
+export function resolveAfyxCapabilityRoute(options = {}) {
+  const task = options.task ?? {};
+  return resolveAfyxCapabilityRouteInternal(options, classifyTaskIntent(task, options.hostMetadata));
+}
+
 /**
  * Execute a route through caller-provided, in-process component adapters.
  *
@@ -1159,11 +1164,15 @@ function failedExecutionResult(request, reason, durationMs) {
  * bounded by budgets, deduplication, cycle prevention, and Forge A8 restrictions.
  */
 export async function executeAfyxCapabilityRoute(options = {}) {
+  const task = options.task ?? {};
+  return executeAfyxCapabilityRouteInternal(options, classifyTaskIntent(task, options.hostMetadata));
+}
+
+async function executeAfyxCapabilityRouteInternal(options = {}, initialClassification) {
   const executionStarted = performance.now();
   const startedAt = executionStarted - (Number.isFinite(options.preparationElapsedMs) ? Math.max(0, options.preparationElapsedMs) : 0);
 
   const task = options.task ?? {};
-  const initialClassification = classifyTaskIntent(task, options.hostMetadata);
   const exclusive = initialClassification.odoo || initialClassification.forgeAdvice || initialClassification.documentation || initialClassification.usageAnalytics ||
     initialClassification.github || initialClassification.nativeExecution || initialClassification.securityAudit || initialClassification.unknownDomain || initialClassification.ambiguousDomain;
   const hasRelationalDemand = initialClassification.relational && (!exclusive || task.needsRelationalEvidence === true);
@@ -1197,7 +1206,7 @@ export async function executeAfyxCapabilityRoute(options = {}) {
     }
   }
 
-  const route = resolveAfyxCapabilityRoute(options);
+  const route = resolveAfyxCapabilityRouteInternal(options, initialClassification);
   const planningMs = performance.now() - executionStarted;
   let activeDiscovery = route.discovery;
   const activeOwners = { ...route.domainAuthorities };
