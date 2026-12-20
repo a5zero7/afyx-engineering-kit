@@ -123,14 +123,15 @@ export class DatabaseConnection {
     }
   }
 
-  /** Open an existing database, migrating it forward and repairing interrupted bulk windows. */
-  static open(dbPath: string): DatabaseConnection {
+  /** Open an existing database, migrating it forward and repairing interrupted bulk windows unless read-only. */
+  static open(dbPath: string, options?: { readOnly?: boolean }): DatabaseConnection {
     if (!fs.existsSync(dbPath)) throw new Error(`Database not found: ${dbPath}`);
 
-    const { db, backend } = createDatabase(dbPath);
+    const readOnly = options?.readOnly === true;
+    const { db, backend } = createDatabase(dbPath, readOnly ? { readOnly: true } : undefined);
     let conn: DatabaseConnection;
     try {
-      tuneConnection(db);
+      tuneConnection(db, { readOnly });
 
       let fts5Available = true;
       try {
@@ -140,19 +141,21 @@ export class DatabaseConnection {
       }
 
       conn = new DatabaseConnection(db, dbPath, backend, fts5Available);
-      const version = getCurrentVersion(db);
-      if (version < CURRENT_SCHEMA_VERSION) runMigrations(db, version);
+      if (!readOnly) {
+        const version = getCurrentVersion(db);
+        if (version < CURRENT_SCHEMA_VERSION) runMigrations(db, version);
 
-      // A crash between a begin*Load and its end*Load leaves triggers or indexes missing.
-      conn.healBulkNodeLoad();
-      conn.healBulkSecondaryIndexes();
+        // A crash between a begin*Load and its end*Load leaves triggers or indexes missing.
+        conn.healBulkNodeLoad();
+        conn.healBulkSecondaryIndexes();
+      }
     } catch (error) {
       db.close();
       throw error;
     }
 
     // Fire and forget: one stat when healthy, an off-thread checkpoint when a killed session left a huge WAL (#1431).
-    void conn.wal.healOversized();
+    if (!readOnly) void conn.wal.healOversized();
     return conn;
   }
 

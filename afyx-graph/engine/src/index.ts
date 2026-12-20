@@ -445,9 +445,13 @@ export class AfyxGraph {
       throw new Error(`Invalid Afyx Graph directory: ${validation.errors.join(', ')}`);
     }
 
+    if (options.readOnly && options.sync) {
+      throw new Error('Cannot sync an Afyx Graph project opened in read-only mode');
+    }
+
     // Open database
     const dbPath = getDatabasePath(resolvedRoot);
-    const db = DatabaseConnection.open(dbPath);
+    const db = DatabaseConnection.open(dbPath, { readOnly: options.readOnly });
     const queries = new QueryBuilder(db.getDb());
 
     const instance = new AfyxGraph(db, queries, resolvedRoot);
@@ -510,7 +514,7 @@ export class AfyxGraph {
   /**
    * Open synchronously (without sync)
    */
-  static openSync(projectRoot: string): AfyxGraph {
+  static openSync(projectRoot: string, options: { readOnly?: boolean } = {}): AfyxGraph {
     const resolvedRoot = path.resolve(projectRoot);
 
     // Check if initialized
@@ -526,7 +530,7 @@ export class AfyxGraph {
 
     // Open database
     const dbPath = getDatabasePath(resolvedRoot);
-    const db = DatabaseConnection.open(dbPath);
+    const db = DatabaseConnection.open(dbPath, { readOnly: options.readOnly });
     const queries = new QueryBuilder(db.getDb());
 
     return new AfyxGraph(db, queries, resolvedRoot);

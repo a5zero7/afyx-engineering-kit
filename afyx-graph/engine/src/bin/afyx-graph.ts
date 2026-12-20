@@ -923,7 +923,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       const stats = cg.getStats();
       const changes = cg.getChangedFiles({ gitHead, gitStatus });
       const backend = cg.getBackend();
@@ -1156,7 +1156,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
 
       const limit = parseInt(options.limit || '10', 10);
       const rawResults = cg.searchNodes(search, {
@@ -1236,7 +1236,7 @@ program
         process.exit(1);
       }
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       const { ToolHandler } = await import('../mcp/tools');
       const handler = new ToolHandler(cg);
       const result = await handler.execute('afyx_graph_inventory', {
@@ -1279,7 +1279,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       const { ToolHandler } = await import('../mcp/tools');
       const handler = new ToolHandler(cg);
 
@@ -1336,7 +1336,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
 
       const result = await cg.buildContext(taskParts.join(' '), {
         format,
@@ -1542,7 +1542,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       const { ToolHandler } = await import('../mcp/tools');
       const handler = new ToolHandler(cg);
 
@@ -1614,7 +1614,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       let files = cg.getFiles();
 
       if (files.length === 0) {
@@ -2314,7 +2314,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       try {
         if (options.peerRoots !== undefined) {
           if (!options.file) throw new Error('Peer analysis requires callers/impact and an exact --file');
@@ -2461,7 +2461,7 @@ program
       }
 
       const { default: AfyxGraph } = await loadAfyxGraph();
-      const cg = await AfyxGraph.open(projectPath);
+      const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       const maxDepth = parseInt(options.depth || '5', 10);
 
       // Custom filter pattern

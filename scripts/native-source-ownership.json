@@ -283,8 +283,8 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3a832e3b0609b25ac08544e2f2c5e6b7e241282a49f494347f754d5e836542f3",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
+      "reviewedSha256": "e234b33e5114e6a4e6067acff81b4d0d2ae03af4ae8d2be653352a4728c1d219",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-parser.ts",
@@ -439,8 +439,8 @@
     {
       "path": "afyx-graph/engine/src/db/connection-tuning.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "08c2eea4bd50728aea2550a16947aebb886b4f85c69f46b3067c0806ab5e4ccf",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "bbdc0af5ad217f7d8dda951086749407b3d6bd8eaef8472416bb6034901fc4b6",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. RR-01 2026-12-21: RR-01 reader/writer connection-role separation."
     },
     {
       "path": "afyx-graph/engine/src/db/dependency-reader.ts",
@@ -487,8 +487,8 @@
     {
       "path": "afyx-graph/engine/src/db/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "04deb5fc81e8159df1273cae3a4c2babd9054bb2748e45c5649915de298c6532",
-      "evidence": "AFYX public module barrel export surface; exposes stable interface without independent algorithmic logic."
+      "reviewedSha256": "454433eb0a136592414f6749c128aa9d62c30be1bf138206d194586f05ef45a1",
+      "evidence": "AFYX public module barrel export surface; exposes stable interface without independent algorithmic logic. RR-01 2026-12-21: RR-01 reader/writer connection-role separation."
     },
     {
       "path": "afyx-graph/engine/src/db/migrations.ts",
@@ -1269,8 +1269,8 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "8af4b58343f0a177d8efeebd143e4ddc7056ce21805a7e5be0170aa7abf94aa3",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
+      "reviewedSha256": "3a4515c676d720940f43aa48912133f759eaea4e2fd82d4788ec8a9d2ca83970",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation."
     },
     {
       "path": "afyx-graph/engine/src/installer/config-writer.ts",

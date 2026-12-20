@@ -40,18 +40,26 @@ export const WAL_HEAL_THRESHOLD_BYTES = resolveWalHealBytes(process.env.AFYX_GRA
  * readers never block on a writer, so this only bounds cross-process write contention
  * (the git-hook sync racing the MCP server).
  */
-export function tuneConnection(db: SqliteDatabase): void {
-  const settings = [
-    'busy_timeout = 5000',
-    'foreign_keys = ON',
-    'journal_mode = WAL',
-    'synchronous = NORMAL', // safe with WAL
-    'cache_size = -64000', // 64 MB page cache
-    'temp_store = MEMORY',
-    'mmap_size = 268435456', // 256 MB memory-mapped I/O
-    // Without a limit the -wal file never shrinks below its high-water mark while a
-    // connection lives; with one, any checkpoint that resets the log truncates it.
-    `journal_size_limit = ${WAL_HEAL_THRESHOLD_BYTES}`,
-  ];
+export function tuneConnection(db: SqliteDatabase, options?: { readOnly?: boolean }): void {
+  const settings = options?.readOnly
+    ? [
+        'busy_timeout = 5000',
+        'foreign_keys = ON',
+        'cache_size = -64000', // 64 MB page cache
+        'temp_store = MEMORY',
+        'mmap_size = 268435456', // 256 MB memory-mapped I/O
+      ]
+    : [
+        'busy_timeout = 5000',
+        'foreign_keys = ON',
+        'journal_mode = WAL',
+        'synchronous = NORMAL', // safe with WAL
+        'cache_size = -64000', // 64 MB page cache
+        'temp_store = MEMORY',
+        'mmap_size = 268435456', // 256 MB memory-mapped I/O
+        // Without a limit the -wal file never shrinks below its high-water mark while a
+        // connection lives; with one, any checkpoint that resets the log truncates it.
+        `journal_size_limit = ${WAL_HEAL_THRESHOLD_BYTES}`,
+      ];
   for (const setting of settings) db.pragma(setting);
 }
