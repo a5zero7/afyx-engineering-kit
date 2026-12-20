@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -101,4 +101,49 @@ test('F1: urutan preferensi receipt sama untuk CLI, install.sh, dan install.ps1 
       assert.ok(ps.includes(line), `install.ps1 lost: ${line}`);
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('F1: update memakai provider dan preset dari receipt kecuali yang di-override (AFYX-424)', { timeout: 300_000 }, () => {
+  // The installer for this OS resolves the receipt, then prints its plan and stops before any change.
+  const repo = fileURLToPath(new URL('../..', import.meta.url));
+  const catalog = JSON.parse(readFileSync(new URL('../components.json', import.meta.url), 'utf8'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'afyx-f1-update-')));
+  const home = join(root, 'home'); const installRoot = join(home, '.afyx'); const workspace = join(root, 'ws');
+  mkdirSync(installRoot, { recursive: true }); mkdirSync(workspace, { recursive: true });
+  const env = { ...process.env, HOME: home, USERPROFILE: home, AFYX_INSTALL_ROOT: installRoot, CODEX_HOME: join(home, '.codex'),
+    AFYX_GEMINI_HOME: join(home, '.gemini'), CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_SKILLS_ROOT: join(home, '.agents', 'skills'),
+    AFYX_NONINTERACTIVE: '1', CI: '1' };
+  for (const key of ['AFYX_GRAPH_RUNTIME_ROOT', 'AFYX_CONTEXT_RUNTIME_ROOT', 'AFYX_FORGE_RUNTIME_ROOT', 'AFYX_HOST_BRIDGE_RUNTIME_ROOT']) delete env[key];
+  const writeReceipt = (providers, preset, extra = {}) => {
+    const applicability = providers.length ? providers : [catalog.default_provider];
+    const components = catalog.components.filter((c) => c.presets.split(';').includes(preset) &&
+      (!c.providers || c.providers.split(';').some((id) => applicability.includes(id)))).map((c) => c.id);
+    writeFileSync(join(installRoot, 'install-receipt.json'), JSON.stringify({ schema: 1, contract: 'AfyxInstallReceipt/v1', owner: 'afyx',
+      kitVersion: currentVersion, providerScope: 'global', providers, preset, customComponents: [], effectiveComponents: components,
+      components: components.map((id) => ({ id })), issuedAt: new Date().toISOString(), installBinding: binding(installRoot, 'global', workspace),
+      skipProviderConfiguration: false, skipGraphMcp: false, portableWorkspace: false, skipGraphPathUpdate: false, ...extra }), { mode: 0o600 });
+  };
+  const plan = (provider, preset) => {
+    const windows = process.platform === 'win32';
+    const args = windows
+      ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(repo, 'install.ps1'), '-UpdateInstalled', '-PlanJson', '-WorkspaceRoot', workspace,
+        ...(provider ? ['-Provider', provider] : []), ...(preset ? ['-Preset', preset] : [])]
+      : [join(repo, 'install.sh'), '--update-installed', '--plan-json', '--workspace-root', workspace,
+        ...(provider ? ['--provider', provider] : []), ...(preset ? ['--preset', preset] : [])];
+    const run = spawnSync(windows ? 'pwsh' : 'bash', args, { cwd: workspace, env, encoding: 'utf8', timeout: 120_000, windowsHide: true });
+    assert.equal(run.status, 0, `${run.stderr}\n${run.stdout}`.slice(0, 2000));
+    const encoded = run.stdout.split(/\r?\n/).find((line) => line.startsWith('AFYX_CONTRACT='));
+    assert.ok(encoded, run.stdout.slice(0, 2000));
+    const parsed = JSON.parse(Buffer.from(encoded.slice('AFYX_CONTRACT='.length), 'base64').toString('utf8'));
+    return [parsed.providers.join(','), parsed.preset];
+  };
+  try {
+    writeReceipt(['claude'], 'full');
+    assert.deepEqual(plan(), ['claude', 'full'], 'update biasa mempertahankan provider dan preset');
+    assert.deepEqual(plan('antigravity'), ['antigravity', 'full'], 'override provider tidak mengubah preset');
+    assert.deepEqual(plan(undefined, 'minimal'), ['claude', 'minimal'], 'override preset tidak mengubah provider');
+    assert.deepEqual(plan('antigravity', 'minimal'), ['antigravity', 'minimal'], 'override keduanya mengubah keduanya');
+    writeReceipt([], 'minimal', { skipProviderConfiguration: true });
+    assert.deepEqual(plan(), ['', 'minimal'], 'receipt tanpa provider tidak jatuh ke codex');
+  } finally { rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });

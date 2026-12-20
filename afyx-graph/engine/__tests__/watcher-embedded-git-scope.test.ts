@@ -51,6 +51,8 @@ describe('embedded repository git metadata in watcher scope', () => {
     expect(classify('.git/info/exclude', null, root).kind).toBe('scope-refresh');
     expect(classify('sub/.git/index.lock', null, root).kind).toBe('always-ignored');
     expect(classify('sub/.git/objects/ab/cdef', null, root).kind).toBe('always-ignored');
+    expect(classify('.git/FETCH_HEAD', null, root).kind).toBe('always-ignored');
+    expect(classify('sub/.git/FETCH_HEAD', null, root).kind).toBe('always-ignored');
     // Scope-defining git metadata of the root or an embedded repository rebuilds scope.
     expect(classify('a/b/.git/info/exclude', null, root).kind).toBe('scope-refresh');
     expect(classify('sub/.git/config', null, root).kind).toBe('scope-refresh');

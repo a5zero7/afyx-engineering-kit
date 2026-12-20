@@ -76,6 +76,40 @@ test('stale profile sweep counts matching profile directories only', (t) => {
   assert.equal(existsSync(join(root, '000-unrelated-299')), true);
 });
 
+test('stale profile sweep keeps a profile it cannot prove is its own and abandoned (AFYX-428)', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-stale-profile-keep-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const make = (name, receipt) => {
+    const profile = join(root, name);
+    mkdirSync(profile);
+    const stat = lstatSync(profile);
+    if (receipt) writeFileSync(join(profile, '.afyx-browser-owner.json'), JSON.stringify({ schema: 'afyx-browser-profile/v1',
+      host: hostname(), name: basename(profile), inode: stat.ino, createdAt: stat.birthtimeMs, hostPid: 123, browserPid: 124, ...receipt }));
+    return { profile, born: stat.birthtimeMs };
+  };
+  const abandoned = make('afyx-browser-session-Aa0001', {});
+  const kept = [
+    make('afyx-browser-session-Aa0002'), // no ownership marker
+    make('afyx-browser-session-Aa0003', { hostPid: 777 }), // host process still alive
+    make('afyx-browser-session-Aa0004', { browserPid: 777 }), // browser process still alive
+    make('afyx-browser-session-Aa0005', { host: hostname() + '-other' }), // another machine
+    make('afyx-browser-session-Aa0006', { name: 'afyx-browser-session-Zz9999' }), // marker copied from another profile
+  ];
+  const born = Math.max(abandoned.born, ...kept.map((item) => item.born));
+  t.mock.method(process, 'kill', (pid, signal) => {
+    assert.equal(signal, 0);
+    if (pid === 777) return true;
+    throw Object.assign(new Error('fixture process exited'), { code: 'ESRCH' });
+  });
+  const clock = t.mock.method(Date, 'now', () => born + 60 * 1000);
+  collectStaleProfiles(root);
+  for (const item of [abandoned, ...kept]) assert.equal(existsSync(item.profile), true, 'too young: ' + item.profile);
+  clock.mock.mockImplementation(() => born + 11 * 60 * 1000);
+  collectStaleProfiles(root);
+  assert.equal(existsSync(abandoned.profile), false, 'the abandoned own profile is the control and must go');
+  for (const item of kept) assert.equal(existsSync(item.profile), true, item.profile);
+});
+
 test('text and label locators resolve on a page with thousands of nodes', { timeout: 60_000 }, async (t) => {
   const browser = findChromeBinary();
   if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }

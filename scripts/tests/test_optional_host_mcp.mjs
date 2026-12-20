@@ -21,7 +21,8 @@ async function client(entry, args) {
   return {
     rpc(method, params) { return new Promise((resolve, reject) => {
       const requestId = ++id;
-      const timer = setTimeout(() => { waiting.delete(requestId); reject(new Error(`MCP timeout: ${diagnostics}`)); }, 8000);
+      const request = [method, params?.name, params?.arguments?.action ?? params?.arguments?.task?.taskType, params?.arguments?.detail].filter(Boolean).join(' ');
+      const timer = setTimeout(() => { waiting.delete(requestId); reject(new Error(`MCP timeout after 8000 ms: ${request} (request ${requestId}): ${diagnostics}`)); }, 8000);
       waiting.set(requestId, { resolve, timer });
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params })}\n`);
     }); },
