@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -20,6 +20,8 @@ const REPO_ROOT = resolve(__dirname, '../..');
 const ENGINE_DIST = join(REPO_ROOT, 'afyx-graph/engine/dist/index.js');
 const ENGINE_BIN = join(REPO_ROOT, 'afyx-graph/engine/dist/bin/afyx-graph.js');
 const LEGACY_SHA = 'd76907578fb0532e46075173e4b34506ef7562f0';
+// Last g2 runtime before freshness.json named its writer generation (AFYX-427).
+const PRE_FENCING_G2_SHA = 'c53a8539c3f2730b99738eb4963125698d58bd93';
 
 function git(cwd, args) {
   return execFileSync('git', ['-C', cwd, ...args], {
@@ -40,7 +42,7 @@ function initGitProject(dir, fileName = 'app.ts', content = 'export function leg
   git(dir, ['commit', '-q', '-m', 'init']);
 }
 
-function extractLegacyDist(targetDir) {
+function extractLegacyDist(targetDir, sha = LEGACY_SHA) {
   mkdirSync(targetDir, { recursive: true });
   const archive = execFileSync(
     'git',
@@ -48,7 +50,7 @@ function extractLegacyDist(targetDir) {
       '-C',
       REPO_ROOT,
       'archive',
-      LEGACY_SHA,
+      sha,
       'afyx-graph/engine/src',
       'afyx-graph/engine/tsconfig.json',
       'afyx-graph/engine/package.json',
@@ -76,6 +78,28 @@ function extractLegacyDist(targetDir) {
     legacyBin: join(legacyEngine, 'dist/bin/afyx-graph.js'),
     legacyFreshness: join(legacyEngine, 'dist/freshness.js'),
   };
+}
+
+function nodeEnv(extraEnv) {
+  return { ...process.env, AFYX_GRAPH_NO_DAEMON: '1', AFYX_GRAPH_NO_WATCH: '1', DO_NOT_TRACK: '1', NO_COLOR: '1', ...extraEnv };
+}
+
+function runNodeAsync(script, args, cwd, extraEnv = {}) {
+  const child = spawn(process.execPath, [script, ...args], { cwd, windowsHide: true, env: nodeEnv(extraEnv) });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  child.stderr.on('data', (chunk) => { output += chunk; });
+  const done = new Promise((done) => child.on('close', (status, signal) => done({ status, signal, output })));
+  return { child, done };
+}
+
+async function until(condition, timeoutMs) {
+  const started = Date.now();
+  while (!condition()) {
+    if (Date.now() - started > timeoutMs) return false;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  return true;
 }
 
 function runNode(script, args, cwd, extraEnv = {}) {
@@ -172,13 +196,14 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     const statusB = JSON.parse(runNode(ENGINE_BIN, ['status', '--json'], projB).stdout);
     assert.equal(statusB.health.gitFreshness.state, 'FRESH');
 
-    // Scenario C: Compatible concurrent new-generation writers
-    const [r1, r2] = await Promise.all([
-      Promise.resolve().then(() => runNode(ENGINE_BIN, ['sync', '--quiet'], projB)),
-      Promise.resolve().then(() => runNode(ENGINE_BIN, ['sync', '--quiet'], projB)),
-    ]);
-    assert.equal(r1.status, 0, r1.stderr);
-    assert.equal(r2.status, 0, r2.stderr);
+    // Scenario C: two new-generation writers started together. Each either syncs or is refused by
+    // the writer lock (exit 1); the deterministic overlap is in the AFYX-427 pre-fencing test below.
+    const together = await Promise.all([runNodeAsync(ENGINE_BIN, ['sync'], projB).done,
+      runNodeAsync(ENGINE_BIN, ['sync'], projB).done]);
+    for (const r of together) {
+      assert.ok(r.status === 0 || (r.status === 1 && /another process is writing/.test(r.output)), r.output);
+    }
+    assert.ok(together.some((r) => r.status === 0), together.map((r) => r.output).join('\n'));
 
     // Scenario D: Shared project aliases, AFYX_GRAPH_DIR, and symlink rejection
     if (process.platform === 'win32') {
@@ -245,6 +270,108 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
     cgH.close();
     assert.equal(readFileSync(join(projH, '.foreign-state/index.db'), 'utf8'), 'foreign');
   } finally {
+    rmSync(lab, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test('AFYX-427: actual pre-fencing g2 writer and the current runtime on one external state directory', { timeout: 600_000 }, async () => {
+  const lab = mkdtempSync(join(tmpdir(), 'afyx-427-pre-fencing-'));
+  const children = [];
+  try {
+    const { legacyBin } = extractLegacyDist(join(lab, 'pre-fencing'), PRE_FENCING_G2_SHA);
+    const proj = join(lab, 'proj');
+    initGitProject(proj);
+    const state = join(lab, 'state');
+    mkdirSync(state);
+    const env = { AFYX_GRAPH_STATE_DIR: state };
+    const sidecar = () => JSON.parse(readFileSync(join(state, 'freshness.json'), 'utf8'));
+    const freshness = () => {
+      const status = runNode(ENGINE_BIN, ['status', '--json'], proj, env);
+      assert.equal(status.status, 0, status.stderr);
+      return JSON.parse(status.stdout).health.gitFreshness;
+    };
+    const commitFiles = (prefix, count) => {
+      for (let i = 0; i < count; i++) writeFileSync(join(proj, `${prefix}${i}.ts`), `export function ${prefix}${i}(): number { return ${i}; }\n`);
+      git(proj, ['add', '.']);
+      git(proj, ['commit', '-q', '-m', prefix]);
+    };
+    const PREDATES = 'index metadata predates writer generations; run "afyx-graph sync"';
+
+    // A: the pre-fencing runtime creates the shared state. Its record is complete but names no
+    // writer generation, so the current runtime does not trust it until its own sync rewrites it.
+    const legacyInit = runNode(legacyBin, ['init', proj, '--yes'], proj, env);
+    assert.equal(legacyInit.status, 0, legacyInit.stderr + legacyInit.stdout);
+    assert.equal(JSON.parse(readFileSync(join(state, 'project.json'), 'utf8')).generation, 'g2');
+    const legacyRecord = sidecar();
+    assert.equal(Object.hasOwn(legacyRecord, 'writer_generation'), false);
+    for (const key of ['git_head', 'tracked_clean', 'gitlinks', 'embedded_git_heads', 'embedded_git_policy']) {
+      assert.equal(Object.hasOwn(legacyRecord, key), true, key);
+    }
+    assert.deepEqual(freshness(), { state: 'UNKNOWN', detail: PREDATES });
+    assert.equal(runNode(ENGINE_BIN, ['sync', '--quiet'], proj, env).status, 0);
+    assert.equal(sidecar().writer_generation, 'g2');
+    assert.equal(freshness().state, 'FRESH');
+
+    // B: after a current write, the pre-fencing runtime still rewrites the record (nothing stops an
+    // old process physically); the current runtime detects it and a current sync restores it.
+    commitFiles('late', 1);
+    const legacySync = runNode(legacyBin, ['sync', '--quiet'], proj, env);
+    assert.equal(legacySync.status, 0, legacySync.stderr + legacySync.stdout);
+    assert.equal(Object.hasOwn(sidecar(), 'writer_generation'), false);
+    assert.deepEqual(freshness(), { state: 'UNKNOWN', detail: PREDATES });
+    assert.equal(runNode(ENGINE_BIN, ['sync', '--quiet'], proj, env).status, 0);
+    assert.equal(sidecar().writer_generation, 'g2');
+    assert.equal(freshness().state, 'FRESH');
+
+    // C: real overlap. Whichever runtime holds afyx-graph.lock, the other's sync is refused while
+    // the holder is still running, and the record afterwards is the holder's.
+    const lock = join(state, 'afyx-graph.lock');
+    for (const [holder, other, expected, quiet] of [[legacyBin, ENGINE_BIN, 'UNKNOWN', false], [ENGINE_BIN, ENGINE_BIN, 'FRESH', true],
+      [ENGINE_BIN, legacyBin, 'FRESH', false]]) {
+      commitFiles(`overlap${holder === legacyBin ? 'L' : 'C'}${other === legacyBin ? 'l' : 'c'}`, 600);
+      const running = runNodeAsync(holder, ['sync', '--quiet'], proj, env);
+      children.push(running.child);
+      assert.ok(await until(() => existsSync(lock) && readFileSync(lock, 'utf8').startsWith(`${running.child.pid} `), 60_000),
+        'the holder never took the writer lock');
+      const refused = runNode(other, quiet ? ['sync', '--quiet'] : ['sync'], proj, env);
+      assert.equal(running.child.exitCode, null, 'the holder must still be running when the other sync returns');
+      // Quiet prints nothing, but a refused sync still fails.
+      assert.equal(refused.status, 1, refused.stderr + refused.stdout);
+      if (!quiet) assert.match(refused.stderr + refused.stdout, /another process is writing/);
+      const held = await running.done;
+      assert.equal(held.status, 0, held.output);
+      assert.equal(existsSync(lock), false);
+      assert.equal(freshness().state, expected);
+    }
+
+    // Writer termination: a killed holder leaves its lock; the current runtime recovers it because
+    // the recorded process is dead, and rewrites a current record.
+    commitFiles('killed', 600);
+    const doomed = runNodeAsync(legacyBin, ['sync', '--quiet'], proj, env);
+    children.push(doomed.child);
+    assert.ok(await until(() => existsSync(lock) && readFileSync(lock, 'utf8').startsWith(`${doomed.child.pid} `), 60_000));
+    doomed.child.kill('SIGKILL');
+    await doomed.done;
+    assert.equal(existsSync(lock), true);
+    const recovered = runNode(ENGINE_BIN, ['sync', '--quiet'], proj, env);
+    assert.equal(recovered.status, 0, recovered.stderr + recovered.stdout);
+    assert.equal(existsSync(lock), false);
+    assert.equal(sidecar().writer_generation, 'g2');
+    assert.equal(freshness().state, 'FRESH');
+
+    // Default isolated layout: the same rule without AFYX_GRAPH_STATE_DIR.
+    const local = join(lab, 'local');
+    initGitProject(local);
+    assert.equal(runNode(ENGINE_BIN, ['init', local, '--yes'], local).status, 0);
+    writeFileSync(join(local, 'more.ts'), 'export const more = 1;\n');
+    git(local, ['add', '.']);
+    git(local, ['commit', '-q', '-m', 'more']);
+    assert.equal(runNode(legacyBin, ['sync', '--quiet'], local).status, 0);
+    const localRecord = JSON.parse(readFileSync(join(local, '.afyx-graph-g2/freshness.json'), 'utf8'));
+    assert.equal(Object.hasOwn(localRecord, 'writer_generation'), false);
+    assert.deepEqual(JSON.parse(runNode(ENGINE_BIN, ['status', '--json'], local).stdout).health.gitFreshness, { state: 'UNKNOWN', detail: PREDATES });
+  } finally {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     rmSync(lab, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });

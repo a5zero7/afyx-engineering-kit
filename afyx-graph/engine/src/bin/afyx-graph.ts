@@ -835,17 +835,20 @@ program
         cg = await AfyxGraph.open(projectPath);
       }
 
+      // sync() reports this exact shape only when another writer holds the index lock.
+      const locked = (r: { filesChecked: number; durationMs: number }): boolean => r.filesChecked === 0 && r.durationMs === 0;
+
       if (options.quiet) {
-        await cg.sync();
+        // Quiet suppresses output, not the outcome: a sync refused by the writer lock still fails.
+        const quietResult = await cg.sync();
         cg.destroy();
+        if (locked(quietResult)) process.exitCode = 1;
         return;
       }
 
       const clack = afyxTerminal;
       clack.intro(`Syncing ${PRODUCT_NAME}`);
 
-      // sync() reports this exact shape only when another writer holds the index lock.
-      const locked = (r: { filesChecked: number; durationMs: number }): boolean => r.filesChecked === 0 && r.durationMs === 0;
       const result = await runWithProgress('sync', (onProgress) => cg.sync({ onProgress }), (r) => !locked(r));
       if (locked(result)) {
         error(`Sync did not run ${getGlyphs().dash} another process is writing to this index. Try again when it finishes.`);

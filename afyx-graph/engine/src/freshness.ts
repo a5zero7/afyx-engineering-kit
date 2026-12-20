@@ -211,6 +211,22 @@ function isWriteFencedByGeneration(afyxGraphDir: string, sidecarPath: string): b
 }
 
 /**
+ * Withdraw the freshness record before a full index rewrites the database. A run that is
+ * killed part-way leaves a truncated index; without this, the record of the previous complete
+ * index would still prove it FRESH. A record of a newer generation is left alone, as in
+ * writeFreshness. Best effort: the index state marker still reports the truncation.
+ */
+export function invalidateFreshness(rootDir: string): void {
+  try {
+    const sidecarPath = freshnessSidecarPath(rootDir);
+    if (!fs.existsSync(sidecarPath) || isWriteFencedByGeneration(getAfyxGraphDir(rootDir), sidecarPath)) return;
+    fs.unlinkSync(sidecarPath);
+  } catch {
+    /* freshness is advisory */
+  }
+}
+
+/**
  * Record what the index was just built from. Best effort: never throws, never
  * fails an index. `evidence` is the build's own snapshot; without it the
  * current state is recorded.
@@ -349,7 +365,16 @@ function evaluateFreshness(rootDir: string, observed: FreshnessObservation | nul
   const sidecar = readSidecarRecord(sidecarPath);
   if ('error' in sidecar) return sidecar.error;
   const meta = sidecar.record;
-  if (typeof meta.writer_generation === 'string' && meta.writer_generation !== COMPATIBILITY_GENERATION) {
+  // Only a record that names its writer's compatibility generation can prove freshness. A g2
+  // record without it was written before writer fencing and stays UNKNOWN until a current sync
+  // rewrites it. The field names a generation, not a runtime version.
+  if (meta.writer_generation === undefined) {
+    return { state: 'UNKNOWN', detail: 'index metadata predates writer generations; run "afyx-graph sync"' };
+  }
+  if (typeof meta.writer_generation !== 'string') {
+    return { state: 'INVALID', detail: 'freshness.json has an invalid writer_generation' };
+  }
+  if (meta.writer_generation !== COMPATIBILITY_GENERATION) {
     return { state: 'UNKNOWN', detail: 'index metadata belongs to an incompatible generation; run "afyx-graph sync"' };
   }
 

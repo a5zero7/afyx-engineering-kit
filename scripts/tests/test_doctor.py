@@ -97,12 +97,14 @@ class DoctorTests(unittest.TestCase):
 
     def index(self, head: str | None, header: bytes = SQLITE_HEADER, meta: bool = True, tracked_clean: bool = True,
               embedded: dict[str, str] | None = {}, gitlinks: int | None = 0, policy: bool = True,
-              layout: str = "engine") -> None:
+              layout: str = "engine", writer_generation: object = "g2") -> None:
         state = self.project / ".afyx-graph"
         state.mkdir(exist_ok=True)
         (state / "afyx-graph.db").write_bytes(header)
         if meta:
             record = {"schema_version": 1, "indexed_at": "2026-01-01T00:00:00Z", "git_head": head, "tracked_clean": tracked_clean}
+            if writer_generation is not None:
+                record["writer_generation"] = writer_generation
             if embedded is not None:
                 record["embedded_git_heads"] = embedded
                 if policy:
@@ -280,6 +282,22 @@ class DoctorTests(unittest.TestCase):
             for shell, (_code, out) in self.doctors().items():
                 self.assertIn("Afyx Graph index: UNKNOWN", out, f"{shell}: {out}")
                 self.assertIn("incompatible generation", out, f"{shell}: {out}")
+        # A complete record that lacks only writer_generation (AFYX-427); every other field is valid.
+        for label, generation, expected, detail in [
+                ("missing writer_generation", None, "UNKNOWN", "predates writer generations"),
+                ("numeric writer_generation", 2, "INVALID", "invalid writer_generation"),
+                ("null writer_generation", "null", "INVALID", "invalid writer_generation")]:
+            with self.subTest(layout=label):
+                shutil.rmtree(self.project / ".afyx-graph", ignore_errors=True)
+                if generation == "null":
+                    self.index(head, layout=json.dumps({"schema_version": 1, "writer_generation": None, "indexed_at": "2026-01-01T00:00:00Z",
+                                                        "git_head": head, "tracked_clean": True, "gitlinks": 0, "embedded_git_heads": {},
+                                                        "embedded_git_policy": {}}))
+                else:
+                    self.index(head, writer_generation=generation)
+                for shell, (_code, out) in self.doctors().items():
+                    self.assertIn(f"Afyx Graph index: {expected}", out, f"{shell}: {out}")
+                    self.assertIn(detail, out, f"{shell}: {out}")
 
     def test_bash_doctor_fails_closed_without_node(self) -> None:
         if not shutil.which("bash"):

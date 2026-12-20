@@ -283,8 +283,8 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f7c8ff128b5bce2b6926e3950875335e01e846d4dbfe36fcd11f0b4e872ae89a",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
+      "reviewedSha256": "3a832e3b0609b25ac08544e2f2c5e6b7e241282a49f494347f754d5e836542f3",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-parser.ts",
@@ -1070,8 +1070,8 @@
     {
       "path": "afyx-graph/engine/src/freshness.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "921c82c76bd5e201a136b67b346903dab0d498d13ce4fa1d2b01a628637be7f6",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity."
+      "reviewedSha256": "a7a8925f9273e97b162080af98849548bda1fc840d335875544011f054d772da",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity. AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
     },
     {
       "path": "afyx-graph/engine/src/graph/branch-guard-policy.ts",
@@ -1269,8 +1269,8 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "c3f31c66e2b3ca5a4db6ab57e8c5000084e683cb86fc86cfa4a53a5192bbc755",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
+      "reviewedSha256": "8af4b58343f0a177d8efeebd143e4ddc7056ce21805a7e5be0170aa7abf94aa3",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
     },
     {
       "path": "afyx-graph/engine/src/installer/config-writer.ts",
@@ -2879,14 +2879,14 @@
     {
       "path": "scripts/afyx-doctor.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "b81bd89e84be9ae1548d9443e29940642c6e30b10d5c2706c43d8b201191664f",
-      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity."
+      "reviewedSha256": "4e781cc4969365c226f8318bd2b7ee14a317d63e6178289e9ecd3c44ae606644",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity. AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
     },
     {
       "path": "scripts/afyx-doctor.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f55dff2fb18c47db36927d2dac54100f2920449ec99ea3f70b78fe765a1b0c58",
-      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus). AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity."
+      "reviewedSha256": "3ae2825e5196512fb60b460f115c28a4d0bbc08c30ce73e27e99e8753e8bf715",
+      "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus). AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity. AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
     },
     {
       "path": "scripts/afyx-document-archive.mjs",

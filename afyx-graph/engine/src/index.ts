@@ -62,7 +62,7 @@ import { Mutex, FileLock } from './utils';
 import { FileWatcher, WatchOptions, PendingFile, LockUnavailableError } from './sync';
 import { EXTRACTION_VERSION } from './extraction/extraction-version';
 import { getAfyxGraphDir } from './directory';
-import { writeFreshness } from './freshness';
+import { invalidateFreshness, writeFreshness } from './freshness';
 export { getFreshness } from './freshness';
 export type { FreshnessState, FreshnessReport } from './freshness';
 import { deriveProjectNameTokens } from './search/query-utils';
@@ -621,6 +621,7 @@ export class AfyxGraph {
         // marker behind, so `afyx-graph status` can tell a truncated index
         // from a completed one instead of silently serving partial results.
         try { this.queries.setMetadata('index_state', 'indexing'); } catch { /* metadata is advisory */ }
+        invalidateFreshness(this.projectRoot);
         // Segment vocabulary starts empty and is repopulated by the node write
         // path as every file (re-)indexes below — so a full index is also the
         // orphan-cleanup pass for names deleted since the last one.

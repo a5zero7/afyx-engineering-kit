@@ -211,6 +211,39 @@ describe('embedded repository freshness', { timeout: 120_000 }, () => {
       expect(getFreshness(root).state).toBe('UNKNOWN');
     });
 
+    it('a complete record that lacks only writer_generation is UNKNOWN until a current sync rewrites it (AFYX-427)', async () => {
+      await indexProject();
+      const file = path.join(getAfyxGraphDir(root), FRESHNESS_FILE_NAME);
+      const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+      expect(getFreshness(root).state).toBe('FRESH');
+      const { writer_generation: generation, ...legacy } = record;
+      expect(generation).toBe('g2');
+      fs.writeFileSync(file, JSON.stringify(legacy, null, 2) + '\n');
+      expect(getFreshness(root)).toEqual({ state: 'UNKNOWN', detail: 'index metadata predates writer generations; run "afyx-graph sync"' });
+      for (const malformed of [2, null, { name: 'g2' }]) {
+        fs.writeFileSync(file, JSON.stringify({ ...record, writer_generation: malformed }));
+        expect(getFreshness(root)).toEqual({ state: 'INVALID', detail: 'freshness.json has an invalid writer_generation' });
+      }
+      fs.writeFileSync(file, JSON.stringify(legacy, null, 2) + '\n');
+      await syncProject();
+      expect(JSON.parse(fs.readFileSync(file, 'utf8')).writer_generation).toBe('g2');
+      expect(getFreshness(root).state).toBe('FRESH');
+    });
+
+    it('a full index withdraws the previous record before it rewrites the database (AFYX-427)', async () => {
+      await indexProject();
+      const file = path.join(getAfyxGraphDir(root), FRESHNESS_FILE_NAME);
+      expect(getFreshness(root).state).toBe('FRESH');
+      const during: string[] = [];
+      const cg = await AfyxGraph.open(root);
+      try {
+        await cg.indexAll({ onProgress: () => { if (!during.length) during.push(fs.existsSync(file) ? 'present' : getFreshness(root).state); } });
+      } finally { cg.close(); }
+      // While the database is rewritten, an interrupted run could not be proven fresh.
+      expect(during).toEqual(['UNKNOWN']);
+      expect(getFreshness(root).state).toBe('FRESH');
+    });
+
     it('records writer_generation and refuses to overwrite or trust an incompatible generation', async () => {
       await indexProject();
       const stateDir = getAfyxGraphDir(root);
