@@ -19,8 +19,8 @@
     {
       "path": "afyx-context/src/budget.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3e049c0de016e319a3d727afbbf6c4ab8af44e01232d563a2b0502f8c5b834e2",
-      "evidence": "TP03 Fase A: optimasi algoritmik ACE (satu transaksi lock per reduce, suffix-sum O(n), satu digest per segmen, compressContextItems inkremental) dan request null menjadi INVALID_INPUT; paritas byte vs 87a6a8e pada korpus TP02."
+      "reviewedSha256": "1fa7d7e127a37acefedc9b94658ea20d5f5335f4fdc3fb5d05aace2fafc5a668",
+      "evidence": "TP03 Fase A: optimasi algoritmik ACE dan paritas oracle. B2 AFYX-460: jalur omission melewati scan per-karakter ketika item UTF-8 dan marker tidak muat; omission receipt mempertahankan byte asli. Diuji pada 120 fixture acak dan suite ACE 143 lulus. K6 40x4KB mempertahankan output JSON 18.707 byte identik, median kandidat 0,338-0,698 ms, speedup 12,80-13,02x."
     },
     {
       "path": "afyx-context/src/cli-compactor.js",
@@ -2837,8 +2837,8 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "fec7fb6c6ec362a90d8f108d2b9b00b915139e09e3edbc5aa292d13d7361b8cb",
-      "evidence": "TP06: perutean impact lintas repositori tidak lagi membuang Forge tanpa pesan; Context yang menunggu hasil Graph tidak memakai slot pendukung, dan slot yang habis dilaporkan sebagai SUPPORTING_LIMIT_REACHED."
+      "reviewedSha256": "9eecbdeb0a83deb40bae47249a2ac60b76a59e0655fef865ac8ca530fa3bf6f1",
+      "evidence": "TP06 mempertahankan perutean impact lintas repositori dan batas slot Context. B2 AFYX-460: route resolver publik mengklasifikasi sendiri, execution berbagi hasil internal dan tidak menerima classification override dari pemanggil. Regression AQSA-06 menguji spoof classification tidak melewati authorization security audit atau explicit OFF."
     },
     {
       "path": "scripts/afyx-claude-desktop.mjs",
@@ -3168,8 +3168,8 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "17c264c18a31fb745668999e8003330f7f0c173ac6cceb6b6d73417209d2956a",
-      "evidence": "TP07: hasil ringkas sebagai nilai dan diagnosis indeks tertinggal."
+      "reviewedSha256": "14fd96b266bb441ad334ddad20d606a626d505dbe8ab588d3f519974c67b5acb",
+      "evidence": "TP07 mempertahankan hasil ringkas sebagai nilai dan diagnosis indeks. B2 AFYX-460 menghapus bundled capability hashes yang tidak dipakai dan menghindari klasifikasi preflight berulang. Regression JIT mengukur metadata host.file delapan menjadi dua pembacaan per workflow dan menjaga direct-source serta relational routing."
     },
     {
       "path": "scripts/afyx-update-preferences.mjs",
