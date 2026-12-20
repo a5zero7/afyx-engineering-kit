@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -275,7 +276,8 @@ test('M02-R2 compatibility-generation state isolation against actual d769075 leg
 });
 
 test('AFYX-427: actual pre-fencing g2 writer and the current runtime on one external state directory', { timeout: 600_000 }, async () => {
-  const lab = mkdtempSync(join(tmpdir(), 'afyx-427-pre-fencing-'));
+  // macOS tmpdir() is a /var alias of /private/var; Graph rejects aliased state directories.
+  const lab = realpathSync(mkdtempSync(join(tmpdir(), 'afyx-427-pre-fencing-')));
   const children = [];
   try {
     const { legacyBin } = extractLegacyDist(join(lab, 'pre-fencing'), PRE_FENCING_G2_SHA);
