@@ -112,8 +112,12 @@ describe('incremental extraction reconciliation ground truth', () => {
   const graphs: AfyxGraph[] = [];
 
   afterEach(() => {
-    for (const graph of graphs.splice(0)) graph.destroy();
-    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    for (const graph of graphs.splice(0)) {
+      try { graph.destroy(); } catch { /* ignore cleanup error */ }
+    }
+    for (const root of roots.splice(0)) {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 
   async function freshState(root: string): Promise<CanonicalState> {
@@ -121,9 +125,12 @@ describe('incremental extraction reconciliation ground truth', () => {
     roots.push(freshRoot);
     fs.cpSync(path.join(root, 'src'), path.join(freshRoot, 'src'), { recursive: true });
     const fresh = AfyxGraph.initSync(freshRoot, { config: { include: ['**/*.ts'], exclude: [] } });
-    graphs.push(fresh);
-    await fresh.indexAll();
-    return canonicalState(fresh);
+    try {
+      await fresh.indexAll();
+      return canonicalState(fresh);
+    } finally {
+      fresh.destroy();
+    }
   }
 
   it('converges with a fresh extraction after add/modify/delete/rename/no-op/repeat', async () => {
