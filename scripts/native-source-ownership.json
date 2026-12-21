@@ -463,8 +463,8 @@
     {
       "path": "afyx-graph/engine/src/db/file-reader.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a88dd5c2d5687dbf9cb590e9c2ca406abcbd151c17a6db85502d3662b42fb105",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "38442795d6e6ab35ee516b52a313427267483ea4b483653a356de6fdd02cced6",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. RR-01 2026-12-21: schema-aware read projections for schema v9 compatibility."
     },
     {
       "path": "afyx-graph/engine/src/db/file-writer.ts",

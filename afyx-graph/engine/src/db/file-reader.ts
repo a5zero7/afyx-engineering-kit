@@ -12,18 +12,41 @@ import { chunked, placeholders, QuerySession } from './query-session';
 import { rowToFileRecord, rowToNode, type FileRow, type NodeRow } from './row-mappers';
 
 const FILE_COLUMNS = 'path, content_hash, language, size, modified_at, indexed_at, node_count, indexing_level, errors, generated';
+const V9_INCOMPLETE_FILTER =
+  "NOT (node_count = 0 AND language NOT IN ('yaml', 'twig', 'properties') AND (errors IS NULL OR errors = '[]'))";
+const V9_INDEXING_LEVEL_EXPR =
+  "CASE WHEN language IN ('yaml', 'twig', 'properties') AND node_count = 0 THEN 'metadata' ELSE 'structural' END AS indexing_level";
 
-const FILE_QUERY = {
-  byPath: `SELECT ${FILE_COLUMNS} FROM files WHERE path = ?`,
-  population: `SELECT ${FILE_COLUMNS} FROM files ORDER BY path`,
-  paths: 'SELECT path FROM files ORDER BY path',
-  fileNodes: "SELECT * FROM nodes WHERE kind = 'file' AND file_path IN (SELECT value FROM json_each(?))",
-  latestIndex: 'SELECT MAX(indexed_at) AS value FROM files',
-  revision: 'SELECT MAX(indexed_at) AS value, COUNT(*) AS population FROM files',
-  changesCount: 'SELECT COUNT(*) AS value FROM files WHERE indexed_at > ?',
-  changes: 'SELECT path FROM files WHERE indexed_at > ? ORDER BY indexed_at DESC, path LIMIT ?',
-  generatedCount: 'SELECT COUNT(*) AS value FROM files WHERE generated = 1',
-} as const;
+interface FileCatalogShape {
+  hasIndexingLevel: boolean;
+  hasGenerated: boolean;
+}
+
+function buildFileQueries(shape: FileCatalogShape) {
+  const levelExpr = shape.hasIndexingLevel ? 'indexing_level' : V9_INDEXING_LEVEL_EXPR;
+  const generatedExpr = shape.hasGenerated ? 'generated' : '0 AS generated';
+  const cols = shape.hasIndexingLevel && shape.hasGenerated
+    ? FILE_COLUMNS
+    : `path, content_hash, language, size, modified_at, indexed_at, node_count, ${levelExpr}, errors, ${generatedExpr}`;
+  const validFilter = shape.hasIndexingLevel ? '' : V9_INCOMPLETE_FILTER;
+  const whereValid = validFilter ? ` WHERE ${validFilter}` : '';
+  const andValid = validFilter ? ` AND ${validFilter}` : '';
+  return {
+    byPath: `SELECT ${cols} FROM files WHERE path = ?${andValid}`,
+    population: `SELECT ${cols} FROM files${whereValid} ORDER BY path`,
+    paths: `SELECT path FROM files${whereValid} ORDER BY path`,
+    fileNodes: "SELECT * FROM nodes WHERE kind = 'file' AND file_path IN (SELECT value FROM json_each(?))",
+    latestIndex: `SELECT MAX(indexed_at) AS value FROM files${whereValid}`,
+    revision: `SELECT MAX(indexed_at) AS value, COUNT(*) AS population FROM files${whereValid}`,
+    changesCount: `SELECT COUNT(*) AS value FROM files WHERE indexed_at > ?${andValid}`,
+    changes: `SELECT path FROM files WHERE indexed_at > ?${andValid} ORDER BY indexed_at DESC, path LIMIT ?`,
+    generatedCount: shape.hasGenerated
+      ? `SELECT COUNT(*) AS value FROM files WHERE generated = 1${andValid}`
+      : null,
+  } as const;
+}
+
+const FILE_QUERY = buildFileQueries({ hasIndexingLevel: true, hasGenerated: true });
 
 type PathRow = { path: string };
 type ScalarRow = { value: number | null };
@@ -76,19 +99,43 @@ function ambientInboundQuery(width: number): string {
 }
 
 export class FileReader {
+  private cachedShape: FileCatalogShape | null = null;
+  private cachedQueries: ReturnType<typeof buildFileQueries> | null = null;
+
   constructor(private readonly session: QuerySession) {}
 
+  private catalogShape(): FileCatalogShape {
+    if (this.cachedShape !== null) return this.cachedShape;
+    const rows = this.session.db.prepare('PRAGMA table_info(files)').all() as Array<{ name: string }>;
+    if (rows.length === 0) {
+      throw new Error('Invalid Afyx Graph database: missing files table');
+    }
+    const cols = new Set(rows.map((r) => r.name));
+    this.cachedShape = {
+      hasIndexingLevel: cols.has('indexing_level'),
+      hasGenerated: cols.has('generated'),
+    };
+    return this.cachedShape;
+  }
+
+  private queries(): ReturnType<typeof buildFileQueries> {
+    if (this.cachedQueries !== null) return this.cachedQueries;
+    const shape = this.catalogShape();
+    this.cachedQueries = shape.hasIndexingLevel && shape.hasGenerated ? FILE_QUERY : buildFileQueries(shape);
+    return this.cachedQueries;
+  }
+
   getFileByPath(filePath: string): FileRecord | null {
-    const row = this.session.statement(FILE_QUERY.byPath).get(filePath) as FileRow | undefined;
+    const row = this.session.statement(this.queries().byPath).get(filePath) as FileRow | undefined;
     return row === undefined ? null : rowToFileRecord(row);
   }
 
   getAllFiles(): FileRecord[] {
-    return decodeFiles(this.session.statement(FILE_QUERY.population).all() as FileRow[]);
+    return decodeFiles(this.session.statement(this.queries().population).all() as FileRow[]);
   }
 
   getAllFilePaths(): string[] {
-    return (this.session.statement(FILE_QUERY.paths).all() as PathRow[]).map(({ path }) => path);
+    return (this.session.statement(this.queries().paths).all() as PathRow[]).map(({ path }) => path);
   }
 
   getFileNodes(filePaths: string[]): Node[] {
@@ -98,19 +145,20 @@ export class FileReader {
   }
 
   getLastIndexedAt(): number | null {
-    return (this.session.statement(FILE_QUERY.latestIndex).get() as ScalarRow | undefined)?.value ?? null;
+    return (this.session.statement(this.queries().latestIndex).get() as ScalarRow | undefined)?.value ?? null;
   }
 
   getIndexRevision(): { lastIndexedAt: number | null; fileCount: number } {
-    const row = this.session.statement(FILE_QUERY.revision).get() as
+    const row = this.session.statement(this.queries().revision).get() as
       | { value: number | null; population: number }
       | undefined;
     return { lastIndexedAt: row?.value ?? null, fileCount: row?.population ?? 0 };
   }
 
   getFilesIndexedSince(since: number, limit: number): { paths: string[]; total: number } {
-    const total = (this.session.statement(FILE_QUERY.changesCount).get(since) as ScalarRow | undefined)?.value;
-    const paths = (this.session.statement(FILE_QUERY.changes).all(since, Math.max(0, limit)) as PathRow[])
+    const q = this.queries();
+    const total = (this.session.statement(q.changesCount).get(since) as ScalarRow | undefined)?.value;
+    const paths = (this.session.statement(q.changes).all(since, Math.max(0, limit)) as PathRow[])
       .map(({ path }) => path);
     return { paths, total: total ?? paths.length };
   }
@@ -123,8 +171,11 @@ export class FileReader {
   }
 
   getGeneratedPathsAmong(filePaths: Iterable<string>): Set<string> {
+    const shape = this.catalogShape();
+    if (!shape.hasGenerated) return new Set();
+    const andValid = shape.hasIndexingLevel ? '' : ` AND ${V9_INCOMPLETE_FILTER}`;
     return this.collectStoredPaths(filePaths, (width) =>
-      `SELECT path FROM files WHERE generated = 1 AND path IN (${placeholders(width)})`
+      `SELECT path FROM files WHERE generated = 1${andValid} AND path IN (${placeholders(width)})`
     );
   }
 
@@ -159,7 +210,9 @@ export class FileReader {
   }
 
   countGeneratedFiles(): number {
-    return (this.session.statement(FILE_QUERY.generatedCount).get() as ScalarRow | undefined)?.value ?? 0;
+    const sql = this.queries().generatedCount;
+    if (sql === null) return 0;
+    return (this.session.statement(sql).get() as ScalarRow | undefined)?.value ?? 0;
   }
 
   private collectStoredPaths(filePaths: Iterable<string>, queryFor: (width: number) => string): Set<string> {

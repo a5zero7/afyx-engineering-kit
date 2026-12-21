@@ -3,12 +3,15 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import AfyxGraph from '../src';
 import { DatabaseConnection } from '../src/db';
+import { CURRENT_SCHEMA_VERSION, getCurrentVersion } from '../src/db/migrations';
+import { createDatabase } from '../src/db/sqlite-adapter';
 import { getDatabasePath } from '../src/directory';
 
 const ENGINE_BIN = path.resolve(__dirname, '..', 'dist', 'bin', 'afyx-graph.js');
@@ -155,6 +158,93 @@ describe('SQLite fast-init concurrency (RR-01)', { timeout: 60_000 }, () => {
       expect(st.freshness.state).toBe('FRESH');
     } finally {
       fs.rmSync(rootNoFast, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  });
+
+  it('reads schema v9 databases read-only without mutation and matches migrated v10 semantics', async () => {
+    makeProject(root, 1);
+    fs.writeFileSync(path.join(root, 'config.yaml'), 'key: value\n');
+    git(root, 'add', 'config.yaml');
+    git(root, 'commit', '-q', '-m', 'add yaml');
+    execFileSync(process.execPath, [ENGINE_BIN, 'init', root, '--yes'], { cwd: root, stdio: 'pipe' });
+
+    const dbPath = getDatabasePath(root);
+    // Downgrade fixture DB to schema v9 (without files.indexing_level) + add #1541 incomplete v9 row.
+    const { db: raw } = createDatabase(dbPath);
+    try {
+      raw.pragma('journal_mode = DELETE');
+      raw.exec(`
+        ALTER TABLE files DROP COLUMN indexing_level;
+        DELETE FROM schema_versions WHERE version > 9;
+        INSERT OR IGNORE INTO schema_versions (version, applied_at, description) VALUES (9, 0, 'simulated v9');
+        INSERT INTO files (path, content_hash, language, size, modified_at, indexed_at, node_count, errors, generated)
+        VALUES ('src/incomplete.ts', 'h0', 'typescript', 10, 1, 1, 0, '[]', 0);
+      `);
+      expect(getCurrentVersion(raw)).toBe(9);
+    } finally {
+      raw.close();
+    }
+
+    const digestBefore = crypto.createHash('sha256').update(fs.readFileSync(dbPath)).digest('hex');
+
+    // Read-only CLI `files --json` and `status --json` succeed without mutating schema v9 DB.
+    const filesOut = JSON.parse(
+      execFileSync(process.execPath, [ENGINE_BIN, 'files', '--json'], { cwd: root, encoding: 'utf8' }),
+    ) as Array<{ path: string; language: string }>;
+    expect(filesOut.map((f) => f.path)).toEqual(['config.yaml', 'src/f0.ts']);
+
+    const statusOut = JSON.parse(
+      execFileSync(process.execPath, [ENGINE_BIN, 'status', '--json'], { cwd: root, encoding: 'utf8' }),
+    );
+    expect(statusOut.initialized).toBe(true);
+    expect(statusOut.freshness.state).toBe('FRESH');
+
+    const roGraph = await AfyxGraph.open(root, { readOnly: true });
+    let v9Files: ReturnType<AfyxGraph['getFiles']>;
+    try {
+      v9Files = roGraph.getFiles();
+    } finally {
+      roGraph.close();
+    }
+    expect(v9Files.map((f) => ({ path: f.path, indexingLevel: f.indexingLevel }))).toEqual([
+      { path: 'config.yaml', indexingLevel: 'metadata' },
+      { path: 'src/f0.ts', indexingLevel: 'structural' },
+    ]);
+
+    const digestAfterRead = crypto.createHash('sha256').update(fs.readFileSync(dbPath)).digest('hex');
+    expect(digestAfterRead).toBe(digestBefore);
+
+    // Writer open migrates v9 -> v10 and yields semantically equivalent file catalog.
+    const rwGraph = await AfyxGraph.open(root);
+    try {
+      const v10Files = rwGraph.getFiles();
+      expect(v10Files).toEqual(v9Files);
+      const verCheck = DatabaseConnection.open(dbPath, { readOnly: true });
+      try {
+        expect(getCurrentVersion(verCheck.getDb())).toBe(CURRENT_SCHEMA_VERSION);
+      } finally {
+        verCheck.close();
+      }
+    } finally {
+      rwGraph.close();
+    }
+  });
+
+  it('fails safely on malformed schema missing the files table', async () => {
+    makeProject(root, 1);
+    execFileSync(process.execPath, [ENGINE_BIN, 'init', root, '--yes'], { cwd: root, stdio: 'pipe' });
+    const dbPath = getDatabasePath(root);
+    const { db: raw } = createDatabase(dbPath);
+    try {
+      raw.exec('DROP TABLE files;');
+    } finally {
+      raw.close();
+    }
+    const ro = await AfyxGraph.open(root, { readOnly: true });
+    try {
+      expect(() => ro.getFiles()).toThrow(/missing files table/i);
+    } finally {
+      ro.close();
     }
   });
 });
