@@ -102,3 +102,15 @@ Kandidat sumber B2 ada pada commit `44040b90eb9b7a05e2c6a14913d7c53fd5fd95a8`, b
 Percobaan awal Afyx Graph Build Windows gagal pada `afyx-graph/engine/__tests__/mcp-daemon.test.ts:373`: daemon tidak terdeteksi keluar dalam batas delapan detik (6112 lulus, 1 gagal, 33 skip). Baseline B0 Windows pada run `50634703360` meluluskan tes yang sama dalam 5712 ms (6113 lulus, 33 skip); file di bawah `afyx-graph/` tidak berubah antara B0 dan kandidat. Retry hanya pada job Windows di SHA sama lulus seluruh unit test, regression, semantic, smoke, kompatibilitas, dan installer. Akar sebab tetap `INCONCLUSIVE`; dugaan variasi scheduler/timing belum dikonfirmasi. Assertion dan timeout tidak diubah, kegagalan awal dipertahankan dalam riwayat, dan hasil akhir workflow `PASS`.
 
 Keputusan akhir: B2 teknis `GO` berdasarkan acceptance lokal dan exact-SHA CI final. Risiko reliabilitas test daemon Windows dicatat untuk pemantauan. `POST_B2_OWNER_DECISION` tetap `PENDING`; status teknis tidak mengotorisasi B3. Rilis v2.0.0 tetap `HOLD`.
+
+## Rekonsiliasi Keputusan Owner 21 Desember 2026 & Aktivasi B3
+
+Pada 21 Desember 2026, Owner menyetujui penutupan administratif dan teknis B0–B2 serta mengotorisasi aktivasi **Master Task B3 — AFYX Adaptive UI/UX Assurance (`AFYX-429`–`435`)**:
+
+- **Keputusan Batch:** B0 `ACCEPTED`, B1 `APPROVED`, B2 `ACCEPTED`, Post-B2 Owner Decision `APPROVED`, RR-01 `ACCEPTED` pada `460b834bec26fc7ee5b00a66316f441ecb112804` (6/6 exact-SHA CI `success`: `50756707320`, `50756707209`, `50756707211`, `50756707201`, `50756707222`, `50756707189`).
+- **Rekonsiliasi Jira:** `AFYX-424`–`428` (`Done`), `AFYX-436`–`441` (`Done`), `AFYX-460` (`Done`).
+- **Keputusan Arsitektur Terkunci:** ACE JS/TS `KEEP`, Graph TypeScript `KEEP`, ACO native optimization `KEEP`, AWA Context optimization `KEEP`, orchestration/discovery consolidation `KEEP`, AQSA evidence integrity `KEEP`, tambahan optimasi B2 tanpa profil `STOP`, ACE Rust migration `DEFERRED`, tambahan PoC `AFYX-440` `NOT_APPLICABLE`.
+- **Peta Jalan 9-Batch Terkunci:** `B0 → B1 → B2 → B3 AUA → B4 UHC/PXR → B5 AWA → B6 AQSA → B7 TP07/TP08 → B8 Official Release`.
+- **Kontrak Schema Historis:** Kompatibilitas read-only schema v9 pada `FileReader` (`460b834`) diterima. Tidak ada kontrak wajib read-only komprehensif untuk schema v8; schema v8 didukung melalui migrasi writer `runMigrations` (v8→v10) dan `FileReader` memproyeksikan `0 AS generated` secara aman.
+- **Sisa Register Residual:** `RR-01` `PASS` (`460b834`), `RR-02` `MONITOR`, `RR-03` `MONITOR`, `RR-04` `KEEP`, `RR-05` `KEEP`, `RR-06` `KEEP`, `RR-07` `DEFERRED`, `RR-08` `BLOCKED` (tanpa label independen), `RR-09` `DEFERRED`/`BLOCKED`, `RR-10` `PENDING`, Rust migration `DEFERRED`.
+- **Batas B3 & Rilis:** AUA-06 (`AFYX-435`) disetujui untuk `DEFERRED` ke rilis resmi B8; `B3_OWNER_DECISION: PENDING`, `RELEASE_READINESS: HOLD`.
