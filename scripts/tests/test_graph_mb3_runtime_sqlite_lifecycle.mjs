@@ -21,11 +21,13 @@ import {
   QueryPool,
   resolvePoolSize,
 } from '../../afyx-graph/engine/dist/mcp/query-pool.js';
+import { getDatabasePath } from '../../afyx-graph/engine/dist/directory.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = resolve(__dirname, '..', '..');
 const GRAPH_ENTRY = resolve(REPO_ROOT, 'afyx-graph', 'engine', 'dist', 'bin', 'afyx-graph.js');
+const GRAPH_VERSION = JSON.parse(readFileSync(resolve(REPO_ROOT, 'afyx-graph', 'engine', 'package.json'), 'utf8')).version;
 
 function createGitFixture(parentDir, projectName, sourceFiles = {}) {
   const fixtureDir = join(parentDir, projectName);
@@ -533,11 +535,11 @@ describe('AFYX MB3: Native Graph Runtime, MCP Concurrency & SQLite Lifecycle', (
       'src/data.ts': 'export const CONFIG = { enabled: true };\n',
     });
 
-    const dbFile = join(fixture, '.afyx-graph', 'afyx-graph.db');
+    const dbFile = getDatabasePath(fixture);
     assert.ok(existsSync(dbFile), 'Database file must exist after init');
 
-    // Place an unrelated user file in .afyx-graph to verify preservation
-    const foreignFile = join(fixture, '.afyx-graph', 'user_custom_marker.json');
+    // Place an unrelated user file in the state directory to verify preservation
+    const foreignFile = join(dirname(dbFile), 'user_custom_marker.json');
     writeFileSync(foreignFile, JSON.stringify({ preserve_me: true }), 'utf8');
 
     // Simulate database corruption by truncating the file to 16 bytes
@@ -563,7 +565,7 @@ describe('AFYX MB3: Native Graph Runtime, MCP Concurrency & SQLite Lifecycle', (
     assert.ok(queryRes.stdout.includes('CONFIG'), 'Repaired index must find CONFIG');
 
     // Foreign file remains intact
-    assert.ok(existsSync(foreignFile), 'Foreign file in .afyx-graph must be preserved');
+    assert.ok(existsSync(foreignFile), 'Foreign file in the state directory must be preserved');
     const foreignContent = JSON.parse(readFileSync(foreignFile, 'utf8'));
     assert.equal(foreignContent.preserve_me, true);
   });
@@ -571,14 +573,14 @@ describe('AFYX MB3: Native Graph Runtime, MCP Concurrency & SQLite Lifecycle', (
   // =========================================================================
   // SECTION E: Cross-Platform Installed Acceptance (Windows 11 & WSL2 Ubuntu)
   // =========================================================================
-  test('Section E: Windows 11 and WSL2 Ubuntu cross-platform execution', () => {
+  test('Section E: Windows 11 and WSL2 Ubuntu cross-platform execution', (t) => {
     // 1. Windows Native Execution: verified by preceding tests (status, explore, mcp)
     assert.equal(process.platform, 'win32');
 
     // 2. WSL2 Ubuntu Linux Native Execution
     const checkWsl = spawnSync('where.exe', ['wsl.exe'], { encoding: 'utf8' });
     if (checkWsl.status !== 0) {
-      console.log('WSL2 not available on host — skipping WSL portion');
+      t.skip('NOT_TESTED: WSL2 is not available on this host');
       return;
     }
 
@@ -590,7 +592,11 @@ describe('AFYX MB3: Native Graph Runtime, MCP Concurrency & SQLite Lifecycle', (
     const runnerContent = [
       '#!/bin/bash',
       'set -e',
-      'export PATH="/home/afif/.nvm/versions/node/v24.22.2/bin:$PATH"',
+      // AFYX_WSL_NODE_BIN names a Node 24 bin directory inside WSL; otherwise nvm or PATH provides it.
+      `for dir in ${JSON.stringify(process.env.AFYX_WSL_NODE_BIN ?? '')} "$HOME"/.nvm/versions/node/v24.*/bin; do`,
+      '  if [ -x "$dir/node" ]; then export PATH="$dir:$PATH"; break; fi',
+      'done',
+      'case "$(node -v 2>/dev/null)" in v24.*) ;; *) echo WSL_NODE_MISSING; exit 0 ;; esac',
       'NODE_VER=$(node -v)',
       'echo "WSL_NODE:$NODE_VER"',
       `BIN_VER=$(node "${wslGraphBin}" --version)`,
@@ -610,24 +616,28 @@ describe('AFYX MB3: Native Graph Runtime, MCP Concurrency & SQLite Lifecycle', (
       'rm -rf "$PROJ_DIR"',
     ].join('\n');
 
-    spawnSync('wsl.exe', ['-d', 'Ubuntu', '-u', 'afif', '--', 'tee', '/tmp/afyx-mb3-wsl-runner.sh'], {
+    spawnSync('wsl.exe', ['-d', 'Ubuntu', '--', 'tee', '/tmp/afyx-mb3-wsl-runner.sh'], {
       input: runnerContent,
       windowsHide: true,
     });
 
-    const wslRes = spawnSync('wsl.exe', ['-d', 'Ubuntu', '-u', 'afif', '--', '/bin/bash', '/tmp/afyx-mb3-wsl-runner.sh'], {
+    const wslRes = spawnSync('wsl.exe', ['-d', 'Ubuntu', '--', '/bin/bash', '/tmp/afyx-mb3-wsl-runner.sh'], {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 90_000,
     });
 
-    spawnSync('wsl.exe', ['-d', 'Ubuntu', '-u', 'afif', '--', 'rm', '-f', '/tmp/afyx-mb3-wsl-runner.sh'], {
+    spawnSync('wsl.exe', ['-d', 'Ubuntu', '--', 'rm', '-f', '/tmp/afyx-mb3-wsl-runner.sh'], {
       windowsHide: true,
     });
 
     assert.equal(wslRes.status, 0, `WSL execution failed: ${wslRes.stderr || wslRes.stdout}`);
+    if (wslRes.stdout.includes('WSL_NODE_MISSING')) {
+      t.skip('NOT_TESTED: Node 24 is not installed in WSL (set AFYX_WSL_NODE_BIN)');
+      return;
+    }
     assert.ok(wslRes.stdout.includes('WSL_NODE:v24'), 'WSL must run with Node v24');
-    assert.ok(wslRes.stdout.includes('WSL_BIN:1.0.0'), 'WSL must run afyx-graph 1.0.0');
+    assert.ok(wslRes.stdout.includes(`WSL_BIN:${GRAPH_VERSION}\n`), `WSL must run afyx-graph ${GRAPH_VERSION}`);
     assert.ok(wslRes.stdout.includes('WSL_EXPLORE_OK'), 'WSL must explore native Linux project successfully');
 
     // 3. macOS: Formally DEFERRED

@@ -154,6 +154,10 @@ test('CLI supports uninstall --all --purge-backups --non-interactive', () => {
   assert.ok(conflicting.errors.some(error => error.includes('Choose either')));
 });
 
+// Hang guard, not a performance limit: one dry run spawns ~330 awk processes and takes ~31 s
+// in Git Bash on an idle Windows machine, so 60 s failed whenever the machine was busy.
+const BASH_HANG_LIMIT_MS = 240_000;
+
 test('Bash 3.2 empty-argument safety and uninstall --all --purge-backups in disposable HOME', { skip: !bashExe }, () => {
   const tmpRoot = fs.mkdtempSync(join(fs.realpathSync(os.tmpdir()), 'afyx-v101-test-'));
   try {
@@ -188,7 +192,7 @@ test('Bash 3.2 empty-argument safety and uninstall --all --purge-backups in disp
       '--dry-run',
       '--provider',
       'claude',
-    ], { env, encoding: 'utf8', timeout: 60000 });
+    ], { env, encoding: 'utf8', timeout: BASH_HANG_LIMIT_MS });
     assert.equal(installRes.status, 0, installRes.stderr || installRes.stdout);
     assert.match(installRes.stdout, /Claude Code host \[REQUIRED\]/);
     assert.match(installRes.stdout, /Codex host \[OPTIONAL \/ NOT_SELECTED\]/);
@@ -208,7 +212,7 @@ test('Bash 3.2 empty-argument safety and uninstall --all --purge-backups in disp
       '--all',
       '--purge-backups',
       '--non-interactive',
-    ], { env, encoding: 'utf8', timeout: 60000 });
+    ], { env, encoding: 'utf8', timeout: BASH_HANG_LIMIT_MS });
     assert.equal(uninstallRes.status, 0, uninstallRes.stderr || uninstallRes.stdout);
     assert.equal(fs.existsSync(join(fakeHome, '.afyx', 'forge')), false);
     assert.match(uninstallRes.stdout, /Afyx Forge Core: uninstalled/);

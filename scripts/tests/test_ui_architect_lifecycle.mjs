@@ -267,10 +267,18 @@ test('unselected optional UI Architect stays absent and is non-fatal to verify a
   assert.match(doctor.stdout + doctor.stderr, /Afyx UI Architect.*not installed \(optional\)/i);
 });
 
+// pyenv-win exposes only a python.bat shim, which spawn cannot start; ask the shell for the real interpreter.
+function windowsPython() {
+  if (!spawnSync('python.exe', ['--version'], { windowsHide: true }).error) return 'python.exe';
+  const probe = spawnSync('cmd.exe', ['/d', '/c', 'python -c "import sys; print(sys.executable)"'],
+    { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true });
+  return probe.stdout?.trim() || 'python.exe';
+}
+
 test('automated TUI custom selection installs and verifies only UI Architect', { timeout: 120_000 }, (t) => {
   if (!evidenceRoot) t.after(() => rmSync(fixtureRoot, { recursive: true, force: true }));
   const output = join(fixtureRoot, 'tui'); mkdirSync(output, { recursive: true });
-  const python = process.env.PYTHON_EXECUTABLE || (process.platform === 'win32' ? 'python.exe' : 'python3');
+  const python = process.env.PYTHON_EXECUTABLE || (process.platform === 'win32' ? windowsPython() : 'python3');
   const args = ['scripts/tests/run_installer_acceptance.py', '--output', output, '--source', repoRoot, '--cases', 'custom-ui'];
   const result = spawnSync(python, args, { cwd: repoRoot, env: process.env, encoding: 'utf8', timeout: 90_000, windowsHide: true });
   if (result.error) throw result.error;
