@@ -3306,8 +3306,8 @@
     {
       "path": "scripts/lib/afyx-components.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a7bd35e16fc280cef360da0ad0277bc9e4ba35955ff319c7fa8c4d7a4bd13662",
-      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus). 2026-12-24: kontrak komponen dibaca sekali saat library dimuat, bukan satu awk per pencarian; hasil setara 620/620 pencarian."
+      "reviewedSha256": "0194e659ee1679fe91a9ace19cc5541f4cd7ba53a97e9d5dec47116b06195db6",
+      "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus)."
     },
     {
       "path": "scripts/lib/afyx-skill-lifecycle.sh",

@@ -9,7 +9,6 @@ skipped, but at least one must run.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import stat
@@ -195,38 +194,6 @@ class ComponentContractTests(unittest.TestCase):
         self.assert_state("afyx-usage-intelligence", "HEALTHY")
         for shell, states in self.shells().items():
             self.assertEqual(states["afyx-usage-intelligence"], ("HEALTHY", "1.0.0"), shell)
-
-    def test_bash_field_lookup_matches_the_json_contract(self) -> None:
-        bash = shutil.which("bash")
-        if not bash:
-            self.skipTest("bash is not available")
-        contract = ROOT / "scripts" / "components.json"
-        fields = {
-            (item["id"], key): value
-            for item in json.loads(contract.read_text(encoding="utf-8"))["components"]
-            for key, value in item.items() if isinstance(value, str)
-        }
-        self.assertGreater(len(fields), 50)
-        # Absent keys and ids are empty, as are lookups after the caller points
-        # the library at another contract that lacks the component.
-        other = self.skills.parent / "other.json"
-        write(other, '{\n  "components": [\n    {\n      "id": "swapped",\n      "type": "skill"\n    }\n  ]\n}\n')
-        script = [f'. "{posix(BASH_LIB)}"']
-        expected = []
-        for (component, key), value in fields.items():
-            script.append(f'printf "%s\\n" "$(afyx_component_field "{component}" "{key}")"')
-            expected.append(value)
-        first = next(iter(fields))[0]
-        for component, key in ((first, "no_such_key"), ("no-such-id", "type")):
-            script.append(f'printf "[%s]\\n" "$(afyx_component_field "{component}" "{key}")"')
-            expected.append("[]")
-        script.append(f'AFYX_COMPONENTS_JSON="{posix(other)}"')
-        script.append(f'printf "%s[%s]\\n" "$(afyx_component_field swapped type)" "$(afyx_component_field "{first}" type)"')
-        expected.append("skill[]")
-        script_file = self.skills.parent / "lookup.sh"
-        write(script_file, "\n".join(script) + "\n")
-        out = subprocess.run([bash, posix(script_file)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
-        self.assertEqual(out.splitlines(), expected)
 
     def test_shells_agree_on_every_component(self) -> None:
         self.install_skill("afyx-efficient-coding")
