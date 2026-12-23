@@ -23,8 +23,32 @@ afyx_component_ids() {
   sed -n 's/^[[:space:]]*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$AFYX_COMPONENTS_JSON"
 }
 
+# The contract as "id<TAB>key<TAB>value" lines, read once when this file is
+# sourced: one awk per lookup cost seconds per install under Git Bash.
+afyx_component_table() {
+  awk '
+    /^[[:space:]]*\{[[:space:]]*$/ { inobj = 1; id = ""; n = 0; next }
+    inobj && /^[[:space:]]*\}[,]?[[:space:]]*$/ { if (id != "") for (i = 1; i <= n; i++) print id "\t" line[i]; inobj = 0; next }
+    inobj && match($0, /^[[:space:]]*"[^"]*"[[:space:]]*:[[:space:]]*"[^"]*"/) {
+      s = substr($0, RSTART, RLENGTH); sub(/^[[:space:]]*"/, "", s); sub(/"$/, "", s)
+      key = s; sub(/".*/, "", key); sub(/^[^"]*"[[:space:]]*:[[:space:]]*"/, "", s)
+      if (key == "id") id = s
+      line[++n] = key "\t" s
+    }
+  ' "$AFYX_COMPONENTS_JSON"
+}
+AFYX_COMPONENT_TABLE=""
+[[ -r "$AFYX_COMPONENTS_JSON" ]] && AFYX_COMPONENT_TABLE=$'\n'"$(afyx_component_table)"$'\n'
+AFYX_COMPONENT_TABLE_SOURCE="$AFYX_COMPONENTS_JSON"
+
 # afyx_component_field <id> <key> -> value ("" when absent)
 afyx_component_field() {
+  local lead=$'\n'"$1"$'\t'"$2"$'\t' rest
+  if [[ -n "$AFYX_COMPONENT_TABLE" && "$AFYX_COMPONENT_TABLE_SOURCE" == "$AFYX_COMPONENTS_JSON" ]]; then
+    rest="${AFYX_COMPONENT_TABLE#*"$lead"}"
+    [[ "$rest" == "$AFYX_COMPONENT_TABLE" ]] || printf '%s\n' "${rest%%$'\n'*}"
+    return 0
+  fi
   awk -v id="$1" -v key="$2" '
     /^[[:space:]]*\{[[:space:]]*$/ { inobj = 1; hit = 0; val = ""; next }
     inobj && /^[[:space:]]*\}[,]?[[:space:]]*$/ { if (hit) { print val; exit } inobj = 0; next }

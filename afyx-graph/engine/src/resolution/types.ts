@@ -96,6 +96,8 @@ export interface ResolutionContext {
   getNodeById?(id: string): Node | null;
   getImportMappings(filePath: string, language: Language): ImportMapping[];
   resolveImport?(ref: UnresolvedRef): ResolvedRef | null;
+  /** True when an import specifier names a package or runtime module outside the project. */
+  isExternalModule?(source: string, fromFile: string, language: Language): boolean;
   getProjectAliases?(): import('./path-aliases').AliasMap | null;
   getFileAliases?(filePath: string): import('./path-aliases').AliasMap | null;
   getGoModule?(): import('./go-module').GoModule | null;

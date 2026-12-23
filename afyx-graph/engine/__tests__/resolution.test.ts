@@ -2372,6 +2372,7 @@ func main() {
         getFileLines: () => lines,
         getProjectRoot: () => '',
         getAllFiles: () => [],
+        getImportMappings: () => [],
       });
       const ref: UnresolvedRef = {
         fromNodeId: 'caller', referenceName: 'lg.log', referenceKind: 'calls',

@@ -44,4 +44,7 @@
 // receivers; existing indexes keep those false edges until rebuilt.
 // v38: `self.m()` in a Python class no longer resolves to a same-named method of a
 // class nested inside it; existing indexes keep those wrong-class edges until rebuilt.
-export const EXTRACTION_VERSION = 38;
+// v39: JS/TS method calls on runtime globals, external imports and built-in collections no
+// longer resolve to a project method that merely shares a name; existing indexes keep those
+// false edges until rebuilt.
+export const EXTRACTION_VERSION = 39;

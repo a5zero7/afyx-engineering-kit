@@ -8,7 +8,7 @@ import * as path from 'path';
 import { Language, Node } from '../types';
 import { UnresolvedRef, ResolvedRef, ResolutionContext, SUPERTYPE_TARGET_KINDS, isInheritanceRef, isImportableKind } from './types';
 import { blankStringContents, stripCommentsForRegex } from './strip-comments';
-import { JS_BUILT_INS, TS_PRIMITIVE_TYPES } from './js-builtins';
+import { JS_BUILT_INS, JS_BUILT_IN_METHODS, TS_PRIMITIVE_TYPES } from './js-builtins';
 import {
   computePathProximity,
   preferCallSiteFile,
@@ -1849,6 +1849,9 @@ export function clearNameMatcherMemos(context: ResolutionContext): void {
   RUST_TRAIT_IMPL_MEMO.delete(context);
   SEALED_MODULES.delete(context);
   LOCAL_BINDING_MEMO.delete(context);
+  JS_BINDINGS.delete(context);
+  JS_BINDING_LINES.delete(context);
+  JS_EXTERNAL_NAMES.delete(context);
   SELECTOR_NAMES.delete(context);
   GET_STATE_FILES.delete(context);
 }
@@ -2195,6 +2198,147 @@ function inferLocalReceiverType(
   return null;
 }
 
+/** What a simple JS/TS receiver name is bound to around the calling function. */
+interface JsBinding {
+  /** Declared type name; null when untyped or when a nearer binding may shadow it. */
+  type: string | null;
+  /** False only when nothing but an import can bind the name here. */
+  local: boolean;
+}
+const JS_BINDINGS = new WeakMap<ResolutionContext, Map<string, JsBinding>>();
+/** Lines of a file that may bind a name; shared by every function asking about it. */
+const JS_BINDING_LINES = new WeakMap<ResolutionContext, Map<string, number[]>>();
+/** Whether a file's name is a runtime global or an import from outside the project. */
+const JS_EXTERNAL_NAMES = new WeakMap<ResolutionContext, Map<string, boolean>>();
+
+/**
+ * Binding of a JS/TS receiver declared OUTSIDE the calling function: in an
+ * enclosing function or at module level. inferLocalReceiverType stops at the
+ * calling function, so `tableCache.get()` against a module-level
+ * `const tableCache = new WeakMap()` had no type at all and was guessed onto
+ * whichever project class shares the word "cache". Anything that may shadow the
+ * declaration yields no type: unknown stays unknown.
+ *
+ * One answer per (file, calling function, name), so repeated calls cost a lookup.
+ */
+function outerJsBinding(name: string, ref: UnresolvedRef, context: ResolutionContext): JsBinding {
+  let memo = JS_BINDINGS.get(context);
+  if (!memo) { memo = new Map(); JS_BINDINGS.set(context, memo); }
+  const key = `${ref.filePath}|${enclosingScopeStartLine(ref, context)}|${name}`;
+  let binding = memo.get(key);
+  if (!binding) {
+    binding = findOuterJsBinding(name, ref, context);
+    if (memo.size >= PATTERN_MEMO_CAP) memo.delete(memo.keys().next().value!);
+    memo.set(key, binding);
+  }
+  return binding;
+}
+
+function findOuterJsBinding(name: string, ref: UnresolvedRef, context: ResolutionContext): JsBinding {
+  const unknown: JsBinding = { type: null, local: true };
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) return unknown;
+  const lines = context.getFileLines
+    ? context.getFileLines(ref.filePath)
+    : (context.readFile(ref.filePath)?.split(/\r?\n/) ?? null);
+  if (!lines) return unknown;
+
+  const escaped = name.replace(/\$/g, '\\$&');
+  const [declares, rebinds] = memoPatterns(`js-binding|${name}`, () => [
+    new RegExp(`^\\s*(?:export\\s+)?(?:const|let|var)\\s+${escaped}(?![\\w$])(?!\\s+(?:of|in)\\b)`),
+    // Any other binding form: callback parameter, destructuring, loop or catch
+    // variable, or a declaration that does not start its line.
+    new RegExp(
+      `(?<![\\w$.])${escaped}\\s*=>|` +
+      `[(,{[]\\s*(?:\\.\\.\\.)?${escaped}\\s*(?:\\?\\s*)?[:,=)}\\]](?:[^()]*\\))?\\s*(?::[^=]*)?(?:=>|\\{)|` +
+      `\\b(?:const|let|var)\\s*[{[][^=]*(?<![\\w$.])${escaped}(?![\\w$])|` +
+      `\\b(?:const|let|var|function|class)\\s+${escaped}(?![\\w$])`,
+    ),
+  ]);
+  let perFile = JS_BINDING_LINES.get(context);
+  if (!perFile) { perFile = new Map(); JS_BINDING_LINES.set(context, perFile); }
+  const fileKey = `${ref.filePath}|${name}`;
+  let mentions = perFile.get(fileKey);
+  if (!mentions) {
+    mentions = [];
+    for (let i = 0; i < lines.length; i++) {
+      const text = lines[i]!;
+      if (text.includes(name) && text.length <= 10_000 && (declares!.test(text) || rebinds!.test(text))) mentions.push(i + 1);
+    }
+    if (perFile.size >= PATTERN_MEMO_CAP) perFile.delete(perFile.keys().next().value!);
+    perFile.set(fileKey, mentions);
+  }
+
+  const callables = context.getNodesInFile(ref.filePath)
+    .filter((n) => n.kind === 'function' || n.kind === 'method');
+  // Callables around the call, tightest first; the module itself comes last.
+  const scopes = callables
+    .filter((n) => n.startLine <= ref.line && n.endLine >= ref.line)
+    .sort((a, b) => b.startLine - a.startLine || a.endLine - b.endLine);
+  const holds = (n: Node, line: number): boolean => n.startLine <= line && n.endLine >= line;
+  const typeAt = (line: number): string | null => {
+    const text = lines.slice(line - 1, line + 4).join('\n');
+    if (text.length > 10_000) return null;
+    const own = text.slice(text.indexOf(name, text.search(/\b(?:const|let|var)\s/) + 4));
+    for (const re of localReceiverTypePatterns(ref.language, escaped)) {
+      const m = re.exec(own);
+      // Anchored at the declared name: a later line's `other: T` is not its type.
+      if (m && m.index === 0 && m[1]) return normalizeInferredTypeName(m[1]);
+    }
+    return null;
+  };
+
+  for (const scope of scopes) {
+    if (scope.signature?.includes(name) && hasParameterBinding(`${scope.signature} {`, escaped)) return unknown;
+    const own = mentions.filter((line) => holds(scope, line) &&
+      !callables.some((n) => n !== scope && n.startLine > scope.startLine && n.endLine <= scope.endLine &&
+        !holds(n, ref.line) && holds(n, line)));
+    if (own.length === 0) continue;
+    // Two bindings in one function sit in different blocks; which one the call
+    // sees is not known here, so neither may donate a type.
+    return own.length === 1 && declares!.test(lines[own[0]! - 1]!) ? { type: typeAt(own[0]!), local: true } : unknown;
+  }
+
+  // An inline callback can shadow a module binding only for code inside it: not
+  // for a function, or a class's method, that itself starts at the left margin.
+  let top = Infinity;
+  for (const n of context.getNodesInFile(ref.filePath)) {
+    if ((n.kind === 'function' || n.kind === 'method' || n.kind === 'class') && holds(n, ref.line)) top = Math.min(top, n.startLine);
+  }
+  const exposed = top === Infinity || /^\s/.test(lines[top - 1] ?? '');
+  const declared = mentions.filter((line) => !callables.some((n) => holds(n, line)) &&
+    (exposed || (/^\S/.test(lines[line - 1]!) && declares!.test(lines[line - 1]!))));
+  if (declared.length > 1 || (declared.length === 1 && !declares!.test(lines[declared[0]! - 1]!))) return unknown;
+  if (declared.length === 0) {
+    return { type: null, local: context.getNodesByName(name).some((n) =>
+      n.filePath === ref.filePath && (n.kind === 'function' || n.kind === 'class' || n.kind === 'enum' || n.kind === 'namespace')) };
+  }
+  // `const fs = require('fs')` is an import, not a local value.
+  if (/=\s*(?:await\s+)?(?:require|import)\s*\(/.test(lines[declared[0]! - 1]!)) return { type: null, local: false };
+  return { type: typeAt(declared[0]!), local: true };
+}
+
+/**
+ * True when a JS/TS receiver provably does not name a project value: a runtime
+ * global (`Date.now()`) or a binding imported from outside the project
+ * (`fs.existsSync()`). A same-named project method is then a coincidence.
+ */
+function isExternalJsReceiver(receiver: string, ref: UnresolvedRef, context: ResolutionContext): boolean {
+  const root = receiver.split('.')[0]!;
+  let memo = JS_EXTERNAL_NAMES.get(context);
+  if (!memo) { memo = new Map(); JS_EXTERNAL_NAMES.set(context, memo); }
+  const key = `${ref.filePath}|${root}`;
+  let external = memo.get(key);
+  if (external === undefined) {
+    const imported = context.getImportMappings(ref.filePath, ref.language).find((m) => m.localName === root);
+    external = imported
+      ? !!context.isExternalModule?.(imported.source, ref.filePath, ref.language)
+      : JS_BUILT_INS.has(root);
+    if (memo.size >= PATTERN_MEMO_CAP) memo.delete(memo.keys().next().value!);
+    memo.set(key, external);
+  }
+  return external && !outerJsBinding(root, ref, context).local;
+}
+
 /** Infer only a visible awaited binding and its actual local/imported callee.
  * The signature already carries the return annotation in both extractors, so
  * multiline declarations and neighboring declarations cannot donate a type.
@@ -2514,6 +2658,10 @@ export function matchMethodCall(
   // receiver type we can try to infer from its local declaration.
   const inferableReceiver = dotMatch || luaColonMatch || rDollarMatch;
 
+  // Only a method name the project declares can be resolved or mis-guessed below.
+  const jsMethodKnown = ESM_FAMILY.has(ref.language) && !!dotMatch &&
+    context.getNodesByName(methodName!).some((n) => n.kind === 'method');
+
   // Infer the receiver's type from its local declaration/initializer in the
   // enclosing scope, then resolve the method on that type (#1108). C++ keeps its
   // dedicated inferrer (header scan + `auto`); every other language uses the
@@ -2529,6 +2677,9 @@ export function matchMethodCall(
     if (awaited) {
       if (!awaited.name || TS_PRIMITIVE_TYPES.has(awaited.name)) return null;
       inferredType = awaited.name;
+    }
+    if (!inferredType && !awaited && jsMethodKnown) {
+      inferredType = nmTimedT('mc-outer', ref, () => outerJsBinding(objectOrClass!, ref, context).type);
     }
     if (inferredType) {
       // Java/Kotlin: when two classes share the simple name, the file's import
@@ -2723,6 +2874,13 @@ export function matchMethodCall(
   });
   if (strat1) return strat1;
 
+  // Everything below guesses from names. A JS/TS receiver known to come from the
+  // runtime or another package has no project method to guess.
+  if (jsMethodKnown &&
+      nmTimedT('mc-external', ref, () => isExternalJsReceiver(objectOrClass!, ref, context))) {
+    return null;
+  }
+
   // Strategy 2: Instance variable receiver - try capitalized form to find class
   // e.g., "permissionEngine" → look for classes containing "PermissionEngine"
   const capitalizedReceiver = objectOrClass!.charAt(0).toUpperCase() + objectOrClass!.slice(1);
@@ -2787,7 +2945,10 @@ export function matchMethodCall(
     // Python when the receiver has zero word overlap with the target class, which
     // would link an ambiguous receiver by method-name coincidence alone.
     if (targetMethods.length === 1 && targetMethods[0]!.language === ref.language) {
-      if (ref.language === 'python') {
+      // The same holds in JS/TS for a method the language itself defines on
+      // strings, arrays and collections: `rows.map()` says nothing about the one
+      // project class that happens to declare `map`.
+      if (ref.language === 'python' || (ESM_FAMILY.has(ref.language) && objectOrClass !== 'this' && JS_BUILT_IN_METHODS.has(methodName!))) {
         const receiverWords = splitCamelCase(objectOrClass!);
         const classWords = splitCamelCase(targetMethods[0]!.qualifiedName);
         const overlap = receiverWords.some((w) =>
