@@ -453,7 +453,10 @@ export class MCPServer {
     this.claimDirectWriterLock();
 
     this.engine = new MCPEngine();
-    this.session = new MCPSession(new StdioTransport(), this.engine, {
+    // stop() must own the exit: the transport's own process.exit(0) would skip
+    // the engine and leave writer.pid and afyx-graph.lock behind.
+    const transport = new StdioTransport({ exitOnClose: false, onClose: () => this.stop() });
+    this.session = new MCPSession(transport, this.engine, {
       explicitProjectPath: this.projectPath,
     });
     if (this.projectPath) {
@@ -462,8 +465,8 @@ export class MCPServer {
     this.session.start();
 
     // Parent-process death detection, unchanged from before this rewrite.
-    // Stdin closing already routes through StdioTransport's own
-    // `process.exit(0)`, but SIGKILL of the parent doesn't reliably close
+    // Stdin closing already routes through StdioTransport's `onClose`
+    // to `stop()`, but SIGKILL of the parent doesn't reliably close
     // stdin on Linux (#277). A stdin 'error' (a socket-backed stdin can fail
     // with ECONNRESET/hangup instead of a clean close) is treated the same
     // way, destroying the stream so a hung fd can't busy-spin the event loop

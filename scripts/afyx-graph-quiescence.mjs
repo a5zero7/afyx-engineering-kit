@@ -12,9 +12,15 @@ function commands() {
     const script = String.raw`
       $ErrorActionPreference='Stop'
       [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+      # A process that is just starting or exiting has no command line yet or any more. Look at that
+      # process again: gone means it cannot write; still unreadable is reported as an empty row.
       $rows=@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object {
-        if (!$_.CommandLine) { throw 'CommandLine unavailable' }
-        $_.CommandLine
+        $process=$_
+        for ($i=0; $process -and !$process.CommandLine -and $i -lt 10; $i++) {
+          Start-Sleep -Milliseconds 200
+          $process=Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ProcessId) AND Name='node.exe'"
+        }
+        if ($process) { [string]$process.CommandLine }
       })
       ConvertTo-Json -Compress -InputObject $rows`;
     return JSON.parse(execFileSync(join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
@@ -27,7 +33,7 @@ function commands() {
 export function assertQuiescent(root, rows = commands()) {
   const canonical = p => process.platform === 'linux' ? normalize(p) : normalize(p).toLowerCase();
   const target = canonical(resolve(root));
-  if (!rows.length || !rows.some(row => row.includes('afyx-graph-quiescence.mjs'))) throw Error('inventory');
+  if (!rows.every(Boolean) || !rows.some(row => row.includes('afyx-graph-quiescence.mjs'))) throw Error('inventory');
   for (const row of rows) {
     const command = row.replaceAll('"','');
     if (!/afyx-graph\.js(?:\s|$)/i.test(command)) continue;

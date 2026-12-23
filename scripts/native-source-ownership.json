@@ -265,8 +265,8 @@
     {
       "path": "afyx-forge/src/workflow-refiner.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "cb45e76208e6ca86fb3812f07ba164f22ccef261e09866bff2eb822038bc24ab",
-      "evidence": "MB15 AFYX-324: reviewed lexical section boundaries, preserved safety instructions, explicit missing-criteria clarification and non-vacuous heuristic hints; trusted receipt authority unchanged."
+      "reviewedSha256": "2dea73311f443004966c328b5aba19e11160373098aa80a03df76937e7329b8b",
+      "evidence": "MB15 AFYX-324: reviewed lexical section boundaries, preserved safety instructions, explicit missing-criteria clarification and non-vacuous heuristic hints; trusted receipt authority unchanged. PE-01 2026-12-23: gelar \"systems architect\" dan \"software architect\" dikenali sebagai baris peran lengkap; baris peran yang memuat batasan tetap dipertahankan."
     },
     {
       "path": "afyx-forge/src/workflow.js",
@@ -1509,8 +1509,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "6ee113d032e3d042e862768b826077e95e42c4dd25c5fce1cc5ffb951e33ece4",
-      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga"
+      "reviewedSha256": "ec241c57c274e06c371c09c13f15c265ffebb17c2d28bc49f0609e00e463393b",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga PE-01 2026-12-23: penutupan stdin mode direct melewati stop() sehingga writer.pid, afyx-graph.lock, dan database dilepas."
     },
     {
       "path": "afyx-graph/engine/src/mcp/inventory-tool.ts",
@@ -2951,8 +2951,8 @@
     {
       "path": "scripts/afyx-graph-quiescence.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "23ba0c6efbbb5e0e941c5cfd5d394026b05dbc01689f4f74a67d97476d0efe29",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "161ea122d62e1cca80a9dc0b822831201c198e5d8d68270a2c0d746ef981cd3b",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: proses Windows yang baris perintahnya kosong diperiksa ulang per PID sampai terbaca atau berakhir; yang tetap tidak terbaca tetap ditolak."
     },
     {
       "path": "scripts/afyx-graph-targets.mjs",

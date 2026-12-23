@@ -12,7 +12,7 @@ export const WORKFLOW_REFINER_CONTRACT = 'afyx-forge-refiner-v1';
 const BOILERPLATE_PATTERNS = [
   // Strip only a complete role-title line. Free-form role instructions may
   // contain safety/scope constraints and must remain in the refined directive.
-  /^[ \t]*(?:Please\s+)?(?:act\s+as|you\s+are)\s+(?:an?\s+)?(?:(?:senior|principal|expert|lead|staff)\s+)*(?:software engineer|security engineer|engineer|architect|developer|reviewer)(?:\s+and\s+(?:(?:senior|principal|expert|lead|staff)\s+)*(?:software engineer|security engineer|engineer|architect|developer|reviewer))*[.!]?[ \t]*\r?$/gim,
+  /^[ \t]*(?:Please\s+)?(?:act\s+as|you\s+are)\s+(?:an?\s+)?(?:(?:senior|principal|expert|lead|staff)\s+)*(?:software engineer|security engineer|engineer|(?:systems?\s+|software\s+)?architect|developer|reviewer)(?:\s+and\s+(?:(?:senior|principal|expert|lead|staff)\s+)*(?:software engineer|security engineer|engineer|(?:systems?\s+|software\s+)?architect|developer|reviewer))*[.!]?[ \t]*\r?$/gim,
   /^[ \t]*(?:Please\s+)?make\s+sure\s+you\s+(?:think\s+step\s+by\s+step|are\s+very\s+careful)[.!]?[ \t]*\r?$/gim,
   /^[ \t]*(?:Remember\s+to\s+)?always\s+follow\s+best\s+practices[.!]?[ \t]*\r?$/gim,
   /^[ \t]*(?:In\s+this\s+task,\s+)?we\s+need\s+to\s+carefully[.!]?[ \t]*\r?$/gim,

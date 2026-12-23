@@ -40,6 +40,12 @@ test('Proses lama masih bisa menulis setelah pemindahan, aktivasi harus menunggu
   }
 });
 
+test('Proses yang baris perintahnya tidak terbaca selalu ditolak', () => {
+  const root = resolve('fixture'), self = 'node scripts/afyx-graph-quiescence.mjs fixture';
+  assert.doesNotThrow(() => assertQuiescent(root, [self, 'node other.js']));
+  assert.throws(() => assertQuiescent(root, [self, '']), /inventory/);
+});
+
 test('Penolakan menyebut sebabnya dan tidak pernah dianggap aman', () => {
   assert.match(refusalReason(Error('writer')), /still running/);
   assert.match(refusalReason(Object.assign(Error('spawnSync'), { code:'ETIMEDOUT' })), /in time/);

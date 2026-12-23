@@ -17,6 +17,9 @@ test('role lines carrying safety or disabled-component scope survive refinement 
     assert.ok(texts(result).includes(instruction), instruction);
   }
   assert.equal(stripInstructionBoilerplate('Please act as a senior software engineer and lead architect.\nInspect evidence.'), 'Inspect evidence.');
+  assert.equal(stripInstructionBoilerplate('Please act as a principal systems architect and lead security engineer.\nInspect evidence.'), 'Inspect evidence.');
+  const scoped = 'Act as a systems architect and never change production.';
+  assert.equal(stripInstructionBoilerplate(scoped), scoped);
 });
 
 test('unbulleted English and Indonesian requirements and restrictions retain exact wording', () => {
