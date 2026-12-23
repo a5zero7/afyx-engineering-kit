@@ -156,6 +156,60 @@ describe('MCP initialize handshake (issue #172)', () => {
     expect(json.result.serverInfo.name).toBe('afyx_graph');
   }, 20000);
 
+  it('answers tools/list BEFORE watcher setup and catch-up, and the first call still awaits catch-up', async () => {
+    // Hosts that register a server's tools once at session start (Codex exec)
+    // dropped Afyx Graph entirely while tools/list waited ~2.7 s on a 1.6k-file
+    // index: the watcher setup and the catch-up sync blocked the event loop
+    // inline with the open that tools/list awaits. They now start on the next
+    // loop turn. The catch-up gate must still hold: a file added after indexing
+    // has to be visible to the first tool call.
+    fs.writeFileSync(path.join(tempDir, 'early.ts'), 'export function earlyMarker(): number { return 1; }\n');
+    const cg = await AfyxGraph.init(tempDir);
+    await cg.indexAll();
+    cg.close();
+    fs.writeFileSync(
+      path.join(tempDir, 'late.ts'),
+      'export function lateArrivalMarker(): number { return 2; }\n',
+    );
+
+    child = spawnServer(tempDir);
+    const events = tagStreams(child);
+    // No rootUri and no roots capability: the default project opens on the
+    // tools/list path (process cwd), the shape Codex uses.
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0', id: 0, method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0.0.0' } },
+    }) + '\n');
+    const replyFor = async (id: number, timeoutMs: number) => {
+      const ev = await waitFor(events, (e) => {
+        if (e.stream !== 'stdout') return false;
+        try { return JSON.parse(e.text).id === id; } catch { return false; }
+      }, timeoutMs);
+      return { seq: ev.seq, json: JSON.parse(ev.text) };
+    };
+    await replyFor(0, 10000);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n');
+
+    const list = await replyFor(1, 10000);
+    const watcherLog = await waitFor(
+      events,
+      (e) => e.stream === 'stderr' && e.text.includes('File watcher active'),
+      10000,
+    );
+    expect(list.seq).toBeLessThan(watcherLog.seq);
+    const names = (list.json.result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(names).toContain('afyx_graph_explore');
+
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0', id: 2, method: 'tools/call',
+      params: { name: 'afyx_graph_explore', arguments: { query: 'lateArrivalMarker' } },
+    }) + '\n');
+    const call = await replyFor(2, 20000);
+    expect(call.json.error).toBeUndefined();
+    const text = (call.json.result.content as Array<{ text: string }>).map((c) => c.text).join('\n');
+    expect(text).toContain('lateArrivalMarker');
+  }, 40000);
+
   it('answers resources/list and prompts/list with empty lists, not -32601 (issue #621)', async () => {
     child = spawnServer(tempDir);
     const events = tagStreams(child);

@@ -10,17 +10,18 @@
  * `getPendingFiles()` is populated by the watcher, not by catch-up.
  *
  * The fix: `catchUpSync()` pushes its promise into the `ToolHandler` via
- * `setCatchUpGate(p)`; the first `execute()` call awaits the gate and then
- * clears it. These tests exercise the gate directly (deterministic) and
+ * `setCatchUpGate(p)`; every `execute()` call that arrives before it settles
+ * awaits the gate, which is then cleared. These tests exercise the gate directly (deterministic) and
  * the engine-driven path (proves the engine actually pokes the gate).
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import AfyxGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
+import { MCPEngine } from '../src/mcp/engine';
 
 describe('MCP catch-up gate', () => {
   let testDir: string;
@@ -161,6 +162,32 @@ describe('MCP catch-up gate', () => {
     }
   });
 
+  it('concurrent first calls all await the gate', async () => {
+    let gateResolved = false;
+    handler.setCatchUpGate(new Promise<void>((resolve) => {
+      setTimeout(() => { gateResolved = true; resolve(); }, 80);
+    }));
+    const settledAtServe = await Promise.all([1, 2, 3].map(async () => {
+      const res = await handler.execute('afyx_graph_search', { query: 'survivor' });
+      expect(res.isError).toBeFalsy();
+      return gateResolved;
+    }));
+    expect(settledAtServe).toEqual([true, true, true]);
+  });
+
+  it('a timed-out gate is dropped, so later calls do not pay the wait again', async () => {
+    vi.stubEnv('AFYX_GRAPH_CATCHUP_GATE_TIMEOUT_MS', '300');
+    try {
+      handler.setCatchUpGate(new Promise<void>(() => { /* never settles */ }));
+      await handler.execute('afyx_graph_search', { query: 'survivor' });
+      const started = Date.now();
+      await handler.execute('afyx_graph_search', { query: 'survivor' });
+      expect(Date.now() - started).toBeLessThan(250);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('gate that rejects does not break the tool call', async () => {
     // A catch-up sync failure (lock contention, transient FS error) must
     // not poison tool dispatch — the engine logs it, the handler proceeds.
@@ -169,5 +196,76 @@ describe('MCP catch-up gate', () => {
     const res = await handler.execute('afyx_graph_search', { query: 'survivor' });
     expect(res.isError).toBeFalsy();
     expect(res.content[0].text).toMatch(/survivor/);
+  });
+});
+
+/** Drives the engine's deferred start with a stub graph, so each failure order is exact. */
+describe('MCP deferred live sync lifecycle', () => {
+  const nextTurn = () => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
+
+  function deferredEngine(graph: { watch: () => boolean; sync: () => Promise<unknown> }) {
+    const engine = new MCPEngine();
+    const internals = engine as unknown as { cg: unknown; deferLiveSync(): void };
+    internals.cg = { close: vi.fn(), ...graph };
+    const gates: Array<Promise<void> | null> = [];
+    vi.spyOn(engine.getToolHandler(), 'setCatchUpGate').mockImplementation((gate) => { gates.push(gate); });
+    return { engine, internals, gates };
+  }
+
+  const synced = { filesAdded: 0, filesModified: 0, filesRemoved: 0 };
+  let stderr: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('arms one gate before any watcher or sync work, and settles it only after the sync', async () => {
+    const order: string[] = [];
+    let finishSync = () => {};
+    const { engine, internals, gates } = deferredEngine({
+      watch: () => { order.push('watch'); return true; },
+      sync: () => { order.push('sync'); return new Promise((resolve) => { finishSync = () => resolve(synced); }); },
+    });
+    internals.deferLiveSync();
+    expect(gates).toHaveLength(1);
+    expect(order).toEqual([]);
+    let settled = false;
+    void gates[0]!.then(() => { settled = true; });
+    await nextTurn();
+    expect(order).toEqual(['watch', 'sync']);
+    expect(settled).toBe(false);
+    finishSync();
+    await gates[0];
+    expect(gates).toHaveLength(1);
+    engine.stop();
+  });
+
+  it('a throwing watcher is reported and catch-up still runs and settles the gate', async () => {
+    const sync = vi.fn(async () => synced);
+    const { engine, internals, gates } = deferredEngine({ watch: () => { throw new Error('watch boom'); }, sync });
+    internals.deferLiveSync();
+    await gates[0];
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(stderr.mock.calls.map((call) => String(call[0])).join('')).toContain('File watcher failed to start: watch boom');
+    engine.stop();
+  });
+
+  it('a failing catch-up is reported and settles the gate without rejecting', async () => {
+    const { engine, internals, gates } = deferredEngine({
+      watch: () => true, sync: async () => { throw new Error('sync boom'); },
+    });
+    internals.deferLiveSync();
+    await expect(gates[0]).resolves.toBeUndefined();
+    expect(stderr.mock.calls.map((call) => String(call[0])).join('')).toContain('Catch-up sync failed: sync boom');
+    engine.stop();
+  });
+
+  it('stop() before the deferred turn starts neither watcher nor sync, and releases the gate', async () => {
+    const watch = vi.fn(() => true);
+    const sync = vi.fn(async () => synced);
+    const { engine, internals, gates } = deferredEngine({ watch, sync });
+    internals.deferLiveSync();
+    engine.stop();
+    await gates[0];
+    expect(watch).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
   });
 });

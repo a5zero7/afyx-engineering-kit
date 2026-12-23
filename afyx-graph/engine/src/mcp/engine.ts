@@ -205,7 +205,7 @@ export class MCPEngine {
       this.projectPath = resolvedRoot;
       this.toolHandler.setDefaultAfyxGraph(this.cg);
       this.startWatching();
-      this.catchUpSync();
+      this.toolHandler.setCatchUpGate(this.catchUpSync());
       this.maybeStartPool(resolvedRoot);
     } catch {
       // Still failing — caller will try again on the next tool call.
@@ -269,10 +269,12 @@ export class MCPEngine {
 
     this.projectPath = resolvedRoot;
     try {
-      this.cg = await loadAfyxGraph().open(resolvedRoot);
+      const cg = await loadAfyxGraph().open(resolvedRoot);
+      // stop() ran while the open was in flight: nothing else will close it.
+      if (this.closed) { cg.close(); return; }
+      this.cg = cg;
       this.toolHandler.setDefaultAfyxGraph(this.cg);
-      this.startWatching();
-      this.catchUpSync();
+      this.deferLiveSync();
       this.maybeStartPool(resolvedRoot);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -371,17 +373,17 @@ export class MCPEngine {
   /**
    * Reconcile the index with the current filesystem once, right after open —
    * catches edits, adds, deletes, and `git pull`/`checkout` changes made while
-   * no watcher was running. Runs in the background, but the returned promise
-   * is pushed into the ToolHandler as a one-shot gate so the *first* tool
-   * call awaits completion before serving (without this, a tool call that
+   * no watcher was running. Runs in the background, but callers push the
+   * returned promise into the ToolHandler as a gate so tool calls arriving
+   * before it settles await completion before serving (without this, a tool call that
    * races past sync returns rows for files that no longer exist on disk —
    * and the per-file staleness banner can't help because `getPendingFiles()`
    * is populated by the watcher, not by catch-up).
    */
-  private catchUpSync(): void {
+  private catchUpSync(): Promise<void> {
     const cg = this.cg;
-    if (!cg) return;
-    const p = cg
+    if (!cg) return Promise.resolve();
+    return cg
       .sync()
       .then((result) => {
         const changed = result.filesAdded + result.filesModified + result.filesRemoved;
@@ -393,7 +395,32 @@ export class MCPEngine {
         const msg = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[Afyx Graph MCP] Catch-up sync failed: ${msg}\n`);
       });
-    this.toolHandler.setCatchUpGate(p);
+  }
+
+  /**
+   * Start the watcher and the catch-up sync on the NEXT loop turn, after the
+   * background open settles. Both block the event loop (measured: ~0.6 s
+   * watcher setup, ~2 s catch-up on a 1.6k-file index); run inline they delayed
+   * the `tools/list` answer that awaits this open by seconds, past the window in
+   * which some hosts register a server's tools. The catch-up gate is set NOW, so
+   * early tool calls still await the reconcile. Nothing up the stack catches a
+   * throw from this callback, so a watcher failure is logged here and catch-up
+   * still runs; otherwise it would end the process or leave the gate pending.
+   */
+  private deferLiveSync(): void {
+    const gate = new Promise<void>((resolve) => {
+      setImmediate(() => {
+        if (this.closed || !this.cg) { resolve(); return; }
+        try {
+          this.startWatching();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          process.stderr.write(`[Afyx Graph MCP] File watcher failed to start: ${msg}\n`);
+        }
+        resolve(this.catchUpSync());
+      });
+    });
+    this.toolHandler.setCatchUpGate(gate);
   }
 }
 

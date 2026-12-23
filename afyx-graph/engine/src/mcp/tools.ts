@@ -414,7 +414,9 @@ export class ToolHandler {
   private async flushCatchUpGate(): Promise<void> {
     const pending = this.catchUpGate;
     if (!pending) return;
-    this.catchUpGate = null;
+    // Stay armed until it settles or times out: calls that arrive together all
+    // wait, instead of only the first one while the rest read a stale index.
+    const release = () => { if (this.catchUpGate === pending) this.catchUpGate = null; };
 
     const timeoutMs = readCatchUpTimeoutMs();
     if (timeoutMs <= 0) {
@@ -423,6 +425,7 @@ export class ToolHandler {
       } catch {
         // Reconcile errors are logged by the engine; continue with best-effort reads.
       }
+      release();
       return;
     }
 
@@ -446,6 +449,7 @@ export class ToolHandler {
       }
     } finally {
       if (timer) clearTimeout(timer);
+      release();
     }
   }
 

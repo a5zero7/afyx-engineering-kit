@@ -1455,8 +1455,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/engine.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6352562feead7acdbec6361563e097d96ecfdc93fe873b9a14b1af19f50aff7a",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "708e042225f5479c21b1779c9baffe55e5f6e4dc24a362e894dfc7d6010bd29f",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: watcher dan catch-up sync dimulai pada giliran event loop berikutnya agar tools/list tidak tertahan; kegagalan watcher ditangani dan graph ditutup bila stop() mendahului open."
     },
     {
       "path": "afyx-graph/engine/src/mcp/exact-file-retrieval.ts",
@@ -1659,8 +1659,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9fce9928eba9c543c2b3948176b7feb49796ebdfec4a9acb2063e62577f53a5b",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
+      "reviewedSha256": "f40bc76e044a2f70f94a23c0612925979b7d55729bbeaaf6ce2ad5a1316ff445",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu."
     },
     {
       "path": "afyx-graph/engine/src/mcp/transport.ts",
