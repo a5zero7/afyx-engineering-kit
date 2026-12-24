@@ -1569,7 +1569,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "86bee2a6b79dba9d12e44669b105db43a38063d960138410b2bd43f345053f58",
+      "reviewedSha256": "53a5ac6b88a86f825e4742e62f562337ad61e34875e859fac46af3cd9c311c31",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1629,7 +1629,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tool-catalog.ts",
       "classification": "PRODUCT_SCHEMA_DATA",
-      "reviewedSha256": "cc6ff6d4ecfab126cdb7b6a2bc53ec1fe09d5bd5299dfa9c80cb3eb7c6b82f06",
+      "reviewedSha256": "c48dd8b1129f4edb229a57d0da9499b4a869470ed34f3df5aaa4335dba1cb9ff",
       "evidence": "MB11.4 final review: technical MCP schema fields are compatibility data and remain exactly equal to 7035224 after excluding descriptive text (SHA-256 54bac2ebbf9555b85a2c2dc3ff3fdf436a9f8de2e07e94a126330a934a5a808a). All 41 tool/parameter descriptions were authored from AFYX functional requirements, including replacement of inherited long guidance prose. Full catalog contract is independently frozen by mcp-semantic-contract.test.ts; no dispatch implementation is embedded here."
     },
     {
@@ -1641,7 +1641,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tool-output.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e47c6abda2c9b443907b653339fc09120a2a3624d60e273d22c34ca662ebe2ed",
+      "reviewedSha256": "21644a0cd1b6bb5f1e5d52e6d69ad34a376f1a58fe5b0f2c7ca27b5cc6083935",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {

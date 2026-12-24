@@ -104,6 +104,8 @@ viewer.
 - Serve the `afyx_graph` MCP with tools named `afyx_graph_*`. Listed by default: `inventory`,
   `callers` (with `depth`, callers of callers by level), and `explore`. `AFYX_GRAPH_MCP_TOOLS`
   replaces that list.
+- `callers` lists up to 100 callers unless `limit` says less. The title gives the total, and a
+  note says how many are shown when that is not all.
 - Use project-local `.afyx-graph-g2/` state or a bound external state directory.
 - The MCP server opens the index, and starts its watcher or the shared daemon, on the first tool
   call. That call waits for a sync (about 3 seconds on a 1,600-file index); until then nothing

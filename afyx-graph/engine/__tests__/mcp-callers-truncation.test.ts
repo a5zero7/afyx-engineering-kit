@@ -62,12 +62,19 @@ afterAll(() => {
 });
 
 describe('afyx_graph_callers truncation', () => {
-  it('says how many callers the default limit hid', async () => {
+  it('lists every caller by default', async () => {
     const out = await text('afyx_graph_callers', { symbol: 'warm' });
+    expect(out).toBe(await text('afyx_graph_callers', { symbol: 'warm', limit: 100 }));
+    expect(out.match(/^- caller\d+ /gm)?.length).toBe(CALLERS);
+  });
+
+  it('says how many callers an explicit limit hid, and counts them all in the title', async () => {
+    const out = await text('afyx_graph_callers', { symbol: 'warm', limit: 20 });
     // The importing file counts as a caller too, so the total is at least CALLERS.
     const m = out.match(/Showing 20 of (\d+) callers; pass `limit`/);
     expect(m).not.toBeNull();
     expect(Number(m![1])).toBeGreaterThanOrEqual(CALLERS);
+    expect(out.split('\n')[0]).toBe(`**Callers of warm (${m![1]} found)**`);
     expect(out.match(/^- caller\d+ /gm)?.length).toBe(20);
   });
 
@@ -78,10 +85,10 @@ describe('afyx_graph_callers truncation', () => {
   });
 
   it('marks the cut inside each per-definition section too', async () => {
-    const out = await text('afyx_graph_callers', { symbol: 'hot' });
+    const out = await text('afyx_graph_callers', { symbol: 'hot', limit: 20 });
     expect(out).toContain('2 distinct definitions');
     expect(out.match(/- … \+\d+ more \(pass `limit` to widen\)/g)).toHaveLength(2);
-    expect(await text('afyx_graph_callers', { symbol: 'hot', limit: 100 })).not.toContain('more (pass');
+    expect(await text('afyx_graph_callers', { symbol: 'hot' })).not.toContain('more (');
   });
 });
 

@@ -124,8 +124,8 @@ export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
     {
       symbol: { type: 'string', description: 'Target definition name.' },
       file: { type: 'string', description: 'Repo path/suffix to disambiguate.' },
-      limit: { type: 'number', description: 'Max callers (default 20).', default: 20 },
-      depth: { type: 'number', description: 'Call levels to follow (default 1, max 5). Above 1, limit defaults to its maximum, 100.' },
+      limit: { type: 'number', description: 'Max callers (default 100, the maximum).', default: 100 },
+      depth: { type: 'number', description: 'Call levels to follow (default 1, max 5).' },
       peerProjectPaths: {
         type: 'array',
         items: { type: 'string' },

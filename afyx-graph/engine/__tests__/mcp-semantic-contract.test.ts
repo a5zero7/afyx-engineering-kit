@@ -109,10 +109,13 @@ describe('MCP public semantic contract', () => {
         // Additive: the frozen hashes below cover everything that predates it.
         expect(props.depth).toEqual({
           type: 'number',
-          description: 'Call levels to follow (default 1, max 5). Above 1, limit defaults to its maximum, 100.',
+          description: 'Call levels to follow (default 1, max 5).',
         });
         expect(tool.inputSchema.required).not.toContain('depth');
         delete props.depth;
+        // Callers default to the maximum since a shortened list reads as complete.
+        expect(props.limit).toEqual({ type: 'number', description: 'Max callers (default 100, the maximum).', default: 100 });
+        props.limit = { type: 'number', description: 'Max callers (default 20).', default: 20 };
         expect(tool.description).toBe('List what calls a symbol: file, line and qualified name. With depth, also the callers of those callers, grouped by level, each with the call that links it.');
         tool.description = 'List bounded incoming call relationships for a symbol.';
       }

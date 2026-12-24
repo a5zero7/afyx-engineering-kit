@@ -78,6 +78,7 @@ async function capture(
       symbol: request.symbol,
       file: request.file,
       limit: request.limit,
+      depth: request.depth,
     }, direction);
   } else {
     const handler = new ToolHandler(source as never) as unknown as Record<string, unknown>;
@@ -100,6 +101,68 @@ async function capture(
 
 const related = Array.from({ length: 105 }, (_, index) => node(`related-${index}`, `related${index}`));
 const relations = related.map((item, index) => ({ node: item, edge: edge(`edge-${index}`) }));
+
+const LIMIT = 15_000;
+const MARKER = '\n\n... (output truncated)';
+const lines = (text: string) => text.split('\n').filter((line) => /^- (long|related)/.test(line)).length;
+const long = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({
+  node: node(`${prefix}-${index}`, `long-${prefix}-${index}`, `src/${'y'.repeat(180)}/${index}.ts`),
+  edge: edge(`${prefix}-${index}`),
+}));
+function callersText(nodes: Node[], callers: Record<string, Relation[]>, request: Record<string, unknown> = {}): string {
+  return executeRelationshipTool({
+    resolveSymbols: () => ({ nodes, note: '\n\n> resolver note' }),
+    groupDefinitions,
+    getCallers: (id) => callers[id] ?? [],
+    getCallees: () => [],
+  }, { symbol: 'focus', ...request }, 'callers').content[0]!.text;
+}
+
+describe('callers completeness', () => {
+  const focus = node('focus');
+
+  it('shows up to 100 and says when even that is not all', () => {
+    const all = callersText([focus], { focus: relations.slice(0, 100) });
+    expect(all).toContain('(100 found)');
+    expect(all).not.toContain('Showing');
+    const cut = callersText([focus], { focus: relations });
+    expect(cut).toContain('(105 found)');
+    expect(cut).toContain('> Showing 100 of 105 callers; 100 is the most one call returns.');
+    expect(lines(cut)).toBe(100);
+  });
+
+  it.each([[{}, 100], [{ limit: 90 }, 90]])('keeps the counts true when the output budget cuts the list (%j)', (request, limit) => {
+    const text = callersText([focus], { focus: long('a', 100) }, request);
+    const shown = lines(text);
+    expect(shown).toBeLessThan(limit);
+    expect(text).toContain('(100 found)');
+    expect(text).toContain(`> Showing ${shown} of 100 callers; the rest does not fit in one answer.`);
+    expect(text).toContain('> resolver note');
+    expect(text.endsWith(MARKER)).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(LIMIT + MARKER.length);
+    // As full as the budget allows: one more line would not have fitted.
+    expect(text.length + 230).toBeGreaterThan(LIMIT);
+  });
+
+  it('keeps every definition in view when they share the output budget', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const nodes = ids.map((id) => node(id, 'focus', `src/${id}.ts`));
+    const text = callersText(nodes, Object.fromEntries(ids.map((id, i) => [id, long(id, i === 3 ? 2 : 60)])));
+    for (const id of ids) expect(text).toContain(`src/${id}.ts`);
+    const shown = (id: string) => text.split('\n').filter((line) => line.startsWith(`- long-${id}-`)).length;
+    expect(shown('d')).toBe(2);
+    expect(text.split(`- … +${60 - shown('a')} more (the rest does not fit in one answer)`)).toHaveLength(4);
+    expect(text.length).toBeLessThanOrEqual(LIMIT + MARKER.length);
+  });
+
+  it('counts leveled callers truthfully under the output budget', () => {
+    const text = callersText([focus], { focus: long('a', 80), 'a-0': long('b', 40) }, { depth: 2 });
+    const shown = lines(text.replaceAll(/^- (focus|long)/gm, '- long'));
+    expect(text).toContain('120 within 2 levels');
+    expect(text).toContain(`> Showing ${shown} of 120 callers, nearest levels first; lower`);
+    expect(text.length).toBeLessThanOrEqual(LIMIT + MARKER.length);
+  });
+});
 
 describe('MCP Relationship adapter', () => {
   for (const direction of ['callers', 'callees'] as const) {

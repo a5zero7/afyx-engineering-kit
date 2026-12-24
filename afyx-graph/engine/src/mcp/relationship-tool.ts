@@ -1,7 +1,7 @@
 import type { Edge, Node } from '../types';
 import { isSourceGroundedRelationship } from '../graph/relationship-presentation';
 import { clamp } from '../utils';
-import { boundToolOutput } from './tool-output';
+import { boundToolOutput, MAX_OUTPUT_LENGTH, TRUNCATION_MARKER } from './tool-output';
 import { textToolResult, type ToolResult } from './tool-results';
 
 export type RelationshipDirection = 'callers' | 'callees';
@@ -15,6 +15,9 @@ export interface RelationshipToolRequest {
 }
 
 export const MAX_CALLER_DEPTH = 5;
+const MAX_LIMIT = 100;
+/** A caller list cut short reads as complete, so callers default to the maximum. */
+const DEFAULT_LIMIT: Record<RelationshipDirection, number> = { callers: MAX_LIMIT, callees: 20 };
 
 export interface RelationshipToolSource {
   resolveSymbols(symbol: string): { nodes: Node[]; note: string };
@@ -38,7 +41,7 @@ export function executeRelationshipTool(
   direction: RelationshipDirection,
 ): ToolResult {
   const { symbol } = request;
-  const limit = clamp((request.limit as number) || 20, 1, 100);
+  const limit = clamp((request.limit as number) || DEFAULT_LIMIT[direction], 1, MAX_LIMIT);
   const fileFilter = typeof request.file === 'string' ? request.file : undefined;
   const allMatches = source.resolveSymbols(symbol);
 
@@ -52,10 +55,10 @@ export function executeRelationshipTool(
     : '';
   const depth = direction === 'callers' ? clamp(Math.trunc(Number(request.depth)) || 1, 1, MAX_CALLER_DEPTH) : 1;
   if (depth > 1) {
-    const levelLimit = clamp((request.limit as number) || 100, 1, 100);
-    const sections = groups.map((group) => formatCallerLevels(source, group, depth, levelLimit));
+    const collected = groups.map((group) => collectCallerLevels(source, group, depth));
     const note = fileFilter && !filteredOut ? '' : allMatches.note;
-    return textToolResult(boundToolOutput(sections.join('\n\n') + note + filterNote));
+    return textToolResult(fitCallers(limit, (shown, fitted) =>
+      collected.map((levels) => formatCallerLevels(levels, depth, shown, fitted)).join('\n\n') + note + filterNote));
   }
 
   const collect = (definitionNodes: Node[]): CollectedRelationships => {
@@ -87,8 +90,15 @@ export function executeRelationshipTool(
       return textToolResult(`No ${noun} found for "${symbol}"${allMatches.note}${filterNote}`);
     }
     const note = fileFilter && !filteredOut ? '' : allMatches.note;
-    const cut = collected.nodes.length > limit
-      ? `\n\n> Showing ${limit} of ${collected.nodes.length} ${noun}; pass \`limit\` (up to 100) to widen.`
+    const total = collected.nodes.length;
+    if (direction === 'callers') {
+      return textToolResult(fitCallers(limit, (shown, fitted) =>
+        formatNodeList(collected.nodes.slice(0, shown), title, collected.labels, total)
+        + (total > shown ? `\n\n> Showing ${shown} of ${total} callers; ${cutReason(shown, fitted)}.` : '')
+        + note + filterNote));
+    }
+    const cut = total > limit
+      ? `\n\n> Showing ${limit} of ${total} ${noun}; pass \`limit\` (up to 100) to widen.`
       : '';
     const formatted = formatNodeList(collected.nodes.slice(0, limit), title, collected.labels)
       + cut + note + filterNote;
@@ -96,35 +106,70 @@ export function executeRelationshipTool(
   }
 
   const heading = direction === 'callers' ? 'Callers of' : 'Callees of';
-  const lines: string[] = [
-    `**${heading} ${symbol} — ${groups.length} distinct definitions (narrow with \`file\`)**`,
-  ];
-  for (const group of groups) {
-    const collected = collect(group);
-    lines.push('', definitionHeading(group));
-    if (collected.nodes.length === 0) {
-      lines.push(`- (no ${noun})`);
-      continue;
+  const collectedGroups = groups.map((group) => ({ group, collected: collect(group) }));
+  const render = (shown: number, fitted: boolean): string => {
+    const lines: string[] = [
+      `**${heading} ${symbol} — ${groups.length} distinct definitions (narrow with \`file\`)**`,
+    ];
+    for (const { group, collected } of collectedGroups) {
+      lines.push('', definitionHeading(group));
+      if (collected.nodes.length === 0) {
+        lines.push(`- (no ${noun})`);
+        continue;
+      }
+      for (const relatedNode of collected.nodes.slice(0, shown)) {
+        const location = relatedNode.startLine ? `:${relatedNode.startLine}` : '';
+        const label = collected.labels.get(relatedNode.id);
+        lines.push(
+          `- ${relatedNode.name} (${relatedNode.kind}) - ${relatedNode.filePath}${location}`
+          + `${label ? ` — via ${label}` : ''}`,
+        );
+      }
+      if (collected.nodes.length > shown) {
+        const reason = direction === 'callers' && (fitted || shown === MAX_LIMIT)
+          ? cutReason(shown, fitted)
+          : 'pass `limit` to widen';
+        lines.push(`- … +${collected.nodes.length - shown} more (${reason})`);
+      }
     }
-    for (const relatedNode of collected.nodes.slice(0, limit)) {
-      const location = relatedNode.startLine ? `:${relatedNode.startLine}` : '';
-      const label = collected.labels.get(relatedNode.id);
-      lines.push(
-        `- ${relatedNode.name} (${relatedNode.kind}) - ${relatedNode.filePath}${location}`
-        + `${label ? ` — via ${label}` : ''}`,
-      );
-    }
-    if (collected.nodes.length > limit) {
-      lines.push(`- … +${collected.nodes.length - limit} more (pass \`limit\` to widen)`);
-    }
+    return lines.join('\n') + filterNote;
+  };
+  return textToolResult(direction === 'callers' ? fitCallers(limit, render) : boundToolOutput(render(limit, false)));
+}
+
+/**
+ * Render at most `limit` callers per definition, fewer when the text would not
+ * fit. Cutting the finished text instead would drop its last lines: the count
+ * of what is missing, and whole definitions.
+ */
+function fitCallers(limit: number, render: (shown: number, fitted: boolean) => string): string {
+  const text = render(limit, false);
+  if (text.length <= MAX_OUTPUT_LENGTH) return text;
+  let fits = 0;
+  let tooMany = limit;
+  while (tooMany - fits > 1) {
+    const middle = (fits + tooMany) >> 1;
+    if (render(middle, true).length <= MAX_OUTPUT_LENGTH) fits = middle;
+    else tooMany = middle;
   }
-  return textToolResult(boundToolOutput(lines.join('\n') + filterNote));
+  return fits > 0 ? render(fits, true) + TRUNCATION_MARKER : boundToolOutput(text);
+}
+
+function cutReason(shown: number, fitted: boolean): string {
+  if (fitted) return 'the rest does not fit in one answer';
+  return shown < MAX_LIMIT ? 'pass `limit` (up to 100) to widen' : '100 is the most one call returns';
 }
 
 interface LeveledCaller {
   node: Node;
   /** Every reached symbol this caller calls directly, with its edge label. */
   targets: Map<string, string>;
+}
+
+interface CallerLevels {
+  head: Node;
+  levels: LeveledCaller[][];
+  total: number;
 }
 
 /**
@@ -134,12 +179,11 @@ interface LeveledCaller {
  * Only calls and instantiations are followed further: a reference is listed
  * where it occurs, but does not show that its container runs the symbol.
  */
-function formatCallerLevels(
+function collectCallerLevels(
   source: RelationshipToolSource,
   definitions: Node[],
   depth: number,
-  limit: number,
-): string {
+): CallerLevels {
   const roots = new Set(definitions.map((node) => node.id));
   const reached = new Map<string, LeveledCaller>();
   const followed = new Set<string>();
@@ -171,11 +215,14 @@ function formatCallerLevels(
     frontier = next;
   }
 
-  const head = definitions[0]!;
+  return { head: definitions[0]!, levels, total: reached.size };
+}
+
+function formatCallerLevels({ head, levels, total }: CallerLevels, depth: number, limit: number, fitted: boolean): string {
   const lines = [
-    `**Callers of ${head.qualifiedName}** (${head.kind}) — ${head.filePath}:${head.startLine} — ${reached.size} within ${depth} levels`,
+    `**Callers of ${head.qualifiedName}** (${head.kind}) — ${head.filePath}:${head.startLine} — ${total} within ${depth} levels`,
   ];
-  if (reached.size === 0) return `${lines[0]}\n- (no callers)`;
+  if (total === 0) return `${lines[0]}\n- (no callers)`;
   let remaining = limit;
   for (const [index, found] of levels.entries()) {
     lines.push('', `**Level ${index + 1} (${found.length})**`);
@@ -196,8 +243,8 @@ function formatCallerLevels(
       }
     }
   }
-  if (reached.size > limit) {
-    lines.push('', `> Showing ${limit} of ${reached.size} callers, nearest levels first; ${limit < 100 ? 'raise `limit` (up to 100) or ' : ''}lower \`depth\`, then query a caller by name.`);
+  if (total > limit) {
+    lines.push('', `> Showing ${limit} of ${total} callers, nearest levels first; ${!fitted && limit < MAX_LIMIT ? 'raise `limit` (up to 100) or ' : ''}lower \`depth\`, then query a caller by name.`);
   }
   return lines.join('\n');
 }
@@ -208,8 +255,8 @@ function definitionHeading(group: Node[]): string {
   return `**${head.qualifiedName}** (${head.kind}) — ${head.filePath}${line}`;
 }
 
-function formatNodeList(nodes: Node[], title: string, labels: Map<string, string>): string {
-  const lines: string[] = [`**${title} (${nodes.length} found)**`, ''];
+function formatNodeList(nodes: Node[], title: string, labels: Map<string, string>, total = nodes.length): string {
+  const lines: string[] = [`**${title} (${total} found)**`, ''];
   for (const node of nodes) {
     const location = node.startLine ? `:${node.startLine}` : '';
     const label = labels.get(node.id);
