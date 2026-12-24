@@ -122,8 +122,10 @@ describe('MCP catch-up gate', () => {
     let timer: NodeJS.Timeout | undefined;
     try {
       let gateResolved = false;
+      let finishGate = () => {};
       const gate = new Promise<void>((resolve) => {
-        timer = setTimeout(() => { gateResolved = true; resolve(); }, 5000);
+        finishGate = () => { gateResolved = true; resolve(); };
+        timer = setTimeout(finishGate, 5000);
       });
       handler.setCatchUpGate(gate);
 
@@ -133,9 +135,22 @@ describe('MCP catch-up gate', () => {
 
       expect(res.isError).toBeFalsy();
       expect(res.content[0].text).toMatch(/survivor/);
+      // Must never present a pre-sync result as current: caller sees an explicit staleness notice.
+      expect(res.content[0].text).toMatch(/may be out of date/i);
+      expect(res.content[0].text).toMatch(/configured wait limit \(50ms\)/i);
       // Served on the timeout (~50ms), NOT after the 5s reconcile.
       expect(gateResolved).toBe(false);
       expect(elapsed).toBeLessThan(2000);
+
+      // A follow-up call while catch-up is still unfinished keeps the caller-visible warning.
+      const resStillPending = await handler.execute('afyx_graph_search', { query: 'survivor' });
+      expect(resStillPending.content[0].text).toMatch(/may be out of date/i);
+
+      // Once catch-up finishes in the background, the notice clears.
+      finishGate();
+      await gate;
+      const resAfterDone = await handler.execute('afyx_graph_search', { query: 'survivor' });
+      expect(resAfterDone.content[0].text).not.toMatch(/configured wait limit/i);
     } finally {
       if (timer) clearTimeout(timer);
       if (prev === undefined) delete process.env.AFYX_GRAPH_CATCHUP_GATE_TIMEOUT_MS;

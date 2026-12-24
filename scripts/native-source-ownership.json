@@ -1659,8 +1659,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "13af618949b5d157b7c5f29cd5adbf77fafa84b1b0251b62b377ccdc618083ef",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu."
+      "reviewedSha256": "2814ae1d87f5f270431d7e5be568768f8687b6b8bd8838059e894d661eea2114",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice."
     },
     {
       "path": "afyx-graph/engine/src/mcp/transport.ts",

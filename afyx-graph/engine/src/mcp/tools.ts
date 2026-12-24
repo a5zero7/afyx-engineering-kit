@@ -279,6 +279,8 @@ export class ToolHandler {
   private knownSubprojects: string[] = [];
   private knownSubprojectsBase: string | null = null;
   private catchUpGate: Promise<void> | null = null;
+  /** Set while a custom-timeout catch-up sync is still finishing in the background. */
+  private catchUpPending: { gate: Promise<void>; timeoutMs: number } | null = null;
   /** Set while the last catch-up sync failed: answers say so, and the next call retries it. */
   private catchUpFailure: { reason: string; retry: () => Promise<void> } | null = null;
   private queryPool: QueryPool | null = null;
@@ -306,6 +308,9 @@ export class ToolHandler {
 
   setCatchUpGate(gate: Promise<void> | null): void {
     this.catchUpGate = gate;
+    if (this.catchUpPending && this.catchUpPending.gate !== gate) {
+      this.catchUpPending = null;
+    }
   }
 
   setCatchUpFailure(reason: string, retry: () => Promise<void>): void {
@@ -470,9 +475,14 @@ export class ToolHandler {
       }
       release();
       if (result === 'timeout') {
+        this.catchUpPending = { gate: pending, timeoutMs };
+        void pending.then(
+          () => { if (this.catchUpPending?.gate === pending) this.catchUpPending = null; },
+          () => { if (this.catchUpPending?.gate === pending) this.catchUpPending = null; },
+        );
         process.stderr.write(
           `[Afyx Graph MCP] Catch-up reconciliation exceeded the wait window of ${timeoutMs}ms; ` +
-            'serving this tool call now and finishing the reconcile in the background. ' +
+            'serving this tool call now with a caller-visible staleness notice and finishing the reconcile in the background. ' +
             'Use AFYX_GRAPH_CATCHUP_GATE_TIMEOUT_MS=0 when reconciliation must complete before serving.\n',
         );
       }
@@ -649,14 +659,21 @@ export class ToolHandler {
     return this.withCatchUpNotice(attachFreshnessNotices(result, this.preferWatchedDefault(graph)), projectPath);
   }
 
-  /** Say so when the index could not be synced after the open; only the default project has that sync. */
+  /** Say so when the index could not be synced (or is still catching up after a custom timeout); only the default project has that sync. */
   private withCatchUpNotice(result: ToolResult, projectPath?: string): ToolResult {
-    if (!this.catchUpFailure || result.isError) return result;
+    if ((!this.catchUpFailure && !this.catchUpPending) || result.isError || !this.cg) return result;
     if (this.preferWatchedDefault(this.getAfyxGraph(projectPath)) !== this.cg) return result;
+    if (this.catchUpFailure) {
+      return prependToolNotice(
+        result,
+        `⚠️ This answer may be out of date: Afyx Graph could not sync its index with the files on disk (${this.catchUpFailure.reason}). ` +
+          'Files changed since the last sync may be missing or wrong here, so check them directly. The next call tries the sync again.',
+      );
+    }
     return prependToolNotice(
       result,
-      `⚠️ This answer may be out of date: Afyx Graph could not sync its index with the files on disk (${this.catchUpFailure.reason}). ` +
-        'Files changed since the last sync may be missing or wrong here, so check them directly. The next call tries the sync again.',
+      `⚠️ This answer may be out of date: initial index synchronization exceeded the configured wait limit (${this.catchUpPending!.timeoutMs}ms) and is still finishing in the background. ` +
+        'Files changed before this session may be missing or stale here; retry shortly or set AFYX_GRAPH_CATCHUP_GATE_TIMEOUT_MS=0 to wait for completion.',
     );
   }
 
