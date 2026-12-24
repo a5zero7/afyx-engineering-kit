@@ -49,6 +49,11 @@ export const RISK_LEVELS = Object.freeze({
   LOW: 'LOW',
 });
 
+const SQL_CTE_PREFIX = '(?:\\(\\s*)*(?:WITH\\s+(?:RECURSIVE\\s+)?[\\w$"]+\\s*(?:\\([^()]{1,200}\\)\\s*)?AS\\s*\\([^()]{1,400}\\)\\s*)?';
+const sqlStartFor = (charClass) =>
+  `\\s*${SQL_CTE_PREFIX}(?:SELECT\\b${charClass}+\\bFROM|INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?\\s+\\S${charClass}*\\bSET|DELETE\\s+FROM)\\b`;
+const SQL_MULTILINE_START = new RegExp(`^${sqlStartFor('[\\s\\S]')}`, 'i');
+
 /**
  * Deterministic detection signatures.
  */
@@ -103,8 +108,16 @@ export const AUDIT_RULES = Object.freeze([
     title: 'Interpolated SQL Statement',
     description: 'A SQL statement contains inline interpolation or concatenation.',
     patterns: [
-      /(?:\bf['"]|`)[^'"`\r\n]*\b(?:SELECT|INSERT|UPDATE|DELETE)\s+[^'"`\r\n]*\{[^}\r\n]+\}/i,
-      /['"`]\s*(?:SELECT|INSERT|UPDATE|DELETE)\s+[^'"`\r\n]*['"`]\s*\+\s*\S/i,
+      new RegExp(`\\b(?:f|rf|fr)"(?=[^"\\r\\n]*\\{[^}\\r\\n]+\\})${sqlStartFor('[^"\\r\\n]')}[^"\\r\\n]*"`, 'i'),
+      new RegExp(`\\b(?:f|rf|fr)'(?=[^'\\r\\n]*\\{[^}\\r\\n]+\\})${sqlStartFor("[^'\\r\\n]")}[^'\\r\\n]*'`, 'i'),
+      new RegExp('`(?=[^`\\r\\n]*\\$\\{[^}\\r\\n]+\\})' + sqlStartFor('[^`\\r\\n]') + '[^`\\r\\n]*`', 'i'),
+      new RegExp(`"${sqlStartFor('[^"\\r\\n]')}[^"\\r\\n]*"(?:\\s*\\+\\s*['"\`][^'"\`\\r\\n]*['"\`])*\\s*\\+\\s*(?!['"\`])\\S`, 'i'),
+      new RegExp(`'${sqlStartFor("[^'\\r\\n]")}[^'\\r\\n]*'(?:\\s*\\+\\s*['"\`][^'"\`\\r\\n]*['"\`])*\\s*\\+\\s*(?!['"\`])\\S`, 'i'),
+      new RegExp('`' + sqlStartFor('[^`\\r\\n]') + '[^`\\r\\n]*`(?:\\s*\\+\\s*[\'"`][^\'"`\\r\\n]*[\'"`])*\\s*\\+\\s*(?![\'"`])\\S', 'i'),
+      new RegExp(`"(?=[^"\\r\\n]*%(?:\\([^)]+\\))?[sdfr])${sqlStartFor('[^"\\r\\n]')}[^"\\r\\n]*"\\s*%\\s*\\S`, 'i'),
+      new RegExp(`'(?=[^'\\r\\n]*%(?:\\([^)]+\\))?[sdfr])${sqlStartFor("[^'\\r\\n]")}[^'\\r\\n]*'\\s*%\\s*\\S`, 'i'),
+      new RegExp(`"(?=[^"\\r\\n]*\\{[^}\\r\\n]*\\})${sqlStartFor('[^"\\r\\n]')}[^"\\r\\n]*"\\s*\\.\\s*format\\s*\\(`, 'i'),
+      new RegExp(`'(?=[^'\\r\\n]*\\{[^}\\r\\n]*\\})${sqlStartFor("[^'\\r\\n]")}[^'\\r\\n]*'\\s*\\.\\s*format\\s*\\(`, 'i'),
     ],
     remediation: 'Use parameterized queries or trusted static query fragments.',
   },
@@ -183,6 +196,43 @@ export function auditContent(content, filePath = 'unknown') {
         verification: 'HEURISTIC_CANDIDATE',
         remediation: rule.remediation,
       });
+    }
+  }
+  // Bounded multiline scan for SEC-SQL-01 (JS template literals and Python triple-quoted queries).
+  const sqlRule = AUDIT_RULES.find((rule) => rule.id === 'SEC-SQL-01');
+  if (sqlRule) {
+    const sqlLines = new Set(findings.filter((f) => f.ruleId === 'SEC-SQL-01').map((f) => f.lineNumber));
+    const lineAtOffset = (offset) => content.slice(0, offset).split(/\r?\n/).length;
+    const isCommentLine = (lineNo) => /^(?:\/\/|#|\*)/.test((lines[lineNo - 1] ?? '').trim());
+    const multilineSpecs = [
+      { regex: /`([^`]{1,4000})`/g, interp: /\$\{[^}\r\n]+\}/ },
+      { regex: /\b(?:f|rf|fr)"""([\s\S]{1,4000}?)"""/g, interp: /\{[^}\r\n]+\}/ },
+      { regex: /\b(?:f|rf|fr)'''([\s\S]{1,4000}?)'''/g, interp: /\{[^}\r\n]+\}/ },
+      { regex: /"""([\s\S]{1,4000}?)"""\s*%\s*\S/g, interp: /%(?:\([^)]+\))?[sdfr]/ },
+      { regex: /'''([\s\S]{1,4000}?)'''\s*%\s*\S/g, interp: /%(?:\([^)]+\))?[sdfr]/ },
+      { regex: /"""([\s\S]{1,4000}?)"""\s*\.\s*format\s*\(/g, interp: /\{[^}\r\n]*\}/ },
+      { regex: /'''([\s\S]{1,4000}?)'''\s*\.\s*format\s*\(/g, interp: /\{[^}\r\n]*\}/ },
+    ];
+    for (const { regex, interp } of multilineSpecs) {
+      for (const match of content.matchAll(regex)) {
+        const body = match[1];
+        if (!body.includes('\n') && !body.includes('\r')) continue;
+        if (!SQL_MULTILINE_START.test(body) || !interp.test(body)) continue;
+        const lineNumber = lineAtOffset(match.index ?? 0);
+        if (isCommentLine(lineNumber) || sqlLines.has(lineNumber)) continue;
+        sqlLines.add(lineNumber);
+        findings.push({
+          ruleId: sqlRule.id,
+          category: sqlRule.category,
+          severity: sqlRule.severity,
+          title: sqlRule.title,
+          filePath,
+          lineNumber,
+          snippet: '[REDACTED: source line]',
+          verification: 'HEURISTIC_CANDIDATE',
+          remediation: sqlRule.remediation,
+        });
+      }
     }
   }
   return findings;

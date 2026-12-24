@@ -37,6 +37,8 @@ test('audit recognizes credential URLs, config literals, unsafe YAML, and dynami
     ['infra.tf', 'password = "fixture-data"', 'SEC-SECRET-01'],
     ['loader.py', 'data = yaml.load(stream, Loader=yaml.Loader)', 'SEC-EVAL-01'],
     ['queries.py', 'query = f"SELECT name FROM demo WHERE id = {record_id}"', 'SEC-SQL-01'],
+    ['queries.py', 'query = f"UPDATE demo SET active = 1 WHERE id = {record_id}"', 'SEC-SQL-01'],
+    ['queries.py', 'query = f"INSERT INTO demo (id) VALUES ({record_id})"', 'SEC-SQL-01'],
     ['queries.js', 'query = "DELETE FROM demo WHERE id = " + recordId;', 'SEC-SQL-01'],
     ['queries.js', 'query = `SELECT name FROM demo WHERE id = ${recordId}`;', 'SEC-SQL-01'],
   ];
@@ -46,7 +48,64 @@ test('audit recognizes credential URLs, config literals, unsafe YAML, and dynami
     assert.ok(results.every(result => result.snippet === '[REDACTED: source line]'));
     assert.ok(!JSON.stringify(results).includes('fixture-data'));
   }
-  for (const content of ['yaml.safe_load(stream)', 'yaml.load(stream, Loader=yaml.SafeLoader)', 'query = "SELECT name FROM demo WHERE id = ?"']) {
+  for (const content of [
+    'yaml.safe_load(stream)',
+    'yaml.load(stream, Loader=yaml.SafeLoader)',
+    'query = "SELECT name FROM demo WHERE id = ?"',
+    'const msg = `Please select an option for ${user}`;',
+    'const msg = `Failed to update ${filePath}`;',
+    'const msg = `Cannot delete ${item.name}`;',
+    'msg = f"Update {count} files"',
+  ]) {
     assert.deepEqual(auditContent(content, 'fixture.py'), []);
   }
+});
+
+test('SEC-SQL-01 labeled corpus achieves full precision and recall across single-line, multiline, and syntax variations', () => {
+  const positives = [
+    ['p1.py', 'q = f"SELECT name FROM users WHERE id = {uid}"'],
+    ['p2.py', 'q = f"SELECT * FROM users WHERE name = \'{name}\'"'],
+    ['p3.py', 'q = f"SELECT {col} FROM users"'],
+    ['p4.py', 'q = f"INSERT OR IGNORE INTO users (id) VALUES ({uid})"'],
+    ['p5.py', 'q = f"UPDATE {table} SET active = 1"'],
+    ['p6.py', 'q = f"UPDATE OR REPLACE users SET active = 1 WHERE id = {uid}"'],
+    ['p7.py', 'q = "DELETE FROM users WHERE id = %s" % uid'],
+    ['p8.py', 'q = "SELECT id FROM users WHERE name = {}".format(name)'],
+    ['p9.js', 'const q = `SELECT ${col} FROM users WHERE id = ${uid}`;'],
+    ['p10.js', 'const q = "WITH c AS (SELECT 1) SELECT * FROM c WHERE id = " + uid;'],
+    ['p11.js', 'const q = "SELECT id FROM users " + "WHERE id = " + uid;'],
+    ['p12.js', 'const q = `SELECT id\n  FROM users\n  WHERE id = ${uid}`;'],
+    ['p13.py', 'q = f"""\nSELECT id\nFROM users\nWHERE id = {uid}\n"""'],
+    ['p14.py', "q = f'''\nUPDATE users\nSET name = '{name}'\nWHERE id = 1\n'''"],
+  ];
+  const negatives = [
+    ['n1.py', 'q = "SELECT name FROM users WHERE id = ?"'],
+    ['n2.py', 'cur.execute("SELECT name FROM users WHERE id = %s", (uid,))'],
+    ['n3.js', 'const q = "SELECT id FROM users " + "WHERE active = 1";'],
+    ['n4.js', 'const msg = `Please select one item from the list for ${user}`;'],
+    ['n5.js', 'const msg = `Please select an option for ${user}`;'],
+    ['n6.js', 'const msg = `Failed to update ${filePath}`;'],
+    ['n7.js', 'const msg = `Cannot delete ${item.name}`;'],
+    ['n8.py', 'msg = f"Insert {count} items into cart"'],
+    ['n9.py', 'msg = f"Update {count} files from backup"'],
+    ['n10.js', '// const q = `SELECT id FROM users WHERE id = ${uid}`;'],
+    ['n11.js', 'const q = `SELECT id FROM users WHERE id = {uid}`;'],
+    ['n12.js', 'const text = `\nPlease select one item\nfrom the list for ${user}\n`;'],
+  ];
+
+  let tp = 0, fn = 0, fp = 0, tn = 0;
+  for (const [file, src] of positives) {
+    const hit = auditContent(src, file).some((r) => r.ruleId === 'SEC-SQL-01');
+    if (hit) tp++; else fn++;
+  }
+  for (const [file, src] of negatives) {
+    const hit = auditContent(src, file).some((r) => r.ruleId === 'SEC-SQL-01');
+    if (hit) fp++; else tn++;
+  }
+  const precision = tp / (tp + fp);
+  const recall = tp / (tp + fn);
+  assert.equal(tp, positives.length, `expected all ${positives.length} positives (fn=${fn})`);
+  assert.equal(fp, 0, `expected 0 false positives (fp=${fp})`);
+  assert.equal(precision, 1);
+  assert.equal(recall, 1);
 });
