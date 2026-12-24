@@ -69,8 +69,17 @@ jobs:
         with:
           name: installer-npm-candidate
           path: ${{ runner.temp }}/installer-package
+      # Published release for the upgrade and rollback scenario; the test pins its SHA-256.
+      - name: Download the published 1.8.0 package
+        if: matrix.backend != 'powershell'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous-package"
+          npm pack afyx-engineering-kit@1.8.0 --silent --pack-destination "$RUNNER_TEMP/previous-package"
+          echo "AFYX_NPM_PREVIOUS_TARBALL=$RUNNER_TEMP/previous-package/afyx-engineering-kit-1.8.0.tgz" >> "$GITHUB_ENV"
       - name: Verify and smoke-test the exact pre-tag candidate
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.backend == 'bash'
         shell: bash
         run: |
           set -euo pipefail

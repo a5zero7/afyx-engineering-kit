@@ -15,6 +15,10 @@ const providerSelection = ['--provider', 'codex,antigravity,claude', '--provider
 const standaloneSelection = ['--skip-provider-configuration'];
 const installSafety = ['--skip-graph-path-update', '--offline', '--no-build-fallback', '--non-interactive'];
 
+// The latest published release, from which users upgrade and to which they roll back.
+const previousTarball = process.env.AFYX_NPM_PREVIOUS_TARBALL;
+const previousSha256 = 'ba0f6f73a85349a1c669fb8b78d5b7d02282ee3c8a7ddd017ff0dc5e4f85e784';
+
 function findWindowsTool(name) {
   return execFileSync(join(process.env.SystemRoot, 'System32', 'where.exe'), [name], {
     encoding: 'utf8',
@@ -434,8 +438,8 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     return [...new Set([...components, 'afyx-ui-architect'])].flatMap(id => ['--custom-component', id]);
   }
 
-  function runLifecycle(f, command, args, expectedExit = 0) {
-    const result = spawnSync(process.execPath, [cliPath, command, ...args], {
+  function runLifecycle(f, command, args, expectedExit = 0, entry = cliPath) {
+    const result = spawnSync(process.execPath, [entry, command, ...args], {
       env: f.env, cwd: f.cwd, encoding: 'utf8', timeout: 240_000, maxBuffer: 2 * 1024 * 1024,
     });
     const output = (result.stdout ?? '') + (result.stderr ?? '');
@@ -696,5 +700,59 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
     assert.deepEqual(backups(), [], 'Verified backups survived the purge');
     assert.equal(existsSync(file), false, 'Receipt survived a complete uninstall');
     assert.doesNotMatch(removed, /For a complete wipe, run/);
+  });
+
+  test('published 1.8.0 upgrades to the candidate, rolls back, and uninstalls without touching user data', {
+    skip: previousTarball ? false : 'AFYX_NPM_PREVIOUS_TARBALL is not set',
+  }, () => {
+    assert.equal(digest(readFileSync(previousTarball)), previousSha256, 'Unexpected 1.8.0 package');
+    const previousDir = join(tempRoot, 'previous');
+    mkdirSync(previousDir);
+    const tar = windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    execFileSync(tar, ['-xzf', previousTarball, '-C', previousDir], { timeout: 30_000 });
+    const previousCli = join(previousDir, 'package', 'bin', 'afyx-engineering-kit.mjs');
+
+    const f = fixture(join(tempRoot, 'upgrade'), tools, mockBinDir);
+    const assertForeign = provisionForeignFiles(f);
+    const source = join(f.workspace, 'a.js');
+    writeFileSync(source, 'export function alpha() { return beta(); }\nexport function beta() { return 1; }\n');
+    const sourceDigest = digest(readFileSync(source));
+    const provider = ['--provider', 'codex', '--provider-scope', 'global'];
+    const roots = ['--skills-root', f.skills, '--workspace-root', f.workspace];
+    const selection = ['--preset', 'recommended', ...provider, ...roots];
+    const graph = (command) => runLifecycle(f, command, [f.workspace], 0,
+      join(f.env.AFYX_GRAPH_RUNTIME_ROOT, 'current', 'lib', 'dist', 'bin', 'afyx-graph.js'));
+    const oldIndex = join(f.workspace, '.afyx-graph', 'afyx-graph.db');
+    const newIndex = join(f.workspace, '.afyx-graph-g2', 'afyx-graph.db');
+    const receipt = join(f.env.AFYX_INSTALL_ROOT, 'install-receipt.json');
+
+    runLifecycle(f, 'install', [...selection, ...installSafety], 0, previousCli);
+    graph('init');
+    const oldIndexDigest = digest(readFileSync(oldIndex));
+    const oldReceipt = digest(readFileSync(receipt));
+
+    assert.match(runLifecycle(f, 'update', [...roots, ...installSafety], 2), /AFYX_RECEIPT_UNVERIFIED/);
+    assert.equal(digest(readFileSync(receipt)), oldReceipt, 'A refused update changed the installation');
+
+    runLifecycle(f, 'install', [...selection, ...installSafety]);
+    runLifecycle(f, 'verify', selection);
+    graph('sync');
+    assert.ok(existsSync(newIndex), 'The candidate did not build its own index');
+    assert.equal(digest(readFileSync(oldIndex)), oldIndexDigest, 'The candidate changed the 1.8.0 index');
+    runLifecycle(f, 'update', [...roots, ...installSafety]);
+    assertForeign(true);
+
+    const newIndexDigest = digest(readFileSync(newIndex));
+    runLifecycle(f, 'install', [...selection, ...installSafety], 0, previousCli);
+    graph('status');
+    assert.equal(digest(readFileSync(newIndex)), newIndexDigest, 'Rollback changed the candidate index');
+    assertForeign(true);
+
+    runLifecycle(f, 'install', [...selection, ...installSafety]);
+    runLifecycle(f, 'uninstall', ['--all', '--purge-backups', ...provider, ...roots, '--non-interactive']);
+    assert.equal(existsSync(receipt), false, 'Receipt survived a complete uninstall');
+    assert.ok(existsSync(oldIndex) && existsSync(newIndex), 'Uninstall removed project indexes');
+    assert.equal(digest(readFileSync(source)), sourceDigest, 'Project source changed');
+    assertForeign(true);
   });
 });
