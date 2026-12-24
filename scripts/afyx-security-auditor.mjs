@@ -52,6 +52,22 @@ export const RISK_LEVELS = Object.freeze({
 const SQL_CTE_PREFIX = '(?:\\(\\s*)*(?:WITH\\s+(?:RECURSIVE\\s+)?[\\w$"]+\\s*(?:\\([^()]{1,200}\\)\\s*)?AS\\s*\\([^()]{1,400}\\)\\s*)?';
 const sqlStartFor = (charClass) =>
   `\\s*${SQL_CTE_PREFIX}(?:SELECT\\b${charClass}+\\bFROM|INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?\\s+\\S${charClass}*\\bSET|DELETE\\s+FROM)\\b`;
+// The value can sit where the clause keyword would be: "SELECT " + column + " FROM t".
+// Upper-case keywords identify SQL on their own; other spellings need the clause later on the line.
+const SQL_KEYWORD = '(?:SELECT|INSERT|UPDATE|DELETE)\\s';
+const SQL_CONCATENATED_VALUE = '(?:\\s*\\+\\s*[\'"`][^\'"`\\r\\n]*[\'"`])*\\s*\\+\\s*(?![\'"`])\\S';
+const sqlSplitByValue = ['"', "'", '`'].flatMap((quote) => {
+  const text = `[^${quote}\\r\\n]*`;
+  const opening = `${quote}\\s*(?:EXPLAIN\\s[^${quote}\\r\\n]{0,40})?${SQL_KEYWORD}${text}${quote}${SQL_CONCATENATED_VALUE}`;
+  const interpolated = quote === '`'
+    ? `${quote}(?=${text}\\$\\{[^}\\r\\n]+\\})`
+    : `\\b(?:f|rf|fr)${quote}(?=${text}\\{[^}\\r\\n]+\\})`;
+  return [
+    new RegExp(opening),
+    new RegExp(`${opening}[^\\r\\n]*\\b(?:FROM|SET)\\b`, 'i'),
+    new RegExp(`${interpolated}${text}\\b${SQL_KEYWORD}`),
+  ];
+});
 const SQL_MULTILINE_START = new RegExp(`^${sqlStartFor('[\\s\\S]')}`, 'i');
 
 /**
@@ -118,6 +134,7 @@ export const AUDIT_RULES = Object.freeze([
       new RegExp(`'(?=[^'\\r\\n]*%(?:\\([^)]+\\))?[sdfr])${sqlStartFor("[^'\\r\\n]")}[^'\\r\\n]*'\\s*%\\s*\\S`, 'i'),
       new RegExp(`"(?=[^"\\r\\n]*\\{[^}\\r\\n]*\\})${sqlStartFor('[^"\\r\\n]')}[^"\\r\\n]*"\\s*\\.\\s*format\\s*\\(`, 'i'),
       new RegExp(`'(?=[^'\\r\\n]*\\{[^}\\r\\n]*\\})${sqlStartFor("[^'\\r\\n]")}[^'\\r\\n]*'\\s*\\.\\s*format\\s*\\(`, 'i'),
+      ...sqlSplitByValue,
     ],
     remediation: 'Use parameterized queries or trusted static query fragments.',
   },

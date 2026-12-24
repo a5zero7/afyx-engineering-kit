@@ -3120,8 +3120,8 @@
     {
       "path": "scripts/afyx-security-auditor.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "647a9961f8f698e1115a127444a7b426e8763a1e1162717767ae21775f5d2c2c",
-      "evidence": "TP04/AUA: memuat modul Context dari bundel terpasang atau checkout lewat afyx-context-source; tanpa sumber asing. MASTER 02 closure 2026-12-25: SEC-SQL-01 clause/multiline/syntax accuracy and corpus precision/recall."
+      "reviewedSha256": "6ed24dcd7cf88a9396f570566b7a8c07c7e5f925e7a7c28692061cf5daa8fa30",
+      "evidence": "TP04/AUA: memuat modul Context dari bundel terpasang atau checkout lewat afyx-context-source; tanpa sumber asing. MASTER 02 closure 2026-12-25: SEC-SQL-01 clause/multiline/syntax accuracy and corpus precision/recall. MASTER 03 2026-12-25: SQL yang terpotong nilai sebelum klausa kembali terdeteksi."
     },
     {
       "path": "scripts/afyx-skill-catalog.mjs",

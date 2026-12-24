@@ -77,6 +77,14 @@ test('SEC-SQL-01 labeled corpus achieves full precision and recall across single
     ['p12.js', 'const q = `SELECT id\n  FROM users\n  WHERE id = ${uid}`;'],
     ['p13.py', 'q = f"""\nSELECT id\nFROM users\nWHERE id = {uid}\n"""'],
     ['p14.py', "q = f'''\nUPDATE users\nSET name = '{name}'\nWHERE id = 1\n'''"],
+    ['p15.js', 'const q = "SELECT " + col + " FROM users WHERE id = " + uid;'],
+    ['p16.js', 'const q = "UPDATE " + table + " SET active = 1";'],
+    ['p17.py', 'q = "SELECT * " + "FROM users WHERE id = " + uid'],
+    ['p18.py', "q = 'select ' + col + ' from users'"],
+    ['p19.js', 'const q = "SELECT " + columns +'],
+    ['p20.py', 'q = f"EXPLAIN SELECT id FROM users WHERE id = {uid}"'],
+    ['p21.py', 'q = f" AND id IN (SELECT id FROM users WHERE name = {name})"'],
+    ['p22.py', 'q = f"SELECT pg_sleep({seconds})"'],
   ];
   const negatives = [
     ['n1.py', 'q = "SELECT name FROM users WHERE id = ?"'],
@@ -90,6 +98,9 @@ test('SEC-SQL-01 labeled corpus achieves full precision and recall across single
     ['n9.py', 'msg = f"Update {count} files from backup"'],
     ['n10.js', '// const q = `SELECT id FROM users WHERE id = ${uid}`;'],
     ['n11.js', 'const q = `SELECT id FROM users WHERE id = {uid}`;'],
+    ['n13.js', 'const msg = "Select " + name + " to continue";'],
+    ['n14.js', 'const msg = "Update " + count + " files";'],
+    ['n15.js', 'const q = "SELECT * " + "FROM users";'],
     ['n12.js', 'const text = `\nPlease select one item\nfrom the list for ${user}\n`;'],
   ];
 
