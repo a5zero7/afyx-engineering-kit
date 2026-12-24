@@ -19,7 +19,7 @@ import { validatePathWithinRoot, validateProjectPath } from '../utils';
 import { JsonRpcRequest, JsonRpcNotification, JsonRpcTransport, ErrorCodes } from './transport';
 import { MCPEngine } from './engine';
 import { parseToolCallParams } from './tool-registry';
-import { getStaticTools, type ToolDefinition } from './tools';
+import { getStaticTools, runWithToolAbortSignal, type ToolDefinition } from './tools';
 import { SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_NO_ROOT_INDEX } from './server-instructions';
 import { AfyxGraphPackageVersion } from './version';
 import { findNearestAfyxGraphRoot, resolveServerRoot } from '../directory';
@@ -102,6 +102,8 @@ export class MCPSession {
   /** Indexed root whose open waits for the first tool call; null once started. */
   private postponedRoot: string | null = null;
   private readonly beforeToolCall: (() => void) | undefined;
+  /** Track active AbortControllers for in-flight requests to support MCP `notifications/cancelled`. */
+  private readonly inFlightControllers = new Map<string | number, AbortController>();
 
   constructor(
     private transport: JsonRpcTransport,
@@ -125,6 +127,8 @@ export class MCPSession {
    * other sessions) or call `process.exit` (the daemon decides when to exit).
    */
   stop(): void {
+    for (const controller of this.inFlightControllers.values()) controller.abort();
+    this.inFlightControllers.clear();
     this.transport.stop();
   }
 
@@ -147,6 +151,13 @@ export class MCPSession {
       case 'initialized':
         // Notification that client has finished initialization — no action needed.
         break;
+      case 'notifications/cancelled': {
+        const reqId = (message.params as { requestId?: unknown } | undefined)?.requestId;
+        if (typeof reqId === 'string' || typeof reqId === 'number') {
+          this.inFlightControllers.get(reqId)?.abort();
+        }
+        break;
+      }
       case 'tools/list':
         if (isRequest) await this.handleToolsList(message as JsonRpcRequest);
         break;
@@ -236,25 +247,23 @@ export class MCPSession {
   }
 
   private async handleToolsList(request: JsonRpcRequest): Promise<void> {
-    if (!this.rootIndexed) await this.retryInitIfNeeded(false);
-    if (this.rootIndexed && !this.engine.hasDefaultAfyxGraph()) {
-      // Same static list the daemon proxy answers with; opening the project
-      // adds only an advisory call estimate to it.
-      this.transport.sendResult(request.id, { tools: this.listedTools(getStaticTools()) });
-      return;
+    const controller = new AbortController();
+    this.inFlightControllers.set(request.id, controller);
+    try {
+      if (!this.rootIndexed) await this.retryInitIfNeeded(false);
+      if (controller.signal.aborted) return;
+      if (this.rootIndexed && !this.engine.hasDefaultAfyxGraph()) {
+        // Same static list the daemon proxy answers with; opening the project
+        // adds only an advisory call estimate to it.
+        this.transport.sendResult(request.id, { tools: this.listedTools(getStaticTools()) });
+        return;
+      }
+      this.transport.sendResult(request.id, { tools: this.listedTools(this.engine.getToolHandler().getTools()) });
+    } finally {
+      if (this.inFlightControllers.get(request.id) === controller) {
+        this.inFlightControllers.delete(request.id);
+      }
     }
-    // Always expose the tools — even when the server root has no index. Gating
-    // availability on whether `./` is indexed (the old behavior) breaks the
-    // monorepo case where only sub-projects carry a `.afyx-graph/` (the agent
-    // saw zero tools and couldn't even reach an indexed sub-project by
-    // `projectPath`), and it hides the tools from a session that started before
-    // the user ran `afyx-graph init` (most hosts request the list once, so the
-    // freshly-built index never surfaces). #964. The not-indexed case is still
-    // safe: a call against an un-indexed path returns SUCCESS-shaped guidance
-    // ("pass projectPath / run afyx-graph init"), never `isError`, so it can't
-    // teach the agent to abandon afyx-graph. `getTools()` returns the default
-    // surface even before a project is open.
-    this.transport.sendResult(request.id, { tools: this.listedTools(this.engine.getToolHandler().getTools()) });
   }
 
   private listedTools(tools: ToolDefinition[]): unknown[] {
@@ -263,56 +272,76 @@ export class MCPSession {
 
   private async handleToolsCall(request: JsonRpcRequest): Promise<void> {
     this.beforeToolCall?.();
-    // Recovery is an optional provider-visible surface, not a Graph query or
-    // shared ToolHandler route. It never invokes ACE when explicitly disabled.
-    const params = request.params as { name?: unknown; arguments?: unknown } | undefined;
-    if (params?.name === ACE_RECOVERY_TOOL) {
-      const args = params.arguments as { reference?: unknown; projectPath?: unknown } | undefined;
-      const result = await this.ace.recover(args?.reference, args?.projectPath);
-      this.transport.sendResult(request.id, result);
-      return;
-    }
-    const parsed = parseToolCallParams(request.params);
-    if (!parsed.ok) {
-      this.transport.sendError(request.id, ErrorCodes.InvalidParams, parsed.message);
-      return;
-    }
-    const { name: toolName, args: toolArgs } = parsed.call;
+    const controller = new AbortController();
+    this.inFlightControllers.set(request.id, controller);
+    try {
+      // Recovery is an optional provider-visible surface, not a Graph query or
+      // shared ToolHandler route. It never invokes ACE when explicitly disabled.
+      const params = request.params as { name?: unknown; arguments?: unknown } | undefined;
+      if (params?.name === ACE_RECOVERY_TOOL) {
+        const args = params.arguments as { reference?: unknown; projectPath?: unknown } | undefined;
+        const result = await this.ace.recover(args?.reference, args?.projectPath);
+        if (!controller.signal.aborted) {
+          this.transport.sendResult(request.id, result);
+        }
+        return;
+      }
+      const parsed = parseToolCallParams(request.params);
+      if (!parsed.ok) {
+        if (!controller.signal.aborted) {
+          this.transport.sendError(request.id, ErrorCodes.InvalidParams, parsed.message);
+        }
+        return;
+      }
+      const { name: toolName, args: toolArgs } = parsed.call;
 
-    if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} pre-init\n`);
-    await this.retryInitIfNeeded();
+      if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} pre-init\n`);
+      await this.retryInitIfNeeded();
+      if (controller.signal.aborted) return;
 
-    if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} dispatch\n`);
-    const requestedPath = toolArgs.projectPath;
-    const hasRequestedPath = typeof requestedPath === 'string' && requestedPath.length > 0;
-    const projectPath = hasRequestedPath
-      ? resolve(requestedPath)
-      : (this.projectRoots[0] ?? this.engine.getProjectPath());
-    const authScope = projectPath && (hasRequestedPath || this.projectRoots.length > 0)
-      ? this.authorizeProjectScope(projectPath)
-      : { authorized: true, scopePrefix: '' };
-    if (!authScope.authorized) {
-      this.transport.sendError(request.id, ErrorCodes.InvalidParams, 'Project path is outside the MCP session workspace roots.');
-      return;
+      if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} dispatch\n`);
+      const requestedPath = toolArgs.projectPath;
+      const hasRequestedPath = typeof requestedPath === 'string' && requestedPath.length > 0;
+      const projectPath = hasRequestedPath
+        ? resolve(requestedPath)
+        : (this.projectRoots[0] ?? this.engine.getProjectPath());
+      const authScope = projectPath && (hasRequestedPath || this.projectRoots.length > 0)
+        ? this.authorizeProjectScope(projectPath)
+        : { authorized: true, scopePrefix: '' };
+      if (!authScope.authorized) {
+        if (!controller.signal.aborted) {
+          this.transport.sendError(request.id, ErrorCodes.InvalidParams, 'Project path is outside the MCP session workspace roots.');
+        }
+        return;
+      }
+
+      const sanitizedArgs: Record<string, unknown> = { ...toolArgs };
+      delete sanitizedArgs.__authorizedScopePrefix;
+      if (authScope.scopePrefix) {
+        sanitizedArgs.__authorizedScopePrefix = authScope.scopePrefix;
+      }
+
+      const handler = this.engine.getToolHandler();
+      const result = await runWithToolAbortSignal(controller.signal, () =>
+        this.context.execute(
+          toolName,
+          sanitizedArgs,
+          (name, args) => handler.executeRuntime(name, args),
+        ),
+      );
+      if (controller.signal.aborted) return;
+      if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} done\n`);
+      const publicResult = await this.ace.maybeOptimize(
+        toolName, sanitizedArgs, result, this.engine.getProjectPath() ?? this.explicitProjectPath,
+      );
+      if (!controller.signal.aborted) {
+        this.transport.sendResult(request.id, publicResult);
+      }
+    } finally {
+      if (this.inFlightControllers.get(request.id) === controller) {
+        this.inFlightControllers.delete(request.id);
+      }
     }
-
-    const sanitizedArgs: Record<string, unknown> = { ...toolArgs };
-    delete sanitizedArgs.__authorizedScopePrefix;
-    if (authScope.scopePrefix) {
-      sanitizedArgs.__authorizedScopePrefix = authScope.scopePrefix;
-    }
-
-    const handler = this.engine.getToolHandler();
-    const result = await this.context.execute(
-      toolName,
-      sanitizedArgs,
-      (name, args) => handler.executeRuntime(name, args),
-    );
-    if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} done\n`);
-    const publicResult = await this.ace.maybeOptimize(
-      toolName, sanitizedArgs, result, this.engine.getProjectPath() ?? this.explicitProjectPath,
-    );
-    this.transport.sendResult(request.id, publicResult);
   }
 
   private canonicalPath(target: string): string {

@@ -1557,8 +1557,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/query-pool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f6f6187130c41b68b038a864efdc4d2c2ac06765b62c210d306fce444f3e4805",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "f6d61d45a80213987c499e618638d61329f947989c4e5346cf7decb0d1ff4862",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: AbortSignal dequeue and non-retry support for cancelled QueryPool jobs."
     },
     {
       "path": "afyx-graph/engine/src/mcp/query-worker.ts",
@@ -1593,8 +1593,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/session.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4c6f553606ad6efd916d00fdba0e271b1725787189d937b18f8429e8928320aa",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "311196dfb632edab3965f82d202993dfc5ec55976e1ea9396395631cd61ed34a",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: MCP notifications/cancelled AbortController lifecycle and response suppression."
     },
     {
       "path": "afyx-graph/engine/src/mcp/socket-bind.ts",
@@ -1659,8 +1659,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "2814ae1d87f5f270431d7e5be568768f8687b6b8bd8838059e894d661eea2114",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice."
+      "reviewedSha256": "4f53bcdee649925ecd7fbf4fbdae0bf258653ff0ce16c45953fdd50b38fd6c54",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice. MASTER 02 closure 2026-12-25: request AbortSignal propagation via AsyncLocalStorage."
     },
     {
       "path": "afyx-graph/engine/src/mcp/transport.ts",

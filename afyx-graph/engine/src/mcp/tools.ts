@@ -209,6 +209,18 @@ export { formatDegradedBanner, formatStaleBanner, formatStaleFooter } from './fr
 export type { ToolAnnotations, ToolDefinition, ToolResult } from './tool-catalog';
 export { NotIndexedError } from './tool-results';
 
+const requestSignalStore = new AsyncLocalStorage<AbortSignal>();
+
+/** Bind an AbortSignal to the current async call chain without altering ToolHandler.executeRuntime's 2-arg contract. */
+export function runWithToolAbortSignal<T>(signal: AbortSignal, fn: () => T): T {
+  return requestSignalStore.run(signal, fn);
+}
+
+/** Read the active MCP request AbortSignal for the current async execution chain, if any. */
+export function getToolAbortSignal(): AbortSignal | undefined {
+  return requestSignalStore.getStore();
+}
+
 /** Canonical MCP tool definition list exported for server and contract checks. */
 export const tools: ToolDefinition[] = AFYX_MCP_TOOL_CATALOG;
 
@@ -365,10 +377,13 @@ export class ToolHandler {
     return stripInternalToolResult(await this.executeRuntime(toolName, args));
   }
 
-  async executeRuntime(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
+  async executeRuntime(toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
+    const activeSignal = signal ?? requestSignalStore.getStore();
     try {
-      const notReady = await this.flushCatchUpGate();
+      if (activeSignal?.aborted) return textToolResult('Request cancelled.');
+      const notReady = await this.flushCatchUpGate(activeSignal);
       if (notReady) return notReady;
+      if (activeSignal?.aborted) return textToolResult('Request cancelled.');
 
       if (!isToolEnabled(toolName, process.env.AFYX_GRAPH_MCP_TOOLS)) {
         return this.errorResult(`Tool ${toolName} is disabled via AFYX_GRAPH_MCP_TOOLS`);
@@ -398,12 +413,14 @@ export class ToolHandler {
         }
       }
 
+      if (activeSignal?.aborted) return textToolResult('Request cancelled.');
       // The scope travels with this async call chain, so concurrent calls from
       // other sessions sharing this handler can never observe or reset it.
       const raw: ToolResult = await this.scopeStore.run(scopePrefix, () =>
         !scopePrefix && this.queryPool?.healthy && this.queryPool.ready
-          ? this.queryPool.run(toolName, args)
+          ? this.queryPool.run(toolName, args, activeSignal)
           : this.executeReadTool(toolName, args));
+      if (activeSignal?.aborted) return textToolResult('Request cancelled.');
 
       const projectPath = args.projectPath as string | undefined;
       return this.withStalenessNotice(
@@ -432,7 +449,8 @@ export class ToolHandler {
    * asked to be served anyway when it runs out; without one, a call is never
    * answered from an index that has not caught up, and gets the returned notice.
    */
-  private async flushCatchUpGate(): Promise<ToolResult | null> {
+  private async flushCatchUpGate(signal?: AbortSignal): Promise<ToolResult | null> {
+    if (signal?.aborted) return textToolResult('Request cancelled.');
     if (!this.catchUpGate && this.catchUpFailure) {
       const { retry } = this.catchUpFailure;
       this.catchUpFailure = null;
@@ -444,16 +462,37 @@ export class ToolHandler {
     // wait, instead of only the first one while the rest read a stale index.
     const release = () => { if (this.catchUpGate === pending) this.catchUpGate = null; };
 
+    let onAbort: (() => void) | undefined;
+    const aborted = signal
+      ? new Promise<'aborted'>((resolve) => {
+          if (signal.aborted) { resolve('aborted'); return; }
+          onAbort = () => resolve('aborted');
+          signal.addEventListener('abort', onAbort, { once: true });
+        })
+      : null;
+
     const configuredMs = readCatchUpTimeoutMs();
     const timeoutMs = configuredMs ?? DEFAULT_CATCHUP_WAIT_MS;
     if (timeoutMs <= 0) {
       try {
-        await pending;
-      } catch {
-        // Reconcile errors are logged by the engine; continue with best-effort reads.
+        if (aborted) {
+          const outcome = await Promise.race([
+            pending.then(() => 'settled' as const, () => 'settled' as const),
+            aborted,
+          ]);
+          if (outcome === 'aborted') return textToolResult('Request cancelled.');
+        } else {
+          try {
+            await pending;
+          } catch {
+            // Reconcile errors are logged by the engine; continue with best-effort reads.
+          }
+        }
+        release();
+        return null;
+      } finally {
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
       }
-      release();
-      return null;
     }
 
     let timer: NodeJS.Timeout | undefined;
@@ -463,10 +502,13 @@ export class ToolHandler {
     });
 
     try {
-      const result = await Promise.race([
+      const racers: Array<Promise<'settled' | 'timeout' | 'aborted'>> = [
         pending.then(() => 'settled' as const, () => 'settled' as const),
         deadline,
-      ]);
+      ];
+      if (aborted) racers.push(aborted);
+      const result = await Promise.race(racers);
+      if (result === 'aborted') return textToolResult('Request cancelled.');
       if (result === 'timeout' && configuredMs === null) {
         return textToolResult(
           'Afyx Graph is still bringing its index up to date with the files on disk, so it has no answer yet. ' +
@@ -488,6 +530,7 @@ export class ToolHandler {
       }
     } finally {
       if (timer) clearTimeout(timer);
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
     }
     return null;
   }

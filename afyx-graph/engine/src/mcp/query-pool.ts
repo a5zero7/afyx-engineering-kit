@@ -86,6 +86,7 @@ interface Job {
   settled: boolean;
   enqueuedAt: number;
   softTimer?: NodeJS.Timeout;
+  cleanupAbort?: () => void;
 }
 
 export interface QueryPoolOptions {
@@ -248,7 +249,7 @@ export class QueryPool {
     this.inflight.delete(w);
     try { void w.terminate(); } catch { /* already gone */ }
     if (this.healthy) this.spawnOne(); // keep capacity
-    if (job) {
+    if (job && !job.settled) {
       if (job.retries < this.maxRetries && this.healthy) {
         job.retries++;
         this.queue.unshift(job); // head of line — retry promptly
@@ -283,19 +284,33 @@ export class QueryPool {
   }
 
   private settle(job: Job, result: ToolResult): void {
-    if (job.settled) return; // already answered (by backstop or worker)
+    if (job.settled) return; // already answered (by backstop, abort, or worker)
     job.settled = true;
     if (job.softTimer) clearTimeout(job.softTimer);
+    job.cleanupAbort?.();
+    job.cleanupAbort = undefined;
     job.resolve(result);
   }
 
   /** Run a read tool on the pool. Always resolves (never rejects). */
-  run(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
+  run(toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
+    if (signal?.aborted) {
+      return Promise.resolve({ content: [{ type: 'text', text: 'Request cancelled.' }] });
+    }
     return new Promise<ToolResult>((resolve) => {
       const job: Job = {
         id: this.nextId++, toolName, args, resolve,
         retries: 0, settled: false, enqueuedAt: Date.now(),
       };
+      if (signal) {
+        const onAbort = () => {
+          const idx = this.queue.indexOf(job);
+          if (idx !== -1) this.queue.splice(idx, 1);
+          this.settle(job, { content: [{ type: 'text', text: 'Request cancelled.' }] });
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        job.cleanupAbort = () => signal.removeEventListener('abort', onAbort);
+      }
       // Don't let the caller wait past softTimeoutMs. The worker may still be
       // busy (we can't cancel synchronous CPU), but the CLIENT gets a prompt,
       // success-shaped "retry" instead of a hard timeout.
