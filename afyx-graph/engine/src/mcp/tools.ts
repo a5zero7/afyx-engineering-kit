@@ -13,7 +13,7 @@ import {
   type WorktreeIndexMismatch,
 } from '../sync/worktree';
 import type { Edge, Node, NodeKind } from '../types';
-import { isSensitiveFilePath, redactSourceLiterals, validatePathWithinRoot, validateProjectPath } from '../utils';
+import { clamp, isSensitiveFilePath, redactSourceLiterals, validatePathWithinRoot, validateProjectPath } from '../utils';
 import { describeSynthesizedEdge, type SynthesizedEdgeNote } from './dynamic-edge-notes';
 import { executeExploreTool, getExploreBudget } from './explore-tool';
 import { executeFilesTool } from './files-tool';
@@ -27,7 +27,7 @@ import { executeImpactTool, type ImpactToolSource } from './impact-tool';
 import { executeInventoryTool } from './inventory-tool';
 import { executeNodeTool, resolveNodeSymbolMatches } from './node-tool';
 import type { QueryPool } from './query-pool';
-import { executeRelationshipTool, type RelationshipToolSource } from './relationship-tool';
+import { executeRelationshipTool, MAX_CALLER_DEPTH, type RelationshipToolSource } from './relationship-tool';
 import { executeSearchTool } from './search-tool';
 import { executeStatusTool } from './status-tool';
 import {
@@ -232,6 +232,7 @@ const TINY_REPO_THRESHOLD = 500;
 
 const TINY_REPO_TOOL_NAMES = new Set([
   'afyx_graph_inventory',
+  'afyx_graph_callers',
   'afyx_graph_explore',
   'afyx_graph_search',
   'afyx_graph_node',
@@ -710,11 +711,11 @@ export class ToolHandler {
     const symbol = this.validateString(args.symbol, 'symbol');
     if (typeof symbol !== 'string') return symbol;
     const cg = this.getAfyxGraph(args.projectPath as string | undefined);
-    const peers = this.peerContractResult(cg, symbol, args, 1);
+    const peers = this.peerContractResult(cg, symbol, args, clamp(Number(args.depth) || 1, 1, MAX_CALLER_DEPTH));
     if (peers) return peers;
     return executeRelationshipTool(
       this.relationshipToolSource(cg),
-      { symbol, file: args.file, limit: args.limit },
+      { symbol, file: args.file, limit: args.limit, depth: args.depth },
       'callers',
     );
   }

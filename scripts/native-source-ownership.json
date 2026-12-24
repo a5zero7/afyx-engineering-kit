@@ -1569,7 +1569,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "82a294f926626ff4d53ac5755c3f24c8e3846d14b34047f38e71c851f1bd687d",
+      "reviewedSha256": "86bee2a6b79dba9d12e44669b105db43a38063d960138410b2bd43f345053f58",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1581,7 +1581,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ea283f58d4466cb912a55c160a20677baee72da063e3b1f4f0e8454e51c99d9e",
+      "reviewedSha256": "ee9c4b5b7afa8de03dfe106c6799a7e457760640a46d892e1a532a8172dfb17a",
       "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
     },
     {
@@ -1593,7 +1593,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/session.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "cd4db9a687a3fe4a364983132a8e9f390dab42d32f89a8429bac8802b8039f58",
+      "reviewedSha256": "32f0e54bb3d8e3e419f8795ab98083a65ebc6340a43ac4a745b7feeaf9fe3880",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1629,7 +1629,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tool-catalog.ts",
       "classification": "PRODUCT_SCHEMA_DATA",
-      "reviewedSha256": "cd0a038409f99351db711cc6ba45e00122b42457ec4fef5cd9df3208b74c2ae4",
+      "reviewedSha256": "cc6ff6d4ecfab126cdb7b6a2bc53ec1fe09d5bd5299dfa9c80cb3eb7c6b82f06",
       "evidence": "MB11.4 final review: technical MCP schema fields are compatibility data and remain exactly equal to 7035224 after excluding descriptive text (SHA-256 54bac2ebbf9555b85a2c2dc3ff3fdf436a9f8de2e07e94a126330a934a5a808a). All 41 tool/parameter descriptions were authored from AFYX functional requirements, including replacement of inherited long guidance prose. Full catalog contract is independently frozen by mcp-semantic-contract.test.ts; no dispatch implementation is embedded here."
     },
     {
@@ -1647,7 +1647,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tool-registry.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a0d61ff757c2ea6595dc6b0e4b5898b3e52eef3d0c33980f9aa33bff47517179",
+      "reviewedSha256": "6524e7072fd651795da72cc6240c12e9c7707fc364d77931eec2904ebceabddb",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1659,7 +1659,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f40bc76e044a2f70f94a23c0612925979b7d55729bbeaaf6ce2ad5a1316ff445",
+      "reviewedSha256": "c71bba5829a946e570486b2182eae98d07b44b729f0960de42845bfe79553550",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu."
     },
     {
@@ -2975,7 +2975,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "595820ddf8dfe4d8b0f5d7dbf8ab88cb84910844193e21854884ee0504235063",
+      "reviewedSha256": "8bd457cef82c80f87b15e029a8d7b1c8571aa4f9548c780a085251d9d37e4557",
       "evidence": "TP07: teks tool mengikuti izin host."
     },
     {

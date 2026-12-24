@@ -105,6 +105,17 @@ describe('MCP public semantic contract', () => {
         expect(props.peerProjectPaths).toBeUndefined();
         expect(props.autoDiscoverPeers).toBeUndefined();
       }
+      if (tool.name === 'afyx_graph_callers') {
+        // Additive: the frozen hashes below cover everything that predates it.
+        expect(props.depth).toEqual({
+          type: 'number',
+          description: 'Call levels to follow (default 1, max 5). Above 1, limit defaults to its maximum, 100.',
+        });
+        expect(tool.inputSchema.required).not.toContain('depth');
+        delete props.depth;
+        expect(tool.description).toBe('List what calls a symbol: file, line and qualified name. With depth, also the callers of those callers, grouped by level, each with the call that links it.');
+        tool.description = 'List bounded incoming call relationships for a symbol.';
+      }
     }
     expect(createHash('sha256').update(JSON.stringify(previousCatalog)).digest('hex'))
       .toBe('e980bc9a565796b2677ef8680a20f2ca190e0a1cd837cabf7d14638c792a2a26');
@@ -113,7 +124,7 @@ describe('MCP public semantic contract', () => {
       .toBe('54bac2ebbf9555b85a2c2dc3ff3fdf436a9f8de2e07e94a126330a934a5a808a');
 
     delete process.env[MCP_TOOLS_ENV];
-    expect(getStaticTools().map((tool) => tool.name)).toEqual(['afyx_graph_inventory', 'afyx_graph_explore']);
+    expect(getStaticTools().map((tool) => tool.name)).toEqual(['afyx_graph_inventory', 'afyx_graph_callers', 'afyx_graph_explore']);
   });
 
   it('parses call envelopes without widening or inventing schema behavior', () => {

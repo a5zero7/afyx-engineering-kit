@@ -10,7 +10,11 @@ export interface RelationshipToolRequest {
   symbol: string;
   file?: unknown;
   limit?: unknown;
+  /** Caller levels to follow. Ignored for callees. */
+  depth?: unknown;
 }
+
+export const MAX_CALLER_DEPTH = 5;
 
 export interface RelationshipToolSource {
   resolveSymbols(symbol: string): { nodes: Node[]; note: string };
@@ -46,6 +50,14 @@ export function executeRelationshipTool(
   const filterNote = filteredOut
     ? `\n\n> **Note:** no definition of "${symbol}" matches file "${fileFilter}" — showing all definitions instead.`
     : '';
+  const depth = direction === 'callers' ? clamp(Math.trunc(Number(request.depth)) || 1, 1, MAX_CALLER_DEPTH) : 1;
+  if (depth > 1) {
+    const levelLimit = clamp((request.limit as number) || 100, 1, 100);
+    const sections = groups.map((group) => formatCallerLevels(source, group, depth, levelLimit));
+    const note = fileFilter && !filteredOut ? '' : allMatches.note;
+    return textToolResult(boundToolOutput(sections.join('\n\n') + note + filterNote));
+  }
+
   const collect = (definitionNodes: Node[]): CollectedRelationships => {
     const seen = new Set<string>();
     const nodes: Node[] = [];
@@ -107,6 +119,87 @@ export function executeRelationshipTool(
     }
   }
   return textToolResult(boundToolOutput(lines.join('\n') + filterNote));
+}
+
+interface LeveledCaller {
+  node: Node;
+  /** Every reached symbol this caller calls directly, with its edge label. */
+  targets: Map<string, string>;
+}
+
+/**
+ * Breadth-first callers of one definition. A caller sits at its shortest level
+ * but keeps every link into the reached set, so a reader can apply a narrower
+ * rule (for example "do not expand through methods") from the answer alone.
+ * Only calls and instantiations are followed further: a reference is listed
+ * where it occurs, but does not show that its container runs the symbol.
+ */
+function formatCallerLevels(
+  source: RelationshipToolSource,
+  definitions: Node[],
+  depth: number,
+  limit: number,
+): string {
+  const roots = new Set(definitions.map((node) => node.id));
+  const reached = new Map<string, LeveledCaller>();
+  const followed = new Set<string>();
+  const levels: LeveledCaller[][] = [];
+  let frontier = definitions;
+  for (let level = 1; level <= depth && frontier.length > 0; level++) {
+    const found: LeveledCaller[] = [];
+    const next: Node[] = [];
+    for (const target of frontier) {
+      for (const { node, edge } of source.getCallers(target.id).filter(isSourceGroundedRelationship)) {
+        if (roots.has(node.id)) continue;
+        let caller = reached.get(node.id);
+        if (!caller) {
+          caller = { node, targets: new Map() };
+          reached.set(node.id, caller);
+          found.push(caller);
+        }
+        const label = edgeLabel(edge);
+        const name = target.qualifiedName;
+        // A call outranks a weaker link between the same two symbols.
+        if (!label || !caller.targets.has(name)) caller.targets.set(name, label ?? '');
+        if ((edge.kind === 'calls' || edge.kind === 'instantiates') && !followed.has(node.id)) {
+          followed.add(node.id);
+          next.push(node);
+        }
+      }
+    }
+    if (found.length > 0) levels.push(found);
+    frontier = next;
+  }
+
+  const head = definitions[0]!;
+  const lines = [
+    `**Callers of ${head.qualifiedName}** (${head.kind}) — ${head.filePath}:${head.startLine} — ${reached.size} within ${depth} levels`,
+  ];
+  if (reached.size === 0) return `${lines[0]}\n- (no callers)`;
+  let remaining = limit;
+  for (const [index, found] of levels.entries()) {
+    lines.push('', `**Level ${index + 1} (${found.length})**`);
+    const byFile = new Map<string, LeveledCaller[]>();
+    for (const caller of found.slice(0, remaining)) {
+      const list = byFile.get(caller.node.filePath) ?? [];
+      list.push(caller);
+      byFile.set(caller.node.filePath, list);
+    }
+    remaining = Math.max(0, remaining - found.length);
+    for (const [file, callers] of byFile) {
+      lines.push(file);
+      for (const { node, targets } of callers) {
+        const links = [...targets].map(([name, label]) => label ? `${name} (${label})` : name);
+        // Level 1 always links to the symbol itself; repeat it only when it says more.
+        const via = index === 0 && links.length === 1 && links[0] === head.qualifiedName ? '' : ` → ${links.join(', ')}`;
+        lines.push(`- ${node.qualifiedName}:${node.startLine} (${node.kind})${via}`);
+      }
+    }
+  }
+  if (reached.size > limit) {
+    lines.push('', `> Showing ${limit} of ${reached.size} callers, nearest levels first; ${limit < 100 ? 'raise `limit` (up to 100) or ' : ''}lower \`depth\`, then query a caller by name.`);
+  }
+  return lines.join('\n');
 }
 
 function definitionHeading(group: Node[]): string {

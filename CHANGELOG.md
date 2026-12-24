@@ -14,9 +14,12 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **UI Assurance:** 27 aturan UI, aksesibilitas, dan Odoo, perbandingan wiring sebelum dan sesudah perubahan, serta pemeriksaan halaman yang dirender. Aktif hanya bila host mengizinkan `afyx-security-auditor`; matikan dengan `AFYX_UI_ASSURANCE=0`.
 - **Context:** tampilan terbatas yang dapat dipulihkan untuk JSON, tabel, hasil pencarian, dan log. Diagnostik dan bukti keamanan tetap inline.
 - **Graph:** progres per tahap yang jujur, keadaan indeks di akhir proses, dan viewer yang dapat dipakai dengan keyboard.
+- **Pemanggil bertingkat:** `afyx_graph_callers` kini tampil secara default di MCP. Dengan `depth` (maksimum 5), jawabannya memuat pemanggil dari pemanggil per tingkat, lengkap dengan panggilan yang menghubungkannya. Tanpa `depth`, jawabannya tidak berubah.
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- Instruksi server MCP Graph kini diawali kalimat yang menyebut kapan Graph berguna, dan `afyx_workflow` mengirim instruksi satu baris. Codex 0.177.3 hanya menampilkan baris pertama (maksimum 250 karakter) sebelum model mencari tool; sebelumnya yang tampil hanya judul, dan `afyx_workflow` tampil tanpa keterangan.
+- Server MCP Graph tanpa daemon kini menjawab `tools/list` sebelum membuka indeks, sama seperti jalur daemon. Pada indeks 1.600 berkas, jawaban untuk klien yang mengirim root turun dari sekitar 2,2 detik menjadi 0,5 detik. Codex hanya menunggu 1 detik; di mesin yang sangat sibuk Graph masih bisa terlambat (lihat `docs/COMPONENTS.md`).
 - Peluncuran browser Browser DevTools yang gagal kini membawa `launchDiagnostics`: klasifikasi (`EXECUTABLE_UNAVAILABLE`, `EXITED_DURING_STARTUP`, `STARTUP_TIMEOUT`, dan lainnya), waktu sampai jawaban CDP pertama, kode keluar, dan potongan stderr Chromium tanpa path lokal atau kredensial. Sesi yang berhasil mencatat linimasa yang sama di `session.launchDiagnostics`. Ambang 25 detik dan pesan error tidak berubah.
 - Console dan kegagalan RPC Browser DevTools kini menyamarkan kredensial `Bearer`/`Basic` tanpa angka, termasuk bentuk `Authorization: Bearer <nilai>`. Sebelumnya nilai itu lolos karena kebijakan bersama menulis ulang skemanya lebih dulu.
 - `uninstall.sh` memakai Node yang sama (`node` atau `node.exe`) untuk seluruh pelepasan provider dan workflow, termasuk ringkasan provider yang terhalang dan pelepasan host bridge.

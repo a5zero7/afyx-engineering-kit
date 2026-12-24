@@ -11,24 +11,22 @@
  *   - Make index freshness and unsupported coverage explicit
  *   - Keep source-backed fallback available when the index cannot prove an answer
  *
- * Keep it tight. The agent reads this every session — long instructions
- * burn tokens. The default MCP surface is `afyx_graph_inventory` plus
- * `afyx_graph_explore` (see tool-registry.ts). The other
- * tools (node/search/callers/…) stay defined and are re-enablable via
+ * The FIRST LINE must say when to use the server, in at most 250 characters.
+ * Hosts that defer MCP tools show only that much until the agent looks the
+ * tools up (Codex 0.177.3: first line of the namespace description, capped at
+ * MAX_NAMESPACE_DESCRIPTION_CHARS = 250), so a bare title hides the routing.
+ *
+ * Keep it tight. The agent reads this every session, and Codex repeats all of
+ * it for each tool a lookup returns. The default MCP surface is `afyx_graph_inventory`,
+ * `afyx_graph_callers` and `afyx_graph_explore` (see tool-registry.ts). The
+ * other tools (node/search/impact/…) stay defined and are re-enablable via
  * AFYX_GRAPH_MCP_TOOLS, but they are NOT listed to agents, so don't name them.
  */
-export const SERVER_INSTRUCTIONS = `# Afyx Graph — code relationship index (30+ languages)
+export const SERVER_INSTRUCTIONS = `Afyx Graph, a code index for answers that span files: who calls a symbol (direct or through several levels), what a change affects, how A reaches B, where a feature lives. For one known file or a text search, your own tools are cheaper.
 
-## How to query
-- Use it when the answer spans files: who calls X, what changing X affects, how A reaches B (including callbacks and JSX), or where an unfamiliar feature lives → \`afyx_graph_explore\` with symbol or file names, or a question. One call returns current numbered source, call paths and blast radius.
-- Exact Python class-assignment lists, such as Odoo \`_inherit\` → \`afyx_graph_inventory\`; read every page.
-- For a file you already know or one plain text search, your own tools are cheaper.
-
-## Trust
-- Do not present ranked/capped results as exhaustive. Use direct source inspection where coverage is stale, failed, skipped or unsupported.
-- A ⚠️ banner names files that changed: \`Read\` those. If it says auto-sync is DISABLED, \`Read\` every file you rely on.
-- \`*\` runs are masked credentials: \`Read\` the line before \`Edit\`.
-- No index → use built-in tools; the user decides \`afyx-graph init\`.
+- Who calls X, or what can reach X → \`afyx_graph_callers\`; \`depth\` adds callers of callers. Call paths (including callbacks and JSX), or source for an unfamiliar feature → \`afyx_graph_explore\`. Exact Python class assignments, such as Odoo \`_inherit\` → \`afyx_graph_inventory\`; read every page.
+- Do not present ranked/capped results as exhaustive. Use direct source inspection where coverage is stale, failed, skipped or unsupported. \`Read\` the files a ⚠️ banner names, or every file you rely on if it says auto-sync is DISABLED.
+- \`*\` runs are masked credentials: \`Read\` the line before \`Edit\`. No index → use built-in tools; the user decides \`afyx-graph init\`.
 `;
 
 /**
@@ -43,9 +41,9 @@ export const SERVER_INSTRUCTIONS = `# Afyx Graph — code relationship index (30
  * project playbook ({@link SERVER_INSTRUCTIONS}) is sent instead when the root
  * IS indexed, so the common case stays tight.
  */
-export const SERVER_INSTRUCTIONS_NO_ROOT_INDEX = `# Afyx Graph — available (per-project; pass projectPath)
+export const SERVER_INSTRUCTIONS_NO_ROOT_INDEX = `Afyx Graph, a code index for answers that span files: who calls a symbol, what a change affects, how A reaches B. No index at this root, so it works per-project; pass projectPath.
 
-SQLite knowledge graph (30+ languages). \`afyx_graph_explore\` returns current line-numbered source, call paths, and blast radius in one call; \`afyx_graph_inventory\` lists exact supported declarations.
+\`afyx_graph_callers\` lists callers by level; \`afyx_graph_explore\` returns current line-numbered source and call paths; \`afyx_graph_inventory\` lists exact supported declarations.
 
 No index exists at the server root, so pass \`projectPath\` to any indexed project (the nearest \`.afyx-graph-g2/\` or \`.afyx-graph/\` at/above that path is resolved live). Do not present ranked/capped results as exhaustive; use direct source inspection for unindexed projects (user decides \`afyx-graph init\`).
 `;

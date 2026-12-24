@@ -120,11 +120,12 @@ export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
   ),
   readOnlyTool(
     'afyx_graph_callers',
-    'List bounded incoming call relationships for a symbol.',
+    'List what calls a symbol: file, line and qualified name. With depth, also the callers of those callers, grouped by level, each with the call that links it.',
     {
       symbol: { type: 'string', description: 'Target definition name.' },
       file: { type: 'string', description: 'Repo path/suffix to disambiguate.' },
       limit: { type: 'number', description: 'Max callers (default 20).', default: 20 },
+      depth: { type: 'number', description: 'Call levels to follow (default 1, max 5). Above 1, limit defaults to its maximum, 100.' },
       peerProjectPaths: {
         type: 'array',
         items: { type: 'string' },

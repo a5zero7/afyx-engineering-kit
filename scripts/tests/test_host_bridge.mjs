@@ -399,6 +399,8 @@ test('host bridge MCP: stdio MCP server supports initialize, tools/list, and too
     const initRes = await waitForMessage();
     assert.equal(initRes.id, 1);
     assert.equal(initRes.result?.serverInfo?.name, 'afyx-universal-host-bridge');
+    // Codex shows only the first line, up to 250 characters, before a tool lookup.
+    assert.match(initRes.result?.instructions ?? '', /^Afyx workflow: [^\n]{1,235}$/);
 
     // 2. Initialized notification
     sendRpc({

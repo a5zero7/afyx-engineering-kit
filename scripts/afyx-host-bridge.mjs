@@ -458,6 +458,8 @@ export function serveHostMcpBridge(serverOptions = {}) {
               name: 'afyx-universal-host-bridge',
               version: '1.0.0',
             },
+            // Hosts that defer tools show only the first line (Codex: 250 characters).
+            instructions: 'Afyx workflow: one call that picks and runs the right AFYX component: callers and impact from the project index, links between repositories, shorter views of large or repeated output. Not needed for a known file or a local edit.',
           },
         });
         break;

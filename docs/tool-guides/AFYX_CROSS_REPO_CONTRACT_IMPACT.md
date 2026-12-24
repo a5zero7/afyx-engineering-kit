@@ -40,7 +40,7 @@ afyx-graph impact Query.item --file api/schema.graphql --peer-roots checkout --d
 Relative peer roots are resolved from the producer's parent directory. Pass
 at most eight sibling roots. The output includes source locations, explicit
 `cross-repo-contract` links, and separately identified local `indexed-call`
-links. `callers` returns direct consumer bindings. Peer indexes are read-only.
+links. `callers` returns direct consumer bindings unless the MCP `depth` asks for more levels. Peer indexes are read-only.
 Unindexed, stale, ambiguous, and symlinked roots are excluded and coverage
 limitations are reported.
 

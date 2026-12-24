@@ -24,7 +24,7 @@ const TOOL_ROUTES = new Map<string, ToolRoute>([
   ['afyx_graph_files', 'files'],
 ]);
 
-const DEFAULT_TOOL_ROUTES = new Set<ToolRoute>(['inventory', 'explore']);
+const DEFAULT_TOOL_ROUTES = new Set<ToolRoute>(['inventory', 'callers', 'explore']);
 
 /** Public names in stable registration order. Used to prove catalog parity. */
 export const REGISTERED_TOOL_NAMES = Object.freeze([...TOOL_ROUTES.keys()]);

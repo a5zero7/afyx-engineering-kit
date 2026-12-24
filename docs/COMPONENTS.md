@@ -101,7 +101,9 @@ viewer.
 - Explore a concept with bounded source and call paths.
 - Enumerate supported Python class assignments with explicit coverage/pagination.
 - Analyze structural impact and select affected tests.
-- Serve the `afyx_graph` MCP with tools named `afyx_graph_*`.
+- Serve the `afyx_graph` MCP with tools named `afyx_graph_*`. Listed by default: `inventory`,
+  `callers` (with `depth`, callers of callers by level), and `explore`. `AFYX_GRAPH_MCP_TOOLS`
+  replaces that list.
 - Use project-local `.afyx-graph-g2/` state or a bound external state directory.
 - Run daemon/MCP lifecycle and local viewer routes.
 
@@ -181,6 +183,9 @@ Troubleshooting:
   is intended.
 - external-state ownership/path error: verify absolute canonical containment and
   `project.json`; do not delete or rebind foreign state automatically.
+- Codex sometimes starts a turn without the Graph tools: it waits one second for optional
+  MCP servers, and a busy machine can exceed that. Set `mcp_optional_startup_grace_ms`
+  (default `1000`) higher in the Codex `config.toml`.
 - MCP unavailable: run the Kit verifier and distinguish not configured, blocked,
   and failed handshake states.
 - daemon shutdown/startup issue: preserve lock/registry evidence; do not kill a

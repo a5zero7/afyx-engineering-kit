@@ -19,6 +19,7 @@ import { validatePathWithinRoot, validateProjectPath } from '../utils';
 import { JsonRpcRequest, JsonRpcNotification, JsonRpcTransport, ErrorCodes } from './transport';
 import { MCPEngine } from './engine';
 import { parseToolCallParams } from './tool-registry';
+import { getStaticTools, type ToolDefinition } from './tools';
 import { SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_NO_ROOT_INDEX } from './server-instructions';
 import { AfyxGraphPackageVersion } from './version';
 import { findNearestAfyxGraphRoot, resolveServerRoot } from '../directory';
@@ -45,6 +46,9 @@ export const PROTOCOL_VERSION = '2024-11-05';
  * and falling back to the process cwd.
  */
 const ROOTS_LIST_TIMEOUT_MS = 5000;
+
+/** A client that never lists or calls tools still gets its live sync after this. */
+const POSTPONED_OPEN_MAX_MS = 2000;
 
 /**
  * Convert a file:// URI to a filesystem path. Handles URL encoding and
@@ -94,6 +98,10 @@ export class MCPSession {
   /** Per-client runtime state. A reconnect receives a fresh context. */
   private readonly context = new AfyxSessionContext();
   private readonly ace = new McpAceRuntime();
+  /** Whether the root predicted at `initialize` has an index (picks the instructions variant too). */
+  private rootIndexed = false;
+  /** Starts the project open that `initialize` postponed; null once started. */
+  private startPostponedOpen: (() => void) | null = null;
 
   constructor(
     private transport: JsonRpcTransport,
@@ -202,6 +210,7 @@ export class MCPSession {
     // `afyx-graph init`. When no explicit path is known yet (roots/list dance
     // pending), cwd is the best predictor of where the default will resolve.
     const indexed = resolveServerRoot(explicitPath ?? process.cwd()).root !== null;
+    this.rootIndexed = indexed;
 
     // Respond to the handshake BEFORE doing any heavy init — see issue #172.
     this.transport.sendResult(request.id, {
@@ -215,14 +224,41 @@ export class MCPSession {
       // Keep authorized query scope strictly at the requested workspace root;
       // never widen authorization up to a shared parent index storage root.
       this.projectRoots = [resolve(explicitPath)];
-      // Kick off engine init in the background. If another session in the
-      // same daemon already opened the project, `ensureInitialized` is a
-      // ~free no-op — N concurrent clients pay exactly one open.
-      this.resolvePromise = this.engine.ensureInitialized(explicitPath);
+      // Engine init runs in the background. If another session in the same
+      // daemon already opened the project, `ensureInitialized` is a ~free
+      // no-op — N concurrent clients pay exactly one open. Otherwise let
+      // `tools/list` be answered first: the open and the catch-up sync block
+      // the event loop, and Codex drops an optional server's tools for the
+      // turn when the list is not in within one second.
+      const root = explicitPath;
+      this.resolvePromise = indexed && !this.engine.hasDefaultAfyxGraph()
+        ? this.afterToolsList().then(() => this.engine.ensureInitialized(root))
+        : this.engine.ensureInitialized(root);
     }
   }
 
+  /** Resolves once `tools/list` is answered, a tool is called, or the wait expires. */
+  private afterToolsList(): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.startPostponedOpen?.(), POSTPONED_OPEN_MAX_MS);
+      timer.unref?.();
+      this.startPostponedOpen = () => {
+        this.startPostponedOpen = null;
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+  }
+
   private async handleToolsList(request: JsonRpcRequest): Promise<void> {
+    if (this.rootIndexed && !this.engine.hasDefaultAfyxGraph()) {
+      // Same static list the daemon proxy answers with; opening the project
+      // adds only an advisory call estimate to it.
+      this.transport.sendResult(request.id, { tools: this.listedTools(getStaticTools()) });
+      // A failed open is retried, and reported, by the next tool call.
+      setImmediate(() => { this.retryInitIfNeeded().catch(() => undefined); });
+      return;
+    }
     await this.retryInitIfNeeded();
     // Always expose the tools — even when the server root has no index. Gating
     // availability on whether `./` is indexed (the old behavior) breaks the
@@ -235,12 +271,11 @@ export class MCPSession {
     // ("pass projectPath / run afyx-graph init"), never `isError`, so it can't
     // teach the agent to abandon afyx-graph. `getTools()` returns the default
     // surface even before a project is open.
-    this.transport.sendResult(request.id, {
-      tools: [
-        ...this.engine.getToolHandler().getTools(),
-        ...(this.ace.recoveryAvailable() ? [ACE_RECOVERY_DEFINITION] : []),
-      ],
-    });
+    this.transport.sendResult(request.id, { tools: this.listedTools(this.engine.getToolHandler().getTools()) });
+  }
+
+  private listedTools(tools: ToolDefinition[]): unknown[] {
+    return this.ace.recoveryAvailable() ? [...tools, ACE_RECOVERY_DEFINITION] : tools;
   }
 
   private async handleToolsCall(request: JsonRpcRequest): Promise<void> {
@@ -337,6 +372,7 @@ export class MCPSession {
    *      that were `afyx-graph init`'d *after* the server started.
    */
   private async retryInitIfNeeded(): Promise<void> {
+    this.startPostponedOpen?.();
     if (this.resolvePromise) {
       try { await this.resolvePromise; } catch { /* fall through to retry */ }
       this.resolvePromise = null;

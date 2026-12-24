@@ -120,7 +120,7 @@ describe('No-root-index session policy', () => {
     expect(instructions).toMatch(/afyx-graph init/);
     // ...but it is NOT the full single-project playbook (that's sent only when
     // the root itself is indexed — keeps the common case tight).
-    expect(instructions).not.toMatch(/## How to query/);
+    expect(instructions).not.toMatch(/Who calls X, or what can reach X/);
   });
 
   it('tools/list exposes the tools even when the server root has no index (#964)', async () => {
@@ -170,7 +170,7 @@ describe('No-root-index session policy', () => {
     child = spawnServer(tempDir);
     const init = await request(child, { id: 0, method: 'initialize', params: initializeParams(tempDir) });
     const instructions = (init.result as { instructions: string }).instructions;
-    expect(instructions).toMatch(/How to query/);
+    expect(instructions).toMatch(/Who calls X, or what can reach X/);
     expect(instructions).not.toMatch(/inactive/i);
 
     const list = await request(child, { id: 1, method: 'tools/list' });

@@ -200,7 +200,7 @@ access_purchase_request_user,purchase.request user,model_purchase_request,purcha
     const listResponse = await client.sendRequest('tools/list', {});
     expect(listResponse.error).toBeUndefined();
     const toolNames = listResponse.result.tools.map((t: any) => t.name).sort();
-    expect(toolNames).toEqual(['afyx_graph_explore', 'afyx_graph_inventory']);
+    expect(toolNames).toEqual(['afyx_graph_callers', 'afyx_graph_explore', 'afyx_graph_inventory']);
 
     // 5. tools/call: afyx_graph_explore for Odoo record rule
     const exploreRuleRes = await client.sendRequest('tools/call', {
