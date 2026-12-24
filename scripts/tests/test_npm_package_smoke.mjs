@@ -1,7 +1,7 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -204,7 +204,9 @@ describe('AFYX Universal npm Package Disposable Smoke Suite', () => {
   let tools;
 
   before(() => {
-    tempRoot = mkdtempSync(join(tmpdir(), 'afyx-npm-smoke-test-'));
+    // macOS reports its temporary directory through the /var symlink, which the installer refuses by design.
+    // Windows keeps the reported spelling, so the runner's 8.3 path stays covered.
+    tempRoot = mkdtempSync(join(windows ? tmpdir() : realpathSync(tmpdir()), 'afyx-npm-smoke-test-'));
 
     const supplied = process.env.AFYX_NPM_RELEASE_TARBALL;
     if (Object.hasOwn(process.env, 'AFYX_NPM_RELEASE_TARBALL')) {
