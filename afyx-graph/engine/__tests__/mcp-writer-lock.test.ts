@@ -131,6 +131,12 @@ describe('issue #1740 — direct-mode writer lock', () => {
     children.push(a.child, b.child);
     initialize(a.child, realRoot, 1);
     initialize(b.child, realRoot, 2);
+    // Their first calls, made together, connect them.
+    for (const { child } of [a, b]) {
+      child.stdin.write(JSON.stringify({
+        jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'afyx_graph_status', arguments: {} },
+      }) + '\n');
+    }
 
     const lockPath = getWriterPidPath(realRoot);
     const deadline = Date.now() + 15000;

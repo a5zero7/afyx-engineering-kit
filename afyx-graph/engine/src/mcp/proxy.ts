@@ -301,8 +301,9 @@ export async function handleLocalFallbackMessage(
  * `initialize`/`tools/list`/etc. from static constants the instant the
  * client asks, instead of waiting on the daemon to spawn and bind (~600ms),
  * which used to produce a "No such tool available" race that made headless
- * agents flail into grep/Read before tools registered. Tool CALLS still
- * forward to the shared daemon, connected in the background; that daemon's
+ * agents flail into grep/Read before tools registered. Tool CALLS forward to
+ * the shared daemon, which the first call connects to — a session that never
+ * calls a tool neither starts nor joins one. That daemon's
  * own reply to the `initialize` this class forwards to prime it is
  * suppressed, since the client already has the local one. If the daemon
  * never comes up at all (a version mismatch or a spawn failure), a lazily
@@ -310,7 +311,7 @@ export async function handleLocalFallbackMessage(
  * never costs the old fall-back-to-direct robustness.
  */
 class LocalHandshakeSession {
-  private daemonStatus: 'connecting' | 'ready' | 'failed' = 'connecting';
+  private daemonStatus: 'idle' | 'connecting' | 'ready' | 'failed' = 'idle';
   private daemonSocket: net.Socket | null = null;
   private clientInitId: unknown = undefined; // suppresses the daemon's reply to the initialize forwarded to prime it
   private readonly pending: string[] = []; // client lines buffered until the daemon resolves one way or the other
@@ -389,22 +390,39 @@ class LocalHandshakeSession {
     this.pending.push(line);
   }
 
+  private rejectLine(code: number, message: string): void {
+    this.writeClient({ jsonrpc: '2.0', id: null, error: { code, message } });
+  }
+
   /** Handle one already-trimmed, non-empty line from the client's stdin. */
   private handleClientLine(line: string): void {
     let msg: JsonRpc;
-    try { msg = JSON.parse(line) as JsonRpc; } catch { this.routeToDaemon(line); return; }
+    try { msg = JSON.parse(line) as JsonRpc; } catch {
+      if (this.daemonStatus === 'idle') this.rejectLine(ErrorCodes.ParseError, 'Parse error: invalid JSON');
+      else this.routeToDaemon(line);
+      return;
+    }
 
-    if (msg.method === 'initialize') {
+    if (msg?.method === 'initialize') {
       this.clientInitId = msg.id;
       this.writeClient({ jsonrpc: '2.0', id: msg.id, result: buildInitializeResult() });
       this.routeToDaemon(line); // primes the daemon so it resolves the project; its reply is suppressed below
       return;
     }
-    const method = typeof msg.method === 'string' ? msg.method : undefined;
+    const method = typeof msg?.method === 'string' ? msg.method : undefined;
     const staticResult = method ? STATIC_LOCAL_RESULTS[method] : undefined;
     if (staticResult) {
       this.writeClient({ jsonrpc: '2.0', id: msg.id, result: staticResult() });
       return;
+    }
+    if (this.daemonStatus === 'idle') {
+      // Only a tool call needs the daemon. Answer the rest as it would.
+      if (method === undefined || msg.jsonrpc !== '2.0') {
+        this.rejectLine(ErrorCodes.InvalidRequest, 'Invalid Request: not a valid JSON-RPC 2.0 message');
+        return;
+      }
+      if (method !== 'tools/call') { void this.handleLocally(line); return; }
+      void this.connectDaemon();
     }
     this.routeToDaemon(line);
   }
@@ -506,6 +524,12 @@ class LocalHandshakeSession {
       this.shutdown();
     });
 
+    await new Promise<void>(() => { /* stdin keeps the loop alive; exit only via shutdown() */ });
+  }
+
+  /** Attach to the shared daemon, or fall back in-process. Runs once, on the first tool call. */
+  private async connectDaemon(): Promise<void> {
+    this.daemonStatus = 'connecting';
     let socket: net.Socket | null = null;
     try { socket = await this.deps.getDaemonSocket(); } catch { socket = null; }
 
@@ -518,15 +542,12 @@ class LocalHandshakeSession {
     } else if (!this.shuttingDown) {
       await this.failDaemonAndDrainPending();
     }
-
-    await new Promise<void>(() => { /* stdin keeps the loop alive; exit only via shutdown() */ });
   }
 }
 
 /**
  * Local-handshake proxy entry point: answer the MCP handshake locally for
- * instant tool registration while a shared-daemon connection resolves in the
- * background. See {@link LocalHandshakeSession} for the full behavior.
+ * instant tool registration; the first tool call connects the shared daemon. See {@link LocalHandshakeSession} for the full behavior.
  */
 export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<void> {
   await new LocalHandshakeSession(deps).run();

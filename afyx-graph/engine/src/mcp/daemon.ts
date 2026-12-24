@@ -191,7 +191,7 @@ export class Daemon {
 
   constructor(
     private projectRoot: string,
-    opts: { idleTimeoutMs?: number; maxIdleMs?: number } = {},
+    opts: { idleTimeoutMs?: number; maxIdleMs?: number; beforeOpen?: () => void } = {},
   ) {
     this.socketPath = getDaemonSocketPath(projectRoot);
     this.pidPath = getDaemonPidPath(projectRoot);
@@ -207,7 +207,7 @@ export class Daemon {
     // explores serialize and starve the transport until clients time out.
     // Direct mode (a single stdio client) leaves the pool off; setting
     // `AFYX_GRAPH_QUERY_POOL_SIZE=0` disables it here too.
-    this.engine = new MCPEngine({ queryPool: true });
+    this.engine = new MCPEngine({ queryPool: true, beforeOpen: opts.beforeOpen });
     this.engine.setProjectPathHint(projectRoot);
   }
 

@@ -110,6 +110,15 @@ function sendInitialize(child: ChildProcessWithoutNullStreams, rootUri: string, 
   });
 }
 
+/** The first tool call is what connects a proxy to the shared daemon. */
+const FIRST_CALL_ID = 900;
+function sendFirstCall(child: ChildProcessWithoutNullStreams): void {
+  sendMessage(child, {
+    jsonrpc: '2.0', id: FIRST_CALL_ID, method: 'tools/call',
+    params: { name: 'afyx_graph_status', arguments: {} },
+  });
+}
+
 /** Find a JSON-RPC response with the given id (result OR error) on stdout. */
 function findResponse(stdout: string[], id: number): any | null {
   for (const line of stdout) {
@@ -246,6 +255,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const first = spawnServer(tempDir, env);
     servers.push(first);
     sendInitialize(first.child, `file://${tempDir}`, 1);
+    sendFirstCall(first.child);
     const firstResp = await waitFor(() => findResponse(first.stdout, 1), 10000);
     expect(firstResp.result.serverInfo.name).toBe('afyx_graph');
 
@@ -270,6 +280,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const second = spawnServer(tempDir, env);
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 2);
+    sendFirstCall(second.child);
     const secondResp = await waitFor(() => findResponse(second.stdout, 2), 10000);
     expect(secondResp.result.serverInfo.name).toBe('afyx_graph');
     await waitFor(() => second.stderr.some((l) => l.includes('Attached to shared daemon')), 8000);
@@ -279,13 +290,89 @@ describe('Shared MCP daemon (issue #411)', () => {
     expect(readLockPid(realRoot)).toBe(daemonPid);
   }, 40000);
 
+  it('a session without tool calls neither starts nor joins a daemon', async () => {
+    const env = { AFYX_GRAPH_DAEMON_IDLE_TIMEOUT_MS: '15000' };
+    const state = path.join(realRoot, '.afyx-graph-g2');
+    const idle = spawnServer(tempDir, env);
+    servers.push(idle);
+    sendInitialize(idle.child, `file://${tempDir}`, 1);
+    sendMessage(idle.child, { jsonrpc: '2.0', method: 'notifications/initialized' });
+    sendMessage(idle.child, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    sendMessage(idle.child, { jsonrpc: '2.0', id: 3, method: 'ping' });
+    sendMessage(idle.child, { jsonrpc: '2.0', id: 4, method: 'no/such/method' });
+    sendMessage(idle.child, { id: 5 });
+    idle.child.stdin.write('{broken\n');
+    await waitFor(() => findResponse(idle.stdout, 4), 10000);
+    expect(findResponse(idle.stdout, 2).result.tools.length).toBeGreaterThan(0);
+    expect(findResponse(idle.stdout, 3).result).toEqual({});
+    expect(findResponse(idle.stdout, 4).error.code).toBe(-32601);
+    // The same answers the daemon's own transport gives.
+    const rejected = await waitFor(() => {
+      const codes = idle.stdout.map((l) => JSON.parse(l)).filter((m) => m.id === null).map((m) => m.error.code);
+      return codes.length === 2 ? codes : null;
+    }, 5000);
+    expect(rejected).toEqual([-32600, -32700]);
+
+    await new Promise((r) => setTimeout(r, 3000));
+    for (const file of ['daemon.pid', 'daemon.log', 'writer.pid']) {
+      expect(fs.existsSync(path.join(state, file)), file).toBe(false);
+    }
+
+    // Another session's daemon does not count the idle one as a client.
+    const active = spawnServer(tempDir, { ...env, AFYX_GRAPH_LIFECYCLE_TRACE: '1' });
+    servers.push(active);
+    sendInitialize(active.child, `file://${tempDir}`, 1);
+    sendFirstCall(active.child);
+    await waitFor(() => findResponse(active.stdout, FIRST_CALL_ID), 30000);
+    expect(hasLifecycleEvent(realRoot, 'client_registered', { activeClients: 1 })).toBe(true);
+    expect(idle.stderr.some((l) => l.includes('Attached to shared daemon'))).toBe(false);
+
+    // Its own first call joins that daemon.
+    sendFirstCall(idle.child);
+    const answer = await waitFor(() => findResponse(idle.stdout, FIRST_CALL_ID), 30000);
+    expect(answer.error).toBeUndefined();
+    expect(attachedDaemonPid(idle)).toBe(attachedDaemonPid(active));
+    expect(countListeningLines(realRoot)).toBe(1);
+  }, 60000);
+
+  it('a first call after idle sees files added, changed and deleted meanwhile', async () => {
+    const write = (name: string, body: string) => fs.writeFileSync(path.join(tempDir, name), body);
+    write('kept.ts', 'export function beforeEdit(): number { return 1; }\n');
+    write('gone.ts', 'export function goneMarker(): number { return 1; }\n');
+    const cg = await AfyxGraph.open(tempDir);
+    await cg.indexAll();
+    cg.close();
+
+    const server = spawnServer(tempDir, { AFYX_GRAPH_DAEMON_IDLE_TIMEOUT_MS: '15000' });
+    servers.push(server);
+    sendInitialize(server.child, `file://${tempDir}`, 1);
+    await waitFor(() => findResponse(server.stdout, 1), 10000);
+    write('kept.ts', 'export function afterEditMarker(): number { return 22; }\n');
+    write('added.ts', 'export function addedMarker(): number { return afterEditMarker(); }\n');
+    fs.rmSync(path.join(tempDir, 'gone.ts'));
+
+    // All at once: every one must wait for the same first sync.
+    const names = ['afterEditMarker', 'addedMarker', 'beforeEdit', 'goneMarker'];
+    names.forEach((query, i) => sendMessage(server.child, {
+      jsonrpc: '2.0', id: 10 + i, method: 'tools/call', params: { name: 'afyx_graph_search', arguments: { query } },
+    }));
+    const texts: string[] = [];
+    for (let i = 0; i < names.length; i++) {
+      texts.push((await waitFor(() => findResponse(server.stdout, 10 + i), 30000)).result.content[0].text);
+    }
+    expect(texts[0]).toContain('kept.ts');
+    expect(texts[1]).toContain('added.ts');
+    expect(texts[2]).not.toContain('kept.ts');
+    expect(texts[3]).not.toContain('gone.ts');
+  }, 60000);
+
   it('concurrent launchers converge on a single daemon (lockfile race — must-fix 1)', async () => {
     const env = { AFYX_GRAPH_DAEMON_IDLE_TIMEOUT_MS: '15000' };
 
     // Fire three launchers as close to simultaneously as possible — this is the
     // race window where the old code could end up with two daemons.
     const procs = [spawnServer(tempDir, env), spawnServer(tempDir, env), spawnServer(tempDir, env)];
-    procs.forEach((p, i) => { servers.push(p); sendInitialize(p.child, `file://${tempDir}`, i + 1); });
+    procs.forEach((p, i) => { servers.push(p); sendInitialize(p.child, `file://${tempDir}`, i + 1); sendFirstCall(p.child); });
 
     // All three get a valid initialize response...
     for (let i = 0; i < procs.length; i++) {
@@ -316,6 +403,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const first = spawnServer(tempDir, env);
     servers.push(first);
     sendInitialize(first.child, `file://${tempDir}`, 1);
+    sendFirstCall(first.child);
     await waitFor(() => findResponse(first.stdout, 1), 10000);
     await waitFor(() => first.stderr.some((l) => l.includes('Attached to shared daemon')), 8000, 25, 'client A registration acknowledgement');
     const initialIdentity = await waitFor(() => readLockIdentity(realRoot), 8000, 25, 'daemon identity');
@@ -325,6 +413,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const second = spawnServer(tempDir, env);
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 1);
+    sendFirstCall(second.child);
     await waitFor(() => findResponse(second.stdout, 1), 10000);
     await waitFor(() => second.stderr.some((l) => l.includes('Attached to shared daemon')), 8000, 25, 'client B registration acknowledgement');
     expect(attachedDaemonPid(second)).toBe(initialIdentity.pid);
@@ -403,6 +492,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const server = spawnServer(tempDir, env);
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
+    sendFirstCall(server.child);
     const resp = await waitFor(() => findResponse(server.stdout, 1), 10000).catch((e) => {
       throw new Error(`${(e as Error).message}\nstderr:\n${server.stderr.join('\n')}\ndaemon.log:\n${readDaemonLog(realRoot)}`);
     });
@@ -419,6 +509,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const first = spawnServer(tempDir, env);
     servers.push(first);
     sendInitialize(first.child, `file://${tempDir}`, 1);
+    sendFirstCall(first.child);
     await waitFor(() => findResponse(first.stdout, 1), 10000);
     await waitFor(() => countListeningLines(realRoot) >= 1, 10000);
     const killedPid = readLockPid(realRoot)!;
@@ -447,6 +538,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const second = spawnServer(tempDir, env);
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 2);
+    sendFirstCall(second.child);
     const response = await waitFor(() => findResponse(second.stdout, 2), 12000);
     expect(response.result.serverInfo.name).toBe('afyx_graph');
     await waitFor(
@@ -483,6 +575,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const server = spawnServer(tempDir, { AFYX_GRAPH_DAEMON_IDLE_TIMEOUT_MS: '15000' });
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
+    sendFirstCall(server.child);
     const response = await waitFor(() => findResponse(server.stdout, 1), 12000);
     expect(response.result.serverInfo.name).toBe('afyx_graph');
 
@@ -519,6 +612,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const server = spawnServer(tempDir);
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
+    sendFirstCall(server.child);
     await waitFor(
       () => server.stderr.some((line) => line.includes('Shared daemon unavailable')),
       12000,
@@ -561,6 +655,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       const server = spawnServer(tempDir);
       servers.push(server);
       sendInitialize(server.child, `file://${tempDir}`, 1);
+      sendFirstCall(server.child);
       // Despite the mismatched daemon, the client still gets an initialize
       // response — the proxy answers the handshake locally and, refusing to
       // attach across the version mismatch, serves the session in-process.
@@ -605,6 +700,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const server = spawnServer(tempDir, env);
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
+    sendFirstCall(server.child);
     await waitFor(() => findResponse(server.stdout, 1), 10000);
     await waitFor(
       () => server.stderr.some((l) => l.includes('Attached to shared daemon')),
@@ -631,6 +727,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const server = spawnServer(tempDir, env);
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
+    sendFirstCall(server.child);
     await waitFor(() => findResponse(server.stdout, 1), 10000);
     await waitFor(() => (readLockPid(realRoot) ?? 0) > 0, 8000);
     const daemonPid = readLockPid(realRoot)!;
@@ -651,6 +748,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const server = spawnServer(tempDir, env);
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
+    sendFirstCall(server.child);
     await waitFor(() => findResponse(server.stdout, 1), 20000, 25, 'initialize response');
     await waitFor(() => server.stderr.some((l) => l.includes('Attached to shared daemon')), 8000, 25, 'daemon attach log');
     await waitFor(() => (readLockPid(realRoot) ?? 0) > 0, 8000, 25, 'daemon pidfile');

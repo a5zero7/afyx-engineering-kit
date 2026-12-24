@@ -53,6 +53,8 @@ export interface MCPEngineOptions {
    * not just the later file watcher.
    */
   writerLockRoot?: string;
+  /** Runs right before a project opens. Must be idempotent. */
+  beforeOpen?: () => void;
 }
 
 /**
@@ -76,14 +78,14 @@ export class MCPEngine {
   private watcherStarted = false;
   /** Set when this engine holds writer.pid (#1740). */
   private writerLockRoot: string | null = null;
-  private opts: Required<Omit<MCPEngineOptions, 'writerLockRoot'>>;
+  private opts: Required<Pick<MCPEngineOptions, 'watch' | 'queryPool'>> & Pick<MCPEngineOptions, 'beforeOpen'>;
   private closed = false;
   // Off-loop read-tool pool (daemon mode only). Created lazily once the default
   // project is open — workers each hold their own WAL read connection.
   private queryPool: QueryPool | null = null;
 
   constructor(opts: MCPEngineOptions = {}) {
-    this.opts = { watch: opts.watch ?? true, queryPool: opts.queryPool ?? false };
+    this.opts = { watch: opts.watch ?? true, queryPool: opts.queryPool ?? false, beforeOpen: opts.beforeOpen };
     this.toolHandler = new ToolHandler(null);
     if (opts.writerLockRoot) {
       const writer = tryAcquireWriterLock(opts.writerLockRoot, 'fallback');
@@ -201,6 +203,7 @@ export class MCPEngine {
         try { this.cg.close(); } catch { /* ignore */ }
         this.cg = null;
       }
+      this.opts.beforeOpen?.();
       this.cg = loadAfyxGraph().openSync(resolvedRoot);
       this.projectPath = resolvedRoot;
       this.toolHandler.setDefaultAfyxGraph(this.cg);
@@ -269,6 +272,7 @@ export class MCPEngine {
 
     this.projectPath = resolvedRoot;
     try {
+      this.opts.beforeOpen?.();
       const cg = await loadAfyxGraph().open(resolvedRoot);
       // stop() ran while the open was in flight: nothing else will close it.
       if (this.closed) { cg.close(); return; }
@@ -386,6 +390,10 @@ export class MCPEngine {
     return cg
       .sync()
       .then((result) => {
+        // What sync() returns when another process holds the index lock.
+        if (result.filesChecked === 0 && result.durationMs === 0) {
+          throw new Error('the index is locked by another process');
+        }
         const changed = result.filesAdded + result.filesModified + result.filesRemoved;
         if (changed > 0) {
           process.stderr.write(`[Afyx Graph MCP] Caught up ${changed} file(s) changed since last run\n`);
@@ -394,6 +402,7 @@ export class MCPEngine {
       .catch((err) => {
         const msg = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[Afyx Graph MCP] Catch-up sync failed: ${msg}\n`);
+        this.toolHandler.setCatchUpFailure(msg, () => this.catchUpSync());
       });
   }
 

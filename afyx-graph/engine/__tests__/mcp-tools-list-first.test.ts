@@ -1,6 +1,7 @@
 /**
- * Direct mode answers `tools/list` before it opens the project. Codex gives an
- * optional MCP server one second; past that its tools are missing for the turn.
+ * Direct mode answers `tools/list` without opening the project; the first tool
+ * call opens it. Codex gives an optional MCP server one second to list its
+ * tools, and most sessions never call one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -8,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { AfyxGraph } from '../src';
-import type { MCPEngine } from '../src/mcp/engine';
+import { MCPEngine } from '../src/mcp/engine';
 import { MCPSession } from '../src/mcp/session';
 import type { JsonRpcTransport, MessageHandler } from '../src/mcp/transport';
 
@@ -19,12 +20,12 @@ let openError: Error | null;
 let receive: MessageHandler;
 const sent = new Map<unknown, any>();
 
-function start(): void {
+function start(roots: string[] = []): void {
   log = []; opened = false; openError = null; sent.clear();
   const transport = {
     start: (handler: MessageHandler) => { receive = handler; },
     stop: () => undefined, notify: () => undefined, send: () => undefined,
-    request: async () => ({ roots: [] }),
+    request: async () => ({ roots: roots.map((uri) => ({ uri })) }),
     sendResult: (id: unknown, result: unknown) => { log.push(`reply:${id}`); sent.set(id, result); },
     sendError: (id: unknown) => { log.push(`error:${id}`); },
   } as unknown as JsonRpcTransport;
@@ -39,13 +40,14 @@ function start(): void {
     ensureInitialized: async (root: string) => { log.push(`open:${path.basename(root)}`); if (openError) throw openError; opened = true; },
     retryInitializeSync: () => { log.push('retry'); if (openError) throw openError; },
   } as unknown as MCPEngine;
-  new MCPSession(transport, engine).start();
+  new MCPSession(transport, engine, { beforeToolCall: () => { log.push('guard'); } }).start();
 }
 const initialize = (withRoot = true) => receive({
   jsonrpc: '2.0', id: 0, method: 'initialize',
   params: { protocolVersion: '2025-06-18', capabilities: {}, ...(withRoot ? { rootUri: pathToFileURL(dir).href } : {}) },
 });
 const list = () => receive({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+const call = (id: number) => receive({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'afyx_graph_callers', arguments: { symbol: 'x' } } });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 beforeEach(() => {
@@ -59,7 +61,7 @@ afterEach(() => {
 const index = () => AfyxGraph.initSync(dir).close();
 
 describe('tools/list before the project opens', () => {
-  it('waits for the list when the client names an indexed root', async () => {
+  it('waits for a call when the client names an indexed root', async () => {
     index();
     await initialize();
     await settle();
@@ -70,20 +72,42 @@ describe('tools/list before the project opens', () => {
       .toEqual(['afyx_graph_inventory', 'afyx_graph_callers', 'afyx_graph_explore']);
     expect(sent.get(1).tools[1].inputSchema.required).toEqual(['symbol']);
     await settle();
-    expect(log.slice(2)).toEqual([`open:${path.basename(dir)}`]);
+    expect(log).toHaveLength(2);
+    await Promise.all([call(2), call(3)]);
+    expect(log.slice(2)).toEqual([
+      'guard', `open:${path.basename(dir)}`, 'guard', 'execute', 'execute', 'reply:2', 'reply:3',
+    ]);
     // Open now: the handler's own list is used again.
     await list();
     expect(log).toContain('getTools');
   });
 
-  it('answers first when the root comes from the working directory', async () => {
+  it('waits for a call when the root comes from the working directory', async () => {
     index();
     vi.spyOn(process, 'cwd').mockReturnValue(dir);
     await initialize(false);
     await list();
-    expect(log).toEqual(['reply:0', 'reply:1']);
     await settle();
-    expect(log[2]).toBe(`open:${path.basename(dir)}`);
+    expect(log).toEqual(['reply:0', 'reply:1']);
+    await call(2);
+    expect(log.slice(2, 5)).toEqual(['guard', `open:${path.basename(dir)}`, 'execute']);
+  });
+
+  it('waits for a call when the root comes from the client\'s roots', async () => {
+    index();
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-list-cwd-')));
+    try {
+      start([pathToFileURL(dir).href]);
+      vi.spyOn(process, 'cwd').mockReturnValue(outside);
+      await receive({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { roots: {} } } });
+      await list();
+      await settle();
+      expect(log).toEqual(['reply:0', 'reply:1']);
+      await call(2);
+      expect(log.slice(2, 5)).toEqual(['guard', `open:${path.basename(dir)}`, 'execute']);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('opens before a call that arrives without a list', async () => {
@@ -94,17 +118,34 @@ describe('tools/list before the project opens', () => {
     expect(log.indexOf(`open:${path.basename(dir)}`)).toBeGreaterThan(0);
   });
 
-  it('still opens for a client that neither lists nor calls', async () => {
+  it('never opens for a client that makes no call', async () => {
     index();
     vi.useFakeTimers();
     await initialize();
-    await vi.advanceTimersByTimeAsync(1999);
-    expect(log).toEqual(['reply:0']);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(log).toEqual(['reply:0', `open:${path.basename(dir)}`]);
+    await list();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(log).toEqual(['reply:0', 'reply:1']);
   });
 
-  it('survives a failing open and lets the next call report it', async () => {
+  it('runs the guard before the engine opens a project, on both open paths', async () => {
+    index();
+    const quiet = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    for (const open of [
+      (engine: MCPEngine) => engine.ensureInitialized(dir),
+      (engine: MCPEngine) => engine.retryInitializeSync(dir),
+    ]) {
+      // A guard that throws leaves the project closed only if it ran first.
+      const guard = vi.fn(() => { throw new Error('guard'); });
+      const engine = new MCPEngine({ watch: false, beforeOpen: guard });
+      await open(engine);
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(engine.hasDefaultAfyxGraph()).toBe(false);
+      engine.stop();
+    }
+    quiet.mockRestore();
+  });
+
+  it('survives a failing open and retries it on the call', async () => {
     index();
     openError = new Error('open failed');
     const rejected = vi.fn();
@@ -113,6 +154,7 @@ describe('tools/list before the project opens', () => {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
       await initialize(false);
       await list();
+      await call(2).catch(() => undefined);
       await settle();
       expect(log).toContain('retry');
       expect(rejected).not.toHaveBeenCalled();

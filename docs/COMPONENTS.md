@@ -105,6 +105,10 @@ viewer.
   `callers` (with `depth`, callers of callers by level), and `explore`. `AFYX_GRAPH_MCP_TOOLS`
   replaces that list.
 - Use project-local `.afyx-graph-g2/` state or a bound external state directory.
+- The MCP server opens the index, and starts its watcher or the shared daemon, on the first tool
+  call. That call waits for a sync (about 3 seconds on a 1,600-file index); until then nothing
+  updates the index in the background. If the sync takes over 30 seconds the call says
+  the index is not ready; if it fails, the answer carries a warning and the next call retries.
 - Run daemon/MCP lifecycle and local viewer routes.
 
 Basic operation:

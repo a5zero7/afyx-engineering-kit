@@ -47,6 +47,7 @@ import {
   classifyToolFailure,
   errorToolResult,
   stripInternalToolResult,
+  textToolResult,
 } from './tool-results';
 
 function normalizeScopePrefix(prefix: string): string {
@@ -227,7 +228,8 @@ function loadGraphClass(): AfyxGraphCtor {
 
 const MAX_TEXT_ARG_LENGTH = 10_000;
 const MAX_PATH_ARG_LENGTH = 4_096;
-const DEFAULT_CATCHUP_WAIT_MS = 3_000;
+/** Below the tool timeout of the hosts we support, so the agent gets an answer. */
+const DEFAULT_CATCHUP_WAIT_MS = 30_000;
 const TINY_REPO_THRESHOLD = 500;
 
 const TINY_REPO_TOOL_NAMES = new Set([
@@ -250,11 +252,12 @@ const CONTAINER_KINDS = new Set<NodeKind>([
   'module',
 ]);
 
-function readCatchUpTimeoutMs(): number {
+/** The wait the user configured, or null when there is none. */
+function readCatchUpTimeoutMs(): number | null {
   const configured = process.env.AFYX_GRAPH_CATCHUP_GATE_TIMEOUT_MS;
-  if (!configured) return DEFAULT_CATCHUP_WAIT_MS;
+  if (!configured) return null;
   const parsed = Number(configured);
-  if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_CATCHUP_WAIT_MS;
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
   return Math.floor(parsed);
 }
 
@@ -276,6 +279,8 @@ export class ToolHandler {
   private knownSubprojects: string[] = [];
   private knownSubprojectsBase: string | null = null;
   private catchUpGate: Promise<void> | null = null;
+  /** Set while the last catch-up sync failed: answers say so, and the next call retries it. */
+  private catchUpFailure: { reason: string; retry: () => Promise<void> } | null = null;
   private queryPool: QueryPool | null = null;
 
   private readonly readToolHandlers: ReadToolHandlers = {
@@ -301,6 +306,10 @@ export class ToolHandler {
 
   setCatchUpGate(gate: Promise<void> | null): void {
     this.catchUpGate = gate;
+  }
+
+  setCatchUpFailure(reason: string, retry: () => Promise<void>): void {
+    this.catchUpFailure = { reason, retry };
   }
 
   setDefaultProjectHint(searchedPath: string): void {
@@ -353,7 +362,8 @@ export class ToolHandler {
 
   async executeRuntime(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
     try {
-      await this.flushCatchUpGate();
+      const notReady = await this.flushCatchUpGate();
+      if (notReady) return notReady;
 
       if (!isToolEnabled(toolName, process.env.AFYX_GRAPH_MCP_TOOLS)) {
         return this.errorResult(`Tool ${toolName} is disabled via AFYX_GRAPH_MCP_TOOLS`);
@@ -363,7 +373,7 @@ export class ToolHandler {
       if (validationErr) return validationErr;
 
       if (resolveToolRoute(toolName) === 'status') {
-        return await this.handleStatus(args);
+        return this.withCatchUpNotice(await this.handleStatus(args), args.projectPath as string | undefined);
       }
 
       const scopePrefix = typeof args.__authorizedScopePrefix === 'string'
@@ -412,14 +422,25 @@ export class ToolHandler {
     return resolveNodeSymbolMatches(cg, symbol);
   }
 
-  private async flushCatchUpGate(): Promise<void> {
+  /**
+   * Wait for the sync that follows the open. A user who configured a time limit
+   * asked to be served anyway when it runs out; without one, a call is never
+   * answered from an index that has not caught up, and gets the returned notice.
+   */
+  private async flushCatchUpGate(): Promise<ToolResult | null> {
+    if (!this.catchUpGate && this.catchUpFailure) {
+      const { retry } = this.catchUpFailure;
+      this.catchUpFailure = null;
+      this.catchUpGate = retry();
+    }
     const pending = this.catchUpGate;
-    if (!pending) return;
+    if (!pending) return null;
     // Stay armed until it settles or times out: calls that arrive together all
     // wait, instead of only the first one while the rest read a stale index.
     const release = () => { if (this.catchUpGate === pending) this.catchUpGate = null; };
 
-    const timeoutMs = readCatchUpTimeoutMs();
+    const configuredMs = readCatchUpTimeoutMs();
+    const timeoutMs = configuredMs ?? DEFAULT_CATCHUP_WAIT_MS;
     if (timeoutMs <= 0) {
       try {
         await pending;
@@ -427,7 +448,7 @@ export class ToolHandler {
         // Reconcile errors are logged by the engine; continue with best-effort reads.
       }
       release();
-      return;
+      return null;
     }
 
     let timer: NodeJS.Timeout | undefined;
@@ -441,6 +462,13 @@ export class ToolHandler {
         pending.then(() => 'settled' as const, () => 'settled' as const),
         deadline,
       ]);
+      if (result === 'timeout' && configuredMs === null) {
+        return textToolResult(
+          'Afyx Graph is still bringing its index up to date with the files on disk, so it has no answer yet. ' +
+            'Retry this call shortly, or use your own tools for this step.',
+        );
+      }
+      release();
       if (result === 'timeout') {
         process.stderr.write(
           `[Afyx Graph MCP] Catch-up reconciliation exceeded the wait window of ${timeoutMs}ms; ` +
@@ -450,8 +478,8 @@ export class ToolHandler {
       }
     } finally {
       if (timer) clearTimeout(timer);
-      release();
     }
+    return null;
   }
 
   private validateSharedPathArgs(args: Record<string, unknown>): ToolResult | null {
@@ -618,7 +646,18 @@ export class ToolHandler {
     } catch {
       return result;
     }
-    return attachFreshnessNotices(result, this.preferWatchedDefault(graph));
+    return this.withCatchUpNotice(attachFreshnessNotices(result, this.preferWatchedDefault(graph)), projectPath);
+  }
+
+  /** Say so when the index could not be synced after the open; only the default project has that sync. */
+  private withCatchUpNotice(result: ToolResult, projectPath?: string): ToolResult {
+    if (!this.catchUpFailure || result.isError) return result;
+    if (this.preferWatchedDefault(this.getAfyxGraph(projectPath)) !== this.cg) return result;
+    return prependToolNotice(
+      result,
+      `⚠️ This answer may be out of date: Afyx Graph could not sync its index with the files on disk (${this.catchUpFailure.reason}). ` +
+        'Files changed since the last sync may be missing or wrong here, so check them directly. The next call tries the sync again.',
+    );
   }
 
   private isFileStaleOnDisk(cg: AfyxGraph, relPath: string, content?: string): boolean {

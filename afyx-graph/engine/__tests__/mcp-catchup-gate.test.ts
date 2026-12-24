@@ -22,6 +22,7 @@ import * as os from 'os';
 import AfyxGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import { MCPEngine } from '../src/mcp/engine';
+import { getAfyxGraphDir } from '../src/directory';
 
 describe('MCP catch-up gate', () => {
   let testDir: string;
@@ -175,6 +176,30 @@ describe('MCP catch-up gate', () => {
     expect(settledAtServe).toEqual([true, true, true]);
   });
 
+  it('by default never answers before the sync is done: it waits, then says so', async () => {
+    let finish = () => {};
+    handler.setCatchUpGate(new Promise<void>((resolve) => { finish = resolve; }));
+    vi.useFakeTimers();
+    try {
+      let answer: string | null = null;
+      const first = handler.execute('afyx_graph_search', { query: 'survivor' })
+        .then((res) => { answer = res.content[0].text; return res; });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(answer).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await first).isError).toBeFalsy();
+      expect(answer).toContain('still bringing its index up to date');
+      expect(answer).not.toContain('survivor');
+
+      // The gate stays armed: the retry waits too, and is served once it opens.
+      const retry = handler.execute('afyx_graph_search', { query: 'survivor' });
+      finish();
+      expect((await retry).content[0].text).toContain('survivor');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a timed-out gate is dropped, so later calls do not pay the wait again', async () => {
     vi.stubEnv('AFYX_GRAPH_CATCHUP_GATE_TIMEOUT_MS', '300');
     try {
@@ -256,6 +281,44 @@ describe('MCP deferred live sync lifecycle', () => {
     await expect(gates[0]).resolves.toBeUndefined();
     expect(stderr.mock.calls.map((call) => String(call[0])).join('')).toContain('Catch-up sync failed: sync boom');
     engine.stop();
+  });
+
+  it('a sync blocked by the index lock is never silent: the answer warns, and the next call retries', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-catchup-lock-'));
+    fs.writeFileSync(path.join(dir, 'a.ts'), 'export function target() { return 1; }\n');
+    const cg = AfyxGraph.initSync(dir, { config: { include: ['**/*.ts'], exclude: [] } });
+    await cg.indexAll();
+    fs.writeFileSync(path.join(dir, 'b.ts'), 'export function addedOffline() { return 2; }\n');
+    // Another live process owns the lock record: this test's parent.
+    const lock = path.join(getAfyxGraphDir(dir), 'afyx-graph.lock');
+    fs.writeFileSync(lock, String(process.ppid));
+
+    const engine = new MCPEngine({ watch: false });
+    try {
+      const internals = engine as unknown as { cg: AfyxGraph; deferLiveSync(): void };
+      internals.cg = cg;
+      const tools = engine.getToolHandler();
+      tools.setDefaultAfyxGraph(cg);
+      internals.deferLiveSync();
+      const ask = async (name: string) => (await tools.execute(name, { query: 'addedOffline' })).content[0].text;
+
+      for (const name of ['afyx_graph_search', 'afyx_graph_status']) {
+        const blocked = await ask(name);
+        expect(blocked).toContain('may be out of date');
+        expect(blocked).toContain('locked by another process');
+      }
+      expect(fs.readFileSync(lock, 'utf8')).toBe(String(process.ppid));
+
+      fs.unlinkSync(lock);
+      const answers = await Promise.all([ask('afyx_graph_search'), ask('afyx_graph_search')]);
+      for (const answer of answers) {
+        expect(answer).toContain('b.ts');
+        expect(answer).not.toContain('may be out of date');
+      }
+    } finally {
+      engine.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('stop() before the deferred turn starts neither watcher nor sync, and releases the gate', async () => {

@@ -104,6 +104,15 @@ function sendInitialize(child: ChildProcessWithoutNullStreams, rootUri: string, 
   });
 }
 
+/** The first tool call is what connects a proxy to the shared daemon. */
+const FIRST_CALL_ID = 900;
+function sendFirstCall(child: ChildProcessWithoutNullStreams): void {
+  sendMessage(child, {
+    jsonrpc: '2.0', id: FIRST_CALL_ID, method: 'tools/call',
+    params: { name: 'afyx_graph_status', arguments: {} },
+  });
+}
+
 /** Find a JSON-RPC response with the given id (result OR error) on stdout. */
 function findResponse(stdout: string[], id: number): any | null {
   for (const line of stdout) {
@@ -205,6 +214,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const first = spawnServer(tempDir, env);
     servers.push(first);
     sendInitialize(first.child, `file://${tempDir}`, 1);
+    sendFirstCall(first.child);
     await waitFor(() => findResponse(first.stdout, 1), 10000);
     await waitFor(() => countListeningLines(realRoot) >= 1, 10000);
     const killedPid = readLockPid(realRoot)!;
@@ -227,6 +237,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const second = spawnServer(tempDir, env);
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 2);
+    sendFirstCall(second.child);
     const response = await waitFor(() => findResponse(second.stdout, 2), 12000);
     expect(response.result.serverInfo.name).toBe('afyx_graph');
     await waitFor(() => countListeningLines(realRoot) >= 2, 10000);

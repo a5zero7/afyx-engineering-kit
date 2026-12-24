@@ -452,16 +452,20 @@ export class MCPServer {
     }
     this.claimDirectWriterLock();
 
-    this.engine = new MCPEngine();
+    // The liveness watchdog is a process of its own, so it starts with the
+    // first work it has to guard: a tool call or a project open.
+    const armWatchdog = () => {
+      if (this.stopped) return;
+      this.livenessWatchdog ??= installMainThreadWatchdog(watchdogProgressPaths(resolveDaemonRoot(this.projectPath)));
+    };
+    this.engine = new MCPEngine({ beforeOpen: armWatchdog });
     // stop() must own the exit: the transport's own process.exit(0) would skip
     // the engine and leave writer.pid and afyx-graph.lock behind.
     const transport = new StdioTransport({ exitOnClose: false, onClose: () => this.stop() });
     this.session = new MCPSession(transport, this.engine, {
       explicitProjectPath: this.projectPath,
+      beforeToolCall: armWatchdog,
     });
-    if (this.projectPath) {
-      void this.engine.ensureInitialized(this.projectPath); // backgrounded so the initialize reply stays fast (#172)
-    }
     this.session.start();
 
     // Parent-process death detection, unchanged from before this rewrite.
@@ -488,7 +492,6 @@ export class MCPServer {
     this.mode = 'direct';
     this.installSignalHandlers();
     this.installPpidWatchdog();
-    this.livenessWatchdog = installMainThreadWatchdog(watchdogProgressPaths(resolveDaemonRoot(this.projectPath)));
   }
 
   /**
@@ -547,14 +550,18 @@ export class MCPServer {
   }
 
   private async becomeDaemon(root: string): Promise<void> {
-    const daemon = new Daemon(root);
+    // The detached daemon has no PPID watchdog or stdin lifeline of its own,
+    // so a wedged main thread would otherwise pin a core forever (#850); the
+    // liveness watchdog is its only recovery path. It is armed before the
+    // project opens.
+    const armWatchdog = () => {
+      this.livenessWatchdog ??= installMainThreadWatchdog(watchdogProgressPaths(root));
+    };
+    const daemon = new Daemon(root, { beforeOpen: armWatchdog });
     await daemon.start();
     this.daemon = daemon;
     this.mode = 'daemon';
-    // The detached daemon has no PPID watchdog or stdin lifeline of its own,
-    // so a wedged main thread would otherwise pin a core forever (#850); the
-    // liveness watchdog is its only recovery path.
-    this.livenessWatchdog = installMainThreadWatchdog(watchdogProgressPaths(root));
+    armWatchdog();
   }
 
   /**
@@ -608,9 +615,8 @@ export class MCPServer {
 
   /**
    * Proxy mode (the common case): serve the MCP handshake LOCALLY for
-   * instant tool registration, forwarding tool calls to the shared daemon
-   * connected in the background (probed, then spawned + polled if absent),
-   * so the handshake never waits on it. Runs until the host disconnects; the
+   * instant tool registration, forwarding tool calls to the shared daemon,
+   * which the first call connects to (probed, then spawned + polled if absent). Runs until the host disconnects; the
    * local-handshake proxy falls back to an in-process engine on its own if
    * the daemon never binds, so this can never wedge a session.
    */

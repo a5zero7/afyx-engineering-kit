@@ -47,9 +47,6 @@ export const PROTOCOL_VERSION = '2024-11-05';
  */
 const ROOTS_LIST_TIMEOUT_MS = 5000;
 
-/** A client that never lists or calls tools still gets its live sync after this. */
-const POSTPONED_OPEN_MAX_MS = 2000;
-
 /**
  * Convert a file:// URI to a filesystem path. Handles URL encoding and
  * Windows drive letter paths.
@@ -83,6 +80,8 @@ export interface MCPSessionOptions {
    * where the project lives.
    */
   explicitProjectPath?: string | null;
+  /** Runs before a tool call does any work. Must be idempotent. */
+  beforeToolCall?: () => void;
 }
 
 /**
@@ -100,8 +99,9 @@ export class MCPSession {
   private readonly ace = new McpAceRuntime();
   /** Whether the root predicted at `initialize` has an index (picks the instructions variant too). */
   private rootIndexed = false;
-  /** Starts the project open that `initialize` postponed; null once started. */
-  private startPostponedOpen: (() => void) | null = null;
+  /** Indexed root whose open waits for the first tool call; null once started. */
+  private postponedRoot: string | null = null;
+  private readonly beforeToolCall: (() => void) | undefined;
 
   constructor(
     private transport: JsonRpcTransport,
@@ -109,6 +109,7 @@ export class MCPSession {
     opts: MCPSessionOptions = {},
   ) {
     this.explicitProjectPath = opts.explicitProjectPath ?? null;
+    this.beforeToolCall = opts.beforeToolCall;
   }
 
   /**
@@ -224,42 +225,24 @@ export class MCPSession {
       // Keep authorized query scope strictly at the requested workspace root;
       // never widen authorization up to a shared parent index storage root.
       this.projectRoots = [resolve(explicitPath)];
-      // Engine init runs in the background. If another session in the same
-      // daemon already opened the project, `ensureInitialized` is a ~free
-      // no-op — N concurrent clients pay exactly one open. Otherwise let
-      // `tools/list` be answered first: the open and the catch-up sync block
-      // the event loop, and Codex drops an optional server's tools for the
-      // turn when the list is not in within one second.
-      const root = explicitPath;
-      this.resolvePromise = indexed && !this.engine.hasDefaultAfyxGraph()
-        ? this.afterToolsList().then(() => this.engine.ensureInitialized(root))
-        : this.engine.ensureInitialized(root);
+      // An indexed project is opened by the first tool call: most sessions
+      // never make one, and the open brings a watcher and a catch-up sync. If
+      // another session in the same daemon already opened it,
+      // `ensureInitialized` is a ~free no-op. Without an index there is nothing
+      // to open; this only records the root and its indexed sub-projects.
+      if (indexed && !this.engine.hasDefaultAfyxGraph()) this.postponedRoot = explicitPath;
+      else this.resolvePromise = this.engine.ensureInitialized(explicitPath);
     }
   }
 
-  /** Resolves once `tools/list` is answered, a tool is called, or the wait expires. */
-  private afterToolsList(): Promise<void> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => this.startPostponedOpen?.(), POSTPONED_OPEN_MAX_MS);
-      timer.unref?.();
-      this.startPostponedOpen = () => {
-        this.startPostponedOpen = null;
-        clearTimeout(timer);
-        resolve();
-      };
-    });
-  }
-
   private async handleToolsList(request: JsonRpcRequest): Promise<void> {
+    if (!this.rootIndexed) await this.retryInitIfNeeded(false);
     if (this.rootIndexed && !this.engine.hasDefaultAfyxGraph()) {
       // Same static list the daemon proxy answers with; opening the project
       // adds only an advisory call estimate to it.
       this.transport.sendResult(request.id, { tools: this.listedTools(getStaticTools()) });
-      // A failed open is retried, and reported, by the next tool call.
-      setImmediate(() => { this.retryInitIfNeeded().catch(() => undefined); });
       return;
     }
-    await this.retryInitIfNeeded();
     // Always expose the tools — even when the server root has no index. Gating
     // availability on whether `./` is indexed (the old behavior) breaks the
     // monorepo case where only sub-projects carry a `.afyx-graph/` (the agent
@@ -279,6 +262,7 @@ export class MCPSession {
   }
 
   private async handleToolsCall(request: JsonRpcRequest): Promise<void> {
+    this.beforeToolCall?.();
     // Recovery is an optional provider-visible surface, not a Graph query or
     // shared ToolHandler route. It never invokes ACE when explicitly disabled.
     const params = request.params as { name?: unknown; arguments?: unknown } | undefined;
@@ -370,9 +354,15 @@ export class MCPSession {
    *      do so now (one-shot); fall back to cwd if the client lacks roots;
    *   3. last-resort: re-walk from the best candidate — picks up projects
    *      that were `afyx-graph init`'d *after* the server started.
+   *
+   * With `open` false (listing tools) the root is resolved the same way, but an
+   * indexed one is only noted; the first tool call opens it.
    */
-  private async retryInitIfNeeded(): Promise<void> {
-    this.startPostponedOpen?.();
+  private async retryInitIfNeeded(open = true): Promise<void> {
+    if (open && this.postponedRoot !== null) {
+      this.resolvePromise = this.engine.ensureInitialized(this.postponedRoot);
+      this.postponedRoot = null;
+    }
     if (this.resolvePromise) {
       try { await this.resolvePromise; } catch { /* fall through to retry */ }
       this.resolvePromise = null;
@@ -384,7 +374,7 @@ export class MCPSession {
     if (!hint && !this.rootsAttempted) {
       this.rootsAttempted = true;
       this.resolvePromise = this.clientSupportsRoots
-        ? this.initFromRoots()
+        ? this.initFromRoots(open)
         : this.engine.ensureInitialized(process.cwd());
       try { await this.resolvePromise; } catch { /* fall through */ }
       this.resolvePromise = null;
@@ -394,14 +384,20 @@ export class MCPSession {
     // Last resort: walk from the best candidate (sync open). Picks up
     // projects that appeared after the server started.
     const candidate = this.projectRoots[0] ?? hint ?? process.cwd();
+    if (!open && resolveServerRoot(candidate).root !== null) {
+      this.postponedRoot = candidate;
+      this.rootIndexed = true;
+      return;
+    }
     this.engine.retryInitializeSync(candidate);
   }
 
   /**
    * Ask the client for its workspace root via `roots/list` and open the
    * first one. Falls back to `process.cwd()` on timeout or empty answer.
+   * With `open` false an indexed root is left for the caller to postpone.
    */
-  private async initFromRoots(): Promise<void> {
+  private async initFromRoots(open: boolean): Promise<void> {
     let target = process.cwd();
     try {
       const result = await this.transport.request('roots/list', undefined, ROOTS_LIST_TIMEOUT_MS);
@@ -416,6 +412,7 @@ export class MCPSession {
       const msg = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[Afyx Graph MCP] roots/list request failed (${msg}); falling back to process cwd.\n`);
     }
+    if (!open && resolveServerRoot(target).root !== null) return;
     await this.engine.ensureInitialized(target);
   }
 }

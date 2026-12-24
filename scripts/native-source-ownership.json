@@ -1431,7 +1431,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/daemon.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6760f71a0afbfba22190fda6976177270f2bc2f4ad83f842e4813927d2dc376a",
+      "reviewedSha256": "53ebae45b9129ee895792fd2b97798ab485daeca37c6f589c92c1165cd15a65b",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1455,7 +1455,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/engine.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "708e042225f5479c21b1779c9baffe55e5f6e4dc24a362e894dfc7d6010bd29f",
+      "reviewedSha256": "9228fbdba93701990e07f98481eacefc1c9bfb280d0a1a61983a28d8cabf491d",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: watcher dan catch-up sync dimulai pada giliran event loop berikutnya agar tools/list tidak tertahan; kegagalan watcher ditangani dan graph ditutup bila stop() mendahului open."
     },
     {
@@ -1509,7 +1509,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "ec241c57c274e06c371c09c13f15c265ffebb17c2d28bc49f0609e00e463393b",
+      "reviewedSha256": "4885b2c7aff12840b071c931a25426acac56ba653c8b33dc22006c658f201746",
       "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga PE-01 2026-12-23: penutupan stdin mode direct melewati stop() sehingga writer.pid, afyx-graph.lock, dan database dilepas."
     },
     {
@@ -1551,7 +1551,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/proxy.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ea60fa39370fc3e457951eecedadad370dc930bf83bff9e4329665653698dc3d",
+      "reviewedSha256": "3eead83ad15ed700b5cb6fb6cd58d9e551c9f76671f152953f69087303a8f361",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1593,7 +1593,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/session.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "32f0e54bb3d8e3e419f8795ab98083a65ebc6340a43ac4a745b7feeaf9fe3880",
+      "reviewedSha256": "4c6f553606ad6efd916d00fdba0e271b1725787189d937b18f8429e8928320aa",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1659,7 +1659,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c71bba5829a946e570486b2182eae98d07b44b729f0960de42845bfe79553550",
+      "reviewedSha256": "13af618949b5d157b7c5f29cd5adbf77fafa84b1b0251b62b377ccdc618083ef",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu."
     },
     {

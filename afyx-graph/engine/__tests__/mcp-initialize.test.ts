@@ -128,15 +128,13 @@ describe('MCP initialize handshake (issue #172)', () => {
     expect(json.result.capabilities.tools).toBeDefined();
   }, 10000);
 
-  it('sends initialize response BEFORE tryInitializeDefault finishes', async () => {
-    // Seed a real .afyx-graph so the server's tryInitializeDefault path runs
-    // its full body: AfyxGraph.open() and then startWatching() (which logs
-    // "File watcher active" to stderr). On any
-    // platform, that stderr log is observable evidence that tryInitializeDefault
-    // has completed. The contract we're protecting: the JSON-RPC response on
-    // stdout must arrive BEFORE that stderr log. If a future change re-awaits
-    // tryInitializeDefault before sendResult, this ordering inverts and the
-    // test fails — regardless of how fast the local filesystem is.
+  it('sends initialize response BEFORE the project opens, which waits for a tool call', async () => {
+    // Seed a real .afyx-graph so the open runs its full body: AfyxGraph.open()
+    // and then startWatching() (which logs "File watcher active" to stderr). On
+    // any platform, that stderr log is observable evidence that the project is
+    // open. The contract we're protecting: the JSON-RPC response on stdout must
+    // arrive BEFORE that stderr log, and a client that only connects pays for
+    // no open at all.
     const cg = await AfyxGraph.init(tempDir);
     cg.close();
 
@@ -145,6 +143,11 @@ describe('MCP initialize handshake (issue #172)', () => {
     sendInitialize(child, tempDir);
 
     const response = await waitFor(events, (e) => e.stream === 'stdout', 10000);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(events.filter((e) => e.stream === 'stderr')).toEqual([]);
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'afyx_graph_status', arguments: {} },
+    }) + '\n');
     const watcherLog = await waitFor(
       events,
       (e) => e.stream === 'stderr' && e.text.includes('File watcher active'),
@@ -156,26 +159,22 @@ describe('MCP initialize handshake (issue #172)', () => {
     expect(json.result.serverInfo.name).toBe('afyx_graph');
   }, 20000);
 
-  it('answers tools/list BEFORE watcher setup and catch-up, and the first call still awaits catch-up', async () => {
+  it('answers tools/list without watcher setup or catch-up, and concurrent first calls await one catch-up', async () => {
     // Hosts that register a server's tools once at session start (Codex exec)
     // dropped Afyx Graph entirely while tools/list waited ~2.7 s on a 1.6k-file
     // index: the watcher setup and the catch-up sync blocked the event loop
-    // inline with the open that tools/list awaits. They now start on the next
-    // loop turn. The catch-up gate must still hold: a file added after indexing
-    // has to be visible to the first tool call.
+    // inline with the open that tools/list awaits. They now wait for the first
+    // tool call. The catch-up gate must still hold: files added, changed or
+    // deleted while the server sat idle have to be right in the first answers.
     fs.writeFileSync(path.join(tempDir, 'early.ts'), 'export function earlyMarker(): number { return 1; }\n');
+    fs.writeFileSync(path.join(tempDir, 'gone.ts'), 'export function goneMarker(): number { return 1; }\n');
     const cg = await AfyxGraph.init(tempDir);
     await cg.indexAll();
     cg.close();
-    fs.writeFileSync(
-      path.join(tempDir, 'late.ts'),
-      'export function lateArrivalMarker(): number { return 2; }\n',
-    );
-
     child = spawnServer(tempDir);
     const events = tagStreams(child);
-    // No rootUri and no roots capability: the default project opens on the
-    // tools/list path (process cwd), the shape Codex uses.
+    // No rootUri and no roots capability: the default project is the process
+    // cwd, the shape Codex uses.
     child.stdin.write(JSON.stringify({
       jsonrpc: '2.0', id: 0, method: 'initialize',
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0.0.0' } },
@@ -191,23 +190,32 @@ describe('MCP initialize handshake (issue #172)', () => {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n');
 
     const list = await replyFor(1, 10000);
-    const watcherLog = await waitFor(
-      events,
-      (e) => e.stream === 'stderr' && e.text.includes('File watcher active'),
-      10000,
-    );
-    expect(list.seq).toBeLessThan(watcherLog.seq);
     const names = (list.json.result.tools as Array<{ name: string }>).map((t) => t.name);
     expect(names).toContain('afyx_graph_explore');
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(events.filter((e) => e.stream === 'stderr')).toEqual([]);
 
-    child.stdin.write(JSON.stringify({
-      jsonrpc: '2.0', id: 2, method: 'tools/call',
-      params: { name: 'afyx_graph_explore', arguments: { query: 'lateArrivalMarker' } },
-    }) + '\n');
-    const call = await replyFor(2, 20000);
-    expect(call.json.error).toBeUndefined();
-    const text = (call.json.result.content as Array<{ text: string }>).map((c) => c.text).join('\n');
-    expect(text).toContain('lateArrivalMarker');
+    fs.writeFileSync(path.join(tempDir, 'late.ts'), 'export function lateArrivalMarker(): number { return 2; }\n');
+    fs.writeFileSync(path.join(tempDir, 'early.ts'), 'export function editedMarker(): number { return 11; }\n');
+    fs.rmSync(path.join(tempDir, 'gone.ts'));
+    const queries = ['lateArrivalMarker', 'editedMarker', 'earlyMarker', 'goneMarker'];
+    child.stdin.write(queries.map((query, i) => JSON.stringify({
+      jsonrpc: '2.0', id: 2 + i, method: 'tools/call', params: { name: 'afyx_graph_search', arguments: { query } },
+    }) + '\n').join(''));
+    const texts: string[] = [];
+    for (let i = 0; i < queries.length; i++) {
+      const call = await replyFor(2 + i, 20000);
+      expect(call.json.error).toBeUndefined();
+      texts.push((call.json.result.content as Array<{ text: string }>).map((c) => c.text).join('\n'));
+    }
+    expect(texts[0]).toContain('late.ts');
+    expect(texts[1]).toContain('early.ts');
+    expect(texts[2]).not.toContain('early.ts');
+    expect(texts[3]).not.toContain('gone.ts');
+    // One open, one watcher, one sync for all of them.
+    const logged = (text: string) => events.filter((e) => e.stream === 'stderr' && e.text.includes(text)).length;
+    expect(logged('File watcher active')).toBe(1);
+    expect(logged('Caught up')).toBe(1);
   }, 40000);
 
   it('answers resources/list and prompts/list with empty lists, not -32601 (issue #621)', async () => {
