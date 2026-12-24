@@ -162,6 +162,30 @@ describe('callers completeness', () => {
     expect(text).toContain(`> Showing ${shown} of 120 callers, nearest levels first; lower`);
     expect(text.length).toBeLessThanOrEqual(LIMIT + MARKER.length);
   });
+
+  it('reports true total count and preserves footer for callees under limit and output budget', () => {
+    const calleesText = (callees: Record<string, Relation[]>, request: Record<string, unknown> = {}) =>
+      executeRelationshipTool({
+        resolveSymbols: () => ({ nodes: [focus], note: '\n\n> resolver note' }),
+        groupDefinitions,
+        getCallers: () => [],
+        getCallees: (id) => callees[id] ?? [],
+      }, { symbol: 'focus', ...request }, 'callees').content[0]!.text;
+
+    const cut = calleesText({ focus: relations.slice(0, 35) });
+    expect(cut).toContain('(35 found)');
+    expect(cut).toContain('> Showing 20 of 35 callees; pass `limit` (up to 100) to widen.');
+    expect(lines(cut)).toBe(20);
+
+    const budgeted = calleesText({ focus: long('c', 100) }, { limit: 100 });
+    const shown = lines(budgeted);
+    expect(shown).toBeLessThan(100);
+    expect(budgeted).toContain('(100 found)');
+    expect(budgeted).toContain(`> Showing ${shown} of 100 callees; the rest does not fit in one answer.`);
+    expect(budgeted).toContain('> resolver note');
+    expect(budgeted.endsWith(MARKER)).toBe(true);
+    expect(budgeted.length).toBeLessThanOrEqual(LIMIT + MARKER.length);
+  });
 });
 
 describe('MCP Relationship adapter', () => {

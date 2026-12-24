@@ -1569,8 +1569,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "53a5ac6b88a86f825e4742e62f562337ad61e34875e859fac46af3cd9c311c31",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "a3d5f0aa59d030397c5addfc28068d7bf03beb356fb03ad8e949ec43ef9abe5f",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: callees true total and output-budget truncation parity."
     },
     {
       "path": "afyx-graph/engine/src/mcp/search-tool.ts",

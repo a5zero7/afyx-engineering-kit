@@ -57,7 +57,7 @@ export function executeRelationshipTool(
   if (depth > 1) {
     const collected = groups.map((group) => collectCallerLevels(source, group, depth));
     const note = fileFilter && !filteredOut ? '' : allMatches.note;
-    return textToolResult(fitCallers(limit, (shown, fitted) =>
+    return textToolResult(fitRelationships(limit, (shown, fitted) =>
       collected.map((levels) => formatCallerLevels(levels, depth, shown, fitted)).join('\n\n') + note + filterNote));
   }
 
@@ -91,18 +91,10 @@ export function executeRelationshipTool(
     }
     const note = fileFilter && !filteredOut ? '' : allMatches.note;
     const total = collected.nodes.length;
-    if (direction === 'callers') {
-      return textToolResult(fitCallers(limit, (shown, fitted) =>
-        formatNodeList(collected.nodes.slice(0, shown), title, collected.labels, total)
-        + (total > shown ? `\n\n> Showing ${shown} of ${total} callers; ${cutReason(shown, fitted)}.` : '')
-        + note + filterNote));
-    }
-    const cut = total > limit
-      ? `\n\n> Showing ${limit} of ${total} ${noun}; pass \`limit\` (up to 100) to widen.`
-      : '';
-    const formatted = formatNodeList(collected.nodes.slice(0, limit), title, collected.labels)
-      + cut + note + filterNote;
-    return textToolResult(boundToolOutput(formatted));
+    return textToolResult(fitRelationships(limit, (shown, fitted) =>
+      formatNodeList(collected.nodes.slice(0, shown), title, collected.labels, total)
+      + (total > shown ? `\n\n> Showing ${shown} of ${total} ${noun}; ${cutReason(shown, fitted)}.` : '')
+      + note + filterNote));
   }
 
   const heading = direction === 'callers' ? 'Callers of' : 'Callees of';
@@ -126,7 +118,7 @@ export function executeRelationshipTool(
         );
       }
       if (collected.nodes.length > shown) {
-        const reason = direction === 'callers' && (fitted || shown === MAX_LIMIT)
+        const reason = (fitted || shown === MAX_LIMIT)
           ? cutReason(shown, fitted)
           : 'pass `limit` to widen';
         lines.push(`- … +${collected.nodes.length - shown} more (${reason})`);
@@ -134,15 +126,15 @@ export function executeRelationshipTool(
     }
     return lines.join('\n') + filterNote;
   };
-  return textToolResult(direction === 'callers' ? fitCallers(limit, render) : boundToolOutput(render(limit, false)));
+  return textToolResult(fitRelationships(limit, render));
 }
 
 /**
- * Render at most `limit` callers per definition, fewer when the text would not
+ * Render at most `limit` relationships per definition, fewer when the text would not
  * fit. Cutting the finished text instead would drop its last lines: the count
  * of what is missing, and whole definitions.
  */
-function fitCallers(limit: number, render: (shown: number, fitted: boolean) => string): string {
+function fitRelationships(limit: number, render: (shown: number, fitted: boolean) => string): string {
   const text = render(limit, false);
   if (text.length <= MAX_OUTPUT_LENGTH) return text;
   let fits = 0;
