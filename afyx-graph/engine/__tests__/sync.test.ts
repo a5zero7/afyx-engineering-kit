@@ -48,6 +48,36 @@ describe('Sync Module', () => {
       }
     });
 
+    describe('file times', () => {
+      const file = () => path.join(testDir, 'src', 'index.ts');
+      const record = () => cg.getFile('src/index.ts')!;
+
+      it('reads a copied file once, then trusts its new time', async () => {
+        const before = record();
+        const nodes = cg.getNodesInFile('src/index.ts');
+        fs.utimesSync(file(), new Date(1_000_000), new Date(1_000_000));
+
+        const result = await cg.sync();
+
+        expect([result.filesAdded, result.filesModified, result.filesRemoved]).toEqual([0, 0, 0]);
+        expect(record()).toEqual({ ...before, modifiedAt: 1_000_000 });
+        expect(cg.getNodesInFile('src/index.ts')).toEqual(nodes);
+      });
+
+      it('still indexes an edit that keeps the size, and one made after the time was recorded', async () => {
+        fs.writeFileSync(file(), `export function hallo() { return 'world'; }`);
+        fs.utimesSync(file(), new Date(2_000_000), new Date(2_000_000));
+        expect((await cg.sync()).filesModified).toBe(1);
+
+        fs.utimesSync(file(), new Date(3_000_000), new Date(3_000_000));
+        expect((await cg.sync()).filesModified).toBe(0);
+        fs.writeFileSync(file(), `export function hullo() { return 'world'; }`);
+        fs.utimesSync(file(), new Date(4_000_000), new Date(4_000_000));
+        expect((await cg.sync()).filesModified).toBe(1);
+        expect(cg.getNodesInFile('src/index.ts').map((n) => n.name)).toContain('hullo');
+      });
+    });
+
     describe('getChangedFiles()', () => {
       it('should detect added files', () => {
         // Add a new file

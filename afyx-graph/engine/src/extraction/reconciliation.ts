@@ -18,6 +18,11 @@ export interface ReconciliationInput {
   io: ReconciliationIO;
   hash(content: string): string;
   onRemove(file: FileRecord): void;
+  /**
+   * Same size and hash, other mtime (a copied or checked-out project). `mtimeMs`
+   * was read before the content, so a write in between is still seen next time.
+   */
+  onTimeChanged?(filePath: string, mtimeMs: number): void;
   onReadFailure?(filePath: string, operation: 'stat' | 'read', error: unknown): void;
   yieldEvery?: number;
   yieldControl?(): Promise<void>;
@@ -70,10 +75,11 @@ export async function reconcileSources(input: ReconciliationInput): Promise<Reco
   for (const filePath of input.currentFiles) {
     await maybeYield();
     const tracked = trackedMap.get(filePath);
+    let stat: SourceStat | undefined;
 
     if (tracked) {
       try {
-        const stat = input.io.stat(filePath);
+        stat = input.io.stat(filePath);
         if (stat.size === tracked.size && Math.floor(stat.mtimeMs) === Math.floor(tracked.modifiedAt)) {
           continue;
         }
@@ -111,6 +117,8 @@ export async function reconcileSources(input: ReconciliationInput): Promise<Reco
       filesToIndex.push(filePath);
       changedFilePaths.push(filePath);
       filesModified++;
+    } else if (stat?.size === tracked.size) {
+      input.onTimeChanged?.(filePath, stat.mtimeMs);
     }
   }
 

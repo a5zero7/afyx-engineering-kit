@@ -2963,6 +2963,7 @@ export class ExtractionOrchestrator {
       trackedFiles = this.queries.getAllFiles();
       if (process.env.AFYX_GRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] sync-tracked-load: ${Date.now() - tTracked}ms (${trackedFiles.length} tracked)`);
     }
+    const newTimes = new Map<string, number>();
     const reconciliation = await reconcileSources({
       currentFiles,
       trackedFiles,
@@ -3001,7 +3002,11 @@ export class ExtractionOrchestrator {
         }
         this.queries.deleteFile(tracked.path);
       },
+      onTimeChanged: (filePath, mtimeMs) => newTimes.set(filePath, mtimeMs),
     });
+    // Without this the stat pre-filter never matches again and every later sync
+    // reads and hashes these files.
+    this.queries.updateFileTimes(newTimes);
     filesChecked = reconciliation.filesChecked;
     filesAdded = reconciliation.filesAdded;
     filesModified = reconciliation.filesModified;

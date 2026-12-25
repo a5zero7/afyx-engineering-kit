@@ -469,7 +469,7 @@
     {
       "path": "afyx-graph/engine/src/db/file-writer.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5241136e3451185e7dfc885ea2f7beffef84e9d54f10de6ae458cd9bdae54c0f",
+      "reviewedSha256": "af7642d692aa78c6913eca56283a57d8ca874a1fea3aabb083f0cd145155b5bf",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -517,7 +517,7 @@
     {
       "path": "afyx-graph/engine/src/db/queries.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "0da334a539d9e197461b94e6d96743bf981d699322cad6ccfa4046e2e8192c3a",
+      "reviewedSha256": "e5361c20f94f0cbbcfbbe397067d1813bbe8a4045113e708f816dc8803e94559",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -745,7 +745,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "3e76cabf46461c5843275171748ae2ff2449a3cf1a133e61cf6a6dd4df4b7fb6",
+      "reviewedSha256": "4c4adce5bac1ec58fcb52a8a730788b70288d8c5d02a3a609da23fe5e15ccd7a",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15)."
     },
     {
@@ -1004,7 +1004,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/reconciliation.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "60c9de856f150556d2182bddeb86986ef0b28e1f264bbe5b0a13d1d7370f0f18",
+      "reviewedSha256": "29e24f154fb1d29a1e8de375a7719d5694021d633496bf7b2d1482589f51cdfd",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {

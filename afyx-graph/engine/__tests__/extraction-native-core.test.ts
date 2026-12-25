@@ -85,6 +85,33 @@ describe('Afyx-native source reconciliation', () => {
     expect(reads).toEqual(['changed.ts', 'added.ts']);
   });
 
+  it('reports a new time only when size and content are the indexed ones', async () => {
+    const contents = new Map([
+      ['copied.ts', 'export const a = 1;\n'],
+      ['edited.ts', 'export const a = 2;\n'], // same size as the indexed text
+      ['resized.ts', 'export const a = 1;\n'],
+      ['added.ts', 'export const b = 1;\n'],
+    ]);
+    const old = 'export const a = 1;\n';
+    const times: Array<[string, number]> = [];
+    const result = await reconcileSources({
+      currentFiles: [...contents.keys()],
+      trackedFiles: [tracked('copied.ts', old), tracked('edited.ts', old), { ...tracked('resized.ts', old), size: 5 }],
+      filesChecked: 4,
+      hash: hashContent,
+      io: {
+        exists: () => true,
+        stat: (filePath) => ({ size: Buffer.byteLength(contents.get(filePath)!), mtimeMs: 7.5 }),
+        read: (filePath) => contents.get(filePath)!,
+      },
+      onRemove: vi.fn(),
+      onTimeChanged: (filePath, mtimeMs) => times.push([filePath, mtimeMs]),
+    });
+
+    expect(times).toEqual([['copied.ts', 7.5]]);
+    expect(result.filesToIndex).toEqual(['edited.ts', 'added.ts']);
+  });
+
   it('retains stat/read failures for retry without classifying a change', async () => {
     const onFailure = vi.fn();
     const result = await reconcileSources({

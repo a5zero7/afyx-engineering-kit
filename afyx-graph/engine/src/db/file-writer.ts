@@ -48,6 +48,15 @@ export class FileWriter {
     );
   }
 
+  /** Record new modification times of files whose content is unchanged. */
+  updateTimes(times: ReadonlyMap<string, number>): void {
+    if (times.size === 0) return;
+    this.session.transaction(() => {
+      const update = this.session.statement('UPDATE files SET modified_at = ? WHERE path = ?');
+      for (const [filePath, mtimeMs] of times) update.run(mtimeMs, filePath);
+    });
+  }
+
   /** Remove a file's record and, with it, its nodes (edges and refs follow by cascade) atomically. */
   delete(filePath: string): void {
     this.session.transaction(() => {
