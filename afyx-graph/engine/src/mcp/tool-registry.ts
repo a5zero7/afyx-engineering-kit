@@ -96,6 +96,29 @@ export function selectToolDefinitions(
   });
 }
 
+const PEER_ARGUMENTS = ['peerProjectPaths', 'autoDiscoverPeers'];
+
+/** True when the host configured sibling projects; without it every peer request is refused. */
+export function peersConfigured(env: NodeJS.ProcessEnv): boolean {
+  const roots = env.AFYX_GRAPH_PEER_ROOTS?.trim();
+  return Boolean(env.AFYX_GRAPH_PEER_DISCOVERY_ROOT) || (roots !== undefined && roots !== '' && roots !== '[]');
+}
+
+/** Clone schemas without the peer arguments: hosts send every listed argument with each session. */
+export function omitPeerArguments(definitions: readonly ToolDefinition[]): ToolDefinition[] {
+  return definitions.map((definition) => {
+    const { properties } = definition.inputSchema;
+    if (!PEER_ARGUMENTS.some((name) => name in properties)) return definition;
+    return {
+      ...definition,
+      inputSchema: {
+        ...definition.inputSchema,
+        properties: Object.fromEntries(Object.entries(properties).filter(([name]) => !PEER_ARGUMENTS.includes(name))),
+      },
+    };
+  });
+}
+
 /** Defense-in-depth check for calls cached before an allowlist changed. */
 export function isToolEnabled(name: string, rawAllowlist: string | undefined): boolean {
   const configured = configuredRoutes(rawAllowlist);
@@ -114,6 +137,11 @@ export function requireProjectPath(definitions: readonly ToolDefinition[]): Tool
       ...definition,
       inputSchema: {
         ...definition.inputSchema,
+        properties: {
+          ...definition.inputSchema.properties,
+          // There is no server root to default to here.
+          projectPath: { type: 'string', description: 'Indexed project absolute path.' },
+        },
         required: [...required, 'projectPath'],
       },
     };

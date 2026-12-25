@@ -4,7 +4,7 @@
  * Filtering happens in ListTools (getTools) and is enforced again on execute().
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { ToolHandler } from '../src/mcp/tools';
+import { ToolHandler, getStaticTools, tools } from '../src/mcp/tools';
 
 const ENV = 'AFYX_GRAPH_MCP_TOOLS';
 
@@ -24,6 +24,33 @@ describe('AFYX_GRAPH_MCP_TOOLS allowlist', () => {
     // node/search/callees/impact/files/status stay defined and executable
     // but unlisted; AFYX_GRAPH_MCP_TOOLS re-enables them.
     expect(listed()).toEqual(['afyx_graph_callers', 'afyx_graph_explore', 'afyx_graph_inventory']);
+  });
+
+  it('lists the peer arguments only when the host configured peers, and changes nothing else', () => {
+    const names = ['AFYX_GRAPH_PEER_ROOTS', 'AFYX_GRAPH_PEER_DISCOVERY_ROOT'] as const;
+    const before = names.map((name) => process.env[name]);
+    const full = tools.filter((tool) => ['afyx_graph_callers', 'afyx_graph_impact'].includes(tool.name));
+    try {
+      process.env[ENV] = 'callers,impact';
+      for (const unset of [undefined, '', ' [] ']) {
+        for (const name of names) delete process.env[name];
+        if (unset !== undefined) process.env.AFYX_GRAPH_PEER_ROOTS = unset;
+        const expected = structuredClone(full);
+        for (const tool of expected) {
+          expect(tool.inputSchema.properties).toHaveProperty('peerProjectPaths');
+          delete tool.inputSchema.properties.peerProjectPaths;
+          delete tool.inputSchema.properties.autoDiscoverPeers;
+        }
+        expect(getStaticTools()).toEqual(expected);
+      }
+      for (const [name, value] of [['AFYX_GRAPH_PEER_ROOTS', '["/peer"]'], ['AFYX_GRAPH_PEER_ROOTS', 'not json'], ['AFYX_GRAPH_PEER_DISCOVERY_ROOT', '/work']] as const) {
+        for (const other of names) delete process.env[other];
+        process.env[name] = value;
+        expect(getStaticTools()).toEqual(full);
+      }
+    } finally {
+      names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; });
+    }
   });
 
   it('keeps exact inventory visible after tiny-repository tool gating', () => {

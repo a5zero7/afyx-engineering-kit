@@ -43,7 +43,5 @@ export const SERVER_INSTRUCTIONS = `Afyx Graph, a code index for answers that sp
  */
 export const SERVER_INSTRUCTIONS_NO_ROOT_INDEX = `Afyx Graph, a code index for answers that span files: who calls a symbol, what a change affects, how A reaches B. No index at this root, so it works per-project; pass projectPath.
 
-\`afyx_graph_callers\` lists callers by level; \`afyx_graph_explore\` returns current line-numbered source and call paths; \`afyx_graph_inventory\` lists exact supported declarations.
-
-No index exists at the server root, so pass \`projectPath\` to any indexed project (the nearest \`.afyx-graph-g2/\` or \`.afyx-graph/\` at/above that path is resolved live). Do not present ranked/capped results as exhaustive; use direct source inspection for unindexed projects (user decides \`afyx-graph init\`).
+\`projectPath\` is any indexed project (nearest \`.afyx-graph-g2/\` or \`.afyx-graph/\` at/above it). \`afyx_graph_callers\` lists callers by level; \`afyx_graph_explore\` returns current line-numbered source and call paths; \`afyx_graph_inventory\` lists exact supported declarations. Do not present ranked/capped results as exhaustive; use direct source inspection for unindexed projects (user decides \`afyx-graph init\`).
 `;

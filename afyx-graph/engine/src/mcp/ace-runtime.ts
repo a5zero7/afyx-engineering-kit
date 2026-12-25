@@ -251,12 +251,12 @@ export class McpAceRuntime {
 
 export const ACE_RECOVERY_DEFINITION = {
   name: ACE_RECOVERY_TOOL,
-  description: 'Recover the exact original content for an ACE reference produced by an optimized Afyx Graph MCP response. Project must be indexed; unavailable ACE fails closed.',
+  description: 'Return the exact original behind an ace:v1 reference in an earlier Afyx Graph result.',
   inputSchema: {
     type: 'object',
     properties: {
-      reference: { type: 'string', description: 'Exact ace:v1 reference emitted by a previous Graph response' },
-      projectPath: { type: 'string', description: 'Absolute indexed Afyx Graph project root that produced the reference' },
+      reference: { type: 'string', description: 'The ace:v1 reference.' },
+      projectPath: { type: 'string', description: 'Absolute root of the indexed project that produced it.' },
     },
     required: ['reference', 'projectPath'],
   },

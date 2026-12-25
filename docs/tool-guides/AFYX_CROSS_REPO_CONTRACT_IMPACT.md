@@ -46,6 +46,9 @@ limitations are reported.
 
 For MCP, set the host-side `AFYX_GRAPH_PEER_ROOTS` to a JSON array of authorized
 roots, then pass a subset as `peerProjectPaths` to callers or impact. The
+tool list shows `peerProjectPaths` and `autoDiscoverPeers` only when
+`AFYX_GRAPH_PEER_ROOTS` or `AFYX_GRAPH_PEER_DISCOVERY_ROOT` is set; without
+them a peer request is refused. The
 installed host bridge instead receives allowed paths in trusted configuration
 as `trustedCapabilities.graph.peerProjectPaths`. Task payloads cannot grant
 that access.

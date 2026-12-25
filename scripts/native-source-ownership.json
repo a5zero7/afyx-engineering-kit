@@ -1389,8 +1389,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/ace-runtime.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "96d2782a577f216b7865914e5052ea51043c2fbdc4d215c43aa9b70785078932",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "ecc0cf06b771212bd5328580b3509d50af2deb5439788b78c96cea9f9bff48c4",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 04 2026-12-25: teks tool pemulihan ACE diringkas; perilaku tetap."
     },
     {
       "path": "afyx-graph/engine/src/mcp/activity-policy.ts",
@@ -1581,8 +1581,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ee9c4b5b7afa8de03dfe106c6799a7e457760640a46d892e1a532a8172dfb17a",
-      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat."
+      "reviewedSha256": "37d8bb66f25741f91a75c87300feab9a142bcefaf63bdda1d68614f241511dde",
+      "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat. MASTER 04 2026-12-25: pengulangan pada instruksi tanpa indeks dihapus."
     },
     {
       "path": "afyx-graph/engine/src/mcp/session-context.ts",
@@ -1647,8 +1647,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/tool-registry.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6524e7072fd651795da72cc6240c12e9c7707fc364d77931eec2904ebceabddb",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "79730f0b5b4ed94793579255a4dfb1b988c4bac0be5abb5889144db265e038f0",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 04 2026-12-25: argumen peer hanya tampil bila host mengaturnya; teks projectPath wajib dikoreksi."
     },
     {
       "path": "afyx-graph/engine/src/mcp/tool-results.ts",
@@ -1659,8 +1659,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4f53bcdee649925ecd7fbf4fbdae0bf258653ff0ce16c45953fdd50b38fd6c54",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice. MASTER 02 closure 2026-12-25: request AbortSignal propagation via AsyncLocalStorage."
+      "reviewedSha256": "611549402cdef6fcf3fc41e03b5ed632817cd83f9b1b8f2b8e6c3626a5dae7c3",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice. MASTER 02 closure 2026-12-25: request AbortSignal propagation via AsyncLocalStorage. MASTER 04 2026-12-25: getStaticTools memakai omitPeerArguments bila host tidak mengatur peer."
     },
     {
       "path": "afyx-graph/engine/src/mcp/transport.ts",

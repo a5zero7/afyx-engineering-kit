@@ -35,6 +35,7 @@ describe('No-default-project requires projectPath in the schema (#993)', () => {
   it('marks projectPath required on afyx_graph_explore when no default project is loaded', () => {
     const explore = exploreOf(new ToolHandler(null).getTools());
     expect(explore.inputSchema.required).toContain('projectPath');
+    expect(explore.inputSchema.properties.projectPath?.description).toBe('Indexed project absolute path.');
     // The tool's own required arg is preserved, not replaced.
     expect(explore.inputSchema.required).toContain('query');
   });

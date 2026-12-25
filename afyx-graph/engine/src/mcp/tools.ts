@@ -38,6 +38,8 @@ import {
 import { dispatchReadTool, type ReadToolHandlers } from './tool-dispatch';
 import {
   isToolEnabled,
+  omitPeerArguments,
+  peersConfigured,
   requireProjectPath,
   resolveToolRoute,
   selectToolDefinitions,
@@ -275,7 +277,8 @@ function readCatchUpTimeoutMs(): number | null {
 
 /** Static tool surface exposed prior to opening any workspace index. */
 export function getStaticTools(): ToolDefinition[] {
-  return selectToolDefinitions(tools, process.env.AFYX_GRAPH_MCP_TOOLS);
+  const visible = selectToolDefinitions(tools, process.env.AFYX_GRAPH_MCP_TOOLS);
+  return peersConfigured(process.env) ? visible : omitPeerArguments(visible);
 }
 
 /**
