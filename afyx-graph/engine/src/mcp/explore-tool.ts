@@ -29,7 +29,7 @@ import {
   symbolsInSpans,
 } from './explore-dedup';
 import { isSourceGroundedRelationship } from '../graph/relationship-presentation';
-import { parseRelationQuestion } from './relation-question';
+import { parseRelationQuestion, wordBeforePath } from './relation-question';
 import { executeRelationshipTool, type RelationshipToolSource } from './relationship-tool';
 import { textToolResult, type ToolResult } from './tool-results';
 import { renderExactFileResolution, resolveExactUnindexedFiles } from './exact-file-retrieval';
@@ -1281,13 +1281,16 @@ class ExploreTool {
    * also when the index knows no caller: the call may be dynamic, and explore
    * reports such sites.
    */
-  private answerRelationQuestion(query: string, file: string | undefined): string | null {
+  private answerRelationQuestion(rawQuery: string, query: string, file: string | undefined): string | null {
     const { relationships } = this.host;
+    const word = file ? wordBeforePath(rawQuery) : null;
+    const inFile = word && relationships.resolveSymbols(word).nodes.some((node) =>
+      node.name === word && node.filePath === file && node.kind !== 'import') ? word : null;
     const question = parseRelationQuestion(query, (token) =>
-      relationships.resolveSymbols(token).nodes.some((node) => node.kind !== 'file' && node.kind !== 'import'));
+      relationships.resolveSymbols(token).nodes.some((node) => node.kind !== 'file' && node.kind !== 'import'), inFile);
     if (!question) return null;
     const known = relationships.resolveSymbols(question.symbol).nodes.some((node) =>
-      relationships.getCallers(node.id).some(isSourceGroundedRelationship));
+      relationships.getCallers(node.id).some((caller) => isSourceGroundedRelationship(caller) || caller.edge.kind === 'calls'));
     if (!known) return null;
     const answer = executeRelationshipTool(relationships, { ...question, file }, 'callers').content[0]!.text;
     return `${answer}\n\n> Indexed callers only, no source. For source, query explore with the names you need.`;
@@ -1557,7 +1560,7 @@ class ExploreTool {
       ));
     }
     if (pinnedFiles.length <= 1 && unresolvedPathSpans.length === 0) {
-      const callers = this.answerRelationQuestion(matchQuery, pinnedFiles[0]);
+      const callers = this.answerRelationQuestion(rawQuery, matchQuery, pinnedFiles[0]);
       if (callers) {
         return this.exploreResult(callers, {
           projectRoot, query, files: [], sourceBytes: 0, responseBytes: callers.length,

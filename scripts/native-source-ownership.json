@@ -715,7 +715,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "352a4f3ad3a72803a25ffc44395e2b50148c2a5ef99de1a183ac8cdb5eafc40e",
+      "reviewedSha256": "322534ca98a76153f5d881a01daef53593ad4a120d4a4ab533ad9ab32d9d81c2",
       "evidence": "AFYX-463: v37 menandai indeks lama yang masih memuat edge panggilan Python palsu (member call pada literal/subscript, modul eksternal, shadowing lokal, receiver tak terkait). AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. v39 2026-12-24: tandai index lama yang menyimpan edge JS/TS palsu."
     },
     {
@@ -835,7 +835,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/fact-extractor.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "63412203de8f6260a65d6d657fc344d614f7ecb2361d109fdcb92e34111ca111",
+      "reviewedSha256": "e54db6a33d8dfd6b7e525eaad5c26038100be94f3b5709349fee66219cf43489",
       "evidence": "AFYX-463: perbaikan native call-site f-string untuk konstruktor langsung tanpa argumen, memakai resolver Python yang ada dan menjaga batas binding dinamis. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards.",
       "sha256": "63412203de8f6260a65d6d657fc344d614f7ecb2361d109fdcb92e34111ca111"
     },
@@ -902,7 +902,7 @@
     {
       "path": "afyx-graph/engine/src/extraction/native/scanner.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9d46f9a2b6876c19b94709a2f22a70f8780b8602f627ad1bc858bc7fda4c6c47",
+      "reviewedSha256": "c77e6984d249a987b9fece9f30a2e0ee89b584f4a6ae23ecb4f86b94b802d26b",
       "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python."
     },
     {
@@ -1485,7 +1485,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/explore-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7fa4982bfcb2b0983daee0b585de9ce8bba631e463e7f984cae596b7c814d332",
+      "reviewedSha256": "c415b1e37ab7fc8af9d514133ef369dc741f646e7b56a35eafd95278a7c2da31",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1569,13 +1569,13 @@
     {
       "path": "afyx-graph/engine/src/mcp/relation-question.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6fe0f459e325495fda51d06319a97b1efd48f12eb3470bd0f88051a776a5edc1",
+      "reviewedSha256": "24886e5374888cb6db9c249eeb147715d80cd2a81c0ff2a3aa631bbffbab4af7",
       "evidence": "MASTER 04 2026-12-25: recognizes explore queries that only ask who depends on one named symbol. Written for AFYX without foreign source; checked on 14 functions against Jedi."
     },
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a3d5f0aa59d030397c5addfc28068d7bf03beb356fb03ad8e949ec43ef9abe5f",
+      "reviewedSha256": "04bc1dc84eb87efc45c1b0e1c86faa8551687a22158438752ba98f2f3cb07264",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: callees true total and output-budget truncation parity."
     },
     {
@@ -2007,14 +2007,14 @@
     {
       "path": "afyx-graph/engine/src/resolution/import-resolver.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c0a8c30c0ab20e7c2a1d6392ab4385ac54b8fbe893226dccc5113107d55445d1",
+      "reviewedSha256": "5ed02468e7c49a74319cf5ca402bf52353824e3a61b8250c40e0bde56aac159b",
       "evidence": "AFYX-463: Python strings, block extent, wrapped imports, module-path calls and shortest-depth relations; project-authored change. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards. Penutupan kualitas semantik 2026-12-24: isExternalImport diekspor untuk pemeriksaan receiver eksternal; tanpa perubahan algoritme.",
       "sha256": "c0a8c30c0ab20e7c2a1d6392ab4385ac54b8fbe893226dccc5113107d55445d1"
     },
     {
       "path": "afyx-graph/engine/src/resolution/index.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "abe728efa9489df0cb064354b41aced82937b9612cd3983f51619dbf340d4577",
+      "reviewedSha256": "7b9d66ee6afac114cbbdb406bc01900047c789f2ffd8c865428b9031bd693f5e",
       "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi konstruktor Python lokal sebelum fallback. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards. Penutupan kualitas semantik 2026-12-24: konteks resolusi menyediakan isExternalModule.",
       "sha256": "abe728efa9489df0cb064354b41aced82937b9612cd3983f51619dbf340d4577"
     },
@@ -2143,7 +2143,7 @@
     {
       "path": "afyx-graph/engine/src/resolution/types.ts",
       "classification": "PUBLIC_CONTRACT",
-      "reviewedSha256": "0486ef265570dded1f849dc70722e7d0d68e2d6dbbbfb8f1d223671fb5ea786f",
+      "reviewedSha256": "8069ca0228fc489c7ec8edd66e948e38da0cd74420dbd929085f0707faa924be",
       "baselineSha256": "642fe8007246e70e2529bdad877d5c747de624aba2381dc9187eaeca9a428dfe",
       "evidence": "Type-only request/result vocabulary; no runtime algorithm. 2026-12-24: kontrak opsional isExternalModule."
     },

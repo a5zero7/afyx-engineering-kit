@@ -12,6 +12,8 @@ export interface NativeToken {
   readonly start: NativePosition;
   readonly end: NativePosition;
   readonly pythonFields?: readonly { start: NativePosition; end: number }[];
+  /** JS/TS: the expressions inside `${...}` of a template literal, as source ranges. */
+  readonly templateFields?: readonly { start: NativePosition; end: number }[];
 }
 
 export interface NativeScanResult {
@@ -58,6 +60,8 @@ export interface NativeScanOptions {
 const OPEN_TO_CLOSE: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' };
 const CLOSE = new Set(Object.values(OPEN_TO_CLOSE));
 
+const MAX_TEMPLATE_NESTING = 32;
+
 function isIdentifierStart(char: string): boolean {
   return /[$_\p{ID_Start}]/u.test(char);
 }
@@ -82,6 +86,8 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
   let offset = 0;
   let line = 1;
   let column = 0;
+  /** Off after one template ran to the end of the file: reading each later one that far would be quadratic. */
+  let templatesReadable = true;
 
   const position = (): NativePosition => ({ offset, line, column });
   const advance = (): string => {
@@ -97,6 +103,58 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
   const emit = (kind: NativeTokenKind, start: NativePosition): void => {
     tokens.push({ kind, text: source.slice(start.offset, offset), start, end: position() });
   };
+
+  /**
+   * The rest of a template literal, after its opening backtick. An expression may
+   * hold strings, comments, regular expressions and further templates, whose
+   * braces and backticks do not end this one.
+   */
+  function templateLiteral(fields: Array<{ start: NativePosition; end: number }>, nesting = 0): boolean {
+    if (nesting > MAX_TEMPLATE_NESTING) { templatesReadable = false; return false; }
+    while (offset < source.length) {
+      const char = advance();
+      if (char === '\\') { advance(); continue; }
+      if (char === '`') return true;
+      if (char !== '$' || source[offset] !== '{') continue;
+      advance();
+      const start = position();
+      let depth = 1;
+      let previous = '{';
+      while (depth > 0) {
+        if (offset >= source.length) { templatesReadable = false; return false; }
+        const at = offset;
+        const next = advance();
+        if (next === '`') {
+          if (!templateLiteral([], nesting + 1)) return false;
+        } else if (next === '"' || next === "'") {
+          for (let c = advance(); c !== next; c = advance()) {
+            if (c === '\n' || c === '') return false;
+            if (c === '\\') advance();
+          }
+        } else if (next === '/' && source[offset] === '*') {
+          const end = source.indexOf('*/', offset + 1);
+          if (end < 0) return false;
+          while (offset < end + 2) advance();
+          continue;
+        } else if (next === '/' && source[offset] === '/') {
+          while (offset < source.length && source[offset] !== '\n') advance();
+          continue;
+        } else if (next === '/' && '(,=:[!&|?{};+'.includes(previous)) {
+          let inClass = false;
+          for (let c = advance(); c !== '/' || inClass; c = advance()) {
+            if (c === '\n' || c === '') return false;
+            if (c === '\\') advance();
+            else if (c === '[') inClass = true;
+            else if (c === ']') inClass = false;
+          }
+        } else if (next === '{') depth += 1;
+        else if (next === '}' && --depth === 0) fields.push({ start, end: at });
+        if (/\S/.test(next)) previous = next;
+      }
+    }
+    templatesReadable = false;
+    return false;
+  }
 
   const pythonPrefix = /(?:fr|rf|f)(?=['"])/iy;
   function fStringPrefix(at: number): number {
@@ -671,6 +729,19 @@ export function scanSource(source: string, options: NativeScanOptions = {}): Nat
         if (!closed) unterminated.push('string');
         continue;
       }
+    }
+
+    if (options.javascriptRegex && templatesReadable && char === '`') {
+      const start = position();
+      const fields: Array<{ start: NativePosition; end: number }> = [];
+      advance();
+      if (templateLiteral(fields)) {
+        tokens.push({ kind: 'string', text: source.slice(start.offset, offset), start, end: position(),
+          ...(fields.length > 0 ? { templateFields: fields } : {}) });
+        continue;
+      }
+      // Not a shape read here with certainty: fall back to the plain quoted form.
+      ({ offset, line, column } = start);
     }
 
     if (char === '"' || char === "'" || char === '`') {

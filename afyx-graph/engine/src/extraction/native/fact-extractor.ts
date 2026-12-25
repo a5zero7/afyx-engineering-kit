@@ -2,7 +2,7 @@ import * as path from 'path';
 import type { Edge, ExtractionResult, Language, Node, NodeKind, UnresolvedReference } from '../../types';
 import { generateNodeId } from '../node-id';
 import { extractNativeCFamilyFacts, isNativeCFamilyLanguage } from './c-family-facts';
-import { scanSource, type NativeToken } from './scanner';
+import { scanSource, type NativePosition, type NativeToken } from './scanner';
 import { parsePythonStaticStringValues } from './python-class-assignments';
 import { extractNativeSwiftFacts } from './swift-facts';
 import { extractNativeSolidityFacts } from './solidity-facts';
@@ -102,7 +102,11 @@ function previousWord(tokens: readonly NativeToken[], index: number): string | u
 
 function declarationStart(tokens: readonly NativeToken[], index: number): number {
   let start = index;
-  while (start > 0 && MODIFIERS.has(tokens[start - 1]!.text)) start -= 1;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    // `export /* @__PURE__ */ function`: a comment does not end the modifiers.
+    if (MODIFIERS.has(tokens[i]!.text)) start = i;
+    else if (tokens[i]!.kind !== 'comment') break;
+  }
   return start;
 }
 
@@ -123,6 +127,60 @@ const NATIVE_VALUE_REF_LANGUAGES = new Set<Language>([
   'typescript', 'javascript', 'tsx', 'arkts', 'go', 'python', 'rust', 'ruby',
   'c', 'java', 'csharp', 'php', 'scala', 'kotlin', 'swift',
 ]);
+
+const NEVER_IN_TYPE_ARGUMENTS = new Set(['&&', '||', '??', '==', '!=', '<=', '>=', '++', '--', '+=', '-=', '*=', '/=', '+', '*', '/', '%', '=', ';', ')', ']', '}']);
+
+/**
+ * The `(` of a call whose callee is `tokens[index]`, also past type arguments:
+ * `build<Map<K, V>>(...)`. Without spaces, as formatters write it, so that a
+ * comparison is never read as a call.
+ */
+function callParenthesis(tokens: readonly NativeToken[], pairs: ReadonlyMap<number, number>, index: number, typed: boolean): number | undefined {
+  const next = tokens[index + 1];
+  if (next?.text === '(') return index + 1;
+  if (!typed || next?.text !== '<' || next.start.offset !== tokens[index]!.end.offset ||
+      ['function', 'async', 'fn'].includes(tokens[index]!.text) || tokens[index - 1]?.text === 'function') return undefined;
+  let depth = 0;
+  for (let cursor = index + 1; cursor < tokens.length && cursor < index + 400; cursor += 1) {
+    const { text } = tokens[cursor]!;
+    if (text === '<') depth += 1;
+    else if (text === '<<') depth += 2;
+    else if (text === '>') depth -= 1;
+    else if (text === '>>') depth -= 2;
+    else if (text === '(' || text === '[' || text === '{') {
+      const close = pairs.get(cursor);
+      if (close === undefined) return undefined;
+      cursor = close;
+    } else if (NEVER_IN_TYPE_ARGUMENTS.has(text)) return undefined;
+    if (depth > 0) continue;
+    const open = tokens[cursor + 1];
+    if (depth < 0 || open?.text !== '(' || open.start.offset !== tokens[cursor]!.end.offset) return undefined;
+    // `{ make<T>(x) { ... } }` and `{ make<T>(x): T { ... } }` declare a method.
+    const close = pairs.get(cursor + 1);
+    const after = close === undefined ? undefined : tokens[close + 1]?.text;
+    const first = ['{', ',', 'async', '*'].includes(tokens[index - 1]?.text ?? '');
+    return after === '{' || (after === ':' && first) ? undefined : cursor + 1;
+  }
+  return undefined;
+}
+
+/** `a.b().c` in front of the member separator at `dot`. */
+function memberReceiver(tokens: readonly NativeToken[], pairStart: ReadonlyMap<number, number>, dot: number): { name: string; start: NativeToken } | undefined {
+  const isMember = (index: number): boolean => tokens[index]?.text === '.' || tokens[index]?.text === '?.';
+  let at = dot - 1;
+  let suffix = '';
+  if (tokens[at]?.text === ')') {
+    const open = pairStart.get(at);
+    if (open === undefined) return undefined;
+    at = open - 1;
+    suffix = '()';
+  }
+  const member = tokens[at];
+  if (member?.kind !== 'identifier') return undefined;
+  if (!isMember(at - 1)) return { name: member.text + suffix, start: member };
+  const base = memberReceiver(tokens, pairStart, at - 1);
+  return base && { name: `${base.name}.${member.text}${suffix}`, start: base.start };
+}
 
 function addNativeValueReferences(
   source: string,
@@ -1932,6 +1990,36 @@ export function extractNativeFacts(filePath: string, source: string, language: L
     return (owners[0] && nodeByDeclaration.get(owners[0])) ?? fileNode;
   };
 
+  if (TS_FAMILY_LANGUAGES.has(language)) {
+    // A template literal is one token, so its calls are read from the expressions inside it.
+    const visitTemplate = (token: NativeToken, base: NativePosition, ownerId: string, depth = 0): void => {
+      if (!token.templateFields || depth > 32) return;
+      for (const field of token.templateFields) {
+        const at = (position: NativePosition): NativePosition => ({
+          offset: base.offset + position.offset, line: base.line + position.line - 1,
+          column: (position.line === 1 ? base.column : 0) + position.column,
+        });
+        const origin = at(field.start);
+        const inner = scanSource(source.slice(origin.offset, base.offset + field.end), { javascriptRegex: true });
+        const innerStart = new Map([...inner.pairs].map(([open, close]) => [close, open]));
+        for (const [index, part] of inner.tokens.entries()) {
+          visitTemplate(part, origin, ownerId, depth + 1);
+          if (part.kind !== 'identifier' || CALL_EXCLUSIONS.has(part.text) || inner.tokens[index - 1]?.text === 'new' ||
+              callParenthesis(inner.tokens, inner.pairs, index, TYPED_TS_FAMILY_LANGUAGES.has(language)) === undefined) continue;
+          const member = ['.', '?.'].includes(inner.tokens[index - 1]?.text ?? '');
+          const receiver = member ? memberReceiver(inner.tokens, innerStart, index - 1) : undefined;
+          if (member && !receiver) continue;
+          const column = (receiver?.start ?? part).start;
+          refs.push({ fromNodeId: ownerId, referenceName: receiver ? `${receiver.name}.${part.text}` : part.text, referenceKind: 'calls',
+            line: origin.line + part.start.line - 1, column: (column.line === 1 ? origin.column : 0) + column.column });
+        }
+      }
+    };
+    for (const [index, token] of tokens.entries()) {
+      if (token.templateFields) visitTemplate(token, { offset: 0, line: 1, column: 0 }, ownerAt(index).id);
+    }
+  }
+
   if (language === 'python') {
     // Keep replacement fields out of the outer declaration and delimiter scans.
     const visitFields = (token: NativeToken, base: number, baseLine: number, baseColumn: number,
@@ -2282,7 +2370,8 @@ export function extractNativeFacts(filePath: string, source: string, language: L
     };
     for (let index = 0; index < tokens.length - 1; index += 1) {
       const callee = tokens[index]!;
-      if (callee.kind !== 'identifier' || tokens[index + 1]?.text !== '(' || CALL_EXCLUSIONS.has(callee.text)) continue;
+      if (callee.kind !== 'identifier' || CALL_EXCLUSIONS.has(callee.text) ||
+          callParenthesis(tokens, scan.pairs, index, TYPED_TS_FAMILY_LANGUAGES.has(language)) === undefined) continue;
       const from = ownerAt(index);
       if (from.id !== fileNode.id) continue;
       const memberCall = isMemberSeparator(tokens[index - 1]?.text);
@@ -2393,7 +2482,8 @@ export function extractNativeFacts(filePath: string, source: string, language: L
     if (!from) continue;
     for (let i = scanStart + 1; i < scanEnd; i += 1) {
       const callee = tokens[i]!;
-      if (callee.kind !== 'identifier' || tokens[i + 1]?.text !== '(' ||
+      if (callee.kind !== 'identifier' ||
+          callParenthesis(tokens, scan.pairs, i, TYPED_TS_FAMILY_LANGUAGES.has(language)) === undefined ||
           (CALL_EXCLUSIONS.has(callee.text) && !(language === 'rust' && callee.text === 'new' && tokens[i - 1]?.text === '::'))) continue;
       if (insideTypedAssertion(i)) continue;
       if (declarations.some((item) => item !== declaration && item.start === i)) continue;

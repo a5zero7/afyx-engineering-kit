@@ -1282,7 +1282,7 @@ function stripJsComments(content: string): string {
  *   export { foo } from './a';
  *   export { foo as bar } from './a';
  *   export * from './a';
- *   export * as ns from './a';   (treated as wildcard for chasing)
+ *   export * as ns from './a';
  *   export { default as Foo } from './a';
  *
  * The walker intentionally stays regex-based — the import-resolver
@@ -1309,11 +1309,12 @@ export function extractReExports(content: string, language: Language): ReExport[
   // out of scope.)
   const cleaned = stripJsComments(content);
 
-  // Wildcard: `export * from '...'` or `export * as ns from '...'`
-  const wildcardRe = /export\s*\*(?:\s+as\s+\w+)?\s*from\s*['"]([^'"]+)['"]/g;
+  // Wildcard: `export * from '...'`. `export * as ns from '...'` exports only
+  // the name `ns`; read as a wildcard it lent the module names it does not have.
+  const wildcardRe = /export\s*\*(?:\s*as\s+([\w$]+))?\s*from\s*['"]([^'"]+)['"]/g;
   let m: RegExpExecArray | null;
   while ((m = wildcardRe.exec(cleaned)) !== null) {
-    out.push({ kind: 'wildcard', source: m[1]! });
+    out.push(m[1] ? { kind: 'namespace', exportedName: m[1], source: m[2]! } : { kind: 'wildcard', source: m[2]! });
   }
 
   // Named: `export { a, b as c } from '...'`
@@ -1691,7 +1692,7 @@ export function resolveViaImport(
 
         const targetNode =
           ref.language === 'python' && !imp.isNamespace
-            ? findPythonImportedSymbol(resolvedPath, exportedName, context)
+            ? findPythonExportedSymbol(resolvedPath, exportedName, context)
             : findExportedSymbol(
                 resolvedPath,
                 { isDefault: imp.isDefault, isNamespace: imp.isNamespace, exportedName, memberName },
@@ -1699,6 +1700,11 @@ export function resolveViaImport(
                 context,
                 new Set()
               );
+
+        if (!targetNode && ref.language !== 'python') {
+          const member = resolveNamespaceMember(resolvedPath, imp, ref, context);
+          if (member) return { original: ref, targetNodeId: member.id, confidence: 0.9, resolvedBy: 'import' };
+        }
 
         if (targetNode) {
           // `Foo.bar()` / `Foo.CONST` — a NAMED (non-namespace) class import
@@ -1794,6 +1800,34 @@ function findPythonImportedSymbol(
 }
 
 /**
+ * The declaration behind `name` in a module, also when the module only passes
+ * it on: a package `__init__.py` with `from .impl import name` exports `name`,
+ * and both `from pkg import name` and `pkg.name()` mean the one in `impl`.
+ * Without this those calls had no edge, or one to an unrelated symbol that
+ * shares the name. `from x import *` lists no names, so it is not followed.
+ */
+function findPythonExportedSymbol(
+  filePath: string,
+  name: string,
+  context: ResolutionContext,
+  visited: Set<string> = new Set(),
+): Node | undefined {
+  const own = findPythonImportedSymbol(filePath, name, context);
+  if (own) return own;
+  const key = `${filePath}\0${name}`;
+  if (visited.has(key) || visited.size >= REEXPORT_MAX_DEPTH) return undefined;
+  visited.add(key);
+  for (const imp of context.getImportMappings(filePath, 'python')) {
+    if (imp.isNamespace || imp.localName !== name) continue;
+    const next = resolveImportPath(imp.source, filePath, 'python', context)
+      ?? findPythonModuleFile(imp.source, context, filePath)?.filePath;
+    const target = next && findPythonExportedSymbol(next, imp.exportedName, context, visited);
+    if (target) return target;
+  }
+  return undefined;
+}
+
+/**
  * Resolve a Python qualified reference whose receiver is an imported MODULE:
  * `certs.where()` after `from . import certs`, `mod.func()` after `import mod`
  * or `from pkg import mod`. The receiver names a submodule (a file), not a
@@ -1830,7 +1864,7 @@ function resolvePythonModuleMember(
     const [root, ...nested] = imp.source.split('.');
     const base = imp.localName === receiver ? imp.source : root === receiver && nested.at(-1) === imp.localName ? root : undefined;
     const file = base && findPythonModuleFile([base, ...path.slice(1)].join('.'), context, ref.filePath);
-    const target = file && findPythonImportedSymbol(file.filePath, name, context);
+    const target = file && findPythonExportedSymbol(file.filePath, name, context);
     if (target) return { original: ref, targetNodeId: target.id, confidence: 0.85, resolvedBy: 'import' };
   }
 
@@ -1876,7 +1910,7 @@ function resolvePythonModuleMember(
           n.kind === 'class' ||
           n.kind === 'variable' ||
           n.kind === 'constant')
-    );
+    ) ?? (path.length === 1 ? findPythonExportedSymbol(resolvedPath, member, context) : undefined);
     if (target) {
       return { original: ref, targetNodeId: target.id, confidence: 0.85, resolvedBy: 'import' };
     }
@@ -2513,7 +2547,7 @@ function findExportedSymbolWalk(
   if (reExports.length === 0) return undefined;
 
   // Look for explicit `export { want } from './other'` (with optional rename).
-  const targetName = want.isDefault ? 'default' : want.exportedName;
+  const targetName = want.isDefault ? 'default' : (want.isNamespace && want.memberName) || want.exportedName;
   for (const rex of reExports) {
     if (rex.kind === 'named' && rex.exportedName === targetName) {
       const next = resolveImportPath(rex.source, filePath, reExportLanguage, context);
@@ -2549,6 +2583,71 @@ function findExportedSymbolWalk(
   }
 
   return undefined;
+}
+
+/**
+ * The module behind an exported namespace name: `export * as util from './util'`,
+ * `import * as z from './external'; export { z }`, or either one passed on by
+ * another module.
+ */
+function findExportedNamespace(
+  filePath: string,
+  name: string,
+  language: Language,
+  context: ResolutionContext,
+  visited: Set<string> = new Set(),
+): string | undefined {
+  const key = `${filePath}\0${name}`;
+  if (visited.has(key) || visited.size > REEXPORT_MAX_DEPTH * 4) return undefined;
+  visited.add(key);
+  const reExports = context.getReExports?.(filePath, language) ?? [];
+  const fileOf = (source: string): string | null => resolveImportPath(source, filePath, language, context);
+  for (const rex of reExports) {
+    if (rex.kind === 'namespace' && rex.exportedName === name) return fileOf(rex.source) ?? undefined;
+  }
+  for (const rex of reExports) {
+    const next = rex.kind === 'wildcard' || (rex.kind === 'named' && rex.exportedName === name) ? fileOf(rex.source) : null;
+    const found = next && findExportedNamespace(next, rex.kind === 'named' ? rex.originalName : name, language, context, visited);
+    if (found) return found;
+  }
+  // `export { z }` or `export default z` of a namespace this file imported.
+  const content = name === 'default' ? null : context.readFile(filePath);
+  const localName = name === 'default'
+    ? defaultExportBinding(filePath, context)
+    : content?.includes('export') && extractLocalExportAliases(content).find((alias) => alias.exportedName === name)?.localName;
+  const local = localName && context.getImportMappings(filePath, language).find((imp) => imp.isNamespace && imp.localName === localName);
+  return local ? fileOf(local.source) ?? undefined : undefined;
+}
+
+/** `util.merge()` after `import { util } from './core'`, and `core.util.merge()` after `import * as core`. */
+function resolveNamespaceMember(
+  filePath: string,
+  imp: ImportMapping,
+  ref: UnresolvedRef,
+  context: ResolutionContext,
+): Node | undefined {
+  if (!context.getReExports || !ref.referenceName.startsWith(`${imp.localName}.`)) return undefined;
+  const members = ref.referenceName.slice(imp.localName.length + 1).split('.');
+  if (!imp.isNamespace) members.unshift(imp.isDefault ? 'default' : imp.exportedName);
+  const member = members.pop()!;
+  if (members.length === 0) return undefined;
+  let file: string | undefined = filePath;
+  for (const name of members) file = file && findExportedNamespace(file, name, ref.language, context);
+  return file ? findExportedSymbol(file, { isDefault: false, isNamespace: false, exportedName: member, memberName: null }, ref.language, context, new Set()) : undefined;
+}
+
+/**
+ * `core.util.merge()`: a longer chain is a call to a known function only when
+ * every name before the last is a namespace that the imported module exports.
+ */
+export function resolveImportedNamespaceCall(ref: UnresolvedRef, context: ResolutionContext): ResolvedRef | null {
+  for (const imp of context.getImportMappings(ref.filePath, ref.language)) {
+    if (!ref.referenceName.startsWith(`${imp.localName}.`)) continue;
+    const file = resolveImportPath(imp.source, ref.filePath, ref.language, context);
+    const member = file && resolveNamespaceMember(file, imp, ref, context);
+    if (member) return { original: ref, targetNodeId: member.id, confidence: 0.9, resolvedBy: 'import' };
+  }
+  return null;
 }
 
 /** Node kinds that own static members reachable as `Container.member`. */

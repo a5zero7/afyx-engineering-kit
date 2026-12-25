@@ -153,6 +153,12 @@ export type ReExport =
   | {
       kind: 'wildcard';
       source: string;
+    }
+  | {
+      /** `export * as exportedName from './a'`: one name, whose members are the exports of `source`. */
+      kind: 'namespace';
+      exportedName: string;
+      source: string;
     };
 
 /**

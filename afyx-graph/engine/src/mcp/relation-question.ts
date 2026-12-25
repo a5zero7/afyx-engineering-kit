@@ -51,17 +51,26 @@ function requestedDepth(query: string): number {
   return REACHES_FURTHER.test(query) ? DEFAULT_REACH : 1;
 }
 
-/** `query` has file paths already removed; `isSymbol` checks a token against the index. */
+/** The word of "open in src/image.py": a plain word next to the path of its file. */
+export function wordBeforePath(rawQuery: string): string | null {
+  return /([A-Za-z_$][\w$]*)`?\s+(?:in|from|di|pada|dari)\s+[`'"]?(?:[\w@.()[\]-]+[\\/])*[\w@.()[\]-]+\.\w+/i.exec(rawQuery)?.[1] ?? null;
+}
+
+/**
+ * `query` has file paths already removed; `isSymbol` checks a token against the
+ * index. `inFile` is a plain word that the named file is known to define.
+ */
 export function parseRelationQuestion(
   query: string,
   isSymbol: (token: string) => boolean,
+  inFile: string | null = null,
 ): RelationQuestion | null {
   if (OTHER_QUESTION.test(query)) return null;
   const tokens = [...new Set(query.match(TOKEN) ?? [])];
   const quoted = new Set([...query.matchAll(/`([^`\s]+)`/g)].map((match) => match[1]!));
   let named = tokens.filter((token) => (quoted.has(token) || isCodeShaped(token)) && isSymbol(token));
   if (named.length === 0) {
-    const word = NAMED_BY_GRAMMAR.exec(query)?.[1];
+    const word = inFile ?? NAMED_BY_GRAMMAR.exec(query)?.[1];
     if (word && isSymbol(word)) named = [word];
   }
   if (named.length !== 1) return null;

@@ -29,6 +29,22 @@ export interface RelationshipToolSource {
 interface CollectedRelationships {
   nodes: Node[];
   labels: Map<string, string>;
+  /** `file:line` of calls outside any function: no caller to name, but a change still reaches them. */
+  moduleCalls: string[];
+}
+
+const MODULE_CALLS_SHOWN = 20;
+
+/** A module is not an executable caller, so its calls stay out of the list and its count. */
+function moduleCall({ node, edge }: { node: Node; edge: Edge }): string | null {
+  if (node.kind !== 'file' || (edge.kind !== 'calls' && edge.kind !== 'instantiates')) return null;
+  return edge.line ? `${node.filePath}:${edge.line}` : node.filePath;
+}
+
+function moduleCallsNote(calls: string[]): string {
+  if (calls.length === 0) return '';
+  const more = calls.length > MODULE_CALLS_SHOWN ? `, +${calls.length - MODULE_CALLS_SHOWN} more` : '';
+  return `\n\n> Also called at module level, outside any function: ${calls.slice(0, MODULE_CALLS_SHOWN).join(', ')}${more}`;
 }
 
 /**
@@ -65,12 +81,16 @@ export function executeRelationshipTool(
     const seen = new Set<string>();
     const nodes: Node[] = [];
     const labels = new Map<string, string>();
+    const moduleCalls = new Set<string>();
 
     for (const definition of definitionNodes) {
-      const relationships = (direction === 'callers'
+      const relationships = direction === 'callers'
         ? source.getCallers(definition.id)
-        : source.getCallees(definition.id)).filter(isSourceGroundedRelationship);
+        : source.getCallees(definition.id);
       for (const relationship of relationships) {
+        const outside = direction === 'callers' ? moduleCall(relationship) : null;
+        if (outside) moduleCalls.add(outside);
+        if (!isSourceGroundedRelationship(relationship)) continue;
         if (!seen.has(relationship.node.id)) {
           seen.add(relationship.node.id);
           nodes.push(relationship.node);
@@ -79,7 +99,7 @@ export function executeRelationshipTool(
         }
       }
     }
-    return { nodes, labels };
+    return { nodes, labels, moduleCalls: [...moduleCalls] };
   };
 
   const noun = direction;
@@ -87,14 +107,15 @@ export function executeRelationshipTool(
   if (groups.length === 1) {
     const collected = collect(groups[0]!);
     if (collected.nodes.length === 0) {
-      return textToolResult(`No ${noun} found for "${symbol}"${allMatches.note}${filterNote}`);
+      const none = collected.moduleCalls.length > 0 ? `No function calls "${symbol}"` : `No ${noun} found for "${symbol}"`;
+      return textToolResult(`${none}${moduleCallsNote(collected.moduleCalls)}${allMatches.note}${filterNote}`);
     }
     const note = fileFilter && !filteredOut ? '' : allMatches.note;
     const total = collected.nodes.length;
     return textToolResult(fitRelationships(limit, (shown, fitted) =>
       formatNodeList(collected.nodes.slice(0, shown), title, collected.labels, total)
       + (total > shown ? `\n\n> Showing ${shown} of ${total} ${noun}; ${cutReason(shown, fitted)}.` : '')
-      + note + filterNote));
+      + moduleCallsNote(collected.moduleCalls) + note + filterNote));
   }
 
   const heading = direction === 'callers' ? 'Callers of' : 'Callees of';
@@ -105,8 +126,10 @@ export function executeRelationshipTool(
     ];
     for (const { group, collected } of collectedGroups) {
       lines.push('', definitionHeading(group));
+      const outside = moduleCallsNote(collected.moduleCalls).trim();
+      if (outside) lines.push(outside);
       if (collected.nodes.length === 0) {
-        lines.push(`- (no ${noun})`);
+        if (!outside) lines.push(`- (no ${noun})`);
         continue;
       }
       for (const relatedNode of collected.nodes.slice(0, shown)) {
@@ -162,6 +185,7 @@ interface CallerLevels {
   head: Node;
   levels: LeveledCaller[][];
   total: number;
+  moduleCalls: string[];
 }
 
 /**
@@ -180,13 +204,17 @@ function collectCallerLevels(
   const reached = new Map<string, LeveledCaller>();
   const followed = new Set<string>();
   const levels: LeveledCaller[][] = [];
+  const moduleCalls = new Set<string>();
   let frontier = definitions;
   for (let level = 1; level <= depth && frontier.length > 0; level++) {
     const found: LeveledCaller[] = [];
     const next: Node[] = [];
     for (const target of frontier) {
-      for (const { node, edge } of source.getCallers(target.id).filter(isSourceGroundedRelationship)) {
-        if (roots.has(node.id)) continue;
+      for (const relationship of source.getCallers(target.id)) {
+        const outside = moduleCall(relationship);
+        if (outside) moduleCalls.add(roots.has(target.id) ? outside : `${outside} → ${target.qualifiedName}`);
+        const { node, edge } = relationship;
+        if (!isSourceGroundedRelationship(relationship) || roots.has(node.id)) continue;
         let caller = reached.get(node.id);
         if (!caller) {
           caller = { node, targets: new Map() };
@@ -207,14 +235,15 @@ function collectCallerLevels(
     frontier = next;
   }
 
-  return { head: definitions[0]!, levels, total: reached.size };
+  return { head: definitions[0]!, levels, total: reached.size, moduleCalls: [...moduleCalls] };
 }
 
-function formatCallerLevels({ head, levels, total }: CallerLevels, depth: number, limit: number, fitted: boolean): string {
+function formatCallerLevels({ head, levels, total, moduleCalls }: CallerLevels, depth: number, limit: number, fitted: boolean): string {
   const lines = [
     `**Callers of ${head.qualifiedName}** (${head.kind}) — ${head.filePath}:${head.startLine} — ${total} within ${depth} levels`,
   ];
-  if (total === 0) return `${lines[0]}\n- (no callers)`;
+  const outside = moduleCallsNote(moduleCalls);
+  if (total === 0) return lines[0] + (outside || '\n- (no callers)');
   let remaining = limit;
   for (const [index, found] of levels.entries()) {
     lines.push('', `**Level ${index + 1} (${found.length})**`);
@@ -238,7 +267,7 @@ function formatCallerLevels({ head, levels, total }: CallerLevels, depth: number
   if (total > limit) {
     lines.push('', `> Showing ${limit} of ${total} callers, nearest levels first; ${!fitted && limit < MAX_LIMIT ? 'raise `limit` (up to 100) or ' : ''}lower \`depth\`, then query a caller by name.`);
   }
-  return lines.join('\n');
+  return lines.join('\n') + outside;
 }
 
 function definitionHeading(group: Node[]): string {

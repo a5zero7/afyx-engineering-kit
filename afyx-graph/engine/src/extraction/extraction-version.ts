@@ -47,4 +47,9 @@
 // v39: JS/TS method calls on runtime globals, external imports and built-in collections no
 // longer resolve to a project method that merely shares a name; existing indexes keep those
 // false edges until rebuilt.
-export const EXTRACTION_VERSION = 39;
+// v40: a Python name re-exported by a package `__init__.py` resolves to its declaration, for
+// `from pkg import name` and `pkg.name()`; older indexes miss those calls or link them to an
+// unrelated symbol that shares the name. TS/JS: calls inside template literals and with type
+// arguments are recorded, and `export * as ns` exports the name `ns`, not the members of its
+// module; older indexes miss most calls through such a namespace or link them to a wrong one.
+export const EXTRACTION_VERSION = 40;
