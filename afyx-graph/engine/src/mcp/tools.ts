@@ -854,6 +854,7 @@ export class ToolHandler {
       isFileStaleOnDisk: (graph, filePath, content) => this.isFileStaleOnDisk(graph, filePath, content),
       numberSourceLines: formatLineNumberedSource,
       synthEdgeNote: (edge) => this.synthEdgeNote(edge),
+      relationships: this.relationshipToolSource(cg),
     });
   }
 

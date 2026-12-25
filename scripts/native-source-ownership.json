@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 571,
+  "totalProductionFiles": 572,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -1485,7 +1485,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/explore-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6f9fa950235f25bc5be44160c0919fed320b2bbe9d17829ba204c9ddd3c0e362",
+      "reviewedSha256": "7fa4982bfcb2b0983daee0b585de9ce8bba631e463e7f984cae596b7c814d332",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -1565,6 +1565,12 @@
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
       "reviewedSha256": "9ac383c3e6c15502d4610eaa15af4b0fdb179111ea7e5c0628dfc81b3a0da8d9",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+    },
+    {
+      "path": "afyx-graph/engine/src/mcp/relation-question.ts",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "6fe0f459e325495fda51d06319a97b1efd48f12eb3470bd0f88051a776a5edc1",
+      "evidence": "MASTER 04 2026-12-25: recognizes explore queries that only ask who depends on one named symbol. Written for AFYX without foreign source; checked on 14 functions against Jedi."
     },
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
@@ -1659,7 +1665,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "611549402cdef6fcf3fc41e03b5ed632817cd83f9b1b8f2b8e6c3626a5dae7c3",
+      "reviewedSha256": "22842e6b36e48ce8293b4fed52b0ae5ccdef0fec3cacd5e59cae81eadff8cec0",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice. MASTER 02 closure 2026-12-25: request AbortSignal propagation via AsyncLocalStorage. MASTER 04 2026-12-25: getStaticTools memakai omitPeerArguments bila host tidak mengatur peer."
     },
     {

@@ -29,6 +29,8 @@ import {
   symbolsInSpans,
 } from './explore-dedup';
 import { isSourceGroundedRelationship } from '../graph/relationship-presentation';
+import { parseRelationQuestion } from './relation-question';
+import { executeRelationshipTool, type RelationshipToolSource } from './relationship-tool';
 import { textToolResult, type ToolResult } from './tool-results';
 import { renderExactFileResolution, resolveExactUnindexedFiles } from './exact-file-retrieval';
 
@@ -36,6 +38,7 @@ export interface ExploreToolHost {
   isFileStaleOnDisk(cg: AfyxGraph, relativePath: string, content?: string): boolean;
   numberSourceLines(slice: string, firstLineNumber: number): string;
   synthEdgeNote(edge: Edge | null): { label: string; compact: string; registeredAt?: string } | null;
+  relationships: RelationshipToolSource;
 }
 
 /**
@@ -1273,6 +1276,24 @@ class ExploreTool {
   }
 
   /**
+   * "Who calls X?" and "what does changing X affect?" for one named symbol: the
+   * caller list instead of ranked source. Null keeps the full explore answer,
+   * also when the index knows no caller: the call may be dynamic, and explore
+   * reports such sites.
+   */
+  private answerRelationQuestion(query: string, file: string | undefined): string | null {
+    const { relationships } = this.host;
+    const question = parseRelationQuestion(query, (token) =>
+      relationships.resolveSymbols(token).nodes.some((node) => node.kind !== 'file' && node.kind !== 'import'));
+    if (!question) return null;
+    const known = relationships.resolveSymbols(question.symbol).nodes.some((node) =>
+      relationships.getCallers(node.id).some(isSourceGroundedRelationship));
+    if (!known) return null;
+    const answer = executeRelationshipTool(relationships, { ...question, file }, 'callers').content[0]!.text;
+    return `${answer}\n\n> Indexed callers only, no source. For source, query explore with the names you need.`;
+  }
+
+  /**
    * Compact "blast radius" for the entry symbols of an explore result: who
    * depends on each (callers) and which test files cover it — LOCATIONS ONLY,
    * no source, so the agent knows what to update / re-verify before editing
@@ -1534,6 +1555,14 @@ class ExploreTool {
       return textToolResult(renderExactFileResolution(
         exactFile, (source, firstLine) => this.host.numberSourceLines(source, firstLine),
       ));
+    }
+    if (pinnedFiles.length <= 1 && unresolvedPathSpans.length === 0) {
+      const callers = this.answerRelationQuestion(matchQuery, pinnedFiles[0]);
+      if (callers) {
+        return this.exploreResult(callers, {
+          projectRoot, query, files: [], sourceBytes: 0, responseBytes: callers.length,
+        });
+      }
     }
     const pinnedSet = new Set(pinnedFiles);
     const pinnedOrder = new Map(pinnedFiles.map((p, i) => [p, i]));

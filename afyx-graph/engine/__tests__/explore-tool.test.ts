@@ -85,6 +85,12 @@ describe('MCP Explore adapter seam', () => {
         .map((line, index) => `${firstLineNumber + index}\t${line}`)
         .join('\n'),
       synthEdgeNote: () => null,
+      relationships: {
+        resolveSymbols: () => ({ nodes: [], note: '' }),
+        groupDefinitions: () => ({ groups: [], filteredOut: false }),
+        getCallers: () => [],
+        getCallees: () => [],
+      },
     });
     expect(direct).toEqual(facade);
   });

@@ -106,6 +106,8 @@ viewer.
   replaces that list.
 - `callers` lists up to 100 callers unless `limit` says less. The title gives the total, and a
   note says how many are shown when that is not all.
+- `explore` answers a question that only asks who calls, or is affected by, one named symbol with
+  that same caller list instead of ranked source. Any other query gets ranked source.
 - Use project-local `.afyx-graph-g2/` state or a bound external state directory.
 - The MCP server opens the index, and starts its watcher or the shared daemon, on the first tool
   call. That call waits for a sync (about 3 seconds on a 1,600-file index); until then nothing
