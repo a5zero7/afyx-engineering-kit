@@ -38,6 +38,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { FileRecord } from '../../types';
 import type { AfyxGraph } from '../../index';
+import { isUnchangedByStat } from '../../extraction/reconciliation';
 import { resolveProjectFile } from '../security';
 import { redactSourceLiterals } from '../../utils';
 import { highlightLines, type HighlightResult } from '../highlight';
@@ -208,7 +209,7 @@ export function hasDriftedOnDisk(
   try {
     const absolute = resolveProjectFile(projectRoot, storedPath);
     const stats = fs.statSync(absolute);
-    if (stats.size === record.size && Math.floor(stats.mtimeMs) === Math.floor(record.modifiedAt)) {
+    if (isUnchangedByStat(stats, record)) {
       return false;
     }
     if (stats.size > MAX_SOURCE_BYTES) return true;

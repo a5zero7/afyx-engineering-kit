@@ -176,7 +176,7 @@ export class QueryBuilder {
   // ===========================================================================
 
   upsertFile(file: FileRecord): void { this.writer.files.upsert(file); }
-  updateFileTimes(times: ReadonlyMap<string, number>): void { this.writer.files.updateTimes(times); }
+  updateFileTimes(times: ReadonlyMap<string, { mtimeMs: number; ctimeMs: number }>): void { this.writer.files.updateTimes(times); }
   getGeneratedPathsAmong(filePaths: Iterable<string>): Set<string> { return this.reader.files.getGeneratedPathsAmong(filePaths); }
   generatedPredicateFor(filePaths: Iterable<string>): (filePath: string) => boolean { return this.reader.files.generatedPredicateFor(filePaths); }
   getAmbientDeclarationPathsAmong(filePaths: Iterable<string>): Set<string> { return this.reader.files.getAmbientDeclarationPathsAmong(filePaths); }

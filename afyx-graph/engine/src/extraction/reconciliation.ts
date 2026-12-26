@@ -3,6 +3,19 @@ import type { FileRecord } from '../types';
 export interface SourceStat {
   size: number;
   mtimeMs: number;
+  /** Change time. Every write moves it and, unlike the modification time, tools cannot set it back. */
+  ctimeMs: number;
+}
+
+/**
+ * Whether a file can be taken as unchanged without reading it. Archives and
+ * copy tools restore modification times, so equal size and time are not enough:
+ * a file whose change time is later than its index record has to be hashed.
+ */
+export function isUnchangedByStat(stat: SourceStat, record: Pick<FileRecord, 'size' | 'modifiedAt' | 'indexedAt'>): boolean {
+  return stat.size === record.size
+    && Math.floor(stat.mtimeMs) === Math.floor(record.modifiedAt)
+    && Math.floor(stat.ctimeMs) <= record.indexedAt;
 }
 
 export interface ReconciliationIO {
@@ -19,10 +32,10 @@ export interface ReconciliationInput {
   hash(content: string): string;
   onRemove(file: FileRecord): void;
   /**
-   * Same size and hash, other mtime (a copied or checked-out project). `mtimeMs`
-   * was read before the content, so a write in between is still seen next time.
+   * Same size and hash, other times (a copied or checked-out project). `stat` was
+   * read before the content, so a write in between is still seen next time.
    */
-  onTimeChanged?(filePath: string, mtimeMs: number): void;
+  onTimeChanged?(filePath: string, stat: SourceStat): void;
   onReadFailure?(filePath: string, operation: 'stat' | 'read', error: unknown): void;
   yieldEvery?: number;
   yieldControl?(): Promise<void>;
@@ -80,9 +93,7 @@ export async function reconcileSources(input: ReconciliationInput): Promise<Reco
     if (tracked) {
       try {
         stat = input.io.stat(filePath);
-        if (stat.size === tracked.size && Math.floor(stat.mtimeMs) === Math.floor(tracked.modifiedAt)) {
-          continue;
-        }
+        if (isUnchangedByStat(stat, tracked)) continue;
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code === 'ENOENT' || !input.io.exists(filePath)) {
           input.onRemove(tracked);
@@ -118,7 +129,7 @@ export async function reconcileSources(input: ReconciliationInput): Promise<Reco
       changedFilePaths.push(filePath);
       filesModified++;
     } else if (stat?.size === tracked.size) {
-      input.onTimeChanged?.(filePath, stat.mtimeMs);
+      input.onTimeChanged?.(filePath, stat);
     }
   }
 

@@ -469,8 +469,8 @@
     {
       "path": "afyx-graph/engine/src/db/file-writer.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "af7642d692aa78c6913eca56283a57d8ca874a1fea3aabb083f0cd145155b5bf",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "57f4c995c78f944527253caa6a7857999bbb3a3a391c452cde6a5bd0202cedf6",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/db/graph-reader.ts",
@@ -517,8 +517,8 @@
     {
       "path": "afyx-graph/engine/src/db/queries.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e5361c20f94f0cbbcfbbe397067d1813bbe8a4045113e708f816dc8803e94559",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "298b83574f8ee698e9f001ea5c02c1fee74250443bde55aedf1e767d6be1834c",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/db/query-session.ts",
@@ -745,8 +745,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "f3c3baa3301949abab1adc4dd5062e3bb9b4c510f59b432519b71d1bc9766919",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). 2026-12-26: indeks baru memakai WAL, tanpa ganti mode jurnal."
+      "reviewedSha256": "853d98c98492ee93f47ef232ec97d039a108aff70144c81e83bc4c26be79656a",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). 2026-12-26: indeks baru memakai WAL, tanpa ganti mode jurnal. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/extraction/k8s-extractor.ts",
@@ -1004,8 +1004,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/reconciliation.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "29e24f154fb1d29a1e8de375a7719d5694021d633496bf7b2d1482589f51cdfd",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "5f68bcb8ebf266316f049667ba9e785fdc045336c907270d50414208f60415f1",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/extraction/schema-extractor.ts",
@@ -1485,8 +1485,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/explore-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c415b1e37ab7fc8af9d514133ef369dc741f646e7b56a35eafd95278a7c2da31",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "6dc5cb35d97c1465a56d759b3cf9a889c6672ccac1d2c6f324da719c5ad53df0",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/mcp/files-tool.ts",
@@ -1497,8 +1497,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/freshness-notices.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "40a70af7d122d9fd301b1a1dc0153527c2c6b6eabc4b8fdbd2fb0c01f0cb298f",
-      "evidence": "MB11.4 independent AFYX DiskDriftMonitor (stat + SHA-256 memoization) and watcher degradation/stale banner composition helpers; difflib vs historical CodeGraph yields only 12 trivial guard/brace lines (ratio 0.0091). MB11.4 final residual review: long historical guidance and captions were replaced with AFYX-authored prose derived from runtime requirements; only tested diagnostic labels and technical identifiers are retained. Dispatch, validation, lifecycle policy and structured relationship data are unchanged by this text remediation."
+      "reviewedSha256": "55c8b55ae9954da885ddbafac245ab0a2eb3dd6cbf4e710b57d33aac1706397d",
+      "evidence": "MB11.4 independent AFYX DiskDriftMonitor (stat + SHA-256 memoization) and watcher degradation/stale banner composition helpers; difflib vs historical CodeGraph yields only 12 trivial guard/brace lines (ratio 0.0091). MB11.4 final residual review: long historical guidance and captions were replaced with AFYX-authored prose derived from runtime requirements; only tested diagnostic labels and technical identifiers are retained. Dispatch, validation, lifecycle policy and structured relationship data are unchanged by this text remediation. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/mcp/impact-tool.ts",
@@ -2458,8 +2458,8 @@
     {
       "path": "afyx-graph/engine/src/ui-server/api/source.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "689cbca6999754af4f68adabacefd4f8daea3b269ad5067348bbcfe8322ea70a",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "480906317ed4ad5ee8a8d79bd21457883e7f748180fd0a6f7819ac18e8302a7e",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
     },
     {
       "path": "afyx-graph/engine/src/ui-server/api/stats.ts",
@@ -3174,8 +3174,8 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "14fd96b266bb441ad334ddad20d606a626d505dbe8ab588d3f519974c67b5acb",
-      "evidence": "TP07 mempertahankan hasil ringkas sebagai nilai dan diagnosis indeks. B2 AFYX-460 menghapus bundled capability hashes yang tidak dipakai dan menghindari klasifikasi preflight berulang. Regression JIT mengukur metadata host.file delapan menjadi dua pembacaan per workflow dan menjaga direct-source serta relational routing."
+      "reviewedSha256": "35257fdacbb6a60a7c96f61143308e2721b04ec21a64ee9661d561c151aa1f01",
+      "evidence": "TP07 mempertahankan hasil ringkas sebagai nilai dan diagnosis indeks. B2 AFYX-460 menghapus bundled capability hashes yang tidak dipakai dan menghindari klasifikasi preflight berulang. Regression JIT mengukur metadata host.file delapan menjadi dua pembacaan per workflow dan menjaga direct-source serta relational routing. TP01: status skill Claude Code dibaca dari CLAUDE_CONFIG_DIR bila diatur, sama seperti installer."
     },
     {
       "path": "scripts/afyx-update-preferences.mjs",

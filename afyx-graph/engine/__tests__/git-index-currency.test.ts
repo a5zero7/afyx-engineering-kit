@@ -55,6 +55,21 @@ describe('git index currency across commits and restores (#1829)', () => {
     expect(cg.getChangedFiles().modified).toEqual(['source.ts']);
   });
 
+  it('sees an edit that git calls clean because size and time match', async () => {
+    // Git for Windows never compares change times; this makes every platform behave that way.
+    git('config', 'core.trustCtime', 'false');
+    const file = path.join(root, 'source.ts'), old = new Date('1985-10-26T08:15:00Z');
+    fs.utimesSync(file, old, old); git('add', '-A'); await cg.sync(); clean();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    write('source.ts', 'replaced'); fs.utimesSync(file, old, old);
+
+    expect(git('status', '--porcelain')).toBe('');
+    expect(cg.getChangedFiles()).toEqual({ added: [], modified: ['source.ts'], removed: [] });
+    await cg.sync(); clean();
+    // Same content written again: read once, not reported.
+    write('source.ts', 'replaced'); clean();
+  });
+
   it.each(['index', 'sync', 'scoped'] as const)('sees a restored indexed dirty edit after %s', async mode => {
     write('source.ts', 'dirtyVersion');
     if (mode === 'index') await cg.indexAll();

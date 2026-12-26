@@ -26,12 +26,12 @@ Implementasi yang selesai tidak berarti diterima atau boleh dirilis. Semua baris
 
 | Gerbang | Status | Yang diperlukan |
 |---|---|---|
-| Fungsi, keamanan, dan daur hidup pemasangan | Lulus CI Windows, Linux, macOS ARM, dan Intel pada `42d2d95` | CI baru pada SHA final. Kandidat berikutnya memperbaiki `init` yang macet dan watcher yang melewatkan perubahan; sudah lulus uji lokal Windows dan Linux |
-| Paket final | Belum ada untuk SHA final | Paket dari CI yang identik dengan build lokal. Build Windows dan Linux dari commit yang sama kini menghasilkan byte yang sama |
-| Efektivitas dengan model (RR-09) | `NOT_TESTED` pada SHA final. Tahap A pada `42d2d95`: 3 dari 4 tugas selesai di kedua sisi dan tool AFYX tidak pernah dipakai | Kampanye formal yang diotorisasi Owner |
-| Sesi host nyata (RR-07) | `DEFERRED` | Claude Code dan Codex; Antigravity dan Claude Desktop bila ingin diklaim |
+| Fungsi, keamanan, dan daur hidup pemasangan | Lulus CI Windows, Linux, macOS ARM, dan Intel pada `9648a20`; paket CI identik dengan build lokal Windows dan Linux | CI pada SHA final. Perubahan setelah `9648a20` memperbaiki kesegaran Graph dan status skill Claude Code |
+| Paket final | Dicatat di luar repositori, karena digest paket mencakup dokumen ini. Paket `9648a20` (`bf370504a2bff5aca2e90f6955f6ebecf80667d8058caf7e9c5c213e99e6ff96`) identik di CI, Windows, dan Linux | Paket CI dari SHA final yang identik dengan build lokal |
+| Efektivitas dengan model (RR-09) | `NOT_TESTED` pada SHA final. Tahap A pada `42d2d95`: 3 dari 4 tugas selesai di kedua sisi dan tool AFYX tidak pernah dipakai. Penyaringan build diagnostik dengan deskripsi tool yang sama: Graph dipakai pada 3 dari 6 tugas relasi, jawaban benar setara, belum ada bukti manfaat | Kampanye formal yang diotorisasi Owner |
+| Sesi host nyata (RR-07) | `DEFERRED` | Satu sesi Claude Code dan satu sesi Codex. Aturan Universal Compatibility di atas juga mewajibkan Antigravity: perlu bukti host nyata atau pengecualian tertulis Owner. Claude Desktop bila ingin diklaim |
 | Tinjauan UI independen (RR-08) dan penerimaan akhir B3 | `BLOCKED` | Dua pelabel yang bukan penulis kode |
-| Panggilan Graph pertama per sesi (K1) | `FAIL`: ambangnya paling banyak 0,5 detik lebih lambat; terukur sekitar 1,6 detik pada 1.678 berkas di satu mesin Windows | Disposisi Owner |
+| Panggilan Graph pertama per sesi (K1) | `FAIL`: ambangnya paling banyak 0,5 detik lebih lambat; terukur sekitar 1,6 detik pada 1.678 berkas di satu mesin Windows. Diterima Owner sebagai batasan pada 26 Desember 2026; hasil uji tetap `FAIL` | – |
 | Pemakaian serentak di atas sekitar empat sesi Codex | Batasan yang diketahui; bersyarat | Hanya bila ingin diklaim |
 | Atestasi npm, tag, dan publikasi | `NOT_TESTED` | Otorisasi rilis |
 

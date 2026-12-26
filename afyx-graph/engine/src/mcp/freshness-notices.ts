@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { existsSync, readFileSync, statSync } from 'fs';
 import type AfyxGraph from '../index';
 import type { PendingFile } from '../sync';
+import { isUnchangedByStat } from '../extraction/reconciliation';
 import { validatePathWithinRoot } from '../utils';
 import type { ToolResult } from './tool-catalog';
 
@@ -113,7 +114,7 @@ export function attachFreshnessNotices(result: ToolResult, graph: AfyxGraph): To
 
 /**
  * Verifies whether an indexed file has diverged on disk using stat metadata
- * first and SHA-256 comparison only when size/mtime changed, with brief memoization.
+ * first and SHA-256 comparison only when size or times changed, with brief memoization.
  */
 export class DiskDriftMonitor {
   private readonly cache = new Map<string, { checkedAt: number; drifted: boolean }>();
@@ -157,12 +158,7 @@ export class DiskDriftMonitor {
       if (!absPath || !existsSync(absPath)) return false;
 
       const stat = statSync(absPath);
-      if (
-        stat.size === record.size &&
-        Math.floor(stat.mtimeMs) === Math.floor(record.modifiedAt)
-      ) {
-        return false;
-      }
+      if (isUnchangedByStat(stat, record)) return false;
 
       const body = preloadedText ?? readFileSync(absPath, 'utf-8');
       const digest = createHash('sha256').update(body).digest('hex');

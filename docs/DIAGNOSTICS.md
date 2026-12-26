@@ -56,6 +56,8 @@ Afyx Graph menulis `freshness.json` pada state efektif setelah setiap index atau
 
 `FRESH` mensyaratkan HEAD sama, tracked tree bersih sekarang, dan `tracked_clean: true` (index dibangun dari tree yang bersih). Index yang dibangun dari edit yang belum di-commit dilaporkan `STALE`, karena isinya tidak dapat dibuktikan cocok dengan commit mana pun.
 
+`FRESH` adalah putusan Git, bukan perbandingan isi berkas. Di Windows, Git tidak melihat suntingan yang mempertahankan ukuran dan waktu ubah. `afyx-graph status` menemukannya dari waktu perubahan berkas dan melaporkannya di `pendingChanges`; doctor tidak membuka database, jadi tidak melihatnya. Untuk memastikan isi index terbaru, periksa keduanya: `FRESH` dan tanpa pending changes.
+
 `git_head` dan `embedded_git_heads` adalah commit yang menjadi sumber index, diambil sebelum berkas dibaca. `embedded_git_heads` mencatat commit setiap repo git tertanam di dalam project (string kosong untuk repo tanpa commit). Sidecar tanpa field ini ditulis oleh rilis lama dan tidak membuktikan apa pun tentang repo tertanam, sehingga dilaporkan `UNKNOWN` sampai sync berikutnya menulis ulang. `pendingChanges` pada `afyx-graph status` memakai commit tercatat yang sama di metadata index: perubahan yang di-commit, di-checkout, atau di-reset di dalam repo tertanam terhitung sebagai pending meskipun watcher tidak berjalan.
 
 ## Deteksi konteks project

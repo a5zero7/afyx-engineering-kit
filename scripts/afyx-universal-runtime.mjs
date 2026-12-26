@@ -241,12 +241,14 @@ function runSafeGraphInit(projectRoot, entrypoint, nodePath, environment, timeou
   }
 }
 
-function skillRootFor(provider, componentId, providerSkillRoots) {
+function skillRootFor(provider, componentId, providerSkillRoots, environment) {
   const explicit = providerSkillRoots?.[provider];
   const base = explicit ?? (provider === 'codex' ? join(homedir(), '.agents', 'skills')
     : provider === 'antigravity' ? join(homedir(), '.gemini', 'config', 'skills')
       : provider === 'antigravity-cli' ? join(homedir(), '.gemini', 'antigravity-cli', 'skills')
-        : (provider === 'claude' || provider === 'claude-desktop') ? join(homedir(), '.claude', 'skills') : null);
+        // The installer puts Claude Code skills under CLAUDE_CONFIG_DIR when it is set.
+        : provider === 'claude' && isAbsolute(environment.CLAUDE_CONFIG_DIR ?? '') ? join(environment.CLAUDE_CONFIG_DIR, 'skills')
+          : (provider === 'claude' || provider === 'claude-desktop') ? join(homedir(), '.claude', 'skills') : null);
   return base ? join(resolve(base), componentId) : null;
 }
 
@@ -305,7 +307,7 @@ function inspectKnownComponents({
   for (const [componentId, layout] of Object.entries(KNOWN_LAYOUT)) {
     const alias = aliasesMap[componentId];
     const providerRoot = layout.root[0] === 'skills'
-      ? skillRootFor(provider, componentId, providerSkillRoots) : null;
+      ? skillRootFor(provider, componentId, providerSkillRoots, environment) : null;
     const root = layout.codexTools
       ? codexToolsRoot
       : (providerRoot && existsSync(providerRoot) ? providerRoot : join(installRoot, ...layout.root));

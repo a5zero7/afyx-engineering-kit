@@ -46,7 +46,7 @@ afyx-graph init --yes
 afyx-graph status
 ```
 
-Look for `Freshness: FRESH` and `Extraction: COMPLETE`. Then:
+Look for `Freshness: FRESH`, `Extraction: COMPLETE`, and no pending changes. Then:
 
 ```bash
 afyx-graph callers createOrder

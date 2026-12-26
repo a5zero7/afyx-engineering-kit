@@ -48,12 +48,15 @@ export class FileWriter {
     );
   }
 
-  /** Record new modification times of files whose content is unchanged. */
-  updateTimes(times: ReadonlyMap<string, number>): void {
+  /**
+   * Record the times of files whose content was read and is unchanged. The change
+   * time becomes the index time: only a later write asks for another read.
+   */
+  updateTimes(times: ReadonlyMap<string, { mtimeMs: number; ctimeMs: number }>): void {
     if (times.size === 0) return;
     this.session.transaction(() => {
-      const update = this.session.statement('UPDATE files SET modified_at = ? WHERE path = ?');
-      for (const [filePath, mtimeMs] of times) update.run(mtimeMs, filePath);
+      const update = this.session.statement('UPDATE files SET modified_at = ?, indexed_at = MAX(indexed_at, ?) WHERE path = ?');
+      for (const [filePath, { mtimeMs, ctimeMs }] of times) update.run(mtimeMs, Math.floor(ctimeMs), filePath);
     });
   }
 

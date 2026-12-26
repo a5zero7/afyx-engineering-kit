@@ -5,6 +5,7 @@ import { isTestFile, normalizeNameToken } from '../search/query-utils';
 import { extractQueryPaths, queryMightContainPaths } from '../search/query-paths';
 import { existsSync, readFileSync, statSync } from 'fs';
 import { clamp, validatePathWithinRoot, isConfigLeafNode, isSensitiveFilePath, redactSourceLiterals } from '../utils';
+import { isUnchangedByStat } from '../extraction/reconciliation';
 import { guardLabel, guardsForFileSync, siteKey, supportsBranchGuards } from '../graph/branch-guards';
 import { findDynamicBoundaries, type BoundarySite } from '../graph/dynamic-boundary-report';
 import { countImplementers } from '../graph/type-hierarchy';
@@ -901,7 +902,7 @@ class ExploreTool {
       if (!abs) return '';
       const st = statSync(abs);
       // Drifted since the index: the recorded line may point elsewhere.
-      if (st.size !== rec.size || Math.floor(st.mtimeMs) !== Math.floor(rec.modifiedAt)) return '';
+      if (!isUnchangedByStat(st, rec)) return '';
       const site = { line: edge.line, column: typeof edge.column === 'number' ? edge.column : null };
       const g = guardsForFileSync(abs, caller.language, [site]).get(siteKey(site));
       return g ? guardLabel(g) : '';

@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
+import { isUnchangedByStat } from '../src/extraction/reconciliation';
 import AfyxGraph from '../src/index';
 
 describe('Sync Module', () => {
@@ -60,8 +61,10 @@ describe('Sync Module', () => {
         const result = await cg.sync();
 
         expect([result.filesAdded, result.filesModified, result.filesRemoved]).toEqual([0, 0, 0]);
-        expect(record()).toEqual({ ...before, modifiedAt: 1_000_000 });
+        const changed = Math.floor(fs.statSync(file()).ctimeMs);
+        expect(record()).toEqual({ ...before, modifiedAt: 1_000_000, indexedAt: Math.max(before.indexedAt, changed) });
         expect(cg.getNodesInFile('src/index.ts')).toEqual(nodes);
+        expect(isUnchangedByStat(fs.statSync(file()), record())).toBe(true);
       });
 
       it('still indexes an edit that keeps the size, and one made after the time was recorded', async () => {
@@ -76,6 +79,23 @@ describe('Sync Module', () => {
         expect((await cg.sync()).filesModified).toBe(1);
         expect(cg.getNodesInFile('src/index.ts').map((n) => n.name)).toContain('hullo');
       });
+    });
+
+    // Reproducible archives give every file the same time, so replacing one can keep size and time.
+    it.each([['a full sync', undefined], ['a sync of the reported path', ['src/index.ts']]])('indexes an edit that keeps size and modification time in %s', async (_name, paths) => {
+      const file = path.join(testDir, 'src', 'index.ts');
+      const archived = new Date('1985-10-26T08:15:00Z');
+      fs.utimesSync(file, archived, archived);
+      await cg.sync();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const before = fs.statSync(file);
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf-8').replace('hello', 'hullo'));
+      fs.utimesSync(file, archived, archived);
+      const after = fs.statSync(file);
+      expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
+
+      expect((await cg.sync(paths ? { paths } : undefined)).filesModified).toBe(1);
+      expect(cg.getNodesInFile('src/index.ts').map((node) => node.name)).toContain('hullo');
     });
 
     describe('getChangedFiles()', () => {

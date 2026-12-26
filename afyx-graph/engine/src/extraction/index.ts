@@ -31,7 +31,7 @@ import { hashContent } from './content-hash';
 import { ExtractorRegistry } from './extractor-registry';
 // Called only at run time, so the import cycle with freshness.ts is harmless.
 import { embeddedGitPolicyChanged } from '../freshness';
-import { definitionDelta, reconcileSources } from './reconciliation';
+import { definitionDelta, isUnchangedByStat, reconcileSources, type SourceStat } from './reconciliation';
 import {
   ExtractionAdmission,
   recoverUnresolvedReference,
@@ -2849,7 +2849,7 @@ export class ExtractionOrchestrator {
   /**
    * Sync the index with the current file state.
    *
-   * Change detection is filesystem-based, never git: a (size, mtime) stat
+   * Change detection is filesystem-based, never git: a (size, mtime, ctime) stat
    * pre-filter skips unchanged files, then a content-hash compare confirms real
    * changes. This works in non-git projects and catches committed changes from
    * `git pull`/`checkout`/`merge`/`rebase` that `git status` cannot see.
@@ -2896,7 +2896,7 @@ export class ExtractionOrchestrator {
     // === Filesystem reconcile (git-independent) ===
     // The source of truth for "what changed" is the filesystem vs the indexed
     // state — never git. We enumerate the current source files and reconcile
-    // each against the DB. A cheap (size, mtime) stat pre-filter skips unchanged
+    // each against the DB. A cheap (size, mtime, ctime) stat pre-filter skips unchanged
     // files without reading or hashing them, so the expensive read+hash+parse
     // only runs for files that actually changed. This catches edits/adds/deletes
     // whether or not the project uses git, and crucially also catches committed
@@ -2963,7 +2963,7 @@ export class ExtractionOrchestrator {
       trackedFiles = this.queries.getAllFiles();
       if (process.env.AFYX_GRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] sync-tracked-load: ${Date.now() - tTracked}ms (${trackedFiles.length} tracked)`);
     }
-    const newTimes = new Map<string, number>();
+    const newTimes = new Map<string, SourceStat>();
     const reconciliation = await reconcileSources({
       currentFiles,
       trackedFiles,
@@ -3002,7 +3002,7 @@ export class ExtractionOrchestrator {
         }
         this.queries.deleteFile(tracked.path);
       },
-      onTimeChanged: (filePath, mtimeMs) => newTimes.set(filePath, mtimeMs),
+      onTimeChanged: (filePath, stat) => newTimes.set(filePath, stat),
     });
     // Without this the stat pre-filter never matches again and every later sync
     // reads and hashes these files.
@@ -3154,6 +3154,18 @@ export class ExtractionOrchestrator {
     return withGitExcludesMemo(() => this.detectChangedFiles(options));
   }
 
+  /**
+   * Indexed files whose size or times differ from their record. Git calls a file
+   * clean when size and modification time match its own index, so on Windows (or
+   * with core.trustCtime off) it misses an edit that keeps both.
+   */
+  private filesTouchedSinceIndex(): string[] {
+    return this.queries.getAllFiles().filter((file) => {
+      try { return !isUnchangedByStat(fs.statSync(path.join(this.rootDir, file.path)), file); }
+      catch { return true; }
+    }).map((file) => file.path);
+  }
+
   private detectChangedFiles(options: ChangedFilesOptions): { added: string[]; modified: string[]; removed: string[] } {
     // The commit this index was last brought up to date at. Absent on an index
     // built before stamping existed — getGitChangedFiles then declines the fast
@@ -3186,8 +3198,10 @@ export class ExtractionOrchestrator {
       // Git supplies candidates, never the verdict. A committed deletion may
       // have been recreated locally; a previously indexed dirty path may have
       // vanished from git status after restore. Classify current disk vs DB once.
-      const candidates = new Set([...gitChanges.deleted, ...gitChanges.modified, ...gitChanges.added, ...dirtyPaths!]);
-      // Git freshness and persisted dirty paths have both been checked. With
+      const named = new Set([...gitChanges.deleted, ...gitChanges.modified, ...gitChanges.added, ...dirtyPaths!]);
+      // File times only add edits; what was added or removed stays git's answer.
+      const candidates = new Set([...named, ...this.filesTouchedSinceIndex()]);
+      // Git, persisted dirty paths and file times have all been checked. With
       // no candidates, ignore-policy discovery cannot affect the result.
       if (candidates.size === 0) return { added, modified, removed };
       const scope = this.scopedSyncMatcher();
@@ -3196,7 +3210,7 @@ export class ExtractionOrchestrator {
         const tracked = this.queries.getFileByPath(filePath);
         const fullPath = path.join(this.rootDir, filePath);
         if (!isSourceFile(filePath, overrides) || scope.ignores(filePath) || !fs.existsSync(fullPath)) {
-          if (tracked) removed.push(filePath);
+          if (tracked && named.has(filePath)) removed.push(filePath);
           continue;
         }
         let content: string;

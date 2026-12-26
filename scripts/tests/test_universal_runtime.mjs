@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -383,6 +384,12 @@ test('provider-managed skill requires matching ownership marker and unchanged co
     const lines = ordered.map((file) => `${createHash('sha256').update(readFileSync(file)).digest('hex').toUpperCase()}  ./${file.slice(skillRoot.length + 1).replaceAll('\\', '/')}`);
     const digest = createHash('sha256').update(`${lines.join('\n')}\n`).digest('hex');
     write(join(skillRoot, '.afyx-install.json'), JSON.stringify({ schema: 1, product: 'Afyx Engineering Kit', component: 'afyx-efficient-coding', owner: 'afyx', content_sha256: digest }));
+    const custom = join(fx.root, 'claude-config');
+    cpSync(providerRoot, join(custom, 'skills'), { recursive: true });
+    const claude = (provider, environment) => createInstalledAfyxRuntime({ ...fx, provider, environment }).componentStates['afyx-efficient-coding'].sourceIdentity;
+    const other = { ...process.env, CLAUDE_CONFIG_DIR: join(fx.root, 'empty') };
+    assert.match(claude('claude', { ...process.env, CLAUDE_CONFIG_DIR: custom }), /^sha256:[0-9a-f]{64}$/);
+    assert.equal(claude('claude', other), null, 'skills of another Claude profile were reported');
     const options = { ...fx, provider: 'codex', providerSkillRoots: { codex: providerRoot } };
     assert.equal(createInstalledAfyxRuntime(options).componentStates['afyx-efficient-coding'].installed, true);
     assert.equal(createInstalledAfyxRuntime(options).componentStates['efficient-coding'].installed, true);

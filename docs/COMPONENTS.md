@@ -113,6 +113,10 @@ viewer.
   call. That call waits for a sync (about 3 seconds on a 1,600-file index); until then nothing
   updates the index in the background. If the sync takes over 30 seconds the call says
   the index is not ready; if it fails, the answer carries a warning and the next call retries.
+- `Freshness` in `status` is git's verdict on commits and tracked files. On Windows git misses an edit
+  that keeps both the size and the modification time. `status` finds such an edit from the file's
+  change time and reports it as a pending change, and `afyx_workflow` then does not use the index;
+  `Freshness` itself still says `FRESH`. The doctors use git only and do not see such an edit.
 - Run daemon/MCP lifecycle and local viewer routes.
 
 Basic operation:

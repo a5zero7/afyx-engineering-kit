@@ -63,6 +63,7 @@ describe('Afyx-native source reconciliation', () => {
         stat: (filePath) => ({
           size: Buffer.byteLength(contents.get(filePath)!),
           mtimeMs: filePath === 'same.ts' ? 1 : 2,
+          ctimeMs: 1,
         }),
         read: (filePath) => {
           reads.push(filePath);
@@ -101,15 +102,38 @@ describe('Afyx-native source reconciliation', () => {
       hash: hashContent,
       io: {
         exists: () => true,
-        stat: (filePath) => ({ size: Buffer.byteLength(contents.get(filePath)!), mtimeMs: 7.5 }),
+        stat: (filePath) => ({ size: Buffer.byteLength(contents.get(filePath)!), mtimeMs: 7.5, ctimeMs: 8 }),
         read: (filePath) => contents.get(filePath)!,
       },
       onRemove: vi.fn(),
-      onTimeChanged: (filePath, mtimeMs) => times.push([filePath, mtimeMs]),
+      onTimeChanged: (filePath, stat) => times.push([filePath, stat.mtimeMs]),
     });
 
     expect(times).toEqual([['copied.ts', 7.5]]);
     expect(result.filesToIndex).toEqual(['edited.ts', 'added.ts']);
+  });
+
+  it('hashes a file whose change time is later than its record, even with equal size and time', async () => {
+    const old = 'export const a = 1;\n';
+    const reads: string[] = [];
+    const result = await reconcileSources({
+      currentFiles: ['restored.ts', 'relinked.ts', 'same.ts'],
+      trackedFiles: [tracked('restored.ts', old), tracked('relinked.ts', old), tracked('same.ts', old)],
+      filesChecked: 3,
+      hash: hashContent,
+      io: {
+        exists: () => true,
+        stat: (filePath) => ({ size: old.length, mtimeMs: 1, ctimeMs: filePath === 'same.ts' ? 1 : 1e15 }),
+        read: (filePath) => {
+          reads.push(filePath);
+          return filePath === 'restored.ts' ? 'export const a = 2;\n' : old;
+        },
+      },
+      onRemove: vi.fn(),
+    });
+
+    expect(reads).toEqual(['restored.ts', 'relinked.ts']);
+    expect(result.filesToIndex).toEqual(['restored.ts']);
   });
 
   it('retains stat/read failures for retry without classifying a change', async () => {
@@ -123,7 +147,7 @@ describe('Afyx-native source reconciliation', () => {
         exists: () => true,
         stat: (filePath) => {
           if (filePath === 'stat.ts') throw new Error('stat failed');
-          return { size: 9, mtimeMs: 2 };
+          return { size: 9, mtimeMs: 2, ctimeMs: 1 };
         },
         read: () => { throw new Error('read failed'); },
       },
