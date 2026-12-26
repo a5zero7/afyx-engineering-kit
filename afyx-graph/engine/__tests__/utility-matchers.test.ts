@@ -48,6 +48,10 @@ describe('Afyx ignore matcher contract', () => {
       patterns: ['foo/', '!foo/keep.ts'],
       expected: { 'foo/drop.ts': true, 'foo/keep.ts': true },
     },
+    {
+      patterns: ['a/', '!a/b/'],
+      expected: { 'a/b/c.ts': true, 'a/b/': true, 'b/c.ts': false },
+    },
   ];
 
   for (const [index, contract] of cases.entries()) {
@@ -59,6 +63,29 @@ describe('Afyx ignore matcher contract', () => {
       }
     });
   }
+
+  it('gives long rule lists the same meaning, in order', () => {
+    const filler = Array.from({ length: 130 }, (_, index) => (index % 2 ? `/never${index}/` : `!never${index}.x`));
+    // Every distance, so that a rule stands at each place of whatever the matcher groups rules by.
+    for (let distance = 0; distance <= filler.length; distance++) {
+      for (const { patterns, expected } of cases) {
+        const matcher = createIgnoreMatcher();
+        for (const pattern of patterns) matcher.add([...filler.slice(0, distance), pattern]);
+        for (const [candidate, ignored] of Object.entries(expected)) {
+          expect(matcher.ignores(candidate), `${candidate}, ${distance} apart`).toBe(ignored);
+        }
+      }
+    }
+  });
+
+  it('answers from the rules as they are after each addition', () => {
+    const matcher = createIgnoreMatcher().add('*.log');
+    expect(matcher.ignores('out/deep/a.ts')).toBe(false);
+    expect(matcher.add('out/').ignores('out/deep/a.ts')).toBe(true);
+    // No file rule comes back below an ignored directory, until the directory itself does.
+    expect(matcher.add('!out/deep/a.ts').ignores('out/deep/a.ts')).toBe(true);
+    expect(matcher.add('!out/').ignores('out/deep/a.ts')).toBe(false);
+  });
 
   it('treats traversal-like candidates as outside repository scope', () => {
     const matcher = createIgnoreMatcher().add(['*.ts']);

@@ -58,8 +58,16 @@ function ruleMatches(rule: IgnoreRule, candidate: string, isDirectory: boolean):
   return matched.endsWith('/') || isDirectory || matched.length < candidate.length;
 }
 
+/** Rules tried as one expression first: most paths match none, and a workspace can have thousands. */
+const GROUP_SIZE = 64;
+/** Directories whose answer is kept: a listing asks about the same few for every file in them. */
+const MAX_KNOWN_DIRECTORIES = 20_000;
+
 class Matcher implements AfyxIgnoreMatcher {
   private readonly rules: IgnoreRule[] = [];
+  /** {@link rules} in order, in groups; null after a change. */
+  private groups: { any: RegExp; rules: IgnoreRule[] }[] | null = null;
+  private readonly ignoredDirectories = new Map<string, boolean>();
 
   add(patterns: string | readonly string[]): AfyxIgnoreMatcher {
     const lines = typeof patterns === 'string' ? patterns.split(/\n/) : patterns;
@@ -67,13 +75,27 @@ class Matcher implements AfyxIgnoreMatcher {
       const rule = parseRule(line);
       if (rule) this.rules.push(rule);
     }
+    this.groups = null;
+    this.ignoredDirectories.clear();
     return this;
+  }
+
+  private groupRules(): { any: RegExp; rules: IgnoreRule[] }[] {
+    const groups = [];
+    for (let at = 0; at < this.rules.length; at += GROUP_SIZE) {
+      const rules = this.rules.slice(at, at + GROUP_SIZE);
+      groups.push({ any: new RegExp(rules.map(({ matcher }) => matcher.source).join('|')), rules });
+    }
+    return groups;
   }
 
   private directlyIgnored(candidate: string, isDirectory: boolean): boolean {
     let ignored = false;
-    for (const rule of this.rules) {
-      if (ruleMatches(rule, candidate, isDirectory)) ignored = !rule.negative;
+    for (const { any, rules } of this.groups ??= this.groupRules()) {
+      if (!any.test(candidate)) continue;
+      for (const rule of rules) {
+        if (ruleMatches(rule, candidate, isDirectory)) ignored = !rule.negative;
+      }
     }
     return ignored;
   }
@@ -84,14 +106,21 @@ class Matcher implements AfyxIgnoreMatcher {
     if (!normalized || normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) {
       return false;
     }
-    if (this.directlyIgnored(normalized, isDirectory)) return true;
+    return this.directlyIgnored(normalized, isDirectory) || this.insideIgnoredDirectory(normalized);
+  }
 
-    // Git cannot re-include an entry below a directory that remains ignored.
-    const segments = normalized.split('/');
-    for (let end = 1; end < segments.length; end++) {
-      if (this.directlyIgnored(segments.slice(0, end).join('/'), true)) return true;
+  /** Git cannot re-include an entry below a directory that remains ignored. */
+  private insideIgnoredDirectory(candidate: string): boolean {
+    const end = candidate.lastIndexOf('/');
+    if (end < 0) return false;
+    const directory = candidate.slice(0, end);
+    let ignored = this.ignoredDirectories.get(directory);
+    if (ignored === undefined) {
+      ignored = this.directlyIgnored(directory, true) || this.insideIgnoredDirectory(directory);
+      if (this.ignoredDirectories.size >= MAX_KNOWN_DIRECTORIES) this.ignoredDirectories.clear();
+      this.ignoredDirectories.set(directory, ignored);
     }
-    return false;
+    return ignored;
   }
 }
 

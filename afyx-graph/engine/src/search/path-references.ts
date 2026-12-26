@@ -8,8 +8,9 @@
  * the detector, so `and/or` or `gen_server:call/2` resolve to nothing and stay put.
  *
  * Result: files to pin (first-class, in order of appearance, deduplicated), the
- * query with consumed spans removed, and the unambiguously path-shaped spans that
- * resolved to nothing usable (reported instead of silently dropped).
+ * query with consumed spans removed ("src/a.ts:load" leaves "load"), and the
+ * unambiguously path-shaped spans that resolved to nothing usable (reported
+ * instead of silently dropped).
  *
  * Pure string work: no database, no file system.
  */
@@ -45,15 +46,29 @@ export function queryMightContainPaths(query: string): boolean {
 }
 
 const LEADING_ALWAYS = new Set(['\'', '"', '`', '<']);
-const TRAILING_ALWAYS = new Set(['\'', '"', '`', '>', '.', ',', ';', '!', '?']);
+const TRAILING_ALWAYS = new Set(['\'', '"', '`', '>', '.', ',', ';', ':', '!', '?']);
 const BRACKETS: ReadonlyArray<readonly [open: string, close: string]> = [['(', ')'], ['[', ']'], ['{', '}']];
 const LINE_REFERENCE = /(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/;
+/** "src/a.ts:load", "src/a.ts::load", "src/a.ts#load": a file and a symbol in it. */
+const SYMBOL_IN_FILE = /^(.+\.[A-Za-z][A-Za-z0-9]{0,7})(?:::?|#)([A-Za-z_$][\w$.]*(?:\(\))?)$/;
+
+/** "(src/a.ts)": one pair around everything. The first pair of "(group)/a.tsx" closes earlier. */
+function isEnclosed(text: string): boolean {
+  const pair = BRACKETS.find(([open]) => open === text[0]);
+  if (!pair) return false;
+  let depth = 0;
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === pair[0]) depth++;
+    else if (text[at] === pair[1] && --depth === 0) return at === text.length - 1;
+  }
+  return false;
+}
 
 /**
  * Remove prose punctuation around a token without touching punctuation that is
  * part of a path: quotes always go; a bracket goes only when its partner is
- * absent from the token (so `[id]` and `(group)` segments survive); a trailing
- * `:12`, `:12-40` or `#L88` line reference is dropped last.
+ * absent from the token or encloses all of it (so `[id]` and `(group)` segments
+ * survive); a trailing `:12`, `:12-40` or `#L88` line reference is dropped last.
  */
 function unwrap(token: string): string {
   let text = token;
@@ -77,6 +92,7 @@ function unwrap(token: string): string {
       changed = true;
     }
   }
+  if (isEnclosed(text)) return unwrap(text.slice(1, -1));
   return text.replace(LINE_REFERENCE, '');
 }
 
@@ -186,6 +202,15 @@ export function extractQueryPaths(
   for (let at = 0; at < tokens.length && pinned.length < maxPins && examined < MAX_EXPLICIT_SPANS; at++) {
     const span = unwrap(tokens[at]!);
     if (span.length < MIN_SPAN_LENGTH) continue;
+    const [, file, symbol] = SYMBOL_IN_FILE.exec(span) ?? [];
+    if (file && symbol) {
+      const { matches } = catalog.resolve(toRepoRelative(file).toLowerCase(), maxMatches);
+      if (matches.length > 0) {
+        tokens[at] = symbol;
+        pin(matches);
+        continue;
+      }
+    }
     if (!/[/\\]/.test(span) && !DOTTED_BASENAME.test(span)) continue;
     const normalized = toRepoRelative(span);
     if (!normalized) continue;
@@ -217,7 +242,7 @@ export function extractQueryPaths(
     pin(matches);
   }
 
-  if (consumed.size === 0) return untouched();
+  if (consumed.size === 0 && pinned.length === 0) return untouched();
   return {
     strippedQuery: tokens.filter((_, at) => !consumed.has(at)).join(' '),
     pinnedFiles: pinned,

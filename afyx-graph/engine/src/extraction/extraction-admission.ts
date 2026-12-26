@@ -68,18 +68,16 @@ export function recoverUnresolvedReference(
 export class ExtractionAdmission {
   constructor(private readonly queries: QueryBuilder) {}
 
-  /** Remove only pre-v10/in-memory incomplete rows lacking an explicit catalog contract. */
-  healIncompleteFiles(): void {
-    for (const file of this.queries.getAllFiles()) {
-      if (
-        file.nodeCount === 0 &&
-        file.indexingLevel === undefined &&
-        !isFileLevelOnlyLanguage(file.language) &&
-        (file.errors === undefined || file.errors.length === 0)
-      ) {
-        this.queries.deleteFile(file.path);
-      }
-    }
+  /** Remove only pre-v10/in-memory incomplete rows lacking an explicit catalog contract. Returns the rows that stay. */
+  healIncompleteFiles(): FileRecord[] {
+    return this.queries.getAllFiles().filter((file) => {
+      const incomplete = file.nodeCount === 0
+        && file.indexingLevel === undefined
+        && !isFileLevelOnlyLanguage(file.language)
+        && (file.errors === undefined || file.errors.length === 0);
+      if (incomplete) this.queries.deleteFile(file.path);
+      return !incomplete;
+    });
   }
 
   fileRecord(

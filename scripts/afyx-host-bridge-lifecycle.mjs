@@ -106,6 +106,17 @@ function atomicJson(file, value) {
   }
 }
 
+/** Same as in afyx-skill-engineering.mjs. Every component installer loads this file, so it depends on no other file. */
+export function renameFolder(from, to) {
+  for (let waitMs = 10; ; waitMs *= 2) {
+    try { return renameSync(from, to); }
+    catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error?.code) || waitMs > 640) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
+  }
+}
+
 function ensureOrdinaryDirectory(path) {
   if (!existsSync(path)) return;
   const info = lstatSync(path);
@@ -180,10 +191,10 @@ export function installHostBridge({ sourceRoot, runtimeRoot, sourceRevision = 'U
     }
     if (existsSync(current)) {
       ensureOrdinaryDirectory(current);
-      renameSync(current, backup);
+      renameFolder(current, backup);
       movedCurrent = true;
     }
-    renameSync(stage, current);
+    renameFolder(stage, current);
     atomicJson(join(root, 'integrity.json'), { schema_version: 3, files: hashes });
     atomicJson(join(root, 'metadata.json'), {
       schema_version: 1,
@@ -197,8 +208,9 @@ export function installHostBridge({ sourceRoot, runtimeRoot, sourceRevision = 'U
     if (movedCurrent) rmSync(backup, { recursive: true, force: true });
     return { ...verified, changed: true };
   } catch (error) {
+    // The previous bridge comes back first: removing the stage can fail as well.
+    if (movedCurrent && !existsSync(current) && existsSync(backup)) renameFolder(backup, current);
     rmSync(stage, { recursive: true, force: true });
-    if (movedCurrent && !existsSync(current) && existsSync(backup)) renameSync(backup, current);
     throw error;
   }
 }

@@ -42,7 +42,7 @@ import { PendingChangeSet, type PendingFile } from './pending-change-set';
 import { RetryPolicy } from './retry-policy';
 import { DebounceScheduler } from './debounce-scheduler';
 import { classify } from './watcher-scope';
-import { FsWatchAdapter, setFsWatchImplForTests, type FsWatchAdapterCallbacks } from './fs-watch-adapter';
+import { FsWatchAdapter, setFsWatchImplForTests, supportsRecursiveWatch, type FsWatchAdapterCallbacks } from './fs-watch-adapter';
 
 export type { PendingFile } from './pending-change-set';
 
@@ -109,6 +109,18 @@ export interface WatchOptions {
 }
 
 /**
+ * The scope matcher of the indexer behind a watcher. Every full reconcile
+ * builds one; a watcher building its own ran the same git listings again, about
+ * half a second at every start.
+ */
+export interface IndexerScope {
+  /** The matcher as it stands, or null until a sync has built one. */
+  current(): ScopeIgnore | null;
+  /** The scope may have changed: only a sync that starts from now on may set it. */
+  forget(): void;
+}
+
+/**
  * Thrown by a `syncFn` to signal that the underlying sync couldn't acquire
  * the cross-process write lock (#449). The watcher treats this as "no
  * progress" — preserves pending files, skips `onSyncComplete`, and reschedules.
@@ -145,7 +157,7 @@ export class FileWatcher {
    * sync reconciles the tree.
    */
   private needsFullScan = false;
-  /** The shared scope matcher (see watcher-scope.ts), rebuilt on scope-refresh triggers. */
+  /** The shared scope matcher (see watcher-scope.ts), rebuilt on scope-refresh triggers. Null when {@link indexerScope} supplies it. */
   private ignoreMatcher: ScopeIgnore | null = null;
 
   private readonly projectRoot: string;
@@ -159,7 +171,8 @@ export class FileWatcher {
   constructor(
     projectRoot: string,
     syncFn: (paths?: string[]) => Promise<{ filesChanged: number; durationMs: number }>,
-    options: WatchOptions = {}
+    options: WatchOptions = {},
+    private readonly indexerScope?: IndexerScope,
   ) {
     this.projectRoot = projectRoot;
     this.syncFn = syncFn;
@@ -201,8 +214,7 @@ export class FileWatcher {
       return false;
     }
 
-    // Reuse the indexer's ignore set so the watcher and indexer agree on scope.
-    this.ignoreMatcher = buildScopeIgnore(this.projectRoot);
+    this.renewScope();
 
     try {
       if (this.inertForTests) {
@@ -248,6 +260,25 @@ export class FileWatcher {
     }
   }
 
+  /**
+   * Take up the indexer's ignore set, so the watcher and indexer agree on
+   * scope. Watching each directory needs it now, to choose the directories. A
+   * recursive watch only filters events with it and can wait for the indexer.
+   */
+  private renewScope(): void {
+    const wait = this.indexerScope !== undefined && supportsRecursiveWatch();
+    this.ignoreMatcher = wait ? null : buildScopeIgnore(this.projectRoot);
+    this.indexerScope?.forget();
+  }
+
+  /**
+   * The scope to filter an event with. Null while the indexer has none: then
+   * every event counts, and the sync drops the paths that are out of scope.
+   */
+  private scope(): ScopeIgnore | null {
+    return this.ignoreMatcher ?? this.indexerScope?.current() ?? null;
+  }
+
   private isExhaustionError(err: unknown): boolean {
     const e = err as NodeJS.ErrnoException | undefined;
     if (e?.code === 'EMFILE' || e?.code === 'ENFILE') return true;
@@ -282,7 +313,7 @@ export class FileWatcher {
   private handleChange(rel: string): void {
     if (!rel || rel === '.' || rel.startsWith('..')) return;
 
-    const result = classify(rel, this.ignoreMatcher, this.projectRoot);
+    const result = classify(rel, this.scope(), this.projectRoot);
     switch (result.kind) {
       case 'always-ignored':
       case 'ignored-by-matcher':
@@ -305,14 +336,14 @@ export class FileWatcher {
   }
 
   /**
-   * A scope-defining file changed (`afyx-graph.json`, a `.gitignore`): rebuild
+   * A scope-defining file changed (`afyx-graph.json`, a `.gitignore`): renew
    * the ignore matcher and make the next sync a FULL reconcile (#1590). See
    * watcher-scope.ts's `classify()` doc for the exact precedence this
    * dispatches from.
    */
   private refreshScope(rel: string): void {
     logDebug('Scope config changed; rebuilding watcher scope', { file: rel });
-    this.ignoreMatcher = buildScopeIgnore(this.projectRoot);
+    this.renewScope();
     this.needsFullScan = true;
     this.scheduleSync();
   }

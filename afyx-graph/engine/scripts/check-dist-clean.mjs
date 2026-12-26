@@ -4,7 +4,8 @@
  * happened to be left in dist/ (for example an old CLI entry left behind after
  * the CLI was renamed). Fails when:
  *   - dist/bin/afyx-graph.js is missing (nothing was built), or
- *   - any dist/**\/*.js has no matching src/**\/*.ts (a stale artifact).
+ *   - any dist/**\/*.js has no matching src/**\/*.ts (a stale artifact). The
+ *     startup pack holds many modules; verify-release-ready.mjs checks it.
  * Run automatically before `npm test`; use `npm run build:clean` to fix.
  */
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ function walk(directory) {
     if (entry.isDirectory()) {
       if (relative === 'viewer') continue; // built UI bundle, not compiled from src/**/*.ts
       walk(full);
-    } else if (entry.name.endsWith('.js') && !entry.name.endsWith('.d.js')) {
+    } else if (entry.name.endsWith('.js') && !entry.name.endsWith('.d.js') && relative !== 'startup-pack.js') {
       const source = path.join(src, relative.replace(/\.js$/, '.ts'));
       if (!fs.existsSync(source)) stale.push(relative);
     }

@@ -76,6 +76,8 @@ describe('#1711 explore — trimmed file names its elisions', () => {
   let dir: string;
   let cg: AfyxGraph;
   let response: string;
+  /** The same question naming the file, which pins it: more of it is shown, so fewer gaps. */
+  let withFile: string;
 
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-1711-'));
@@ -109,11 +111,12 @@ describe('#1711 explore — trimmed file names its elisions', () => {
 
     cg = AfyxGraph.initSync(dir);
     await cg.indexAll();
-    const result = await new ToolHandler(cg).execute('afyx_graph_explore', {
+    const ask = async (file: string) => (await new ToolHandler(cg).execute('afyx_graph_explore', {
       query:
-        'In this repos ESPN draft observer (espn-draft-observer.ts), name in order the chain of methods from scrapeFullDraftState to the method that calls storage.saveDraftState. One line.',
-    });
-    response = result.content?.[0]?.text ?? '';
+        `In this repos ESPN draft observer${file}, name in order the chain of methods from scrapeFullDraftState to the method that calls storage.saveDraftState. One line.`,
+    })).content?.[0]?.text ?? '';
+    response = await ask('');
+    withFile = await ask(' (espn-draft-observer.ts)');
   }, 120_000);
 
   afterAll(() => {
@@ -123,6 +126,13 @@ describe('#1711 explore — trimmed file names its elisions', () => {
 
   it('still renders the observer file (ranker chooses the right file)', () => {
     expect(response).toContain('espn-draft-observer.ts');
+  });
+
+  it('keeps the whole chain when the question names the file', () => {
+    expect(withFile).toContain('1 file pinned from the query');
+    for (const method of ['scrapeFullDraftState', 'syncStateNow', 'performHeavyDraftSync', 'persistDraftState']) {
+      expect(withFile).toContain(`${method}() {`);
+    }
   });
 
   it('names elided symbols inside gap markers as name (file:line)', () => {

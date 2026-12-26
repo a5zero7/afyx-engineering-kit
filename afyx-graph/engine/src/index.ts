@@ -49,7 +49,6 @@ import {
   IndexResult,
   SyncResult,
   extractFromSource,
-  type ChangedFilesOptions,
 } from './extraction';
 import {
   ReferenceResolver,
@@ -62,6 +61,7 @@ import { Mutex, FileLock } from './utils';
 import { FileWatcher, WatchOptions, PendingFile, LockUnavailableError } from './sync';
 import { EXTRACTION_VERSION } from './extraction/extraction-version';
 import { getAfyxGraphDir } from './directory';
+import { withGitReads } from './extraction/git-reads';
 import { invalidateFreshness, writeFreshness } from './freshness';
 export { getFreshness } from './freshness';
 export type { FreshnessState, FreshnessReport } from './freshness';
@@ -564,6 +564,61 @@ export class AfyxGraph {
   // ===========================================================================
 
   /**
+   * Run one index or sync, for a caller that holds the write lock, with WAL
+   * auto-checkpointing deferred for the whole run (#1231). The default
+   * 1000-page interval re-writes hot pages into the main DB file over and over
+   * — ~95% of all disk I/O during a bulk index, and a 19+min → 45s difference
+   * on HDD-class storage. A sync churns the same FTS + secondary-index hot
+   * pages: on such storage a 7-file sync took 2 minutes at 0-2% CPU (#1248).
+   * The cost scales with the EXISTING database size, not the change size, so
+   * small syncs on big indexes hurt most.
+   *
+   * The valve bounds WAL growth by backfilling PASSIVEly on a worker thread
+   * (never blocking the writer or the #850 watchdog heartbeat); runMaintenance
+   * does the final fold-up before the interval is restored here, so the next
+   * ordinary write doesn't inherit a giant inline checkpoint. On the error path
+   * the WAL may still be large; correctness is unchanged (SQLite replays it on
+   * the next open). An idle valve costs one timer, so watcher-frequency syncs
+   * stay cheap. Kill switch: AFYX_GRAPH_NO_WAL_DEFER=1. Non-WAL journal modes
+   * (some network filesystems) have no WAL to defer — skip.
+   *
+   * A fresh database takes the same path. It used to switch to a rollback
+   * journal; with any other connection open, even a read-only one, SQLite then
+   * spun on this thread until the watchdog killed the process.
+   *
+   * The write lock is released on every way out, a failed setup or teardown
+   * included: a lock left behind names a live process, so nothing recovers it
+   * and no later sync, here or elsewhere, can run.
+   */
+  private async withDeferredWal<T>(verbose: boolean | undefined, write: (valve: WalCheckpointValve | null) => Promise<T>): Promise<T> {
+    let valve: WalCheckpointValve | null = null;
+    let priorAutocheckpoint: number | null = null;
+    try {
+      if (process.env.AFYX_GRAPH_NO_WAL_DEFER !== '1' && this.db.getJournalMode() === 'wal') {
+        priorAutocheckpoint = this.db.getWalAutocheckpoint();
+        this.db.setWalAutocheckpoint(0);
+        valve = new WalCheckpointValve(
+          this.db,
+          resolveWalValveMb(process.env.AFYX_GRAPH_WAL_VALVE_MB, this.db.getDbFileSizeBytes()),
+          undefined,
+          verbose ? (m) => console.log(`[wal-valve] ${m}`) : undefined
+        );
+        valve.start();
+      }
+      return await write(valve);
+    } finally {
+      try {
+        if (valve) { valve.stop(); await valve.drain(); }
+      } finally {
+        if (priorAutocheckpoint !== null) {
+          try { this.db.setWalAutocheckpoint(priorAutocheckpoint); } catch { /* connection may be closing */ }
+        }
+        this.fileLock.release();
+      }
+    }
+  }
+
+  /**
    * Index all files in the project
    *
    * Uses a mutex to prevent concurrent indexing operations.
@@ -576,35 +631,9 @@ export class AfyxGraph {
       } catch {
         return { success: false, filesIndexed: 0, filesSkipped: 0, filesErrored: 0, nodesCreated: 0, edgesCreated: 0, errors: [{ message: 'Could not acquire file lock - another process may be indexing', severity: 'error' as const }], durationMs: 0 };
       }
-      // Defer WAL auto-checkpointing for the whole bulk run (#1231): the
-      // default 1000-page interval re-writes hot pages into the main DB file
-      // over and over — ~95% of all disk I/O during a bulk index, and a
-      // 19+min → 45s difference on HDD-class storage. The valve bounds WAL
-      // growth by backfilling PASSIVEly on a worker thread (never blocking
-      // the writer or the #850 watchdog heartbeat); runMaintenance below does
-      // the final fold-up before the interval is restored in the finally.
-      // Kill switch: AFYX_GRAPH_NO_WAL_DEFER=1. Non-WAL journal modes (some
-      // network filesystems) have no WAL to defer — skip.
-      // A fresh database takes the same path. It used to switch to a rollback
-      // journal; with any other connection open, even a read-only one, SQLite
-      // then spun on this thread until the watchdog killed the process.
-      const freshDb = this.queries.getNodeAndEdgeCount().nodes === 0;
-      const deferWal = process.env.AFYX_GRAPH_NO_WAL_DEFER !== '1' && this.db.getJournalMode() === 'wal';
-      let walValve: WalCheckpointValve | null = null;
-      let priorAutocheckpoint = 1000;
-      if (deferWal) {
-        priorAutocheckpoint = this.db.getWalAutocheckpoint();
-        this.db.setWalAutocheckpoint(0);
-        walValve = new WalCheckpointValve(
-          this.db,
-          resolveWalValveMb(process.env.AFYX_GRAPH_WAL_VALVE_MB, this.db.getDbFileSizeBytes()),
-          undefined,
-          options.verbose ? (m) => console.log(`[wal-valve] ${m}`) : undefined
-        );
-        walValve.start();
-      }
-      try {
-        const gitState = this.orchestrator.beginGitIndexState(true);
+      return this.withDeferredWal(options.verbose, async (walValve) => {
+        const freshDb = this.queries.getNodeAndEdgeCount().nodes === 0;
+        const gitState = await this.orchestrator.beginGitIndexState(true);
         const before = this.queries.getNodeAndEdgeCount();
         // Mark the index as in-flight BEFORE any writes: a run killed
         // mid-index (OOM, SIGKILL, the #850 liveness watchdog) leaves this
@@ -635,7 +664,8 @@ export class AfyxGraph {
             // Store-writer offload is fresh-DB-only: with any pre-existing
             // data the store path must read (existing-file checks, cross-file
             // edge snapshots) and delete, which belongs on one thread.
-            freshDb ? this.db.getPath() : null
+            freshDb ? this.db.getPath() : null,
+            gitState,
           );
         } finally {
           if (freshDb) {
@@ -655,13 +685,11 @@ export class AfyxGraph {
         // so the event loop keeps turning.
         if (walValve) await walValve.foldNow();
 
-        // Re-detect frameworks now that the index is populated. The resolver
-        // is constructed with createResolver() before any files exist, so
-        // framework resolvers whose detect() consults the indexed file list
-        // (e.g. UIKit/SwiftUI scanning for imports, swift-objc-bridge looking
-        // for both Swift and ObjC files) all return false on that initial pass
-        // and silently drop themselves. Re-initializing here gives them a
-        // chance to see the actual project before resolution runs.
+        // Detect frameworks from the index as it is now. Framework resolvers
+        // whose detect() consults the indexed file list (e.g. UIKit/SwiftUI
+        // scanning for imports, swift-objc-bridge looking for both Swift and
+        // ObjC files) return false while no files exist, so an answer this
+        // resolver already has from before the run would silently drop them.
         if (result.success && result.filesIndexed > 0) {
           const tReinit = Date.now();
           this.resolver.initialize();
@@ -860,22 +888,12 @@ export class AfyxGraph {
           });
         }
         return result;
-      } finally {
-        // Restore the auto-checkpoint interval AFTER the fold-up above so the
-        // next ordinary write doesn't inherit a giant inline checkpoint. On
-        // the error path the WAL may still be large; correctness is unchanged
-        // (SQLite replays the WAL on the next open) and the follow-up write
-        // that folds it is the known cost of a failed run.
-        if (walValve) { walValve.stop(); await walValve.drain(); }
-        if (deferWal) {
-          try { this.db.setWalAutocheckpoint(priorAutocheckpoint); } catch { /* connection may be closing */ }
-        }
+      }).finally(() => {
         // Free large resolution caches (knownNames, knownFiles string sets) post-index
         try {
           this.resolver.clearCaches();
         } catch { /* advisory memory reclaim */ }
-        this.fileLock.release();
-      }
+      });
     });
   }
 
@@ -911,32 +929,7 @@ export class AfyxGraph {
       } catch {
         return { filesChecked: 0, filesAdded: 0, filesModified: 0, filesRemoved: 0, nodesUpdated: 0, durationMs: 0 };
       }
-      // Defer WAL auto-checkpointing for the whole incremental run, exactly
-      // as indexAll does for the bulk path (#1231): sync's store loop and its
-      // resolution passes churn the same FTS + secondary-index hot pages, and
-      // at the default 1000-page cadence the inline checkpoints re-write them
-      // over and over — on HDD-class storage a 7-file sync took 2 minutes at
-      // 0-2% CPU (#1248). The cost scales with the EXISTING database size,
-      // not the change size, so small syncs on big indexes hurt most. The
-      // valve bounds WAL growth off-thread; runMaintenance at the end does
-      // the final fold-up before the interval is restored in the finally.
-      // Same kill switch as indexAll: AFYX_GRAPH_NO_WAL_DEFER=1. Idle valve
-      // cost is one timer, so watcher-frequency syncs stay cheap.
-      const deferWal = process.env.AFYX_GRAPH_NO_WAL_DEFER !== '1' && this.db.getJournalMode() === 'wal';
-      let walValve: WalCheckpointValve | null = null;
-      let priorAutocheckpoint = 1000;
-      if (deferWal) {
-        priorAutocheckpoint = this.db.getWalAutocheckpoint();
-        this.db.setWalAutocheckpoint(0);
-        walValve = new WalCheckpointValve(
-          this.db,
-          resolveWalValveMb(process.env.AFYX_GRAPH_WAL_VALVE_MB, this.db.getDbFileSizeBytes()),
-          undefined,
-          options.verbose ? (m) => console.log(`[wal-valve] ${m}`) : undefined
-        );
-        walValve.start();
-      }
-      try {
+      return this.withDeferredWal(options.verbose, async (walValve) => {
         // Captured BEFORE the sync runs: the sync's own incremental writes
         // populate vocab rows for the files it touches, so an end-of-sync
         // emptiness check would see "non-empty" and skip the backfill forever,
@@ -952,14 +945,16 @@ export class AfyxGraph {
         // pin frames while the WAL grew without a bound.
         const backpressure = walValve ? () => walValve!.backpressure() : undefined;
         const fullReconcile = !options.paths || options.paths.length === 0;
-        const gitState = this.orchestrator.beginGitIndexState(fullReconcile);
+        const gitState = await this.orchestrator.beginGitIndexState(fullReconcile);
 
-        const result = await this.orchestrator.sync(options.onProgress, options.paths, backpressure);
+        const result = await this.orchestrator.sync(options.onProgress, options.paths, backpressure, gitState);
 
         // Fold the store phase's WAL BEFORE the post-store reads below
         // (resolution reads on the main thread) — same rationale as
-        // indexAll's fold between store and resolution.
-        if (walValve) await walValve.foldNow();
+        // indexAll's fold between store and resolution. A sync that stored
+        // nothing has only its own few metadata pages there, and folding them
+        // costs two worker threads.
+        if (walValve && (result.filesAdded > 0 || result.filesModified > 0 || result.filesRemoved > 0)) await walValve.foldNow();
 
         // Cross-file finalization (e.g. NestJS RouterModule prefixes). Run on
         // every sync that touched files so edits to `app.module.ts` propagate
@@ -1181,26 +1176,16 @@ export class AfyxGraph {
         // A scoped sync comes from the live watcher, which keeps every working-tree
         // change synced, so it records the current commits, as it always has for the root.
         if (fullReconcile) {
-          writeFreshness(this.projectRoot, {
+          withGitReads(() => writeFreshness(this.projectRoot, {
             gitHead: gitState.head || null,
             trackedClean: gitState.trackedClean,
             embeddedGitHeads: gitState.dirty ? gitState.repos : null,
-          });
+          }), gitState.reads);
         } else {
           writeFreshness(this.projectRoot);
         }
         return result;
-      } finally {
-        // Mirror indexAll's teardown: stop the valve, then restore the
-        // auto-checkpoint interval (runMaintenance above already folded the
-        // WAL on the success path; on the error path SQLite replays it on
-        // the next open).
-        if (walValve) { walValve.stop(); await walValve.drain(); }
-        if (deferWal) {
-          try { this.db.setWalAutocheckpoint(priorAutocheckpoint); } catch { /* connection may be closing */ }
-        }
-        this.fileLock.release();
-      }
+      });
     });
   }
 
@@ -1242,7 +1227,8 @@ export class AfyxGraph {
         const filesChanged = result.filesAdded + result.filesModified + result.filesRemoved;
         return { filesChanged, durationMs: result.durationMs };
       },
-      options
+      options,
+      { current: () => this.orchestrator.currentScope(), forget: () => this.orchestrator.forgetScope() },
     );
 
     return this.watcher.start();
@@ -1310,8 +1296,8 @@ export class AfyxGraph {
   /**
    * Get files that have changed since last index
    */
-  getChangedFiles(options?: ChangedFilesOptions): { added: string[]; modified: string[]; removed: string[] } {
-    return this.orchestrator.getChangedFiles(options);
+  getChangedFiles(): { added: string[]; modified: string[]; removed: string[] } {
+    return this.orchestrator.getChangedFiles();
   }
 
   /**

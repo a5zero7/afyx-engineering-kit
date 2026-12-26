@@ -12,12 +12,14 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { Worker } from 'worker_threads';
 import { FileLock, validateProjectPath, validatePathWithinRoot } from '../src/utils';
 import AfyxGraph from '../src/index';
 import { ToolHandler, tools } from '../src/mcp/tools';
 import { scanDirectory, scanDirectoryAsync, isSourceFile, type ScanSkipStats } from '../src/extraction';
 import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
+import { atomicWriteFileSync } from '../src/installer/targets/shared';
 
 function createTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-graph-security-test-'));
@@ -549,6 +551,30 @@ describe('Atomic Writes', () => {
 
     const content = JSON.parse(fs.readFileSync(testFile, 'utf-8'));
     expect(content.test).toBe(true);
+  });
+
+  // Windows refuses to rename over a file that a virus scanner or indexer is reading.
+  it('replaces a configuration file that another reader has open for a moment', async () => {
+    const file = path.join(tempDir, 'config.toml');
+    fs.writeFileSync(file, 'before');
+    const reader = new Worker(
+      `const fs = require('fs'); const { workerData, parentPort } = require('worker_threads');
+       const fd = fs.openSync(workerData, 'r'); parentPort.postMessage('open');
+       setTimeout(() => fs.closeSync(fd), 150);`,
+      { eval: true, workerData: file },
+    );
+    const closed = new Promise((resolve) => reader.once('exit', resolve));
+    await new Promise((resolve) => reader.once('message', resolve));
+    atomicWriteFileSync(file, 'after');
+    await closed;
+    expect(fs.readFileSync(file, 'utf8')).toBe('after');
+    expect(fs.readdirSync(tempDir)).toEqual(['config.toml']);
+  });
+
+  it('reports a file it cannot replace and leaves nothing behind', () => {
+    fs.mkdirSync(path.join(tempDir, 'config.toml'));
+    expect(() => atomicWriteFileSync(path.join(tempDir, 'config.toml'), 'after')).toThrow();
+    expect(fs.readdirSync(tempDir)).toEqual(['config.toml']);
   });
 });
 

@@ -37,6 +37,12 @@ def mocked_campaign_environment(directory: Path) -> str:
 
 
 class BenchmarkReadinessTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Every test here replaces the model process, or starts none.
+        gate = mock.patch.object(run, "refuse_live_execution")
+        gate.start()
+        self.addCleanup(gate.stop)
+
     def test_campaign_a_matrix_budget_and_scenarios_are_valid(self) -> None:
         manifest = json.loads((EVAL_ROOT / "manifest.json").read_text(encoding="utf-8"))
         matrix = manifest.get("campaign_a_matrix", {})

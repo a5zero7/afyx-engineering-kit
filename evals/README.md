@@ -1,5 +1,10 @@
 # Afyx evaluation foundation
 
+> **Live runs are disabled.** `run.py` belongs to the closed B7 campaign and refuses to start a model
+> session in every mode (`HISTORICAL_RUNNER_LIVE_EXECUTION_DISABLED`, exit code 2), before it writes
+> any result. `--preflight-only`, `freeze.py`, `validate.py`, `routing.py`, and `analyze.py` still
+> work. The commands below that start sessions are kept as the record of how that campaign ran.
+
 This directory contains the deterministic Phase 3 benchmark foundation. Phase 3A validates isolation, fixture reset, capture, and serialization only; it does not provide product conclusions.
 
 ## Frozen environment

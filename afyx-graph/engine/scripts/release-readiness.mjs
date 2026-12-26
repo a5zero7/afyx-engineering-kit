@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { verifyEngineDistribution } from './distribution-contract.mjs';
+import { verifyStartupPack } from './startup-pack.mjs';
 
 export const RELEASE_STAMP = '.afyx-release-ready.json';
 
@@ -61,6 +62,7 @@ export function releaseStamp(digest) {
 export function verifyReleaseReady(root) {
   const base = resolve(root);
   const distribution = verifyEngineDistribution(base);
+  if (!verifyStartupPack(join(base, 'dist'))) throw new Error('dist does not start from its startup pack; run `npm run build`');
   const stampPath = join(base, 'dist', RELEASE_STAMP);
   if (!existsSync(stampPath)) throw new Error(`missing dist/${RELEASE_STAMP}`);
   let stamp;

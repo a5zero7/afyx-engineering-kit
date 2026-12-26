@@ -39,7 +39,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { COMPATIBILITY_GENERATION, GENERATION_META_FILE_NAME, getAfyxGraphDir, getDatabasePath } from './directory';
-import { getGitChangedFiles, readGitStatus } from './extraction';
+import { getGitChangedFiles, getGitHeadSha } from './extraction';
+import { GIT, gitAnswered, gitRead } from './extraction/git-reads';
 
 export type FreshnessState = 'MISSING' | 'FRESH' | 'STALE' | 'INVALID' | 'UNKNOWN';
 
@@ -88,14 +89,22 @@ function runGit(rootDir: string, args: string[]): string | null {
   }
 }
 
-function currentGitHead(rootDir: string): string | null {
-  const out = runGit(rootDir, ['rev-parse', 'HEAD']);
-  const trimmed = out?.trim();
-  return trimmed || null;
-}
-
-/** True when no tracked file differs from HEAD; null when git cannot say. */
-function isTrackedTreeClean(rootDir: string): boolean | null {
+/**
+ * True when no tracked file differs from HEAD; null when git cannot say.
+ *
+ * The full status that change detection reads settles it as well, when it has
+ * been read. `-uall` reports every change `--untracked-files=no` does, plus
+ * untracked files: untracked entries alone prove the tracked tree clean, and
+ * any other entry is a tracked change. Only a submodule can appear there for an
+ * untracked file inside it, so unless there are no `gitlinks` the narrower
+ * command decides.
+ */
+function isTrackedTreeClean(rootDir: string, gitlinks?: number | null): boolean | null {
+  const status = gitAnswered(rootDir, GIT.status);
+  if (status !== null) {
+    if (status.split('\0').every((entry) => entry === '' || entry.startsWith('?? '))) return true;
+    if (gitlinks === 0) return false;
+  }
   const out = runGit(rootDir, ['status', '--porcelain', '--untracked-files=no']);
   return out === null ? null : out.trim().length === 0;
 }
@@ -103,11 +112,7 @@ function isTrackedTreeClean(rootDir: string): boolean | null {
 /** Tracked gitlinks (submodules) in the root index; null when git cannot say. */
 function trackedGitlinkCount(rootDir: string): number | null {
   try {
-    const out = execFileSync('git', ['ls-files', '--stage', '-z'], {
-      cwd: rootDir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: 512 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
-    });
-    return out.split('\0').filter((entry) => entry.startsWith('160000 ')).length;
+    return gitRead(rootDir, GIT.tracked).split('\0').filter((entry) => entry.startsWith('160000 ')).length;
   } catch {
     return null;
   }
@@ -163,15 +168,20 @@ function freshnessSidecarPath(rootDir: string): string {
 
 function writeAtomically(targetPath: string, content: string): void {
   const tempPath = `${targetPath}.${process.pid}.tmp`;
-  fs.writeFileSync(tempPath, content);
-  fs.renameSync(tempPath, targetPath);
+  try {
+    fs.writeFileSync(tempPath, content);
+    fs.renameSync(tempPath, targetPath);
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
 }
 
 /** Embedded repository roots and their HEADs right now (no evidence from a build). */
 function currentEmbeddedHeads(rootDir: string): Record<string, string> | null {
   const status = getGitChangedFiles(rootDir);
   if (!status) return null;
-  return Object.fromEntries(status.repos.map((prefix) => [prefix, currentGitHead(path.join(rootDir, prefix)) ?? '']));
+  return Object.fromEntries(status.repos.map((prefix) => [prefix, getGitHeadSha(path.join(rootDir, prefix)) ?? '']));
 }
 
 function parseGenerationOrdinal(generation: unknown): number | null {
@@ -211,16 +221,20 @@ function isWriteFencedByGeneration(afyxGraphDir: string, sidecarPath: string): b
 }
 
 /**
- * Withdraw the freshness record before a full index rewrites the database. A run that is
- * killed part-way leaves a truncated index; without this, the record of the previous complete
- * index would still prove it FRESH. A record of a newer generation is left alone, as in
- * writeFreshness. Best effort: the index state marker still reports the truncation.
+ * Withdraw the freshness record before the index changes. A run that is killed part-way, or
+ * whose new record Windows refuses to put over one that is being read, would otherwise leave
+ * the previous record to prove a different index FRESH. A record of a newer generation is left
+ * alone, as in writeFreshness. Best effort.
  */
 export function invalidateFreshness(rootDir: string): void {
   try {
     const sidecarPath = freshnessSidecarPath(rootDir);
     if (!fs.existsSync(sidecarPath) || isWriteFencedByGeneration(getAfyxGraphDir(rootDir), sidecarPath)) return;
-    fs.unlinkSync(sidecarPath);
+    try {
+      fs.unlinkSync(sidecarPath);
+    } catch {
+      fs.writeFileSync(sidecarPath, ''); // open in a program that does not share deletion
+    }
   } catch {
     /* freshness is advisory */
   }
@@ -240,7 +254,8 @@ export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): v
 
     const inGitTree = isInsideGitTree(rootDir);
     const embedded = inGitTree ? (evidence ? evidence.embeddedGitHeads : currentEmbeddedHeads(rootDir)) : null;
-    let clean: boolean | null = inGitTree ? isTrackedTreeClean(rootDir) : null;
+    const gitlinks = inGitTree ? trackedGitlinkCount(rootDir) : null;
+    let clean: boolean | null = inGitTree ? isTrackedTreeClean(rootDir, gitlinks) : null;
     if (clean === true && evidence?.trackedClean === false) clean = false;
     for (const prefix of Object.keys(embedded ?? {})) {
       if (clean !== true) break;
@@ -256,11 +271,11 @@ export function writeFreshness(rootDir: string, evidence?: FreshnessEvidence): v
       schema_version: SCHEMA_VERSION,
       writer_generation: COMPATIBILITY_GENERATION,
       indexed_at: new Date().toISOString(),
-      git_head: inGitTree ? (evidence && evidence.gitHead !== undefined ? evidence.gitHead : currentGitHead(rootDir)) : null,
+      git_head: inGitTree ? (evidence && evidence.gitHead !== undefined ? evidence.gitHead : getGitHeadSha(rootDir)) : null,
       tracked_clean: clean,
       embedded_git_heads: embedded ? { ...embedded } : null,
       embedded_git_policy: policy,
-      gitlinks: inGitTree ? trackedGitlinkCount(rootDir) : null,
+      gitlinks,
     };
     writeAtomically(sidecarPath, JSON.stringify(record, null, 2) + '\n');
   } catch {
@@ -309,47 +324,6 @@ function readSidecarRecord(sidecarPath: string): { record: Partial<FreshnessReco
 
 /** Read-only freshness verdict for a project root. */
 export function getFreshness(rootDir: string): FreshnessReport {
-  return evaluateFreshness(rootDir, null);
-}
-
-/** What {@link getFreshnessObserved} read from git on the way to its verdict. */
-export interface FreshnessObservation {
-  /** Root HEAD; undefined when the verdict came before HEAD was read. */
-  gitHead?: string;
-  /** Root `readGitStatus` output; undefined when it was not read. */
-  gitStatus?: string;
-}
-
-/**
- * {@link getFreshness}, plus the root HEAD and `git status` it read. A command
- * that goes on to detect changes (`afyx-graph status`) passes them on instead
- * of asking git again (AFYX-425). The verdict is the same as getFreshness's.
- */
-export function getFreshnessObserved(rootDir: string): { report: FreshnessReport } & FreshnessObservation {
-  const observed: FreshnessObservation = {};
-  return { report: evaluateFreshness(rootDir, observed), ...observed };
-}
-
-/**
- * Whether no tracked file differs from HEAD, from the full status change
- * detection reads next. `-uall` reports every change `--untracked-files=no`
- * does, plus untracked files: an output of untracked entries only proves the
- * tracked tree clean. Anything else, or a failed read, is decided by
- * {@link isTrackedTreeClean} exactly as before.
- */
-function observedTrackedTreeClean(rootDir: string, observed: FreshnessObservation): boolean | null {
-  let status: string;
-  try {
-    status = readGitStatus(rootDir);
-  } catch {
-    return isTrackedTreeClean(rootDir);
-  }
-  observed.gitStatus = status;
-  const onlyUntracked = status.split('\0').every((entry) => entry === '' || entry.startsWith('?? '));
-  return onlyUntracked ? true : isTrackedTreeClean(rootDir);
-}
-
-function evaluateFreshness(rootDir: string, observed: FreshnessObservation | null): FreshnessReport {
   const dbPath = getDatabasePath(rootDir);
   if (!fs.existsSync(dbPath)) {
     return { state: 'MISSING', detail: 'no Afyx Graph database; run "afyx-graph init"' };
@@ -384,12 +358,12 @@ function evaluateFreshness(rootDir: string, observed: FreshnessObservation | nul
   const recordedHead = typeof meta.git_head === 'string' ? meta.git_head : '';
   if (!recordedHead) return { state: 'UNKNOWN', detail: 'index metadata has no git head' };
 
-  const currentHead = currentGitHead(rootDir);
+  const currentHead = getGitHeadSha(rootDir);
   if (currentHead === null) return { state: 'UNKNOWN', detail: 'git could not report HEAD' };
-  if (observed) observed.gitHead = currentHead;
   if (currentHead !== recordedHead) return { state: 'STALE', detail: 'git HEAD changed since the last index' };
 
-  const treeIsCleanNow = observed ? observedTrackedTreeClean(rootDir, observed) : isTrackedTreeClean(rootDir);
+  // HEAD is the recorded one, so a gitlink added since is itself a tracked change.
+  const treeIsCleanNow = isTrackedTreeClean(rootDir, meta.gitlinks);
   if (treeIsCleanNow === null) return { state: 'UNKNOWN', detail: 'git could not report the working tree state' };
   if (!treeIsCleanNow) return { state: 'STALE', detail: 'tracked files changed since the last index' };
   if (meta.tracked_clean !== true) {
@@ -454,7 +428,7 @@ function embeddedFreshness(rootDir: string, recorded: unknown, recordedPolicy: u
     if (!fs.existsSync(path.join(dir, '.git'))) {
       return { state: 'STALE', detail: `embedded repository ${prefix} was removed or moved since the last index` };
     }
-    if ((currentGitHead(dir) ?? '') !== head) {
+    if ((getGitHeadSha(dir) ?? '') !== head) {
       return { state: 'STALE', detail: `git HEAD of embedded repository ${prefix} changed since the last index` };
     }
     const clean = isTrackedTreeClean(dir);

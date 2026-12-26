@@ -311,6 +311,19 @@ describe('multi-repo workspaces (#514) + .gitignore-respect default (#970, #976)
       expect(files).toContain('vendored/lib.ts');
     });
 
+    it('skips worktrees and npm git-dependencies among the repos git lists as untracked too', () => {
+      write(path.join(ws, 'src/app.ts'), 'export function app() { return 1; }\n');
+      makeRepo(ws);
+      git(ws, 'worktree', 'add', '-q', 'feature-view', '-b', 'feature');
+      for (const repo of ['node_modules/git-dep', 'deep/er/clone']) {
+        write(path.join(ws, repo, 'index.ts'), 'export function f() {}\n');
+        makeRepo(path.join(ws, repo));
+      }
+
+      expect(scanDirectory(ws).sort()).toEqual(['deep/er/clone/index.ts', 'src/app.ts']);
+      expect(discoverEmbeddedRepoRoots(ws)).toEqual(['deep/er/clone/']);
+    });
+
     it('skips a submodule worktree instead of indexing it as a duplicate (#945)', () => {
       // A worktree OF A SUBMODULE points its `.git` into
       // `.git/modules/<module>/worktrees/<name>` — not the top-level repo's

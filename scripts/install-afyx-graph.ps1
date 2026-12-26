@@ -631,8 +631,8 @@ try {
 "@ | Set-Content -LiteralPath (Join-Path $stagedPublicBin 'afyx-graph.cmd') -Encoding ascii
     if (Test-Path -LiteralPath $RuntimeRoot) { Move-Item -LiteralPath $RuntimeRoot -Destination $recoveryRoot }
     if (Test-Path -LiteralPath $recoveryRoot) {
-        & (Get-Command node).Source (Join-Path $kitRoot 'scripts/afyx-graph-quiescence.mjs') $RuntimeRoot
-        if ($LASTEXITCODE -ne 0) { throw 'GRAPH_RESTART_REQUIRED' }
+        $refusal = & (Get-Command node).Source (Join-Path $kitRoot 'scripts/afyx-graph-quiescence.mjs') $RuntimeRoot 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "$refusal" }
     }
     try {
         Move-Item -LiteralPath $prepared -Destination $RuntimeRoot

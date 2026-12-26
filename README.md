@@ -29,18 +29,18 @@ A simple edit in a known file uses none of the runtimes. The agent reads and edi
 
 ## 2. Requirements and hosts
 
-- **Node.js >= 22.5.0** for the npm CLI, Graph, Context, and Forge.
+- **Node.js >= 22.13.0** for Graph; **>= 22.5.0** for the npm CLI, Context, and Forge.
 - **Git** for source identity and freshness checks.
 - **An AI host**, optional. Use `--skip-provider-configuration` to install without one.
 
-| Host | `--provider` | Supported integration | Live acceptance |
+| Host | `--provider` | Supported integration | Real session, with an earlier 2.0.0 candidate |
 |---|---|---|---|
-| Codex | `codex` | Global MCP and skills | Verified on CLI 0.177.3 (Host Bridge and UI Assurance) |
-| Claude Code | `claude` | Global or workspace MCP and skills | Verified on CLI 2.1.346 (Host Bridge and UI Assurance) |
-| Antigravity | `antigravity` | Global MCP and skills | Not verified for this build; the CLI run was blocked by permissions and quota |
-| Claude Desktop | `claude-desktop` | Global MCP; skills are uploaded by hand | Not verified for this build |
+| Codex | `codex` | Global MCP and skills | Passed on CLI 0.177.3 |
+| Claude Code | `claude` | Global or workspace MCP and skills | Passed on CLI 2.1.346 |
+| Antigravity | `antigravity` | Global MCP and skills | Passed on CLI 1.5.31 |
+| Claude Desktop | `claude-desktop` | Global MCP; skills are uploaded by hand | None |
 
-"Supported" means the installer can configure the host and automated tests cover the configuration. "Verified" means a real session of that host completed the stated scope.
+"Supported" means the installer can configure the host and automated tests cover the configuration. "Passed" means that in one session on Windows the host got the same results as AFYX run directly, for six requests. [Product evidence](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/PRODUCT_EVIDENCE.md) lists them.
 
 | Platform | Automated tests | Notes |
 |---|---|---|
@@ -193,7 +193,7 @@ More: [Installer troubleshooting](https://github.com/a5zero7/afyx-engineering-ki
 
 ## Mulai cepat (Bahasa Indonesia)
 
-1. Pasang Node.js `>= 22.5.0` dan Git.
+1. Pasang Node.js `>= 22.13.0` dan Git.
 2. Pratinjau tanpa perubahan: `npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --dry-run`
 3. Pasang: `npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --non-interactive`
 4. Verifikasi: `npx afyx-engineering-kit@2.0.0 verify --preset recommended --provider codex`, lalu mulai ulang sesi host.

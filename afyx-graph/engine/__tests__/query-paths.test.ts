@@ -109,6 +109,29 @@ describe('extractQueryPaths — resolution and stripping', () => {
     expect(hash.pinnedFiles).toEqual(['src/lib/task-runner-manager.ts']);
   });
 
+  it('sees through brackets and a colon around a path, not those inside it', () => {
+    for (const span of ['(src/lib/chat-manager.ts)', '(src/lib/chat-manager.ts)?', '[src/lib/chat-manager.ts],', '((`src/lib/chat-manager.ts`))', 'src/lib/chat-manager.ts:']) {
+      const out = extractQueryPaths(`who calls load ${span}`, INDEX);
+      expect(out, span).toEqual({ strippedQuery: 'who calls load', pinnedFiles: ['src/lib/chat-manager.ts'], unresolvedPathSpans: [] });
+    }
+    const group = 'src/routes/(protected)/chat-window/+page.svelte';
+    expect(extractQueryPaths(`see (${group})`, INDEX).pinnedFiles).toEqual([group]);
+    const own = ['(app)/page.tsx', '(app)/(login)'];
+    expect(extractQueryPaths('see (app)/page.tsx and (app)/(login)', own).pinnedFiles).toEqual(own);
+  });
+
+  it('splits a file and the symbol named in it', () => {
+    for (const span of ['src/lib/chat-manager.ts:load', 'src/lib/chat-manager.ts::load', 'src/lib/chat-manager.ts#load', '`chat-manager.ts:load`,']) {
+      const out = extractQueryPaths(`callers of ${span} please`, INDEX);
+      expect(out, span).toEqual({ strippedQuery: 'callers of load please', pinnedFiles: ['src/lib/chat-manager.ts'], unresolvedPathSpans: [] });
+    }
+    expect(extractQueryPaths('src/lib/chat-manager.ts:Chat.load()', INDEX).strippedQuery).toBe('Chat.load()');
+    // No such file: nothing is guessed from the span.
+    const unknown = 'see https://host.example/a/repo.git#main and gen_server.erl:call';
+    expect(extractQueryPaths(unknown, INDEX)).toEqual({ strippedQuery: unknown, pinnedFiles: [], unresolvedPathSpans: [] });
+    expect(extractQueryPaths(`${unknown} from src/lib/chat-manager.ts`, INDEX).strippedQuery).toBe(`${unknown} from`);
+  });
+
   it('treats an over-ambiguous basename as unresolved — stripped and reported', () => {
     const out = extractQueryPaths('why do all +page.svelte files flash', INDEX);
     expect(out.pinnedFiles).toEqual([]);

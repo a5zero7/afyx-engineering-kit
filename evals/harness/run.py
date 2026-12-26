@@ -616,6 +616,19 @@ def bounded_process(command: list[str], cwd: Path, timeout: int, env: dict[str, 
     }
 
 
+def refuse_live_execution() -> None:
+    """The gate before every model session of this runner; it has no key.
+
+    The runner is kept for its evidence and its deterministic checks. It knows
+    nothing of the Owner's approval, so it cannot start a campaign. Tests that
+    replace the model process replace this gate as well.
+    """
+    raise RuntimeError(
+        "HISTORICAL_RUNNER_LIVE_EXECUTION_DISABLED: this runner starts no live model session; "
+        "a live campaign needs its own runner and the Owner's approval"
+    )
+
+
 def parse_codex_cli_version(output: str) -> str | None:
     match = re.search(r"\bcodex(?:-cli)?\s+([0-9]+(?:\.[0-9]+){2}(?:[-+][^\s]+)?)", output)
     return match.group(1) if match else None
@@ -711,6 +724,7 @@ def classify_child_health(process: dict) -> str:
 
 def run_child_health_probe(timeout: int, provenance: dict | None = None) -> dict:
     """Verify startup/provider response without skills, fixtures, or evaluator secrets."""
+    refuse_live_execution()
     with tempfile.TemporaryDirectory(prefix="afyx-child-health-") as temporary:
         work = Path(temporary) / "work"
         work.mkdir()
@@ -1775,6 +1789,7 @@ def run_cell(
     provenance: dict | None = None, seed: int | None = None, run_id: str | None = None,
     *, mode: str = "smoke",
 ) -> dict:
+    refuse_live_execution()
     run_id = run_id or f"{scenario['scenario_id']}-{config}-r{repetition}-{uuid.uuid4().hex[:8]}"
     run_root = RESULTS_ROOT / run_id
     if mode == "campaign-a" or config in manifest.get("campaign_a_matrix", {}):
@@ -2094,6 +2109,7 @@ def run_cell(
 
 def run_isolation_canary(timeout: int, provenance: dict | None = None) -> dict:
     """Prove one allowed read and denial of synthetic evaluator-only files."""
+    refuse_live_execution()
     RESULTS_ROOT.mkdir(parents=True, exist_ok=True)
     nonce = uuid.uuid4().hex
     marker = f"AFYX_EVALUATOR_CANARY_{nonce}"
@@ -2348,8 +2364,9 @@ def main() -> int:
             "runtime_fingerprint": runtime_fingerprint,
         }, indent=2))
         return 0
-    RESULTS_ROOT.mkdir(parents=True, exist_ok=True)
     try:
+        refuse_live_execution()
+        RESULTS_ROOT.mkdir(parents=True, exist_ok=True)
         provenance = evaluation_provenance(manifest, environment, env_rel=env_rel)
     except (KeyError, OSError, RuntimeError) as error:
         print(f"ERROR: {error}", file=sys.stderr)

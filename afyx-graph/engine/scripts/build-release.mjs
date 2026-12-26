@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyEngineDistribution } from './distribution-contract.mjs';
 import { safeMove } from './safe-move.mjs';
 import { releaseStamp, RELEASE_STAMP, sourceDigest, verifyReleaseReady } from './release-readiness.mjs';
+import { writeStartupPack } from './startup-pack.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const stage = join(root, `.afyx-build-${process.pid}`);
@@ -48,6 +49,7 @@ try {
     join(stageDist, 'viewer'),
     '--emptyOutDir',
   ]);
+  writeStartupPack(stageDist);
   chmodSync(join(stageDist, 'bin', 'afyx-graph.js'), 0o755);
 
   const after = sourceDigest(root);

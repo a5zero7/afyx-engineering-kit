@@ -72,6 +72,26 @@ class GraphArchiveResolutionTests(unittest.TestCase):
             self.assertEqual(cached.returncode, 0, cached.stdout + cached.stderr)
             self.assertIn("Artifact source: local-release-cache", cached.stdout)
 
+            # An update must be refused while a server of the installed runtime still runs. The unified
+            # installer drops the output of a step that throws, so the error itself must give the reason.
+            runtime = base / "runtime-cache"
+            entry = runtime / "current" / "lib" / "dist" / "bin" / "afyx-graph.js"
+            update = [shell, "-NoProfile", "-NonInteractive", "-Command",
+                      "try { $output = & $env:TEST_INSTALLER -RuntimeRoot $env:TEST_RUNTIME -Update -SkipPathUpdate"
+                      " -SkipMcp -Offline 2>&1; 'updated' } catch { $_.Exception.Message }"]
+            update_env = {**env, "TEST_INSTALLER": str(installer), "TEST_RUNTIME": str(runtime)}
+            with subprocess.Popen(["node", str(entry), "serve", "--mcp"], cwd=base,
+                                  env={**env, "AFYX_GRAPH_NO_DAEMON": "1"}, stdin=subprocess.PIPE,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as server:
+                refused = subprocess.run(update, cwd=kit, env=update_env, text=True, capture_output=True, timeout=240)
+                self.assertIsNone(server.poll(), "the old server must outlive the refused update")
+                server.stdin.close()
+                server.wait(timeout=60)
+            self.assertIn("GRAPH_RESTART_REQUIRED: a Graph process of this installation is still running", refused.stdout)
+            self.assertTrue(entry.is_file(), "the previous runtime must be back in place")
+            accepted = subprocess.run(update, cwd=kit, env=update_env, text=True, capture_output=True, timeout=240)
+            self.assertEqual(accepted.stdout.strip().splitlines()[-1:], ["updated"], accepted.stdout + accepted.stderr)
+
             explicit_result = install("runtime-explicit", explicit=asset)
             self.assertEqual(explicit_result.returncode, 0, explicit_result.stdout + explicit_result.stderr)
             self.assertIn("Artifact source: explicit-archive", explicit_result.stdout)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -96,6 +96,44 @@ describe('index freshness', () => {
       const cg = await AfyxGraph.open(root);
       cg.close();
       expect(getFreshness(root).state).toBe('STALE');
+    }, 30_000);
+
+    // Undoing the change makes HEAD and the tree match the record of the index before it.
+    it.each([
+      ['an edit', () => write('src/a.ts', 'export function edited() { return 2; }\n')],
+      ['a removed file', () => fs.rmSync(path.join(root, 'src/a.ts'))],
+    ])('is never FRESH after a sync that stopped part-way through %s', async (_name, change) => {
+      await indexProject();
+      expect(getFreshness(root).state).toBe('FRESH');
+      const cg = await AfyxGraph.open(root);
+      change();
+      vi.spyOn((cg as any).orchestrator, 'finishGitIndexState').mockImplementation(() => { throw new Error('stopped'); });
+      await expect(cg.sync()).rejects.toThrow('stopped');
+      cg.close();
+      git('checkout', '--', 'src/a.ts');
+      expect(getFreshness(root).state).toBe('UNKNOWN');
+    }, 30_000);
+
+    it('is not FRESH from an old record that another program had open during the sync', async () => {
+      await indexProject();
+      const cg = await AfyxGraph.open(root);
+      write('src/a.ts', 'export function edited() { return 2; }\n');
+      const reader = fs.openSync(path.join(getAfyxGraphDir(root), FRESHNESS_FILE_NAME), 'r');
+      try { await cg.sync(); } finally { fs.closeSync(reader); }
+      git('checkout', '--', 'src/a.ts');
+      expect(cg.getNodesByName('edited')).toHaveLength(1);
+      expect(getFreshness(root).state).toBe('STALE');
+      cg.close();
+    }, 30_000);
+
+    it('keeps the record, and leaves no temporary file, when a sync without changes cannot replace it', async () => {
+      await indexProject();
+      const cg = await AfyxGraph.open(root);
+      const reader = fs.openSync(path.join(getAfyxGraphDir(root), FRESHNESS_FILE_NAME), 'r');
+      try { await cg.sync(); } finally { fs.closeSync(reader); }
+      cg.close();
+      expect(getFreshness(root).state).toBe('FRESH');
+      expect(fs.readdirSync(getAfyxGraphDir(root)).filter((name) => name.includes('freshness'))).toEqual([FRESHNESS_FILE_NAME]);
     }, 30_000);
 
     it('is UNKNOWN when the sidecar has not been recorded, INVALID when it is unreadable', async () => {

@@ -85,6 +85,19 @@ export function readJsonFile(filePath: string): Record<string, any> {
   return parseJsonFile(filePath, true);
 }
 
+/** Rename over `to`. Windows refuses while another program, such as a virus scanner, has `to` open. */
+function replaceFileSync(from: string, to: string): void {
+  for (let waitMs = 10; ; waitMs *= 2) {
+    try {
+      return fs.renameSync(from, to);
+    } catch (err) {
+      const inUse = ['EPERM', 'EACCES', 'EBUSY'].includes((err as NodeJS.ErrnoException).code ?? '');
+      if (process.platform !== 'win32' || !inUse || waitMs > 640) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
+  }
+}
+
 /**
  * Write a file atomically: write to `<path>.tmp.<pid>`, then rename.
  *
@@ -99,7 +112,7 @@ export function atomicWriteFileSync(filePath: string, content: string): void {
   const tmpPath = filePath + '.tmp.' + process.pid;
   try {
     fs.writeFileSync(tmpPath, content);
-    fs.renameSync(tmpPath, filePath);
+    replaceFileSync(tmpPath, filePath);
   } catch (err) {
     try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
     throw err;

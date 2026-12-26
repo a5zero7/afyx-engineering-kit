@@ -53,8 +53,10 @@ mode never auto-writes `afyx-graph.json` into the corpus.
 
 An optional, committed `afyx-graph.json` at the project root maps custom file
 extensions to supported languages.
-The shipped product requires external Node.js 22.5.0 or newer on `PATH`; release
-archives do not bundle Node or a `node_modules` dependency tree.
+The shipped product requires external Node.js 22.13.0 or newer on `PATH` (23.4.0 or
+newer in the 23 line): earlier versions offer `node:sqlite` only behind a flag. The
+start check still lets 22.5.0 and newer pass; opening an index then fails with a
+message. Release archives do not bundle Node or a `node_modules` dependency tree.
 `afyx-graph status` reports index freshness (`MISSING`, `FRESH`, `STALE`,
 `INVALID`, `UNKNOWN`) from `freshness.json` in the effective state, which the engine
 rewrites after every successful index or sync. Afyx Graph makes no outbound network

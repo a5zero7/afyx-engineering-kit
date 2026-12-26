@@ -109,7 +109,7 @@ class UnifiedInstallerIntegrationTests(unittest.TestCase):
         system_paths = [
             p
             for p in os.environ.get("PATH", "").split(os.pathsep)
-            if not any(token in p.lower() for token in ("npm", "codex", "openai.chatgpt", ".vscode"))
+            if not any(token in p.lower() for token in ("npm", "codex", "openai.chatgpt", ".vscode", ".local"))
         ]
         self.environment = {
             **os.environ,

@@ -18,7 +18,7 @@ names, MCP tool names, and schemas do not change with display names.
 
 | Component | Role | Runs when | Does not run when | Needs |
 |---|---|---|---|---|
-| **Afyx Graph** `afyx-graph` | Structural code index: CLI, MCP, local viewer | A task asks about callers, dependencies, impact, or unfamiliar code | The file is known and the change is local | Node.js 22.5+, an initialized project |
+| **Afyx Graph** `afyx-graph` | Structural code index: CLI, MCP, local viewer | A task asks about callers, dependencies, impact, or unfamiliar code | The file is known and the change is local | Node.js 22.13+, an initialized project |
 | **Afyx Context Engine** `afyx-context` | Bounded views with exact recovery; ledger, memory, compaction | Output is large or repeated | Output is small, or is protected diagnostics or security evidence | Node.js 22.5+ |
 | **Afyx Forge Core** `afyx-forge` | Task classification, plans, and completion checks | The task is complex and has no clear plan | The edit is routine | Node.js 22.5+ |
 | **Afyx Efficient Coding** `afyx-efficient-coding` | Skill for implementation, debugging, and refactoring | Any coding task | Conversation, prompt writing, document-only work | A host that loads skills |
@@ -107,11 +107,15 @@ viewer.
 - `callers` lists up to 100 callers unless `limit` says less. The title gives the total, and a
   note says how many are shown when that is not all.
 - `explore` answers a question that only asks who calls, or is affected by, one named symbol with
-  that same caller list instead of ranked source. Any other query gets ranked source.
+  that same caller list instead of ranked source. If the question asks for more ("callers of X that
+  pass null"), or may be about something else ("what depends on logging"), it gets the list and the
+  source. Any other query gets ranked source. Name the file as `X in PATH`, `X (PATH)`, or `PATH:X`.
+- A caller list by level says when more callers exist beyond the last level it followed.
 - Use project-local `.afyx-graph-g2/` state or a bound external state directory.
 - The MCP server opens the index, and starts its watcher or the shared daemon, on the first tool
-  call. That call waits for a sync (about 3 seconds on a 1,600-file index); until then nothing
-  updates the index in the background. If the sync takes over 30 seconds the call says
+  call. That call waits for a sync, about 0.2 seconds in direct mode and 0.35 with the shared daemon
+  on a 1,692-file index; until then nothing updates the index in the background. If the sync takes
+  over 30 seconds the call says
   the index is not ready; if it fails, the answer carries a warning and the next call retries.
 - `Freshness` in `status` is git's verdict on commits and tracked files. On Windows git misses an edit
   that keeps both the size and the modification time. `status` finds such an edit from the file's
@@ -196,8 +200,11 @@ Troubleshooting:
 - external-state ownership/path error: verify absolute canonical containment and
   `project.json`; do not delete or rebind foreign state automatically.
 - Codex sometimes starts a turn without the Graph tools: it waits one second for optional
-  MCP servers, and a busy machine can exceed that. Set `mcp_optional_startup_grace_ms`
-  (default `1000`) higher in the Codex `config.toml`.
+  MCP servers, and a busy machine can exceed that. On the test machine (12 logical processors, Codex
+  0.177.3) every session had both AFYX servers when up to eight started at the same moment, and up to
+  six with half of the processor busy. If tools are missing, set `mcp_optional_startup_grace_ms`
+  (default `1000`) higher in the Codex `config.toml`; with `5000`, all of 16 sessions started together
+  had both servers.
 - MCP unavailable: run the Kit verifier and distinguish not configured, blocked,
   and failed handshake states.
 - daemon shutdown/startup issue: preserve lock/registry evidence; do not kill a

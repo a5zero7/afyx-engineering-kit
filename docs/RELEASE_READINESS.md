@@ -26,13 +26,14 @@ Implementasi yang selesai tidak berarti diterima atau boleh dirilis. Semua baris
 
 | Gerbang | Status | Yang diperlukan |
 |---|---|---|
-| Fungsi, keamanan, dan daur hidup pemasangan | Lulus CI Windows, Linux, macOS ARM, dan Intel pada `9648a20`; paket CI identik dengan build lokal Windows dan Linux | CI pada SHA final. Perubahan setelah `9648a20` memperbaiki kesegaran Graph dan status skill Claude Code |
-| Paket final | Dicatat di luar repositori, karena digest paket mencakup dokumen ini. Paket `9648a20` (`bf370504a2bff5aca2e90f6955f6ebecf80667d8058caf7e9c5c213e99e6ff96`) identik di CI, Windows, dan Linux | Paket CI dari SHA final yang identik dengan build lokal |
+| Fungsi, keamanan, dan daur hidup pemasangan | Lulus CI Windows, Linux, macOS ARM, dan Intel pada `dbd07db`. Perubahan sesudahnya (panggilan Graph pertama, `status`, jawaban pertanyaan pemanggil, catatan kesegaran, penggantian berkas di Windows) lulus suite lengkap di Windows dan Linux lokal | CI pada SHA final, termasuk macOS |
+| Paket final | Dicatat di luar repositori, karena digest paket mencakup dokumen ini. Paket `dbd07db` (`0d4e6d341bd859bc682ed4ccadb4b5e8c63b7ddcb5e4ed9beccc72475202f3e6`) identik di CI, Windows, dan Linux | Paket CI dari SHA final yang identik dengan build lokal |
 | Efektivitas dengan model (RR-09) | `NOT_TESTED` pada SHA final. Tahap A pada `42d2d95`: 3 dari 4 tugas selesai di kedua sisi dan tool AFYX tidak pernah dipakai. Penyaringan build diagnostik dengan deskripsi tool yang sama: Graph dipakai pada 3 dari 6 tugas relasi, jawaban benar setara, belum ada bukti manfaat | Kampanye formal yang diotorisasi Owner |
-| Sesi host nyata (RR-07) | `DEFERRED` | Satu sesi Claude Code dan satu sesi Codex. Aturan Universal Compatibility di atas juga mewajibkan Antigravity: perlu bukti host nyata atau pengecualian tertulis Owner. Claude Desktop bila ingin diklaim |
+| Sesi host nyata (RR-07) | `NOT_TESTED` | Satu sesi Claude Code, satu sesi Codex, dan satu sesi Antigravity. Antigravity wajib karena aturan Universal Compatibility di atas; penggantinya hanya pengecualian tertulis Owner. Claude Desktop bila ingin diklaim |
 | Tinjauan UI independen (RR-08) dan penerimaan akhir B3 | `BLOCKED` | Dua pelabel yang bukan penulis kode |
-| Panggilan Graph pertama per sesi (K1) | `FAIL`: ambangnya paling banyak 0,5 detik lebih lambat; terukur sekitar 1,6 detik pada 1.678 berkas di satu mesin Windows. Diterima Owner sebagai batasan pada 26 Desember 2026; hasil uji tetap `FAIL` | – |
-| Pemakaian serentak di atas sekitar empat sesi Codex | Batasan yang diketahui; bersyarat | Hanya bila ingin diklaim |
+| Panggilan Graph pertama per sesi (K1) | Memenuhi batas 0,5 detik pada build lokal 26 Desember 2026: 207–221 ms langsung dan 349–356 ms dengan daemon, di atas acuan 6–8 ms (1.692 berkas, satu mesin Windows, prosesor pada kecepatan normal). Kandidat `dbd07db` dan sebelumnya tetap tercatat `FAIL` | Ukur ulang pada paket CI final |
+| `afyx-graph status` ≤ 600 ms (AFYX-425) | Memenuhi pada build yang sama: 277 ms (bersih) dan 324 ms (ada perubahan) | Ukur ulang pada paket CI final |
+| Pemakaian serentak | Terukur dengan Codex 0.177.3 di satu mesin Windows (model tiruan lokal): semua sesi mendapat kedua server bila paling banyak delapan sesi dimulai bersamaan, enam bila separuh prosesor sibuk. Pada `dbd07db`: empat dan dua | Tidak ada; batasnya tertulis di `docs/COMPONENTS.md` |
 | Atestasi npm, tag, dan publikasi | `NOT_TESTED` | Otorisasi rilis |
 
 ## V1.6.0 — AIEO & Konsolidasi Universal Usage Intelligence (`AFYX-408`–`AFYX-413`)
@@ -226,7 +227,7 @@ mengubah riwayat terpublikasi. Dasar verifikasi provenance tercatat dalam
   Dukungan provider serta batas tiap komponen mengikuti
   [kontrak komponen](COMPONENTS.md).
 - Ikuti [panduan Kit](../README.md) untuk instalasi, pembaruan, verifikasi,
-  uninstall, dan pemulihan. Runtime Graph memerlukan Node.js 22.5 atau lebih
+  uninstall, dan pemulihan. Runtime Graph memerlukan Node.js 22.13 atau lebih
   baru. Jalankan preview bila tersedia, simpan backup, dan gunakan opsi
   pemulihan yang sesuai dengan komponen dan host.
 - Integrasi bergantung pada izin provider dan workspace. Konfigurasi milik

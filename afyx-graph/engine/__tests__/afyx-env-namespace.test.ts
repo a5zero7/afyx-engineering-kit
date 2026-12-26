@@ -12,6 +12,7 @@ const PLATFORM_ENV = new Set([
   'CODEX_HOME',
   'COPILOT_HOME',
   'FORCE_COLOR',
+  'GIT_DIR', // git's own variable: it names a repository that has no `.git` in the tree
   'HERMES_HOME',
   'LOCALAPPDATA',
   'NODE_ENV',

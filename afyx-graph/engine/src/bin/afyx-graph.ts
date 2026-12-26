@@ -897,13 +897,15 @@ program
     // working tree (e.g. a nested worktree borrowing the main checkout's index).
     const startPath = path.resolve(pathArg || process.cwd());
     const worktreeMismatch = detectWorktreeIndexMismatch(startPath, projectPath);
-    const { getFreshnessObserved } = await import('../freshness');
-    // The HEAD and git status freshness read are reused for pending changes:
-    // one read of each per status (AFYX-425).
-    const { report: freshness, gitHead, gitStatus } = getFreshnessObserved(projectPath);
+    const { getFreshness } = await import('../freshness');
+    const { readGitTogether, withGitReads } = await import('../extraction/git-reads');
 
     try {
-      if (!isInitialized(projectPath)) {
+      const initialized = isInitialized(projectPath);
+      // Freshness and pending changes are judged from one set of git answers (AFYX-425).
+      const reads = initialized ? await readGitTogether(projectPath) : undefined;
+      const freshness = withGitReads(() => getFreshness(projectPath), reads);
+      if (!initialized) {
         if (options.json) {
           console.log(JSON.stringify({
             initialized: false,
@@ -925,7 +927,7 @@ program
       const { default: AfyxGraph } = await loadAfyxGraph();
       const cg = await AfyxGraph.open(projectPath, { readOnly: true });
       const stats = cg.getStats();
-      const changes = cg.getChangedFiles({ gitHead, gitStatus });
+      const changes = withGitReads(() => cg.getChangedFiles(), reads);
       const backend = cg.getBackend();
       const journalMode = cg.getJournalMode();
 

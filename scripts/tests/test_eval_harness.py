@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import importlib
+import io
 import json
 import os
 import re
@@ -12,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
@@ -25,6 +26,12 @@ freeze = importlib.import_module("freeze")
 
 
 class EvaluationHarnessTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Every test here replaces the model process, or starts none.
+        self.live_gate = mock.patch.object(run, "refuse_live_execution")
+        self.live_gate.start()
+        self.addCleanup(mock.patch.stopall)
+
     @staticmethod
     def provenance(run_id: str = "evaluation-unit") -> dict:
         return {
@@ -945,6 +952,34 @@ print(answer)
 
         self.assertEqual(environment["runtime"]["codex_cli"], "0.162.1")
         self.assertEqual(historical["runtime"]["codex_cli"], "0.156.1")
+
+    def test_no_mode_starts_a_model_session_or_leaves_a_result(self) -> None:
+        self.live_gate.stop()
+        manifest = run.load_json(ROOT / "evals" / "manifest.json")
+        scenario = manifest["scenarios"][0]
+        commands = [
+            [], ["--mode", "pilot"], ["--mode", "benchmark"], ["--mode", "campaign-a"],
+            ["--child-health-only"], ["--isolation-canary-only"],
+        ]
+        with tempfile.TemporaryDirectory() as directory, \
+             mock.patch.object(run, "RESULTS_ROOT", Path(directory) / "results"), \
+             mock.patch.object(run, "verify_frozen_environment"), \
+             mock.patch.object(run, "verify_runtime_fingerprint", return_value={}), \
+             mock.patch.object(run.subprocess, "Popen", side_effect=AssertionError("started a process")):
+            for start in (
+                lambda: run.run_child_health_probe(5),
+                lambda: run.run_isolation_canary(5),
+                lambda: run.run_cell(manifest, scenario, "N", 1, 5),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "^HISTORICAL_RUNNER_LIVE_EXECUTION_DISABLED"):
+                    start()
+            for arguments in commands:
+                stderr = io.StringIO()
+                with self.subTest(arguments), mock.patch.object(sys, "argv", ["run.py", *arguments]), \
+                     redirect_stderr(stderr):
+                    self.assertEqual(run.main(), 2)
+                    self.assertIn("HISTORICAL_RUNNER_LIVE_EXECUTION_DISABLED", stderr.getvalue())
+            self.assertFalse(run.RESULTS_ROOT.exists())
 
 
 if __name__ == "__main__":

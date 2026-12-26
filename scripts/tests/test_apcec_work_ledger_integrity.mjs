@@ -10,6 +10,7 @@ import { canonicalizePath } from '../../afyx-context/src/path-containment.js';
 import { WorkLedger } from '../../afyx-context/src/work-ledger.js';
 import { AfyxEngineeringMemory } from '../../afyx-context/src/memory.js';
 import { executeAfyxCapabilityRoute } from '../afyx-capability-orchestrator.mjs';
+import { renameFolder } from '../afyx-skill-engineering.mjs';
 
 const id = 'apcec-task';
 const record = { ledgerId: id, taskObjective: 'Validate parser continuity' };
@@ -136,7 +137,7 @@ test('O1: unbound, relative, malformed and relocated identities cannot be promot
   assert.equal(WorkLedger.inspectReceipt(misleading, raw).provenanceBound, false);
   writeFileSync(ledgerPath(project), JSON.stringify(raw));
   const relocated = join(root, 'relocated');
-  renameSync(project, relocated);
+  renameFolder(project, relocated);
   assert.throws(() => new WorkLedger(relocated).getLedger(id), /LEDGER_WORKSPACE_UNVERIFIABLE/);
 });
 

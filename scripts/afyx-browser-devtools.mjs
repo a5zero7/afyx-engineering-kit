@@ -267,8 +267,10 @@ function deadProfileProcess(pid) {
   try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
 }
 
-/** Chromium helpers can outlive a crashed browser for a moment and write the profile
- * back after it was deleted. Delete until it has stayed gone for `quietMs`. */
+/** Another process may be deleting the same files: a browser that was just stopped, or
+ * a helper that outlived it and writes the profile back. On Linux, Node's recursive
+ * rmSync can then return without an error while files are left (AFYX-428). Delete until
+ * the profile has stayed gone for `quietMs`. */
 export async function removeProfile(directory, quietMs, limitMs = 3000) {
   const limit = Date.now() + limitMs;
   let goneSince = null;

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
   applySkillInstall, createSkill, inspectSkillPackage, negotiateSkillProvider, packageSkill, previewSkillInstall, reconcileSkillInstall,
-  reviseSkill, rollbackSkillInstall, validateSkill, verifySkillInstall,
+  renameFolder, reviseSkill, rollbackSkillInstall, validateSkill, verifySkillInstall,
 } from '../afyx-skill-engineering.mjs';
 import { CREDENTIAL_BROKER_CONTRACT, createCredentialBroker } from '../afyx-credential-broker.mjs';
 import { discoverAfyxCapabilities, resolveAfyxCapabilityRoute } from '../afyx-capability-orchestrator.mjs';
@@ -64,7 +64,7 @@ test('interrupted provider update restores verified previous version and keeps s
   const installed = applySkillInstall(pkg, preview, { authorize: () => true });
   const backup = join(providerRoot, '.afyx-fixture.afyx-rollback');
   const stage = join(providerRoot, '.afyx-fixture.afyx-stage');
-  renameSync(installed.target, backup);
+  renameFolder(installed.target, backup);
   mkdirSync(stage);
   writeFileSync(join(stage, 'partial.txt'), 'fixture');
   assert.equal(reconcileSkillInstall({ provider: 'claude', skillsRoot: providerRoot, name: 'afyx-fixture' }).status, 'HOST_APPROVAL_REQUIRED');

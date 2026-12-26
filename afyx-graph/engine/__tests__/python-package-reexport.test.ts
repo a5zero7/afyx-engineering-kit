@@ -88,12 +88,14 @@ describe('Python package re-exports', () => {
     expect(await tool('afyx_graph_explore', { query: 'who calls only_scripts' })).toContain('run.py:5');
   });
 
-  it('takes a plain word as the symbol only next to the file that defines it', async () => {
+  it('takes a plain word as the symbol for certain only next to the file that defines it', async () => {
     const answer = await tool('afyx_graph_explore', { query: 'Which functions are affected if scale in lib/core/impl.py changes?' });
     expect(answer).toContain('**Callers of scale**');
     expect(answer).toContain('through_package');
     for (const query of ['What is affected if scale changes?', 'What is affected if anything in lib/core/impl.py changes?', 'What is affected if scale in lib/core/data.py changes?']) {
       expect(await tool('afyx_graph_explore', { query })).toContain('**Exploration:');
     }
+    // "scale" may be the subject or the function: the callers come with the explore answer.
+    expect(await tool('afyx_graph_explore', { query: 'What is affected if scale changes?' })).toMatch(/Exploration:[^]*Callers of scale[^]*through_package[^]*Source Code/);
   });
 });

@@ -196,6 +196,10 @@ export const EXTENSION_MAP: Record<string, Language> = {
  * to the built-ins. Omitting it is byte-identical to the zero-config behavior.
  */
 export function isSourceFile(filePath: string, overrides?: Record<string, Language>): boolean {
+  // The extension settles nearly every source file; a scan asks about all of them.
+  const dot = filePath.lastIndexOf('.');
+  const ext = dot < 0 ? '' : filePath.slice(dot).toLowerCase();
+  if (ext && (ext in EXTENSION_MAP || (!!overrides && ext in overrides))) return true;
   if (isOdooAccessCsv(filePath)) return true; // Odoo access-control CSV files
   if (isPlayRoutesFile(filePath)) return true; // Play `conf/routes` is extensionless
   if (isShopifyLiquidJson(filePath)) return true; // Shopify OS 2.0 JSON templates / section groups
@@ -210,11 +214,7 @@ export function isSourceFile(filePath: string, overrides?: Record<string, Langua
   if (isAnsibleFile(filePath)) return true;
   if (isSchemaFile(filePath)) return true;
   if (isSqlFile(filePath)) return true;
-  if (isConfigFile(filePath)) return true;
-  const dot = filePath.lastIndexOf('.');
-  if (dot < 0) return false;
-  const ext = filePath.slice(dot).toLowerCase();
-  return ext in EXTENSION_MAP || (!!overrides && ext in overrides);
+  return isConfigFile(filePath);
 }
 
 /**

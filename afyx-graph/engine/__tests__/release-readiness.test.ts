@@ -8,6 +8,8 @@ import {
   sourceDigest,
   verifyReleaseReady,
 } from '../scripts/release-readiness.mjs';
+// @ts-expect-error JavaScript module has no declaration file.
+import { writeStartupPack } from '../scripts/startup-pack.mjs';
 
 const roots: string[] = [];
 
@@ -43,6 +45,7 @@ function releaseFixture(): string {
     'dist/viewer/index.html',
     `<html><body><div id="app">${'complete'.repeat(30)}</div><script src="assets/app.js"></script></body></html>`,
   );
+  writeStartupPack(join(root, 'dist'));
   write(root, `dist/${RELEASE_STAMP}`, JSON.stringify(releaseStamp(sourceDigest(root))));
   return root;
 }
@@ -64,5 +67,15 @@ describe('release readiness gate', () => {
     const stale = releaseFixture();
     write(stale, 'src/index.ts', 'changed');
     expect(() => verifyReleaseReady(stale)).toThrow(/not built from the current release inputs/);
+  });
+
+  it('rejects a build that starts from the compiled CLI or from a pack of other modules', () => {
+    const unpacked = releaseFixture();
+    write(unpacked, 'dist/bin/afyx-graph.js');
+    expect(() => verifyReleaseReady(unpacked)).toThrow(/does not start from its startup pack/);
+
+    const altered = releaseFixture();
+    writeFileSync(join(altered, 'dist/startup-pack.js'), '// something else\n', { flag: 'a' });
+    expect(() => verifyReleaseReady(altered)).toThrow(/does not match the compiled modules/);
   });
 });

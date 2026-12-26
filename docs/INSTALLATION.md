@@ -11,7 +11,8 @@ real.
 
 ### Public npm package
 
-Requires Node.js 22.5 or newer. Pin the version you intend to install:
+Requires Node.js 22.13 or newer. The installer also accepts 22.5 to 22.12, but Graph cannot open an
+index there. Pin the version you intend to install:
 
 ```bash
 npx afyx-engineering-kit@2.0.0 install
@@ -125,7 +126,7 @@ the packaged component assets without requiring a Git checkout.
 | Windows PowerShell 5.1+ or PowerShell 7 | Windows | Native Windows path; WSL is not required |
 | Bash 3.2+ | Linux/macOS | `install.sh`, `update.sh`, `verify.sh`, `uninstall.sh` |
 | Codex CLI, Antigravity (`agy`), or Claude Code CLI | Skill/MCP host | Native Codex MCP configuration requires `codex.exe` or `codex.cmd` on Windows; the VS Code extension alone is not a CLI |
-| Node.js 22.5+ | Graph or ACE | External runtime; not bundled in archives |
+| Node.js 22.13+ | Graph; ACE needs only 22.5+ | External runtime; not bundled in archives |
 | npm | Local build fallback/development | Not required by an already packaged runtime |
 | Archive and SHA-256 support | Graph artifact install | Platform package integrity checks |
 
@@ -226,8 +227,8 @@ configuration. A global MCP change requires restarting the host. Usage Tracking
 is Codex-only and is excluded when Antigravity or Claude Code is the only selected provider.
 Note on test status: The regression suite uses hermetic mock-provider harnesses
 to validate config file serialization, schema contracts, and isolation boundaries.
-Actual live host acceptance has been verified for native Antigravity IDE and Codex CLI;
-Claude Code live host acceptance is evaluated separately.
+One real session each of Codex CLI, Claude Code, and Antigravity CLI passed with an earlier
+2.0.0 candidate; see [Product evidence](PRODUCT_EVIDENCE.md).
 
 ### Use AFYX only in the projects that need it
 

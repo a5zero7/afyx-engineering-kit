@@ -2,7 +2,7 @@
   "schema": 1,
   "baselineRevision": "c4e4d8e29de239a2fcbc0db8ac65eea2276e7b00",
   "scope": "AFYX-320 comprehensive production source inventory",
-  "totalProductionFiles": 572,
+  "totalProductionFiles": 573,
   "entries": [
     {
       "path": "afyx-context/src/artifact-lineage.js",
@@ -283,8 +283,8 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e234b33e5114e6a4e6067acff81b4d0d2ae03af4ae8d2be653352a4728c1d219",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation."
+      "reviewedSha256": "c785d35d0bb6960027f2dca3dcda8bc70b2b23774eff98140e8b6bfaaeb159ba",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation. TP01 akhir: `status` memakai satu set jawaban git yang dibaca bersamaan (AFYX-425)."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-parser.ts",
@@ -577,8 +577,8 @@
     {
       "path": "afyx-graph/engine/src/db/sqlite-adapter.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "610d9388a024170d16dba10e0cf37bd35e1ab4920e279fa498fc587efdc9f4e8",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "c5a425b113a9571d06f792cb5deb46a7582987d2df9540e9e8e440600ec068b1",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: pesan galat menyebut versi Node yang benar-benar diperlukan (22.13)."
     },
     {
       "path": "afyx-graph/engine/src/db/stats-reader.ts",
@@ -709,8 +709,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/extraction-admission.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "58abba114ca1d4bb5252abe72feb81054e5d92388ed4c5272a67b939d19c359e",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "9e1cfb88d2f63020c809403c07e91cdc5a2ff5739a0fa75439ab2a95360fc186",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: pembersihan baris tidak lengkap mengembalikan baris yang tersisa, tanpa membaca tabel dua kali."
     },
     {
       "path": "afyx-graph/engine/src/extraction/extraction-version.ts",
@@ -731,10 +731,16 @@
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
+      "path": "afyx-graph/engine/src/extraction/git-reads.ts",
+      "classification": "AFYX_NATIVE_IMPLEMENTATION",
+      "reviewedSha256": "9c1e6ac85cc8f25014eb3f95afde8ae32b83e46d996af0bf8fbd53109ecfd5ae",
+      "evidence": "TP01 akhir: pertanyaan git yang dipakai rekonsiliasi, dijawab sekali per evaluasi dan dibaca bersamaan; ditulis untuk AFYX tanpa sumber asing."
+    },
+    {
       "path": "afyx-graph/engine/src/extraction/grammars.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5790f4af1921e6b2231ad5e44202658bcce742bba1dfd319f8609946b3e64d51",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "7c398347235e9bd7b7338dabcc03f4e7fb59a423de4f2e3cc1435053b7cb59aa",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: ekstensi diperiksa lebih dulu; himpunan berkas sumber tidak berubah."
     },
     {
       "path": "afyx-graph/engine/src/extraction/graphql-extractor.ts",
@@ -745,8 +751,8 @@
     {
       "path": "afyx-graph/engine/src/extraction/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "853d98c98492ee93f47ef232ec97d039a108aff70144c81e83bc4c26be79656a",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). 2026-12-26: indeks baru memakai WAL, tanpa ganti mode jurnal. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
+      "reviewedSha256": "2c6ab6c6a372b42f1523cb8f9138d66a710175919eca9af17e04edad546399e2",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). 2026-12-26: indeks baru memakai WAL, tanpa ganti mode jurnal. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema. TP01 akhir: jawaban git dibaca bersamaan dan sekali per evaluasi; direktori yang diabaikan git dicocokkan menurut nama persis; puncak repositori ditentukan oleh jawaban git, bukan perbandingan path; `.gitignore` bersarang berlaku pada sinkronisasi terbatas; catatan kesegaran ditarik sebelum isi indeks berubah."
     },
     {
       "path": "afyx-graph/engine/src/extraction/k8s-extractor.ts",
@@ -1070,8 +1076,8 @@
     {
       "path": "afyx-graph/engine/src/freshness.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a7a8925f9273e97b162080af98849548bda1fc840d335875544011f054d772da",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity. AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock."
+      "reviewedSha256": "8122d9c91036b4e7c34b1cd908315838e76bdce1c3d953d884ff5631c3d57264",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 B0 closeout 2026-12-20: writer_generation fencing in freshness.ts and doctor parity. AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. TP01 akhir: jawaban git dibaca bersamaan dan sekali per evaluasi; catatan kesegaran ditarik sebelum isi indeks berubah dan berkas sementara tidak tertinggal."
     },
     {
       "path": "afyx-graph/engine/src/graph/branch-guard-policy.ts",
@@ -1269,8 +1275,8 @@
     {
       "path": "afyx-graph/engine/src/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "9a3aaf2c0f4fe32529de0cb0a07781c907c77b17bc97305f4733eef0f8248b67",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation. 2026-12-26: indeks baru memakai WAL, tanpa ganti mode jurnal."
+      "reviewedSha256": "f4a3f17e512bf96d1671953af3f8b2c12f1e2f5e3c2fd486febc58cba16877b9",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation. 2026-12-26: indeks baru memakai WAL, tanpa ganti mode jurnal. TP01 akhir: satu jalur WAL dan kunci tulis untuk index dan sync, dengan pelepasan kunci pada setiap jalan keluar."
     },
     {
       "path": "afyx-graph/engine/src/installer/config-writer.ts",
@@ -1371,8 +1377,8 @@
     {
       "path": "afyx-graph/engine/src/installer/targets/shared.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8d7e12501863d5f23e84ebc5a8f846115b43f9335948cbbf93e02d849a9f839c",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "179f8f0120bddf384f291270437bea3fefc18d20b72c71459088b0524c7ee886",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: penggantian berkas konfigurasi dicoba ulang sebentar di Windows ketika program lain sedang membukanya."
     },
     {
       "path": "afyx-graph/engine/src/installer/targets/toml.ts",
@@ -1455,8 +1461,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/engine.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9228fbdba93701990e07f98481eacefc1c9bfb280d0a1a61983a28d8cabf491d",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: watcher dan catch-up sync dimulai pada giliran event loop berikutnya agar tools/list tidak tertahan; kegagalan watcher ditangani dan graph ditutup bila stop() mendahului open."
+      "reviewedSha256": "09b6e76bbad0f1247959ce7c74cafe6ceb4a52bba6cf65fe97d156f522c47b9f",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: watcher dan catch-up sync dimulai pada giliran event loop berikutnya agar tools/list tidak tertahan; kegagalan watcher ditangani dan graph ditutup bila stop() mendahului open. TP01 akhir: hanya komentar."
     },
     {
       "path": "afyx-graph/engine/src/mcp/exact-file-retrieval.ts",
@@ -1485,8 +1491,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/explore-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6dc5cb35d97c1465a56d759b3cf9a889c6672ccac1d2c6f324da719c5ad53df0",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema."
+      "reviewedSha256": "81adf58f810bb96f0af90629b2a79cf1137cbed0ef4a4bdfaebcbe30a25fbd6f",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01: suntingan dengan ukuran dan waktu ubah yang sama dikenali dari waktu perubahan berkas (ctime), tanpa perubahan skema. TP01 akhir: daftar pemanggil berdiri sendiri hanya bila ia seluruh jawaban; selain itu disertai source."
     },
     {
       "path": "afyx-graph/engine/src/mcp/files-tool.ts",
@@ -1509,8 +1515,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/index.ts",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "4885b2c7aff12840b071c931a25426acac56ba653c8b33dc22006c658f201746",
-      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga PE-01 2026-12-23: penutupan stdin mode direct melewati stop() sehingga writer.pid, afyx-graph.lock, dan database dilepas."
+      "reviewedSha256": "583d960648b881d19ad3ece690294b430a5e2cf23c6783263063f70c7060412c",
+      "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga PE-01 2026-12-23: penutupan stdin mode direct melewati stop() sehingga writer.pid, afyx-graph.lock, dan database dilepas. TP01 akhir: jeda coba sambung ke daemon 5 ms dengan anggaran 6 detik."
     },
     {
       "path": "afyx-graph/engine/src/mcp/inventory-tool.ts",
@@ -1569,14 +1575,14 @@
     {
       "path": "afyx-graph/engine/src/mcp/relation-question.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "24886e5374888cb6db9c249eeb147715d80cd2a81c0ff2a3aa631bbffbab4af7",
-      "evidence": "MASTER 04 2026-12-25: recognizes explore queries that only ask who depends on one named symbol. Written for AFYX without foreign source; checked on 14 functions against Jedi."
+      "reviewedSha256": "00760a1391caa0dcd1874bb74a6074b7f95dceaf928290104839872c4b437329",
+      "evidence": "MASTER 04 2026-12-25: recognizes explore queries that only ask who depends on one named symbol. Written for AFYX without foreign source; checked on 14 functions against Jedi. TP01 akhir: pengenalan pertanyaan pemanggil ditulis ulang untuk AFYX dari tabel kalimat uji sendiri."
     },
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "04bc1dc84eb87efc45c1b0e1c86faa8551687a22158438752ba98f2f3cb07264",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: callees true total and output-budget truncation parity."
+      "reviewedSha256": "e3f1fb54ac1ca36c763545e48ba65c79843ce536a6eeb5e717a746ad1e6a8798",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: callees true total and output-budget truncation parity. TP01 akhir: daftar pemanggil memberi tahu bila tingkat berikutnya masih ada."
     },
     {
       "path": "afyx-graph/engine/src/mcp/search-tool.ts",
@@ -2014,8 +2020,8 @@
     {
       "path": "afyx-graph/engine/src/resolution/index.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7b9d66ee6afac114cbbdb406bc01900047c789f2ffd8c865428b9031bd693f5e",
-      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi konstruktor Python lokal sebelum fallback. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards. Penutupan kualitas semantik 2026-12-24: konteks resolusi menyediakan isExternalModule.",
+      "reviewedSha256": "f6c1ebb3301c823e8e8e2e4b089ac773b31077617b5e5bdbe188fda2bbcd8c77",
+      "evidence": "TP08 pemulihan: target self.method() dan saklar OFF; algoritme AFYX sendiri; diuji dengan parser Python dan objek runtime Resolusi konstruktor Python lokal sebelum fallback. Python false-edge correction: object method vs module function, external import qualification, and local shadowing guards. Penutupan kualitas semantik 2026-12-24: konteks resolusi menyediakan isExternalModule. TP01 akhir: kerangka kerja dideteksi saat pertama diperlukan.",
       "sha256": "abe728efa9489df0cb064354b41aced82937b9612cd3983f51619dbf340d4577"
     },
     {
@@ -2162,8 +2168,8 @@
     {
       "path": "afyx-graph/engine/src/runtime/ignore-matcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "72c815811f6feef6861b4439139fc9134ede7eef253b79e0a5bf23ce434d57d6",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "c00f686815220830a4eadcec05024b309ca74ddef9bcd1bbb6800cfb2e7feb01",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: aturan diuji per kelompok dan jawaban direktori diingat; hasil sama pada 1.636.920 pembandingan."
     },
     {
       "path": "afyx-graph/engine/src/runtime/jsonc.ts",
@@ -2204,8 +2210,8 @@
     {
       "path": "afyx-graph/engine/src/search/path-references.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3481a1552760050d3d4e4b20615b7d038a488ee0ddd28c18ed263a9c33917ad1",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "f3882699959fde6ab031508e4c3c38b338894bc3c853537fac98522b3e43cc69",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: nama berkas di dalam kurung dan bentuk BERKAS:simbol dikenali."
     },
     {
       "path": "afyx-graph/engine/src/search/project-names.ts",
@@ -2325,8 +2331,8 @@
     {
       "path": "afyx-graph/engine/src/sync/watcher.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "17bf5d15c580b976ce106507366e547f9260d3428a9cb80e1b20a0ab86197839",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "450e1846f3d01fedea68c1af71bafab36d63b76e9fad14f8e650cc205ecc3b6c",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. TP01 akhir: watcher memakai cakupan yang dibangun indexer."
     },
     {
       "path": "afyx-graph/engine/src/sync/worktree.ts",
@@ -2837,8 +2843,8 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3da9e409a93f4f73a0c65108e33b7db8c5c2a3bf2842bbffb5e98346aeab5284",
-      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash. AFYX-463 B4-E: diagnostik peluncuran browser (klasifikasi, linimasa, kode keluar, stderr tersanitasi) tanpa mengubah ambang 25 s; redaksi lokal dijalankan sebelum kebijakan bersama pada console dan RPC agar kredensial Bearer/Basic tanpa angka tidak lolos. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: pembersihan direktori download Browser DevTools diulang dan tidak lagi menimpa error unduhan (ENOTEMPTY di MB12 ubuntu, 558542f)."
+      "reviewedSha256": "ae77e38c1042c5eef7ff14d1998a5138a93eaf9e768c467061eb110e31192630",
+      "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash. AFYX-463 B4-E: diagnostik peluncuran browser (klasifikasi, linimasa, kode keluar, stderr tersanitasi) tanpa mengubah ambang 25 s; redaksi lokal dijalankan sebelum kebijakan bersama pada console dan RPC agar kredensial Bearer/Basic tanpa angka tidak lolos. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: pembersihan direktori download Browser DevTools diulang dan tidak lagi menimpa error unduhan (ENOTEMPTY di MB12 ubuntu, 558542f). TP01 akhir: komentar `removeProfile` menyebut sebab AFYX-428 yang sebenarnya; perilaku tidak berubah."
     },
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
@@ -2975,8 +2981,8 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "f0b10d22cbbefbc96075ac9087dcac0f84421243e8c2cebdc639527d871f15c3",
-      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing."
+      "reviewedSha256": "c37beb24c57bbfea8546a00d0d4aedc3b29d054503075995b674a33bf070f509",
+      "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing. TP01 akhir: pemindahan folder menunggu sebentar di Windows ketika program lain sedang membuka berkas barunya; pada kegagalan, bridge sebelumnya dikembalikan sebelum folder sementara dihapus."
     },
     {
       "path": "scripts/afyx-host-bridge.mjs",
@@ -3138,8 +3144,8 @@
     {
       "path": "scripts/afyx-skill-engineering.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9cb002d90b9782ef8aa35c37dda6fa9e55c8828559eb526c660a5c433734b32b",
-      "evidence": "MB15 AFYX-313: independently reviewed authored UTF-8 resource validation, portable package paths and aggregate decoded-size bounds; no external implementation imported."
+      "reviewedSha256": "8feec464bb393a06aa5c5cb6c91da0a460d16a0036b346465dfb28ac05dfdf01",
+      "evidence": "MB15 AFYX-313: independently reviewed authored UTF-8 resource validation, portable package paths and aggregate decoded-size bounds; no external implementation imported. TP01 akhir: pemindahan folder menunggu sebentar di Windows ketika program lain sedang membuka berkas barunya."
     },
     {
       "path": "scripts/afyx-tool-family-routing.mjs",
@@ -3294,8 +3300,8 @@
     {
       "path": "scripts/install-afyx-graph.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4fb299c64745d7850a57006be17c540ab2fe1b0d605e961823ec40da974125c4",
-      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan."
+      "reviewedSha256": "5169b6b53ea6a5c370c9c901e1106117dc3d2497e12bb9b14459aeba5c0b1fc0",
+      "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan. TP01 akhir: galat penolakan pembaruan memuat sebabnya, juga ketika keluaran langkah dibuang penginstal utama."
     },
     {
       "path": "scripts/install-afyx-graph.sh",

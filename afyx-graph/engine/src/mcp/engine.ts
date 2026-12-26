@@ -408,10 +408,10 @@ export class MCPEngine {
 
   /**
    * Start the watcher and the catch-up sync on the NEXT loop turn, after the
-   * background open settles. Both block the event loop (measured: ~0.6 s
-   * watcher setup, ~2 s catch-up on a 1.6k-file index); run inline they delayed
-   * the `tools/list` answer that awaits this open by seconds, past the window in
-   * which some hosts register a server's tools. The catch-up gate is set NOW, so
+   * background open settles. Both can block the event loop, for seconds on a
+   * large or much changed tree; run inline they delayed the `tools/list` answer
+   * that awaits this open past the window in which some hosts register a
+   * server's tools. The catch-up gate is set NOW, so
    * early tool calls still await the reconcile. Nothing up the stack catches a
    * throw from this callback, so a watcher failure is logged here and catch-up
    * still runs; otherwise it would end the process or leave the gate pending.

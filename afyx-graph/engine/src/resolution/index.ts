@@ -217,7 +217,8 @@ export class ReferenceResolver {
   private queries: QueryBuilder;
   private admission: ResolutionAdmission;
   private context: ResolutionContext;
-  private frameworks: FrameworkResolver[] = [];
+  /** Null until something needs them; read through {@link frameworks}. */
+  private detectedFrameworks: FrameworkResolver[] | null = null;
   // Chained static-factory/fluent call refs the first pass couldn't resolve,
   // collected in-memory and left pending in the DB until the post-pass
   // finishes, so a restart can recover the queue (#1577). Drained by
@@ -319,11 +320,26 @@ export class ReferenceResolver {
   }
 
   /**
-   * Initialize the resolver (detect frameworks, etc.)
+   * Start over from the project as it is now: frameworks are detected again
+   * the next time something needs them.
    */
   initialize(): void {
-    this.frameworks = detectFrameworks(this.context);
+    this.detectedFrameworks = null;
     this.clearCaches();
+  }
+
+  /**
+   * The project's frameworks, detected on first use. Detection reads manifests
+   * and sources (about 0.1 s on a 1.7k-file project), and a session that finds
+   * its index current resolves no reference.
+   */
+  private get frameworks(): FrameworkResolver[] {
+    if (this.detectedFrameworks === null) {
+      this.detectedFrameworks = detectFrameworks(this.context);
+      // Keep nothing detection read, unless a resolution under way relies on the warmed caches.
+      if (!this.cachesWarmed) this.clearCaches();
+    }
+    return this.detectedFrameworks;
   }
 
   /**

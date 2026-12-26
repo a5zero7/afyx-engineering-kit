@@ -1278,11 +1278,13 @@ class ExploreTool {
 
   /**
    * "Who calls X?" and "what does changing X affect?" for one named symbol: the
-   * caller list instead of ranked source. Null keeps the full explore answer,
-   * also when the index knows no caller: the call may be dynamic, and explore
-   * reports such sites.
+   * caller list, instead of the ranked source when nothing else is asked
+   * (`only`). Null when it is another question, also when the index knows no
+   * caller: the call may be dynamic, and explore reports such sites.
    */
-  private answerRelationQuestion(rawQuery: string, query: string, file: string | undefined): string | null {
+  private answerRelationQuestion(
+    rawQuery: string, query: string, file: string | undefined,
+  ): { text: string; only: boolean } | null {
     const { relationships } = this.host;
     const word = file ? wordBeforePath(rawQuery) : null;
     const inFile = word && relationships.resolveSymbols(word).nodes.some((node) =>
@@ -1293,8 +1295,10 @@ class ExploreTool {
     const known = relationships.resolveSymbols(question.symbol).nodes.some((node) =>
       relationships.getCallers(node.id).some((caller) => isSourceGroundedRelationship(caller) || caller.edge.kind === 'calls'));
     if (!known) return null;
-    const answer = executeRelationshipTool(relationships, { ...question, file }, 'callers').content[0]!.text;
-    return `${answer}\n\n> Indexed callers only, no source. For source, query explore with the names you need.`;
+    const { symbol, depth, only } = question;
+    const list = executeRelationshipTool(relationships, { symbol, depth, file }, 'callers').content[0]!.text;
+    const note = `Indexed callers only${only ? ', no source' : ''}. For source, query explore with the names you need.`;
+    return { text: `${list}\n\n> ${note}`, only };
   }
 
   /**
@@ -1560,13 +1564,13 @@ class ExploreTool {
         exactFile, (source, firstLine) => this.host.numberSourceLines(source, firstLine),
       ));
     }
-    if (pinnedFiles.length <= 1 && unresolvedPathSpans.length === 0) {
-      const callers = this.answerRelationQuestion(rawQuery, matchQuery, pinnedFiles[0]);
-      if (callers) {
-        return this.exploreResult(callers, {
-          projectRoot, query, files: [], sourceBytes: 0, responseBytes: callers.length,
-        });
-      }
+    const callers = pinnedFiles.length <= 1 && unresolvedPathSpans.length === 0
+      ? this.answerRelationQuestion(rawQuery, matchQuery, pinnedFiles[0])
+      : null;
+    if (callers?.only) {
+      return this.exploreResult(callers.text, {
+        projectRoot, query, files: [], sourceBytes: 0, responseBytes: callers.text.length,
+      });
     }
     const pinnedSet = new Set(pinnedFiles);
     const pinnedOrder = new Map(pinnedFiles.map((p, i) => [p, i]));
@@ -2435,6 +2439,8 @@ class ExploreTool {
       '',
     ];
     const summaryLineIdx = 2;
+    // The question names a symbol's callers and asks for more: every caller first, then the source.
+    if (callers) lines.push(callers.text, '');
 
     // Blast radius (always-on, compact): for the entry symbols, who depends on
     // them + which tests cover them — locations only, no source — so the agent

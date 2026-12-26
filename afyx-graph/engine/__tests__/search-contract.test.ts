@@ -36,6 +36,19 @@ describe('search behavior contract', () => {
 
   for (const name of Object.keys(golden)) {
     it(`${name} reproduces the recorded outputs`, () => {
+      if (name === 'extractQueryPaths') {
+        // The recorded implementation ignored a file named in brackets. The
+        // historical golden stays immutable: prove that this one query changed,
+        // and how, and that every other entry is unchanged.
+        const changed = actual[name] as unknown[];
+        expect(changed).toHaveLength(golden[name]!.length);
+        const differences = golden[name]!.map((recorded, at) => [recorded, changed[at]])
+          .filter(([recorded, now]) => JSON.stringify(recorded) !== JSON.stringify(now));
+        const ignored = { strippedQuery: 'open (src/foo.ts).', pinnedFiles: [], unresolvedPathSpans: [] };
+        const pinned = { strippedQuery: 'open', pinnedFiles: ['src/foo.ts'], unresolvedPathSpans: [] };
+        expect(differences).toEqual([[ignored, pinned], [ignored, pinned]]);
+        return;
+      }
       if (name !== 'parseQuery') {
         expect(actual[name]).toEqual(golden[name]);
         return;

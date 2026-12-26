@@ -185,6 +185,8 @@ interface CallerLevels {
   head: Node;
   levels: LeveledCaller[][];
   total: number;
+  /** The last level has callers of its own that were not followed. */
+  deeper: boolean;
   moduleCalls: string[];
 }
 
@@ -235,10 +237,12 @@ function collectCallerLevels(
     frontier = next;
   }
 
-  return { head: definitions[0]!, levels, total: reached.size, moduleCalls: [...moduleCalls] };
+  const deeper = frontier.some((last) => source.getCallers(last.id).some((relationship) =>
+    isSourceGroundedRelationship(relationship) && !roots.has(relationship.node.id) && !reached.has(relationship.node.id)));
+  return { head: definitions[0]!, levels, total: reached.size, deeper, moduleCalls: [...moduleCalls] };
 }
 
-function formatCallerLevels({ head, levels, total, moduleCalls }: CallerLevels, depth: number, limit: number, fitted: boolean): string {
+function formatCallerLevels({ head, levels, total, deeper, moduleCalls }: CallerLevels, depth: number, limit: number, fitted: boolean): string {
   const lines = [
     `**Callers of ${head.qualifiedName}** (${head.kind}) — ${head.filePath}:${head.startLine} — ${total} within ${depth} levels`,
   ];
@@ -266,6 +270,9 @@ function formatCallerLevels({ head, levels, total, moduleCalls }: CallerLevels, 
   }
   if (total > limit) {
     lines.push('', `> Showing ${limit} of ${total} callers, nearest levels first; ${!fitted && limit < MAX_LIMIT ? 'raise `limit` (up to 100) or ' : ''}lower \`depth\`, then query a caller by name.`);
+  }
+  if (deeper) {
+    lines.push('', `> More callers exist beyond level ${depth}${depth < MAX_CALLER_DEPTH ? `; ask for up to ${MAX_CALLER_DEPTH} levels` : ''}.`);
   }
   return lines.join('\n') + outside;
 }

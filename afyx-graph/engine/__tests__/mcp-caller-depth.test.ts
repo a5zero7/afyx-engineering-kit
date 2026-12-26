@@ -40,6 +40,8 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(dir, 'app', 'many.py'),
     'from app.core import popular\n\ndef near(v):\n    return popular(v)\n\n' + Array.from({ length: 120 }, (_, i) => `def bulk_${i}(v):\n    return near(v)\n`).join('\n'));
   fs.writeFileSync(path.join(dir, 'app', 'other.py'), 'def direct(v):\n    return v\n\n\ndef uses_other(v):\n    return direct(v)\n');
+  fs.writeFileSync(path.join(dir, 'app', 'chain.py'),
+    'def step0(v):\n    return v\n\n' + Array.from({ length: 6 }, (_, i) => `def step${i + 1}(v):\n    return step${i}(v)\n`).join('\n'));
   cg = AfyxGraph.initSync(dir);
   await cg.indexAll();
   handler = new ToolHandler(cg);
@@ -73,6 +75,16 @@ describe('afyx_graph_callers depth', () => {
     expect(level(out, 3)).toMatch(/- ping:\d+/);
     expect(level(out, 3)).not.toContain('both');
     expect(out).not.toContain('uses_other');
+  });
+
+  it('says when more callers exist beyond the last level, and only then', async () => {
+    const note = /> More callers exist beyond level (\d)(; ask for up to 5 levels)?\.$/m;
+    expect((await callers({ symbol: 'target', depth: 2 })).match(note)?.slice(1)).toEqual(['2', '; ask for up to 5 levels']);
+    expect(await callers({ symbol: 'target', depth: 3 })).toMatch(note); // `pong` calls `ping`, found at level 3
+    for (const depth of [4, 5]) expect(await callers({ symbol: 'target', depth })).not.toContain('beyond level');
+    // `ping` and `pong` call each other: callers already listed are not "more".
+    expect(await callers({ symbol: 'second', depth: 2 })).not.toContain('beyond level');
+    expect((await callers({ symbol: 'step0', depth: 5 })).match(note)?.slice(1)).toEqual(['5', undefined]);
   });
 
   it('says what the limit hid, nearest levels first', async () => {

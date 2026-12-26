@@ -134,14 +134,15 @@ function makeFallbackEngine(root: string): MCPEngine {
  * Poll budget for a launcher waiting on a freshly-spawned daemon to bind its
  * socket before giving up and serving in-process instead. The daemon binds
  * the socket BEFORE its own backgrounded engine/grammar warm-up, so this only
- * needs to cover Node process startup — 240 × 25ms is 6s of headroom for a
- * cold/slow box, while the common path connects within the first few rounds.
- * The cadence is fine (25ms, not a coarser 100ms) specifically so the proxy
- * attaches the instant the daemon binds rather than up to 100ms late,
- * shaving the cold-start handshake an agent might otherwise race against.
+ * needs to cover Node process startup — 6s of headroom for a cold/slow box,
+ * while the common path connects within the first few rounds. The attempts are
+ * a floor under that: one can take seconds when a daemon has bound but is slow
+ * to answer. The cadence is fine because this wait is part of a session's first
+ * tool call, and an attempt that finds nobody costs well under a millisecond.
  */
-const DAEMON_CONNECT_MAX_RETRIES = 240;
-const DAEMON_CONNECT_RETRY_DELAY_MS = 25;
+const DAEMON_CONNECT_BUDGET_MS = 6_000;
+const DAEMON_CONNECT_MIN_ATTEMPTS = 240;
+const DAEMON_CONNECT_RETRY_DELAY_MS = 5;
 
 function isTruthyEnvFlag(raw: string | undefined): boolean {
   if (!raw) return false;
@@ -658,7 +659,8 @@ export class MCPServer {
     if (fastProbe) return fastProbe;
 
     spawnDetachedDaemon(root);
-    for (let attempt = 0; attempt < DAEMON_CONNECT_MAX_RETRIES; attempt++) {
+    const deadline = Date.now() + DAEMON_CONNECT_BUDGET_MS;
+    for (let attempt = 0; attempt < DAEMON_CONNECT_MIN_ATTEMPTS || Date.now() < deadline; attempt++) {
       await sleep(DAEMON_CONNECT_RETRY_DELAY_MS);
       const probe = await probeCandidates();
       if (probe === 'version-mismatch') return null;

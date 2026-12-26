@@ -37,6 +37,19 @@ function portablePaths(paths) {
     }
   }
 }
+/**
+ * Windows refuses to rename a folder while a file in it is open. Another program, such as a virus scanner, may open new files for a moment.
+ * afyx-host-bridge-lifecycle.mjs has the same function: the installed bridge does not contain that file.
+ */
+export function renameFolder(from, to) {
+  for (let waitMs = 10; ; waitMs *= 2) {
+    try { return renameSync(from, to); }
+    catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error?.code) || waitMs > 640) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
+  }
+}
 function itemAt(path) {
   try { return lstatSync(path); }
   catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
@@ -364,7 +377,7 @@ export function reconcileSkillInstall({ provider, skillsRoot, name }, { authoriz
   const proposal = Object.freeze({ provider, target, backup, digest: report.digest, action: 'RESTORE_INTERRUPTED_INSTALL' });
   if (typeof authorize !== 'function' || authorize(proposal) !== true) return { status: 'HOST_APPROVAL_REQUIRED', ...state };
   if (itemAt(target) || !itemAt(backup)) fail('RECOVERY_STATE_CHANGED');
-  renameSync(backup, target);
+  renameFolder(backup, target);
   return { status: 'RESTORED_PREVIOUS', target, digest: report.digest, stagePreserved: state.stagePresent };
 }
 
@@ -405,17 +418,17 @@ export function applySkillInstall(packageBytes, preview, { authorize } = {}) {
     if (validateSkill(stage, { allowDirectoryMismatch: true }).digest !== preview.digest) fail('PACKAGE_INTEGRITY_FAILED');
     writeFileSync(join(stage, '.afyx-skill-ownership.json'), `${JSON.stringify({ contract: SKILL_ENGINEERING_CONTRACT, provider: preview.provider, digest: preview.digest })}\n`, { flag: 'wx' });
     if (rotate) {
-      renameSync(backup, retired);
+      renameFolder(backup, retired);
       rotated = true;
     }
-    if (itemAt(target)) { renameSync(target, backup); movedOld = true; }
-    renameSync(stage, target);
+    if (itemAt(target)) { renameFolder(target, backup); movedOld = true; }
+    renameFolder(stage, target);
     if (validateSkill(target).digest !== preview.digest) fail('INSTALL_VERIFY_FAILED');
     if (rotated) rmSync(retired, { recursive: true });
     return { contract: SKILL_ENGINEERING_CONTRACT, status: 'VERIFIED', target, digest: preview.digest, rollbackAvailable: movedOld };
   } catch (error) {
-    if (movedOld && !itemAt(target)) renameSync(backup, target);
-    if (rotated && !itemAt(backup)) renameSync(retired, backup);
+    if (movedOld && !itemAt(target)) renameFolder(backup, target);
+    if (rotated && !itemAt(backup)) renameFolder(retired, backup);
     if (itemAt(stage)) rmSync(stage, { recursive: true });
     throw error;
   }
@@ -441,20 +454,20 @@ export function rollbackSkillInstall({ provider, skillsRoot, name }, { authorize
       || oldMarker.contract !== SKILL_ENGINEERING_CONTRACT || oldMarker.provider !== provider || oldMarker.digest !== previous.digest) fail('OWNERSHIP_DRIFT');
   const retired = join(root, `.${name}.afyx-retired-rollback`);
   if (itemAt(retired)) fail('TRANSACTION_RECONCILIATION_REQUIRED');
-  renameSync(target, retired);
+  renameFolder(target, retired);
   try {
-    renameSync(backup, target);
+    renameFolder(backup, target);
   } catch (error) {
-    renameSync(retired, target);
+    renameFolder(retired, target);
     throw error;
   }
   try {
-    renameSync(retired, backup);
+    renameFolder(retired, backup);
   } catch (error) {
     if (!itemAt(backup) && itemAt(target)) {
       try {
-        renameSync(target, backup);
-        renameSync(retired, target);
+        renameFolder(target, backup);
+        renameFolder(retired, target);
       } catch {
         // Leave retired intact for explicit transaction reconciliation rather than losing it.
       }

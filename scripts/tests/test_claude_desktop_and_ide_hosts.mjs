@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import { reconcileDesktopSkills } from '../afyx-desktop-skills.mjs';
 import { runGlobalRouting } from '../afyx-global-routing.mjs';
 import { detectClaudeHost, discoverProviderInventory, selectableProviderIds } from '../afyx-provider-inventory.mjs';
 import { runProviderLifecycle } from '../afyx-provider-integration.mjs';
+import { renameFolder } from '../afyx-skill-engineering.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'afyx-v135-desktop-'));
@@ -212,7 +213,7 @@ test('A4-19/A4-20: Code tab and portable Claude workspace support owned lifecycl
   const claim = json(join(workspace, '.claude', '.afyx-provider-ownership.json'));
   assert.ok(Object.values(claim.entries).every(item => item.configPath === '.mcp.json'));
   const relocated = join(root, 'relocated');
-  renameSync(workspace, relocated);
+  renameFolder(workspace, relocated);
   for (const server of [graph, workflow]) {
     // Read-only verification recognizes the existing portable entry without the flag.
     const { portableWorkspace, ...unflagged } = { ...base, ...server, workspaceRoot: relocated };
