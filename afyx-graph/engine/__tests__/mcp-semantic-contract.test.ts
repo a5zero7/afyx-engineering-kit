@@ -119,6 +119,11 @@ describe('MCP public semantic contract', () => {
         expect(tool.description).toBe('List what calls a symbol: file, line and qualified name. With depth, also the callers of those callers, grouped by level, each with the call that links it.');
         tool.description = 'List bounded incoming call relationships for a symbol.';
       }
+      if (tool.name === 'afyx_graph_explore') {
+        // The caller list for one symbol is not ranked, so the text may not say so of every answer.
+        expect(tool.description).toBe('Ask "who calls X in PATH" or "what can reach X in PATH within N levels" for the indexed callers of one symbol, by level. For any other question, symbols or files: current line-numbered source, call paths, and blast radius (ranked/capped; not exhaustive).');
+        tool.description = 'Gather current line-numbered source, call paths, and blast radius for a code question or symbols/files (ranked/capped; not exhaustive).';
+      }
     }
     expect(createHash('sha256').update(JSON.stringify(previousCatalog)).digest('hex'))
       .toBe('e980bc9a565796b2677ef8680a20f2ca190e0a1cd837cabf7d14638c792a2a26');

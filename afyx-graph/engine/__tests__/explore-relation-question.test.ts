@@ -8,6 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import AfyxGraph from '../src/index';
 import { parseRelationQuestion } from '../src/mcp/relation-question';
+import { AFYX_MCP_TOOL_CATALOG } from '../src/mcp/tool-catalog';
 import { ToolHandler } from '../src/mcp/tools';
 
 const SYMBOLS = new Set(['parse_unit', 'loadUser', 'render', 'Store.save', 'saveUser', 'budget']);
@@ -72,6 +73,7 @@ describe('afyx_graph_explore relation questions', () => {
     };
     write('src/unit.ts', 'export function parseUnit(text: string) { return text.length; }\nexport function idleUnit() { return 0; }\n');
     write('src/other.ts', 'export function parseUnit(text: string) { return text; }\nexport function otherCaller() { return parseUnit("x"); }\n');
+    write('src/door.ts', 'export function open() { return 1; }\nexport function enter() { return open(); }\nexport function visit() { return enter(); }\n');
     for (let i = 0; i < 9; i++) {
       write(`src/direct${i}.ts`, `import { parseUnit } from './unit';\nexport function direct${i}() { return parseUnit('a'); }\n`);
       write(`src/outer${i}.ts`, `import { direct${i} } from './direct${i}';\nexport function outer${i}() { return direct${i}(); }\n`);
@@ -98,6 +100,17 @@ describe('afyx_graph_explore relation questions', () => {
     const callers = await handler.execute('afyx_graph_callers', { symbol: 'parseUnit', file: 'src/unit.ts', depth: 2 });
     expect(text.startsWith(callers.content[0]!.text)).toBe(true);
     expect(text).toContain('outer8');
+  });
+
+  it('answers with the caller list in the exact wordings its description teaches, also for a plain word', async () => {
+    const taught = [...AFYX_MCP_TOOL_CATALOG.find((tool) => tool.name === 'afyx_graph_explore')!.description.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+    expect(taught).toHaveLength(2);
+    for (const wording of taught) {
+      const text = await explore(wording.replace('X', 'open').replace('PATH', 'src/door.ts').replace('N', '2'));
+      expect(text, wording).toMatch(/^\*\*Callers of open/);
+      expect(text).toContain('enter');
+      expect(text.includes('visit')).toBe(wording.includes('N levels'));
+    }
   });
 
   it('keeps same-named definitions apart when no file is given', async () => {

@@ -2011,7 +2011,7 @@ export class ExtractionOrchestrator {
     // passed for a COMPLETELY fresh database, where the main thread performs
     // no reads/writes during the parse loop, so one writer applying bundles
     // in file order preserves the #1015 determinism exactly.
-    storeWriterOpts?: { dbPath: string; fastInit: boolean } | null
+    storeWriterDbPath?: string | null
   ): Promise<IndexResult> {
     const startTime = Date.now();
     const errors: ExtractionError[] = [];
@@ -2161,15 +2161,15 @@ export class ExtractionOrchestrator {
     const storeWorkerPath = path.join(__dirname, 'store-worker.js');
     let storeWriter: StoreWriter | null = null;
     if (
-      storeWriterOpts &&
+      storeWriterDbPath &&
       process.env.AFYX_GRAPH_NO_STORE_WORKER !== '1' &&
       fs.existsSync(storeWorkerPath)
     ) {
-      // Deliberately NOT awaiting ready(): worker_threads delivers messages in
+      // The worker needs no ready handshake: worker_threads delivers messages in
       // order, so bundles posted while the worker is still booting queue
       // behind 'open'. A boot failure surfaces at the first drain() — same
       // propagation point as a store error.
-      storeWriter = new StoreWriter(storeWorkerPath, storeWriterOpts.dbPath, storeWriterOpts.fastInit);
+      storeWriter = new StoreWriter(storeWorkerPath, storeWriterDbPath);
       log('Store writer thread active');
     }
     /** Queue-depth bound for un-acked bundles (bundles hold whole node/edge arrays). */

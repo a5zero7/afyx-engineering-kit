@@ -14,6 +14,8 @@
 export interface PendingEntry {
   firstSeenMs: number;
   lastSeenMs: number;
+  /** Order of the most recent event. Times are for display only: two events can share a millisecond, and a clock can be set back. */
+  lastSeq: number;
 }
 
 export interface PendingFile {
@@ -25,11 +27,17 @@ export interface PendingFile {
 
 export class PendingChangeSet {
   private readonly entries = new Map<string, PendingEntry>();
+  private seq = 0;
 
   /** Record an event for `path` at `nowMs`, preserving firstSeenMs if already pending. */
   touch(path: string, nowMs: number): void {
     const existing = this.entries.get(path);
-    this.entries.set(path, { firstSeenMs: existing?.firstSeenMs ?? nowMs, lastSeenMs: nowMs });
+    this.entries.set(path, { firstSeenMs: existing?.firstSeenMs ?? nowMs, lastSeenMs: nowMs, lastSeq: ++this.seq });
+  }
+
+  /** Everything recorded so far is at or before this mark; everything later is after it. */
+  mark(): number {
+    return this.seq;
   }
 
   get size(): number {
@@ -42,16 +50,16 @@ export class PendingChangeSet {
   }
 
   /**
-   * Remove every entry whose most recent event predates (or is exactly at)
-   * `syncStartedMs` — i.e. entries a just-completed sync is presumed to have
+   * Remove every entry whose most recent event is at or before `mark`, taken
+   * when the sync began — i.e. entries a just-completed sync is presumed to have
    * captured. Entries touched AFTER the sync began (mid-sync arrivals) are
    * deliberately kept: whether the in-flight sync actually captured them
    * depends on exactly when it read that file, and false positives ("shown
    * stale, actually fresh") are preferred over false negatives.
    */
-  retainTouchedAfter(syncStartedMs: number): void {
+  retainTouchedAfter(mark: number): void {
     for (const [path, info] of this.entries) {
-      if (info.lastSeenMs <= syncStartedMs) {
+      if (info.lastSeq <= mark) {
         this.entries.delete(path);
       }
     }

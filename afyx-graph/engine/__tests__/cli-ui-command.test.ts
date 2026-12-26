@@ -270,7 +270,8 @@ describe('afyx-graph ui — serving', () => {
       const opened = await waitForMarker(10_000);
       expect(opened).not.toBeNull();
       expect(opened?.trim()).toContain(`http://127.0.0.1:${viewer.port}`);
-      expect(viewer.output()).toContain('Opening your browser');
+      // The browser's marker can land before the banner line reaches this pipe.
+      await expect.poll(() => viewer.output(), { timeout: 10_000 }).toContain('Opening your browser');
     } finally {
       await stopViewer(viewer.child);
     }

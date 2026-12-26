@@ -1,5 +1,5 @@
 /**
- * RR-01: SQLite fast-init concurrency & reader/writer connection-role separation.
+ * RR-01: SQLite fresh-index concurrency & reader/writer connection-role separation.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import { createDatabase } from '../src/db/sqlite-adapter';
 import { getDatabasePath } from '../src/directory';
 
 const ENGINE_BIN = path.resolve(__dirname, '..', 'dist', 'bin', 'afyx-graph.js');
+const ENGINE_API = path.resolve(__dirname, '..', 'dist', 'index.js');
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
@@ -34,11 +35,13 @@ function makeProject(dir: string, fileCount: number): void {
   git(dir, 'commit', '-q', '-m', 'init');
 }
 
-function waitExit(proc: ReturnType<typeof spawn>): Promise<{ code: number | null; stderr: string }> {
+function waitExit(proc: ReturnType<typeof spawn>): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
+    let stdout = '';
     let stderr = '';
+    proc.stdout?.on('data', (d) => { stdout += d.toString(); });
     proc.stderr?.on('data', (d) => { stderr += d.toString(); });
-    proc.on('close', (code) => resolve({ code, stderr }));
+    proc.on('close', (code) => resolve({ code, stdout, stderr }));
   });
 }
 
@@ -134,13 +137,59 @@ describe('SQLite fast-init concurrency (RR-01)', { timeout: 60_000 }, () => {
     expect(finalStatus.fileCount).toBe(40);
   });
 
-  it('rejects a competing concurrent init cleanly via file lock and respects AFYX_GRAPH_NO_FAST_INIT=1', async () => {
+  // A fresh index used to switch to a rollback journal. With any other connection open,
+  // even the read-only one `status` uses, SQLite then spun at 100% CPU and never returned.
+  it.each([
+    ['a status-style reader', { readOnly: true }],
+    ['another writable opener', undefined],
+  ])('finishes a fresh index while %s holds the database', async (_name, options) => {
+    makeProject(root, 60);
+    (await AfyxGraph.init(root)).close();
+    const other = DatabaseConnection.open(getDatabasePath(root), options);
+    try {
+      other.getDb().prepare('SELECT COUNT(*) FROM files').get();
+      // What `init` runs once the empty database exists; a child process, so a spin cannot hang the suite.
+      const script = `require(process.argv[1]).default.open(process.argv[2]).then(async (graph) => {
+        const result = await graph.indexAll(); graph.close(); process.exit(result.success ? 0 : 1); });`;
+      const proc = spawn(process.execPath, ['-e', script, ENGINE_API, root], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+      const stop = setTimeout(() => proc.kill(), 30_000);
+      const result = await waitExit(proc);
+      clearTimeout(stop);
+      expect(result.code, result.stderr).toBe(0);
+    } finally {
+      other.close();
+    }
+    const status = JSON.parse(execFileSync(process.execPath, [ENGINE_BIN, 'status', '--json'], { cwd: root, encoding: 'utf8' }));
+    expect(status.index.state).toBe('complete');
+    expect(status.fileCount).toBe(60);
+  });
+
+  it('indexes a fresh database without leaving WAL', async () => {
+    makeProject(root, 20);
+    const graph = await AfyxGraph.init(root);
+    const seen = new Set<string>();
+    try {
+      const result = await graph.indexAll({ onProgress: () => seen.add(graph.getJournalMode()) });
+      expect(result.success).toBe(true);
+    } finally {
+      graph.close();
+    }
+    expect([...seen]).toEqual(['wal']);
+  });
+
+  it('rejects a competing concurrent init cleanly via file lock and still accepts the retired AFYX_GRAPH_NO_FAST_INIT', async () => {
     makeProject(root, 25);
     const [r1, r2] = await Promise.all([
       waitExit(spawn(process.execPath, [ENGINE_BIN, 'init', root, '--yes'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })),
       waitExit(spawn(process.execPath, [ENGINE_BIN, 'init', root, '--yes'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })),
     ]);
-    expect([r1.code, r2.code].sort()).toEqual([0, 1]);
+    // The loser meets the lock (exit 1), or starts late enough to see the winner's database (exit 0, and it says so).
+    const refused = [r1, r2].filter((r) => r.code === 1 || (r.code === 0 && r.stdout.includes('Already initialized')));
+    expect(refused, JSON.stringify([r1, r2])).toHaveLength(1);
+    expect([r1.code, r2.code]).toContain(0);
+    const raced = JSON.parse(execFileSync(process.execPath, [ENGINE_BIN, 'status', '--json'], { cwd: root, encoding: 'utf8' }));
+    expect(raced.index.state).toBe('complete');
+    expect(raced.fileCount).toBe(25);
 
     const rootNoFast = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-rr01-nofast-'));
     try {

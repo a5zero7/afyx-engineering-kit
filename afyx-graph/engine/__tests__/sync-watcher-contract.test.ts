@@ -528,6 +528,79 @@ describe('Sync/Watcher contract (Phase 3B.6 freeze)', () => {
   });
 
   // ============================================================
+  // 5b. NO CHANGE MAY BE LOST WHILE A SYNC IS RUNNING
+  // ============================================================
+  describe('5b. a change during a running sync is never lost', () => {
+    /** A sync that stays open until released; later calls finish at once. */
+    const held = (outcome: () => SyncResult = () => ({ filesChanged: 1, durationMs: 0 })) => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const calls: Array<readonly string[] | undefined> = [];
+      const syncFn: SyncFn = async (paths) => {
+        calls.push(paths);
+        if (calls.length > 1) return { filesChanged: 1, durationMs: 0 };
+        await gate;
+        return outcome();
+      };
+      return { syncFn, calls, release: () => release() };
+    };
+    const missesNothing = (calls: Array<readonly string[] | undefined>, file: string) =>
+      calls.slice(1).some((paths) => paths === undefined || paths.includes(file));
+
+    it.each([['the same millisecond', 0], ['a clock that was set back', -5000]])('5b.1 another file changes in %s as the sync start', async (_label, shift) => {
+      const now = vi.spyOn(Date, 'now');
+      try {
+        const h = held();
+        const w = newWatcher(h.syncFn, { debounceMs: 20 });
+        w.start();
+        __emitWatchEventForTests(testDir, 'src/a.ts');
+        const base = 1_800_000_000_000;
+        now.mockReturnValue(base);
+        while (h.calls.length === 0) await new Promise((r) => setTimeout(r, 5));
+        now.mockReturnValue(base + shift);
+        __emitWatchEventForTests(testDir, 'src/b.ts');
+        now.mockRestore();
+        await new Promise((r) => setTimeout(r, 400)); // its own timer fires while the sync still runs
+        h.release();
+        await waitFor(() => missesNothing(h.calls, 'src/b.ts'), 1500);
+        w.stop();
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it.each([['a directory is removed', 'src/gone'], ['the scope configuration changes', '.gitignore']])('5b.2 %s: a full reconcile follows', async (_label, event) => {
+      for (const first of ['src/a.ts', 'src/gone-before']) { // a scoped and a full sync in flight
+        const h = held();
+        const w = newWatcher(h.syncFn, { debounceMs: 20 });
+        w.start();
+        __emitWatchEventForTests(testDir, first);
+        await waitFor(() => h.calls.length === 1, 1000);
+        __emitWatchEventForTests(testDir, event);
+        await new Promise((r) => setTimeout(r, 400)); // its own timer fires while the sync still runs
+        h.release();
+        await waitFor(() => h.calls.slice(1).includes(undefined), 1500);
+        w.stop();
+      }
+    });
+
+    it('5b.3 a full reconcile that could not take the lock is tried again', async () => {
+      const h = held(() => { throw new LockUnavailableError(); });
+      const w = newWatcher(h.syncFn, { debounceMs: 20 });
+      w.start();
+      __emitWatchEventForTests(testDir, 'src/gone');
+      await waitFor(() => h.calls.length === 1, 1000);
+      h.release();
+      await waitFor(() => h.calls.length === 2, 1500);
+      expect(h.calls[1]).toBeUndefined();
+      // Done once it succeeded: nothing is pending, so nothing repeats.
+      await new Promise((r) => setTimeout(r, 400));
+      expect(h.calls).toHaveLength(2);
+      w.stop();
+    });
+  });
+
+  // ============================================================
   // 6. DEBOUNCE / TIMER RE-ARM
   // ============================================================
   describe('6. debounce timer behavior', () => {
@@ -867,13 +940,8 @@ describe('Sync/Watcher contract (Phase 3B.6 freeze)', () => {
     });
 
     it('10.8 needsFullScan persists across a FAILED full-scan sync (still full on the next retry)', async () => {
-      // A retry is only scheduled by the finally block when pendingFiles is
-      // non-empty (#see flush()'s `if (this.pendingFiles.size > 0 ...)` gate) —
-      // a lone scope-refresh event never touches pendingFiles by itself, so it
-      // alone would never be retried after a failure. Pairing it with a normal
-      // source-file event gives the failed full-scan sync something to retry
-      // FOR, while still proving needsFullScan forces that retry to stay full
-      // despite pendingFiles being small enough to otherwise qualify as scoped.
+      // Paired with a normal source-file event, the retry must stay full even
+      // though pendingFiles is small enough to otherwise qualify as scoped.
       let call = 0;
       const syncFn: SyncFn = vi.fn(async (paths) => {
         call++;
@@ -883,7 +951,7 @@ describe('Sync/Watcher contract (Phase 3B.6 freeze)', () => {
       const w = newWatcher(syncFn, { debounceMs: 30 });
       w.start();
       __emitWatchEventForTests(testDir, 'afyx-graph.json'); // forces needsFullScan
-      __emitWatchEventForTests(testDir, 'src/a.ts'); // gives pendingFiles something, enabling a retry
+      __emitWatchEventForTests(testDir, 'src/a.ts'); // a small pending set of its own
       await waitFor(() => syncFn.mock.calls.length >= 2, 5000);
       // Both calls (the failed one and the retry) must have been full (undefined),
       // even though pendingFiles alone (just 'src/a.ts') would otherwise qualify
@@ -893,15 +961,20 @@ describe('Sync/Watcher contract (Phase 3B.6 freeze)', () => {
       w.stop();
     });
 
-    it('10.8b a lone scope-refresh failure with nothing else pending is NOT retried (retry is gated on pendingFiles being non-empty)', async () => {
+    it('10.8b a lone scope-refresh failure with nothing else pending IS retried, within the failure budget', async () => {
+      // Before 2.0.0 this was frozen as "not retried": the reconcile was dropped
+      // and the index stayed stale, unreported, until some later edit.
       const syncFn: SyncFn = vi.fn().mockRejectedValue(new Error('boom'));
-      const onSyncError = vi.fn();
-      const w = newWatcher(syncFn, { debounceMs: 30, onSyncError });
+      const onDegraded = vi.fn();
+      const w = newWatcher(syncFn, { debounceMs: 10, onDegraded });
       w.start();
       __emitWatchEventForTests(testDir, 'afyx-graph.json'); // forces needsFullScan, touches no pendingFiles
-      await waitFor(() => onSyncError.mock.calls.length > 0, 2000);
-      await new Promise((r) => setTimeout(r, 400)); // long past any retry window
-      expect(syncFn.mock.calls.length).toBe(1); // no retry: pendingFiles was empty
+      await waitFor(() => onDegraded.mock.calls.length > 0, 5000);
+      const calls = syncFn.mock.calls.length;
+      expect(calls).toBeGreaterThan(1);
+      expect(syncFn.mock.calls.every(([paths]) => paths === undefined)).toBe(true);
+      await new Promise((r) => setTimeout(r, 400));
+      expect(syncFn.mock.calls.length).toBe(calls); // it gives up and says so; it does not loop
       w.stop();
     });
 

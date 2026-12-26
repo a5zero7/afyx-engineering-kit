@@ -10,11 +10,11 @@
  * active (fresh-DB path only), so there is no cross-connection contention.
  *
  * Protocol (main → worker):
- *   {type:'open', dbPath, fastInit}  → open connection, reply {type:'ready'}
+ *   {type:'open', dbPath}            → open connection
  *   {type:'bundle', bundle}          → apply one file's store bundle
  *   {type:'drain', id}               → reply {type:'drained', id} (in-order ⇒ all prior bundles applied)
  *   {type:'close'}                   → close DB and exit
- * Worker → main: {type:'ready'} | {type:'drained', id} | {type:'error', message}
+ * Worker → main: {type:'ack'} | {type:'drained', id} | {type:'error', message}
  *
  * A bundle failure does not kill the worker; the first error is reported and
  * the client surfaces it at drain(), matching the main-thread path where a
@@ -45,7 +45,7 @@ let storeNs = 0n;
 let bundleCount = 0;
 
 type InMessage =
-  | { type: 'open'; dbPath: string; fastInit: boolean }
+  | { type: 'open'; dbPath: string }
   | { type: 'bundle'; bundle: StoreBundle }
   | { type: 'drain'; id: number }
   | { type: 'close' };
@@ -56,20 +56,14 @@ port.on('message', (msg: InMessage) => {
       case 'open': {
         const created = createDatabase(msg.dbPath);
         db = created.db;
-        // Mirrors db/index.ts configureConnection, with the same fast-init
-        // durability trade the main connection applies for fresh builds.
+        // Mirrors db/index.ts configureConnection. The journal mode is a
+        // property of the file, already set by the main connection.
         db.pragma('busy_timeout = 5000');
         db.pragma('foreign_keys = ON');
-        if (msg.fastInit) {
-          db.pragma('journal_mode = MEMORY');
-          db.pragma('synchronous = OFF');
-        } else {
-          db.pragma('synchronous = NORMAL');
-        }
+        db.pragma('synchronous = NORMAL');
         db.pragma('cache_size = -64000');
         db.pragma('temp_store = MEMORY');
         queries = new QueryBuilder(db);
-        port.postMessage({ type: 'ready' });
         break;
       }
       case 'bundle': {

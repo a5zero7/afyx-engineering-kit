@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildGraphReleaseArtifacts, checkGraphReleaseValid } from './prepare-g6-package.mjs';
 import { GRAPH_PACKAGE_TARGETS, graphArchiveName } from './afyx-graph-targets.mjs';
+import { restoreExecutableModes } from './lib/npm-tar-modes.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -30,6 +31,9 @@ function run(command, commandArgs, options = {}) {
   }
   return result.stdout;
 }
+
+// GNU tar from Git Bash reads "C:\" as a remote host.
+const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 
 function npmCommand() {
   if (process.env.npm_execpath && existsSync(process.env.npm_execpath)) return process.env.npm_execpath;
@@ -58,7 +62,7 @@ mkdirSync(outputDir, { recursive: true });
 const stage = mkdtempSync(join(outputDir, 'source-'));
 const archive = join(stage, 'committed-source.tar');
 run('git', ['-C', root, 'archive', '--format=tar', `--output=${archive}`, revision]);
-run('tar', ['-xf', archive, '-C', stage]);
+run(tar, ['-xf', archive, '-C', stage]);
 writeFileSync(join(stage, '.afyx-source-revision'), `${revision}\n`, 'utf8');
 const release = join('afyx-graph', 'engine', 'release');
 mkdirSync(join(stage, release), { recursive: true });
@@ -90,8 +94,13 @@ for (const required of ['.afyx-source-revision', 'bin/afyx-engineering-kit.mjs',
 const candidate = join(outputDir, pkg.filename);
 if (!dryRun) {
   if (!statSync(candidate).isFile()) throw new Error('npm tarball was not produced');
-  const marker = run('tar', ['-xOzf', candidate, 'package/.afyx-source-revision']).trim();
-  const manifest = JSON.parse(run('tar', ['-xOzf', candidate,
+  if (process.platform === 'win32') {
+    const executables = run('git', ['-C', root, 'ls-tree', '-r', '-z', revision]).split('\0')
+      .filter((entry) => entry.startsWith('100755 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1));
+    writeFileSync(candidate, restoreExecutableModes(readFileSync(candidate), executables));
+  }
+  const marker = run(tar, ['-xOzf', candidate, 'package/.afyx-source-revision']).trim();
+  const manifest = JSON.parse(run(tar, ['-xOzf', candidate,
     'package/afyx-graph/engine/release/RELEASE-MANIFEST.json']));
   if (marker !== revision || manifest.source_revision !== revision) {
     throw new Error('Packed source marker or Graph manifest does not match committed source');

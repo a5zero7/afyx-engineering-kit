@@ -636,7 +636,9 @@ Close the session with `{"action":"close"}`. To disable Browser DevTools, remove
 ```
 
 `verify` checks component state against a desired plan. Mandatory selected
-components that are missing, drifted, or unverified fail. Optional environment
+components that are missing, drifted, or unverified fail. Pass the `--preset` you
+installed: without it, Graph, Context, and Forge count as optional, so a damaged
+runtime is only a warning and the exit code stays 0. Optional environment
 capabilities are reported separately. For Graph MCP, distinguish:
 
 - `MCP_NOT_CONFIGURED`: no Afyx entry was selected.

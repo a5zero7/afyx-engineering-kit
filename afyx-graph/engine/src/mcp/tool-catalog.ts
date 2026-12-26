@@ -187,7 +187,7 @@ export const AFYX_MCP_TOOL_CATALOG: ToolDefinition[] = [
   ),
   readOnlyTool(
     'afyx_graph_explore',
-    'Gather current line-numbered source, call paths, and blast radius for a code question or symbols/files (ranked/capped; not exhaustive).',
+    'Ask "who calls X in PATH" or "what can reach X in PATH within N levels" for the indexed callers of one symbol, by level. For any other question, symbols or files: current line-numbered source, call paths, and blast radius (ranked/capped; not exhaustive).',
     {
       query: { type: 'string', description: 'Question, symbol names, or file paths.' },
       maxFiles: { type: 'number', description: 'Max source files (default 12).', default: 12 },

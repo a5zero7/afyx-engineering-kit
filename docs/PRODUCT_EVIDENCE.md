@@ -73,6 +73,11 @@ regressions, a 60,000-line log, an Odoo 16 fix, a UI review, and an interrupted 
 - **Every task was solved every time.** The set was too easy to show a difference in
   correctness. Larger or unfamiliar projects were not tested.
 - Building the index took a further 1.5 to 3 seconds per project.
+- A second, smaller screening on 2026-12-25 used the 2.0.0 candidate `42d2d95`, four
+  larger open-source projects, and one session per arm and task. Both arms solved the
+  same three of four tasks. The model again never called an AFYX tool, and AFYX's
+  fixed text added about 1,400 input tokens to the first request. One session per cell
+  cannot show a difference in cost.
 - Times are noisy, because other work ran on the machine. Cost is the CLI's own
   estimate on a subscription, not a bill.
 - The frozen checker misread some UI review answers. All arms were scored again with

@@ -132,7 +132,8 @@ export class FileWatcher {
   private inert = false;
 
   private degradedReason: string | null = null;
-  private syncStartedMs = 0;
+  /** Position in the pending set when the running sync began. */
+  private syncMark = 0;
   private syncing = false;
   private stopped = false;
   private ready = false;
@@ -424,14 +425,14 @@ export class FileWatcher {
    *
    * The pending set is NOT cleared at the start of sync — entries are removed
    * only after sync commits successfully, and only for entries whose
-   * lastSeenMs <= syncStartedMs (see PendingChangeSet.retainTouchedAfter). On
+   * last event came before the sync began (see PendingChangeSet.retainTouchedAfter). On
    * sync failure the pending set is left completely untouched.
    */
   private async flush(): Promise<void> {
     // If already syncing, the post-sync check will re-trigger.
     if (this.syncing || this.stopped) return;
 
-    this.syncStartedMs = Date.now();
+    this.syncMark = this.pending.mark();
     this.syncing = true;
 
     // Scoped fast path: when every pending change is a known file event, hand
@@ -443,14 +444,17 @@ export class FileWatcher {
       !this.needsFullScan && this.pending.size > 0 && this.pending.size <= SCOPED_SYNC_MAX_PENDING
         ? this.pending.paths()
         : undefined;
+    // This pass takes the request over. One that arrives from here on may
+    // concern something this pass has already read, so it stays for the next.
+    this.needsFullScan = false;
 
     try {
       const result = await this.syncFn(scoped);
-      if (!scoped) this.needsFullScan = false;
       this.retry.recordSuccess();
-      this.pending.retainTouchedAfter(this.syncStartedMs);
+      this.pending.retainTouchedAfter(this.syncMark);
       this.onSyncComplete?.(result);
     } catch (err) {
+      if (!scoped) this.needsFullScan = true; // still owed
       if (err instanceof LockUnavailableError) {
         const outcome = this.retry.recordLockFailure();
         // Lock-failure no-op (another writer holds the lock). pending stays
@@ -492,13 +496,13 @@ export class FileWatcher {
     } finally {
       this.syncing = false;
 
-      // If pending files remain (mid-sync events, or this sync failed),
-      // schedule another pass. After EITHER failure mode, back off
+      // If pending files or a full reconcile remain (mid-sync events, or this
+      // sync failed), schedule another pass. After EITHER failure mode, back off
       // exponentially instead of retrying at the normal debounce cadence; a
       // clean sync resets both counters so normal edits keep the fast
       // debounce. A degrade() above already set `stopped`, so this won't
       // reschedule a watcher that has given up.
-      if (this.pending.size > 0 && !this.stopped) {
+      if ((this.pending.size > 0 || this.needsFullScan) && !this.stopped) {
         const retryCount = this.retry.activeRetryCount;
         if (retryCount > 0) {
           this.scheduleRetrySync(this.retry.backoffDelayMs(retryCount));
@@ -515,7 +519,7 @@ export class FileWatcher {
    * AFTER this file's most recent event — i.e. that sync will absorb the edit.
    */
   getPendingFiles(): PendingFile[] {
-    return this.pending.snapshot((info) => this.syncing && this.syncStartedMs >= info.lastSeenMs);
+    return this.pending.snapshot((info) => this.syncing && info.lastSeq <= this.syncMark);
   }
 }
 

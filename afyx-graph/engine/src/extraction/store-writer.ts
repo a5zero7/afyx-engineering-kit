@@ -49,7 +49,6 @@ export function finalizeStoreBundle(
 
 export class StoreWriter {
   private worker: Worker;
-  private readyPromise: Promise<void>;
   private firstError: Error | null = null;
   private drainWaiters = new Map<number, { resolve: () => void; reject: (e: Error) => void }>();
   private nextDrainId = 0;
@@ -58,19 +57,10 @@ export class StoreWriter {
   private outstanding = 0;
   private belowWaiters: Array<{ limit: number; resolve: () => void }> = [];
 
-  constructor(workerScriptPath: string, dbPath: string, fastInit: boolean) {
+  constructor(workerScriptPath: string, dbPath: string) {
     this.worker = new Worker(workerScriptPath);
-    let readyResolve!: () => void;
-    let readyReject!: (e: Error) => void;
-    this.readyPromise = new Promise<void>((resolve, reject) => {
-      readyResolve = resolve;
-      readyReject = reject;
-    });
-
     this.worker.on('message', (msg: { type: string; id?: number; message?: string }) => {
-      if (msg.type === 'ready') {
-        readyResolve();
-      } else if (msg.type === 'ack') {
+      if (msg.type === 'ack') {
         this.settleOne();
       } else if (msg.type === 'drained' && msg.id !== undefined) {
         const waiter = this.drainWaiters.get(msg.id);
@@ -85,13 +75,11 @@ export class StoreWriter {
     });
     this.worker.on('error', (err) => {
       this.failAll(err instanceof Error ? err : new Error(String(err)));
-      readyReject(this.firstError!);
     });
     this.worker.on('exit', (code) => {
       this.exited = true;
       if (code !== 0) {
         this.failAll(new Error(`store worker exited with code ${code}`));
-        readyReject(this.firstError!);
       } else if (this.drainWaiters.size > 0 || this.belowWaiters.length > 0) {
         // A clean exit with waiters pending is a protocol violation (only
         // close() should end the worker) — settle the waiters instead of
@@ -100,7 +88,7 @@ export class StoreWriter {
       }
     });
 
-    this.worker.postMessage({ type: 'open', dbPath, fastInit });
+    this.worker.postMessage({ type: 'open', dbPath });
     // The worker holds the event loop open only until close(); don't unref —
     // bundles must never be dropped because main ran out of work.
   }
@@ -124,10 +112,6 @@ export class StoreWriter {
       else still.push(w);
     }
     this.belowWaiters = still;
-  }
-
-  ready(): Promise<void> {
-    return this.readyPromise;
   }
 
   /** Post one file's bundle. Throws immediately if the writer already failed. */
