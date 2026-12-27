@@ -283,6 +283,56 @@ for ($i = 0; $i -lt 7; $i++) { Backup-AfyxSkill -Component afyx-efficient-coding
         self.run_uninstall(expected=1)
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
 
+    def test_assert_backup_path_terminates_under_git_bash_pwd_and_rejects_links(self) -> None:
+        bash = r"C:\Program Files\Git\usr\bin\bash.exe" if WINDOWS else (shutil.which("bash") or "/bin/bash")
+        if not Path(bash).exists():
+            self.skipTest("bash unavailable for backup path regression test")
+        env = os.environ.copy()
+        if WINDOWS:
+            env["PATH"] = r"C:\Program Files\Git\usr\bin;" + env.get("PATH", "")
+            env["PWD"] = str(self.base).replace("\\", "/")
+            cases = [
+                (str(self.backups / "afyx-efficient-coding").replace("\\", "/"), True),
+                ("relative/backup/dir", True),
+                ("/c/Users/x/backups/afyx-efficient-coding", True),
+            ]
+        else:
+            env["PWD"] = str(self.base)
+            cases = [
+                (str(self.backups / "afyx-efficient-coding"), True),
+                ("relative/backup/dir", True),
+            ]
+        helper = str(ROOT / "scripts/lib/afyx-skill-lifecycle.sh").replace("\\", "/")
+        for target, expect_ok in cases:
+            res = subprocess.run(
+                [bash, "-c", '. "$1"; afyx_assert_backup_path "$2"', "x", helper, target],
+                cwd=self.base,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(res.returncode == 0, expect_ok, res.stdout + res.stderr)
+
+        link_dest = self.base / "link-dest"
+        link_dest.mkdir()
+        link_path = self.base / "sym-backup"
+        try:
+            link_path.symlink_to(link_dest, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"symlink creation unavailable: {error}")
+        linked_target = str(link_path / "child").replace("\\", "/")
+        res = subprocess.run(
+            [bash, "-c", '. "$1"; afyx_assert_backup_path "$2"', "x", helper, linked_target],
+            cwd=self.base,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("Refusing symlinked backup path", res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -102,6 +102,26 @@ jobs:
           tar -xzf release/afyx-graph-linux-x64.tar.gz -C /tmp/afyx-graph-smoke
           /tmp/afyx-graph-smoke/afyx-graph-linux-x64/bin/afyx-graph --version
           /tmp/afyx-graph-smoke/afyx-graph-linux-x64/bin/afyx-graph help
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.13.0
+      - name: Lowest supported Node runs the bundle and closes its databases
+        working-directory: afyx-graph/engine
+        run: |
+          test "$(node --version)" = v22.13.0
+          node scripts/smoke-cli-mcp.mjs --bin /tmp/afyx-graph-smoke/afyx-graph-linux-x64/lib/dist/bin/afyx-graph.js
+          npx vitest run __tests__/sqlite-backend.test.ts __tests__/foundation.test.ts __tests__/node-version-check.test.ts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.12.0
+      - name: The Node version below it is refused before anything is installed
+        run: |
+          test "$(node --version)" = v22.12.0
+          export AFYX_GRAPH_RUNTIME_ROOT="$RUNNER_TEMP/afyx-graph-refused"
+          if /tmp/afyx-graph-smoke/afyx-graph-linux-x64/bin/afyx-graph --version; then exit 1; fi
+          if ./scripts/install-afyx-graph.sh --offline; then exit 1; fi
+          if ./install.sh --preset recommended --skills-root "$RUNNER_TEMP/refused-skills" --graph-runtime-root "$AFYX_GRAPH_RUNTIME_ROOT" --skip-provider-configuration --offline; then exit 1; fi
+          test ! -e "$AFYX_GRAPH_RUNTIME_ROOT" && test ! -e "$RUNNER_TEMP/refused-skills"
 
   windows:
     runs-on: windows-latest

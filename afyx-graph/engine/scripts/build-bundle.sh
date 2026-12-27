@@ -46,13 +46,13 @@ stage_application() {
 
 write_launcher() {
   if [ "$FAMILY" = "win32" ]; then
-    printf '@echo off\r\nwhere node >nul 2>&1\r\nif errorlevel 1 (\r\n  echo [Afyx Graph] Node.js was not found on PATH. Install Node.js 22.5.0 or newer: https://nodejs.org/ 1>&2\r\n  exit /b 1\r\n)\r\nnode "%%~dp0..\\lib\\dist\\bin\\afyx-graph.js" %%*\r\nexit /b %%ERRORLEVEL%%\r\n' > "$STAGE/bin/afyx-graph.cmd"
+    printf '@echo off\r\nwhere node >nul 2>&1\r\nif errorlevel 1 (\r\n  echo [Afyx Graph] Node.js was not found on PATH. Install Node.js 22.13.0 or newer: https://nodejs.org/ 1>&2\r\n  exit /b 1\r\n)\r\nnode "%%~dp0..\\lib\\dist\\bin\\afyx-graph.js" %%*\r\nexit /b %%ERRORLEVEL%%\r\n' > "$STAGE/bin/afyx-graph.cmd"
     return
   fi
   cat > "$STAGE/bin/afyx-graph" <<'LAUNCHER'
 #!/bin/sh
 if ! command -v node >/dev/null 2>&1; then
-  printf '%s\n' '[Afyx Graph] Node.js was not found on PATH. Install Node.js 22.5.0 or newer: https://nodejs.org/' >&2
+  printf '%s\n' '[Afyx Graph] Node.js was not found on PATH. Install Node.js 22.13.0 or newer: https://nodejs.org/' >&2
   exit 1
 fi
 SELF="$0"

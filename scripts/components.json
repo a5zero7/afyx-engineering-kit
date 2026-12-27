@@ -86,7 +86,7 @@
       "key": "node",
       "class": "COMPONENT_REQUIRED",
       "component": "afyx-graph",
-      "minimum_version": "22.5.0",
+      "minimum_version": "22.13.0",
       "reason": "Runs Afyx Graph."
     },
     {

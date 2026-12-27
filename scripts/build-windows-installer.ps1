@@ -240,7 +240,7 @@ $zipHash  afyx-kit-payload.zip
         runtime_prerequisites = @(
             "Windows 10 / Windows 11 (x64)",
             "PowerShell 7.0+ (pwsh) or Windows PowerShell 5.1",
-            "Node.js >= 22.5.0 (for Graph, Context, and Forge runtimes)",
+            "Node.js >= 22.13.0 for Graph (>= 23.4.0 in the 23 line); >= 22.5.0 for Context and Forge",
             "Git for Windows (for version control operations)"
         )
     }

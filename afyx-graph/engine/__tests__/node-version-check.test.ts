@@ -9,7 +9,7 @@ describe('buildNodeTooOldBanner', () => {
   });
 
   it('states the supported node:sqlite floor', () => {
-    expect(MIN_NODE_VERSION).toBe('22.5.0');
+    expect(MIN_NODE_VERSION).toBe('22.13.0');
     expect(buildNodeTooOldBanner('18.0.0')).toContain(
       `requires Node.js ${MIN_NODE_VERSION} or newer`
     );
@@ -18,8 +18,11 @@ describe('buildNodeTooOldBanner', () => {
   it.each([
     ['20.19.0', false],
     ['22.4.1', false],
-    ['22.5.0', true],
-    ['22.12.0', true],
+    ['22.5.0', false],
+    ['22.12.0', false],
+    ['22.13.0', true],
+    ['23.3.0', false],
+    ['23.4.0', true],
     ['24.0.0', true],
     ['invalid', false],
   ])('classifies %s deterministically', (version, supported) => {

@@ -32,6 +32,16 @@ describe('DatabaseConnection — backend reporting', () => {
     conn.close();
   });
 
+  // Node 22.13 and 22.14 have no `DatabaseSync.isOpen`; CI runs this file there too.
+  it('knows that it is closed, and may be closed twice', () => {
+    const conn = DatabaseConnection.initialize(path.join(dir, 'closed.db'));
+    expect(conn.isOpen()).toBe(true);
+    conn.close();
+    expect(conn.isOpen()).toBe(false);
+    conn.close();
+    fs.renameSync(path.join(dir, 'closed.db'), path.join(dir, 'moved.db')); // Windows refuses this while the file is open
+  });
+
   it('AfyxGraph.getBackend() delegates to the underlying DatabaseConnection', async () => {
     fs.writeFileSync(path.join(dir, 'x.ts'), `export function x(): void {}\n`);
     const cg = await AfyxGraph.init(dir, { index: true });

@@ -115,6 +115,14 @@ function Get-AfyxPlatformDescription {
     return "$osDesc / $arch"
 }
 
+# Graph opens its index with node:sqlite, which needs no flag from 22.13.0 and, in the 23 line, from 23.4.0.
+$AfyxGraphNodeRequirement = 'Node.js 22.13.0 or newer (23.4.0 or newer in the 23 line)'
+function Test-AfyxGraphNodeVersion([string]$Version) {
+    if ($Version -notmatch '(\d+)\.(\d+)\.\d+') { return $false }
+    $major = [int]$Matches[1]; $minor = [int]$Matches[2]
+    return ($major -ge 24) -or ($major -eq 23 -and $minor -ge 4) -or ($major -eq 22 -and $minor -ge 13)
+}
+
 function Get-AfyxGraphTarget {
     <#
     .SYNOPSIS

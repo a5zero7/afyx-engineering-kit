@@ -8,13 +8,14 @@ for the Afyx Code Engineering Kit Windows installer (`install.ps1`, `AfyxSetup.e
 ## 1. Prerequisite and Host Detection Failures
 
 ### Node.js runtime missing or too old
-- **Symptom:** Installer preflight fails with `Node.js >=22.5.0 is required for Graph/Context`, or Graph stops with
-  `Afyx Graph requires node:sqlite (Node.js 22.13+)`.
+- **Symptom:** The installer stops with `REQUIRED: Afyx Graph requires Node.js 22.13.0 or newer (23.4.0 or newer in the 23 line)`
+  or `Node.js >=22.5.0 is required for Afyx Context`. A Graph that is already installed prints `Unsupported Node.js version`.
 - **Cause:** Afyx Context Engine requires Node.js 22.5.0. Afyx Graph also needs `node:sqlite` without a flag, which starts at
-  22.13.0 (23.4.0 in the 23 line). The installer accepts 22.5.0 and newer, so the second message can appear after installation.
+  22.13.0 (23.4.0 in the 23 line). The installer checks this before it changes anything.
 - **Resolution:**
   - Verify installed Node.js version: `node --version`.
   - Install or update to Node.js 22.13.0 or newer from [nodejs.org](https://nodejs.org/).
+  - To install without Graph, use the `minimal` preset, or `custom` with the components you want.
   - Ensure the Node.js installation directory is on the system or user `PATH`.
 
 ### Codex CLI detected as VS Code extension only

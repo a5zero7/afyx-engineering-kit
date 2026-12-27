@@ -79,6 +79,8 @@ function wrapStatement(native: any): SqliteStatement {
  */
 class NodeSqliteAdapter implements SqliteDatabase {
   private readonly native: any;
+  /** Kept here because `DatabaseSync.isOpen` does not exist before Node 22.15 and, in the 23 line, 23.11. */
+  private isAdapterOpen = true;
   /** How many `transaction()` bodies are currently running on this connection. */
   private transactionDepth = 0;
   private readonly statementCache = new Map<string, SqliteStatement>();
@@ -92,7 +94,7 @@ class NodeSqliteAdapter implements SqliteDatabase {
   }
 
   get open(): boolean {
-    return this.native.isOpen;
+    return this.isAdapterOpen;
   }
 
   prepare(sql: string): SqliteStatement {
@@ -155,7 +157,9 @@ class NodeSqliteAdapter implements SqliteDatabase {
   /** `DatabaseSync.close()` throws when already closed; callers close defensively, so it must not. */
   close(): void {
     this.statementCache.clear();
-    if (this.native.isOpen) this.native.close();
+    if (!this.isAdapterOpen) return;
+    this.native.close();
+    this.isAdapterOpen = false;
   }
 }
 

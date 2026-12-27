@@ -6,26 +6,20 @@
  */
 
 /**
- * Lowest supported Node.js version. Matches the `engines` floor in package.json.
- * Below this, Afyx Graph relies on language features / native APIs
- * that aren't present, and the combination is untested. `engines` alone only
+ * Lowest supported Node.js version. Matches the `engines` range in package.json.
+ * Below this, and in the 23 line below 23.4.0, `node:sqlite` exists only behind a
+ * flag, so no index can be opened. `engines` alone only
  * *warns* on install (unless the user set `engine-strict`), so the CLI bootstrap
  * also hard-blocks here to actually enforce the floor.
  */
-export const MIN_NODE_VERSION = '22.5.0';
+export const MIN_NODE_VERSION = '22.13.0';
 
-const MINIMUM = [22, 5, 0] as const;
-
-/** Return whether a Node version provides the built-in `node:sqlite` backend. */
+/** Return whether a Node version provides `node:sqlite` without a flag. */
 export function isSupportedNodeVersion(nodeVersion: string): boolean {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(nodeVersion);
+  const match = /^(\d+)\.(\d+)\.\d+/.exec(nodeVersion);
   if (!match) return false;
-  const current = match.slice(1).map(Number);
-  for (let index = 0; index < MINIMUM.length; index++) {
-    if (current[index]! > MINIMUM[index]!) return true;
-    if (current[index]! < MINIMUM[index]!) return false;
-  }
-  return true;
+  const major = Number(match[1]), minor = Number(match[2]);
+  return major >= 24 || (major === 23 && minor >= 4) || (major === 22 && minor >= 13);
 }
 
 /**
@@ -42,9 +36,9 @@ export function buildNodeTooOldBanner(nodeVersion: string): string {
     sep,
     `[Afyx Graph] Unsupported Node.js version: ${nodeVersion}`,
     sep,
-    `Afyx Graph requires Node.js ${MIN_NODE_VERSION} or newer. Older versions lack`,
-    'language features and native APIs Afyx Graph depends on, and are not',
-    'tested or supported.',
+    `Afyx Graph requires Node.js ${MIN_NODE_VERSION} or newer (23.4.0 or newer in`,
+    'the 23 line). Other versions cannot load node:sqlite without a flag, so',
+    'no index can be opened.',
     '',
     'Fix: install Node.js 22 LTS:',
     '  nvm install 22 && nvm use 22                          # nvm',

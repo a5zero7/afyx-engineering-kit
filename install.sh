@@ -560,7 +560,7 @@ fi
 if "$codex_cli_detected" || "$vscode_extension_detected"; then printf '%s: detected\n' "$codex_label"; else printf '%s: not detected\n' "$codex_label"; fi
 if "$antigravity_detected"; then printf '%s: detected\n' "$antigravity_label"; else printf '%s: not detected\n' "$antigravity_label"; fi
 if "$claude_cli_detected"; then printf '%s: detected (CLI)\n' "$claude_label"; elif "$claude_vscode_detected"; then printf '%s: detected (VS Code extension)\n' "$claude_label"; else printf '%s: not detected\n' "$claude_label"; fi
-if command -v node >/dev/null 2>&1; then printf '[COMPONENT_REQUIRED:Afyx Graph] Node.js >=22.5.0: %s\n' "$(node --version)"; else printf '[COMPONENT_REQUIRED:Afyx Graph] Node.js >=22.5.0: MISSING — install from https://nodejs.org/\n'; fi
+if command -v node >/dev/null 2>&1; then printf '[COMPONENT_REQUIRED:Afyx Graph] Node.js >=22.13.0: %s\n' "$(node --version)"; else printf '[COMPONENT_REQUIRED:Afyx Graph] Node.js >=22.13.0: MISSING — install from https://nodejs.org/\n'; fi
 if command -v npm >/dev/null 2>&1; then printf '[BUILD_ONLY:Afyx Graph] npm: %s\n' "$(npm --version)"; else printf '[BUILD_ONLY:Afyx Graph] npm: MISSING — needed only for automatic local fallback\n'; fi
 printf '[COMPONENT_REQUIRED:Afyx Graph] Archive/checksum: tar + SHA-256 tool required\n'
 if [ -e "$PACKAGE_ROOT/.git" ] && command -v git >/dev/null 2>&1 && git -C "$PACKAGE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -604,6 +604,7 @@ if "$plan_json" || [[ -n "$expected_plan" ]]; then
     if [[ "$AFYX_REPAIR" == BLOCKED ]]; then plan_action=blocked
     else plan_action="$(component_action "$plan_id" "$(afyx_component_field "$plan_id" name)" "$plan_state" "$plan_version")"; fi
     contract_plan_actions+=("$plan_id=$plan_action")
+    if [[ "$plan_id" == afyx-graph && "$plan_action" != skip && "$plan_action" != blocked ]] && ! afyx_graph_node_supported "$(node --version 2>/dev/null || true)"; then contract_args+=(--block "Afyx Graph requires $AFYX_GRAPH_NODE_REQUIREMENT."); fi
     contract_args+=(--component "$plan_id" "$(afyx_component_field "$plan_id" name)" "$(afyx_component_field "$plan_id" type)" "$plan_state" "$plan_desired" "$plan_action" "$(afyx_component_root "$plan_id")" "$plan_ownership" "$plan_version" "$(available_version "$plan_id")" "$plan_compatibility" "$plan_detail")
   done
   for plan_root in "$skills_root" ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
@@ -650,6 +651,11 @@ efficient_action="$(component_action afyx-efficient-coding 'Afyx Efficient Codin
 odoo_action="$(component_action afyx-odoo-engineering 'Afyx Odoo Engineering' "$odoo_state" "$(component_version afyx-odoo-engineering)")"
 expert_action="$(component_action afyx-engineering-expert 'Afyx Engineering Expert' "$expert_state" "$(component_version afyx-engineering-expert)")"
 ui_architect_action="$(component_action afyx-ui-architect 'Afyx UI Architect' "$ui_architect_state" "$(component_version afyx-ui-architect)")"
+graph_action="$(component_action afyx-graph 'Afyx Graph' "$afyx_graph_state" "$(component_version afyx-graph)")"
+if [[ "$graph_action" != skip ]] && ! afyx_graph_node_supported "$(node --version 2>/dev/null || true)"; then
+  printf 'REQUIRED: Afyx Graph requires %s; found %s. Nothing was changed. Install it from https://nodejs.org/, or choose a selection without Graph, such as --preset minimal.\n' "$AFYX_GRAPH_NODE_REQUIREMENT" "$(node --version 2>/dev/null || printf none)" >&2
+  exit 1
+fi
 for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
   for skill_spec in "afyx-efficient-coding|$efficient_action" "afyx-odoo-engineering|$odoo_action" "afyx-engineering-expert|$expert_action" "afyx-ui-architect|$ui_architect_action"; do
     skill_id="${skill_spec%%|*}"; skill_action="${skill_spec#*|}"
@@ -714,7 +720,6 @@ replicate_provider_skill afyx-engineering-expert 'Afyx Engineering Expert' "$BUN
 replicate_provider_skill afyx-ui-architect 'Afyx UI Architect' "$BUNDLED_UI_ARCHITECT" "$ui_architect_action"
 
 graph_result=skipped
-graph_action="$(component_action afyx-graph 'Afyx Graph' "$afyx_graph_state" "$(component_version afyx-graph)")"
 if [[ "$graph_action" != skip ]]; then
   graph_args=()
   [[ "$graph_action" == update ]] && graph_args+=(--update)

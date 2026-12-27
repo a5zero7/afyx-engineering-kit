@@ -11,8 +11,8 @@ real.
 
 ### Public npm package
 
-Requires Node.js 22.13 or newer. The installer also accepts 22.5 to 22.12, but Graph cannot open an
-index there. Pin the version you intend to install:
+Requires Node.js 22.13 or newer (23.4 or newer in the 23 line). The installer refuses an older version
+before it changes anything. Without Graph, 22.5 is enough. Pin the version you intend to install:
 
 ```bash
 npx afyx-engineering-kit@2.0.0 install

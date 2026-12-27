@@ -155,10 +155,10 @@ if runtime != {
     "name": "Node.js",
     "ownership": "external_platform",
     "executable": "node",
-    "minimumVersion": "22.5.0",
+    "minimumVersion": "22.13.0",
 }:
     fail(f"distribution runtime contract is invalid: {runtime!r}")
-if package.get("engines", {}).get("node") != f">={runtime['minimumVersion']}":
+if package.get("engines", {}).get("node") != f"^{runtime['minimumVersion']} || >=23.4.0":
     fail("package engine floor differs from the distribution runtime contract")
 for forbidden in ("nodejs.org/dist", "npm ci --omit=dev", '"$STAGE/node"', '"$STAGE/node.exe"'):
     if forbidden in bundle_script:

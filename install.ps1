@@ -676,6 +676,7 @@ if ($PlanJson -or $ExpectedPlan) {
         $planInput.additionalTargets += [ordered]@{ id = 'afyx-host-bridge'; type = 'runtime'; target = $HostBridgeRuntimeRoot }
     }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $planInput.blockers += 'Git is required by the installer.' }
+    if ($actionDecisions['afyx-graph'] -notin @('skip', 'blocked') -and -not (Test-AfyxGraphNodeVersion ((& node --version 2>$null) -join ' '))) { $planInput.blockers += "Afyx Graph requires $AfyxGraphNodeRequirement." }
     if (-not $SkipProviderConfiguration) {
         if ('codex' -in $Provider -and -not ($codexCommandDetected -or $vscodeExtensionDetected)) { $planInput.blockers += 'Selected Codex host is unavailable.' }
         if ('antigravity' -in $Provider -and -not ($antigravityCommandDetected -or $antigravityIdeDetected)) { $planInput.blockers += 'Selected Antigravity host is unavailable.' }
@@ -782,7 +783,7 @@ $claudePrereqDetail = switch ($claudeAvailabilityState) {
     default { 'not detected; required only when selected' }
 }
 Write-AfyxStatus -Status $claudePrereqStatus -Name $claudeLabel -Detail $claudePrereqDetail -Terminal $terminal
-Write-AfyxStatus -Status $(if ($nodeVersion) { 'HEALTHY' } else { 'BLOCKED' }) -Name 'Node.js >=22.5.0 [COMPONENT_REQUIRED:Graph/Context]' -Detail $(if ($nodeVersion) { $nodeVersion } else { 'missing; install from https://nodejs.org/ before selecting Graph or Context' }) -Terminal $terminal
+Write-AfyxStatus -Status $(if (Test-AfyxGraphNodeVersion $nodeVersion) { 'HEALTHY' } elseif ($nodeVersion) { 'WARNING' } else { 'BLOCKED' }) -Name 'Node.js >=22.13.0 (Context: >=22.5.0) [COMPONENT_REQUIRED:Graph/Context]' -Detail $(if (Test-AfyxGraphNodeVersion $nodeVersion) { $nodeVersion } elseif ($nodeVersion) { "$nodeVersion; Afyx Graph requires $AfyxGraphNodeRequirement" } else { 'missing; install from https://nodejs.org/ before selecting Graph or Context' }) -Terminal $terminal
 Write-AfyxStatus -Status $(if ($npmVersion) { 'HEALTHY' } else { 'SKIPPED' }) -Name 'npm [BUILD_ONLY:Afyx Graph]' -Detail $(if ($npmVersion) { $npmVersion } else { 'missing; needed only for automatic local fallback' }) -Terminal $terminal
 Write-AfyxStatus -Status HEALTHY -Name 'Archive/checksum [COMPONENT_REQUIRED:Afyx Graph]' -Detail 'Expand-Archive + Get-FileHash available' -Terminal $terminal
 $sourceIsCheckout = $gitVersion -and (Test-Path -LiteralPath (Join-Path $packageRoot '.git'))
@@ -926,6 +927,9 @@ if (-not $SkipProviderConfiguration -and 'antigravity' -in $Provider -and -not $
 if (-not $SkipProviderConfiguration -and 'claude' -in $Provider -and $claudeAvailabilityState -eq 'UNAVAILABLE') { throw 'Selected Claude Code provider host was not detected.' }
 if ($providerMcpRequested -and -not $nodeCommand) { throw 'Node.js is required for selected provider MCP configuration.' }
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git is required for Afyx source validation and lifecycle updates.' }
+if ($graphAction -ne 'skip' -and -not (Test-AfyxGraphNodeVersion $nodeVersion)) {
+    throw "REQUIRED: Afyx Graph requires $AfyxGraphNodeRequirement; found $(if ($nodeVersion) { $nodeVersion } else { 'none' }). Nothing was changed. Install it from https://nodejs.org/, or choose a selection without Graph, such as -Preset minimal."
+}
 
 if ($graphAction -ne 'skip') {
     $graphReleaseCandidates = @(

@@ -29,7 +29,9 @@ for candidate in "$runtime_root" "$recovery_root"; do
   probe="$candidate"
   while [[ "$probe" != / && -n "$probe" ]]; do
     [[ ! -L "$probe" ]] || { printf 'Afyx Context runtime path must not traverse a symbolic link: %s\n' "$probe" >&2; exit 1; }
-    probe="$(dirname "$probe")"
+    next_probe="$(dirname "$probe")"
+    [[ "$next_probe" != "$probe" ]] || break
+    probe="$next_probe"
   done
 done
 

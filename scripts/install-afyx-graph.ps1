@@ -92,10 +92,10 @@ function Get-NodeVersion {
 function Assert-HostRuntime {
     $nodeVersion = Get-NodeVersion
     if (-not $nodeVersion) {
-        throw 'REQUIRED: Node.js was not found on PATH. Afyx Graph requires Node.js 22.5.0 or newer. Install it from https://nodejs.org/ and retry.'
+        throw "REQUIRED: Node.js was not found on PATH. Afyx Graph requires $AfyxGraphNodeRequirement. Install it from https://nodejs.org/ and retry."
     }
-    if ($nodeVersion -lt [version]'22.5.0') {
-        throw "REQUIRED: Node.js $nodeVersion is incompatible. Afyx Graph requires Node.js 22.5.0 or newer."
+    if (-not (Test-AfyxGraphNodeVersion $nodeVersion)) {
+        throw "REQUIRED: Node.js $nodeVersion is incompatible. Afyx Graph requires $AfyxGraphNodeRequirement."
     }
     return $nodeVersion
 }
@@ -220,7 +220,7 @@ function Build-LocalArchive {
 @echo off
 where node >nul 2>&1
 if errorlevel 1 (
-  echo [Afyx Graph] Node.js was not found on PATH. Install Node.js 22.5.0 or newer: https://nodejs.org/ 1>&2
+  echo [Afyx Graph] Node.js was not found on PATH. Install Node.js 22.13.0 or newer: https://nodejs.org/ 1>&2
   exit /b 1
 )
 node "%~dp0..\lib\dist\bin\afyx-graph.js" %*

@@ -56,7 +56,7 @@ describe('Afyx distribution contract', () => {
         name: 'Node.js',
         ownership: 'external_platform',
         executable: 'node',
-        minimumVersion: '22.5.0',
+        minimumVersion: '22.13.0',
       },
     });
     expect(artifactPlan('linux-x64')).toMatchObject({
@@ -70,7 +70,7 @@ describe('Afyx distribution contract', () => {
       family: 'win32',
       arch: 'arm64',
       archiveName: 'afyx-graph-win32-arm64.zip',
-      runtime: { ownership: 'external_platform', minimumVersion: '22.5.0' },
+      runtime: { ownership: 'external_platform', minimumVersion: '22.13.0' },
       launcherPath: 'bin/afyx-graph.cmd',
     });
     expect(() => artifactPlan('unsupported-x64')).toThrow(/unsupported target/);

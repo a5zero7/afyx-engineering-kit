@@ -8,7 +8,7 @@
     "name": "Node.js",
     "ownership": "external_platform",
     "executable": "node",
-    "minimumVersion": "22.5.0"
+    "minimumVersion": "22.13.0"
   },
   "targets": [
     "darwin-arm64",

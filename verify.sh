@@ -193,9 +193,9 @@ result OK 'OS/architecture [REQUIRED]' "$verify_os / $(uname -m)"
 result OK 'Platform shell [REQUIRED]' "Bash ${BASH_VERSION}"
 if command -v git >/dev/null 2>&1; then result OK 'Git [REQUIRED]' "$(git --version)"; else result FAIL 'Git [REQUIRED]' 'missing; install Git with the documented OS package manager'; core_failure=true; fi
 if command -v node >/dev/null 2>&1; then
-  node_text="$(node --version 2>/dev/null || true)"; node_number="${node_text#v}"; node_major="${node_number%%.*}"; node_tail="${node_number#*.}"; node_minor="${node_tail%%.*}"
-  if [[ "$node_major" =~ ^[0-9]+$ && "$node_minor" =~ ^[0-9]+$ ]] && ((node_major > 22 || (node_major == 22 && node_minor >= 5))); then result OK 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' "$node_text"
-  else result WARN 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' "$node_text; requires >=22.5.0"; fi
+  node_text="$(node --version 2>/dev/null || true)"
+  if afyx_graph_node_supported "$node_text"; then result OK 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' "$node_text"
+  else result WARN 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' "$node_text; requires $AFYX_GRAPH_NODE_REQUIREMENT"; fi
 else result INFO 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' 'missing; install from https://nodejs.org/ before selecting Afyx Graph'; fi
 if command -v npm >/dev/null 2>&1; then result OK 'npm [BUILD_ONLY:Afyx Graph]' "$(npm --version)"; else result INFO 'npm [BUILD_ONLY:Afyx Graph]' 'missing; required only for local artifact fallback'; fi
 if command -v tar >/dev/null 2>&1 && { command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1; }; then result OK 'Archive/checksum [COMPONENT_REQUIRED:Afyx Graph]' 'tar and SHA-256 tool available'; else result WARN 'Archive/checksum [COMPONENT_REQUIRED:Afyx Graph]' 'tar or SHA-256 tool missing'; fi
@@ -284,7 +284,9 @@ case "$AFYX_STATE" in
     if [[ ! -x "$graph_cli" ]]; then
       graph_cli="$AFYX_PATH/current/bin/afyx-graph"
     fi
-    if graph_reported="$($graph_cli --version 2>/dev/null)" && [[ "$graph_reported" == *"$AFYX_VERSION"* ]] && "$graph_cli" help >/dev/null 2>&1; then
+    if ! node -e "require('node:sqlite')" >/dev/null 2>&1; then
+      result FAIL 'Afyx Graph' "Node.js $(node --version 2>/dev/null || printf 'is missing and') cannot load node:sqlite; Afyx Graph requires $AFYX_GRAPH_NODE_REQUIREMENT"; core_failure=true
+    elif graph_reported="$($graph_cli --version 2>/dev/null)" && [[ "$graph_reported" == *"$AFYX_VERSION"* ]] && "$graph_cli" help >/dev/null 2>&1; then
       result OK 'Afyx Graph' "$graph_reported; executable verification passed"
     else result FAIL 'Afyx Graph' 'metadata is healthy but executable verification failed'; core_failure=true; fi
     ;;

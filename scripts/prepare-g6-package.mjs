@@ -96,7 +96,7 @@ export function buildGraphBundle({ root, target, revision, outputDir }) {
         '@echo off\r\n',
         'where node >nul 2>&1\r\n',
         'if errorlevel 1 (\r\n',
-        '  echo [Afyx Graph] Node.js was not found on PATH. Install Node.js 22.5.0 or newer: https://nodejs.org/ 1>&2\r\n',
+        '  echo [Afyx Graph] Node.js was not found on PATH. Install Node.js 22.13.0 or newer: https://nodejs.org/ 1>&2\r\n',
         '  exit /b 1\r\n',
         ')\r\n',
         'node "%~dp0..\\lib\\dist\\bin\\afyx-graph.js" %*\r\n',
@@ -107,7 +107,7 @@ export function buildGraphBundle({ root, target, revision, outputDir }) {
       const launcherContent = [
         '#!/bin/sh\n',
         'if ! command -v node >/dev/null 2>&1; then\n',
-        '  printf \'%s\\n\' \'[Afyx Graph] Node.js was not found on PATH. Install Node.js 22.5.0 or newer: https://nodejs.org/\' >&2\n',
+        '  printf \'%s\\n\' \'[Afyx Graph] Node.js was not found on PATH. Install Node.js 22.13.0 or newer: https://nodejs.org/\' >&2\n',
         '  exit 1\n',
         'fi\n',
         'SELF="$0"\n',

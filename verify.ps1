@@ -228,9 +228,8 @@ Write-Result 'OK' 'Platform shell [REQUIRED]' "PowerShell $($PSVersionTable.PSVe
 if ($git) { Write-Result 'OK' 'Git [REQUIRED]' ((& git --version 2>$null) -join ' ') } else { Write-Result 'FAIL' 'Git [REQUIRED]' 'missing; install Git for Windows from https://git-scm.com/'; $coreFailure = $true }
 if ($node) {
     $nodeText = (& node --version 2>$null) -join ' '
-    $match = [regex]::Match($nodeText, '(\d+)\.(\d+)\.(\d+)')
-    if ($match.Success -and [version]$match.Value -ge [version]'22.5.0') { Write-Result 'OK' 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' $nodeText }
-    else { Write-Result 'WARN' 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' "$nodeText; requires >=22.5.0" }
+    if (Test-AfyxGraphNodeVersion $nodeText) { Write-Result 'OK' 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' $nodeText }
+    else { Write-Result 'WARN' 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' "$nodeText; requires $AfyxGraphNodeRequirement" }
 } else { Write-Result 'INFO' 'Node.js [COMPONENT_REQUIRED:Afyx Graph]' 'missing; install from https://nodejs.org/ before selecting Afyx Graph' }
 if ($node) { Write-Result 'OK' 'Node.js [COMPONENT_REQUIRED:Afyx Context]' ((& node --version 2>$null) -join ' ') }
 else { Write-Result 'INFO' 'Node.js [COMPONENT_REQUIRED:Afyx Context]' 'missing; required only when Afyx Context is selected' }
@@ -332,6 +331,9 @@ switch ($graph.State) {
             $graphCli = Join-Path $graph.Path 'current\bin\afyx-graph.cmd'
         }
         try {
+            if (-not $node) { throw 'Node.js was not found' }
+            & $node.Source -e "require('node:sqlite')" *> $null
+            if ($LASTEXITCODE -ne 0) { throw "Node.js $nodeText cannot load node:sqlite; Afyx Graph requires $AfyxGraphNodeRequirement" }
             $reported = (& $graphCli --version 2>$null) -join ' '
             if ($LASTEXITCODE -ne 0 -or $reported -notmatch [regex]::Escape([string]$graph.Version)) { throw 'version mismatch' }
             & $graphCli help *> $null

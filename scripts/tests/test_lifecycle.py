@@ -126,19 +126,19 @@ class LifecycleContractTests(unittest.TestCase):
                 shell = pwsh_path()
                 if not shell:
                     self.skipTest("PowerShell is unavailable")
-                write(fake_bin / "node.cmd", "@echo v20.0.0\r\n")
+                write(fake_bin / "node.cmd", "@echo v22.12.0\r\n")
                 command = [shell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/install-afyx-graph.ps1"), "-RuntimeRoot", str(runtime), "-SkipPathUpdate", "-Offline"]
             else:
                 shell = shell_path()
                 if not shell:
                     self.skipTest("Bash is unavailable")
-                write(fake_bin / "node", "#!/bin/sh\necho v20.0.0\n", executable=True)
+                write(fake_bin / "node", "#!/bin/sh\necho v22.12.0\n", executable=True)
                 command = [shell, str(ROOT / "scripts/install-afyx-graph.sh"), "--offline"]
                 env["AFYX_GRAPH_RUNTIME_ROOT"] = str(runtime)
                 env["AFYX_GRAPH_BIN_DIR"] = str(base / "public-bin")
             result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn("22.5", result.stdout + result.stderr)
+            self.assertIn("22.13.0", result.stdout + result.stderr)
             self.assertFalse(runtime.exists())
 
     def test_checksum_failure_preserves_owned_runtime(self) -> None:
@@ -155,7 +155,7 @@ class LifecycleContractTests(unittest.TestCase):
                 shell = pwsh_path()
                 if not shell:
                     self.skipTest("PowerShell is unavailable")
-                write(fake_bin / "node.cmd", "@echo v22.5.0\r\n")
+                write(fake_bin / "node.cmd", "@echo v22.13.0\r\n")
                 write(runtime / "current/bin/afyx-graph.cmd", "@echo 0.9.0\r\n")
                 asset = base / f"afyx-graph-win32-{arch}.zip"
                 command = [shell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/install-afyx-graph.ps1"), "-RuntimeRoot", str(runtime), "-SkipPathUpdate", "-Replace", "-ArchivePath", str(asset)]
@@ -163,7 +163,7 @@ class LifecycleContractTests(unittest.TestCase):
                 shell = shell_path()
                 if not shell:
                     self.skipTest("Bash is unavailable")
-                write(fake_bin / "node", "#!/bin/sh\necho v22.5.0\n", executable=True)
+                write(fake_bin / "node", "#!/bin/sh\necho v22.13.0\n", executable=True)
                 write(runtime / "current/bin/afyx-graph", "#!/bin/sh\necho 0.9.0\n", executable=True)
                 target_os = "darwin" if system == "darwin" else "linux"
                 asset = base / f"afyx-graph-{target_os}-{arch}.tar.gz"

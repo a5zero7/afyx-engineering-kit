@@ -102,22 +102,15 @@ node_version() {
   node --version 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9.]*\).*/\1/p'
 }
 
-node_compatible() {
-  local version major minor
-  version="$(node_version)" || return 1
-  major="${version%%.*}"; version="${version#*.}"; minor="${version%%.*}"
-  [[ "$major" -gt 22 || ("$major" -eq 22 && "$minor" -ge 5) ]]
-}
-
 require_host_runtime() {
   local version
   version="$(node_version 2>/dev/null || true)"
   if [[ -z "$version" ]]; then
-    printf 'REQUIRED: Node.js was not found on PATH. Afyx Graph requires Node.js 22.5.0 or newer. Install it from https://nodejs.org/ and retry.\n' >&2
+    printf 'REQUIRED: Node.js was not found on PATH. Afyx Graph requires %s. Install it from https://nodejs.org/ and retry.\n' "$AFYX_GRAPH_NODE_REQUIREMENT" >&2
     return 1
   fi
-  if ! node_compatible; then
-    printf 'REQUIRED: Node.js %s is incompatible. Afyx Graph requires Node.js 22.5.0 or newer.\n' "$version" >&2
+  if ! afyx_graph_node_supported "$version"; then
+    printf 'REQUIRED: Node.js %s is incompatible. Afyx Graph requires %s.\n' "$version" "$AFYX_GRAPH_NODE_REQUIREMENT" >&2
     return 1
   fi
 }

@@ -149,7 +149,10 @@ EOF
 afyx_assert_backup_path() {
   local current="$1"
   [[ "$current" != *$'\n'* && "$current" != *$'\r'* ]] || return 1
+  # A Windows program that starts Git Bash hands over C:/... in paths and in PWD. Climbing from there never reaches /.
+  if [[ "$current" != /* ]] && command -v cygpath >/dev/null 2>&1; then current="$(cygpath -u -a -- "$current" 2>/dev/null)" || return 1; fi
   [[ "$current" == /* ]] || current="$PWD/$current"
+  [[ "$current" == /* ]] || return 1
   while [[ "$current" != / && -n "$current" ]]; do
     [[ ! -L "$current" ]] || { printf 'Refusing symlinked backup path: %s\n' "$current" >&2; return 1; }
     current="${current%/*}"

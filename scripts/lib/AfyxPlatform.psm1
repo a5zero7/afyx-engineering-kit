@@ -3,4 +3,4 @@
 
 . (Join-Path $PSScriptRoot 'AfyxPlatform.ps1')
 
-Export-ModuleMember -Function Get-AfyxOperatingSystemArchitecture, Get-AfyxPlatformDescription, Get-AfyxGraphTarget
+Export-ModuleMember -Function Get-AfyxOperatingSystemArchitecture, Get-AfyxPlatformDescription, Get-AfyxGraphTarget, Test-AfyxGraphNodeVersion -Variable AfyxGraphNodeRequirement
