@@ -39,7 +39,9 @@ export function createForgePlan(options = {}) {
     if (!fs.existsSync(resolvedPath)) {
       throw new Error(`Task file not found: ${resolvedPath}`);
     }
-    content = fs.readFileSync(resolvedPath, 'utf8');
+    const bytes = fs.readFileSync(resolvedPath);
+    // Windows PowerShell 5.1 writes UTF-16 with `>`. Read as UTF-8, the plan would ignore the task.
+    content = bytes.toString(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8');
     taskTitle = path.basename(resolvedPath);
   }
 

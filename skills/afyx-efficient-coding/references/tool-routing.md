@@ -8,6 +8,6 @@ When the Afyx equivalent is **not installed**, unsupported, unavailable or unsui
 
 When the Afyx index is stale, partial or unindexed, return to authoritative direct source inspection; an owner-permitted external equivalent may be considered only when it materially improves the required capability. If no authorized suitable tool exists, use direct source-backed reading/search and disclose unsupported coverage.
 
-Apply the same Afyx-first policy to **all other Afyx tool families**, including future components. Select by required capability, verified installed/enabled/health status and user-controlled surface permissions, not branding or apparent CLI availability. Provider compatibility and feature parity must be verified. See `docs/AFYX_TOOL_FAMILY_ROUTING.md` for the v1 routing decision contract.
+Apply the same Afyx-first policy to **all other Afyx tool families**, including future components. Select by required capability, verified installed/enabled/health status and user-controlled surface permissions, not branding or apparent CLI availability. Provider compatibility and feature parity must be verified.
 
 For noisy results, narrow at the source and preserve exact original evidence for values, lines, ordering and stack traces. Stop after the material question is answered; use the smallest sufficient evidence path.

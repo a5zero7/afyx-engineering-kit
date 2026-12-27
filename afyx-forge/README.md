@@ -38,8 +38,8 @@ node bin/afyx-forge.js plan --task "Investigate a cross-module authorization reg
 npm test
 ~~~
 
-The installer puts the launcher in `~/.afyx/forge/bin` (`afyx-forge.cmd` on
-Windows) and leaves PATH unchanged:
+The installer puts the launcher in `~/.afyx/forge/bin`, which it does not add to
+PATH. In PowerShell write `& "$HOME/.afyx/forge/bin/afyx-forge.cmd"` for the program:
 
 ~~~bash
 ~/.afyx/forge/bin/afyx-forge doctor

@@ -1,5 +1,5 @@
-// Skills tell agents which commands to run. The installer leaves PATH unchanged and copies no scripts/ folder,
-// so every command is run here exactly as written, in a home that holds nothing but the installed runtimes.
+// Skills tell agents which commands to run. The installer puts neither Context nor Forge on PATH and copies no
+// scripts/ folder, so every command is run here exactly as written, in a home that holds only the installed runtimes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -26,8 +26,7 @@ function command(file, args, options = {}) {
   return result.stdout;
 }
 const bash = (line, options) => command(BASH, ['-c', line], options);
-/** Runs a launcher that a skill gives as `$env:USERPROFILE\...`. */
-const powershell = (launcher, args) => command('powershell', ['-NoProfile', '-NonInteractive', '-Command', `& "${launcher}" ${args}; exit $LASTEXITCODE`]);
+const powershell = (line) => command('powershell', ['-NoProfile', '-NonInteractive', '-Command', `${line}; exit $LASTEXITCODE`]);
 
 test.before(() => {
   mkdirSync(project, { recursive: true });
@@ -39,16 +38,25 @@ test.before(() => {
 });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
+/** Commands in a skill that need the AFYX source tree, or a program on PATH that the installer does not put there. */
+function unrunnable(content) {
+  const FENCE = /^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)^[ \t]*\1/gm;
+  const fenced = [...content.matchAll(FENCE)].flatMap((block) => block[2].split('\n'));
+  const inline = [...content.replaceAll(FENCE, '').matchAll(/`([^`\n]+)`/g)].map((span) => span[1]);
+  const bare = (line) => line.match(/^afyx-(?!graph\b)[a-z]+(?=\s+\S)/)?.[0];
+  const clean = (line) => line.replace(/^\s*(?:(?:\$|>|PS[^>]*>)\s+)?/, '');
+  // A short form in the text is fine once the same file has said where the program is.
+  return [...fenced.map(clean).filter(bare), ...inline.map(clean).filter((line) => bare(line) && !content.includes(`/bin/${bare(line)}"`)),
+    ...[...fenced, ...inline].map(clean).filter((line) => /^(?:node|python3?|bash|sh|pwsh|powershell)\s+(?:-\S+\s+)*"?(?:\.[\\/])?scripts[\\/]/.test(line))];
+}
+
 test('no skill teaches a command that only works in the AFYX source tree or on PATH', () => {
-  const wrong = [];
-  for (const file of readdirSync(SKILLS, { recursive: true }).filter((name) => name.endsWith('.md'))) {
-    const content = text(file);
-    const shell = [...content.matchAll(/```(?:bash|sh|powershell)\n([\s\S]*?)```/g)].flatMap((block) => block[1].split('\n'));
-    const inline = [...content.replaceAll(/```[\s\S]*?```/g, '').matchAll(/`([^`\n]+)`/g)].map((span) => span[1]);
-    wrong.push(...[...shell, ...inline].filter((line) => /^\s*(?:node|python3?|bash|sh)\s+"?(?:\.\/)?scripts\//.test(line)).map((line) => `${file}: ${line}`),
-      ...shell.filter((line) => /^\s*afyx-[a-z]+(?:\s|$)/.test(line)).map((line) => `${file}: ${line}`));
+  const skills = readdirSync(SKILLS, { recursive: true }).filter((name) => name.endsWith('.md'));
+  assert.deepEqual(skills.flatMap((file) => unrunnable(text(file)).map((line) => `${file}: ${line}`)), []);
+  for (const sample of ['Run `afyx-forge doctor` first.', '```console\n$ afyx-context reduce --state x\n```', '~~~\nafyx-forge plan\n~~~',
+    '```console\nnode scripts/afyx-security-auditor.mjs .\n```', '1. Run it:\n   ```powershell\n   node .\\scripts\\afyx-doctor.mjs\n   ```']) {
+    assert.equal(unrunnable(sample).length, 1, sample);
   }
-  assert.deepEqual(wrong, []);
 });
 
 test('Forge commands of the skill run as written', () => {
@@ -58,7 +66,7 @@ test('Forge commands of the skill run as written', () => {
   writeFileSync(join(project, 'task.md'), 'Move the retry policy of the billing worker into its own module without changing behaviour.\n');
   for (const line of lines) assert.notEqual(bash(line).trim(), '', line);
   assert.match(readFileSync(join(project, 'plan.md'), 'utf8'), /^# /m);
-  if (WINDOWS) assert.match(powershell(skill.match(/`(\$env:USERPROFILE\\[^`]+afyx-forge\.cmd)`/)[1], '--version'), /afyx-forge/);
+  if (WINDOWS) assert.match(powershell(skill.match(/`(& "\$env:USERPROFILE\\[^`]+afyx-forge\.cmd" doctor)`/)[1]), /Forge/);
 });
 
 test('the auditor command of the expert review runs as written', () => {
@@ -68,7 +76,7 @@ test('the auditor command of the expert review runs as written', () => {
   writeFileSync(join(folder, 'run.py'), 'import subprocess\nsubprocess.run(command, shell=True)\n');
   const line = workflow.match(/`(node [^`]*afyx-security-auditor\.mjs" <targetDirectory>)`/)[1];
   assert.match(bash(line.replace('<targetDirectory>', 'audited')), /run\.py/);
-  if (WINDOWS) assert.match(powershell('node', `"${workflow.match(/`(\$env:USERPROFILE\\[^`]+)`/)[1]}\\afyx-security-auditor.mjs" audited`), /run\.py/);
+  if (WINDOWS) assert.match(powershell(workflow.match(/`(node "\$env:USERPROFILE\\[^`]+ <targetDirectory>)`/)[1].replace('<targetDirectory>', 'audited')), /run\.py/);
 });
 
 test('the Context example is accepted, stays readable and gives back the exact original', () => {
@@ -94,7 +102,8 @@ test('the Context example is accepted, stays readable and gives back the exact o
   if (WINDOWS) {
     const file = join(project, 'request.json');
     writeFileSync(file, JSON.stringify(example));
-    assert.match(powershell(skill.match(/`(\$env:USERPROFILE\\[^`]+afyx-context\.cmd)`/)[1], `reduce --state ${state} --owner owner --session session --input '${file}'`), /exact output/);
+    const program = skill.match(/`(& "\$env:USERPROFILE\\[^`]+afyx-context\.cmd")`/)[1];
+    assert.match(powershell(fill(reduce, [state, 'owner', 'session', `'${file}'`]).replace(launcher, () => program)), /exact output/);
   }
 });
 

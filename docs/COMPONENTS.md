@@ -259,7 +259,7 @@ domain guidance, and produce investigation, validation, and completion plans.
 It does **not** autonomously edit code, dispatch arbitrary agents, run a
 benchmark model, or certify that a proposed task has been executed.
 
-The installer puts the launcher in `~/.afyx/forge/bin` and leaves `PATH` unchanged:
+The installer puts the launcher in `~/.afyx/forge/bin`, which it does not add to `PATH`:
 
 ```bash
 ~/.afyx/forge/bin/afyx-forge --version
@@ -299,8 +299,8 @@ byte-exact recovery. It stores originals in a content-addressed state root,
 verifies digests on retrieval, serializes local writers, and recovers only when
 same-host process evidence safely proves a stale lock.
 
-The installer puts the launcher in `~/.afyx/context/current/bin` and leaves `PATH`
-unchanged:
+The installer puts the launcher in `~/.afyx/context/current/bin`, which it does not
+add to `PATH`:
 
 ```bash
 ~/.afyx/context/current/bin/afyx-context reduce --state /absolute/owned/state --owner owner-a \

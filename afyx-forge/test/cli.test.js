@@ -41,6 +41,29 @@ describe('Afyx Forge Core — CLI Interface', () => {
     }
   });
 
+  it('reads a task file in the encodings that Windows PowerShell 5.1 writes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-test-encoding-'));
+    try {
+      const text = 'Refactor café payment dependencies into one module\r\n';
+      const summaries = [];
+      for (const [name, bytes] of Object.entries({
+        'plain.md': Buffer.from(text),
+        'mark.md': Buffer.from('\ufeff' + text),
+        'redirect.md': Buffer.from('\ufeff' + text, 'utf16le'),
+      })) {
+        fs.writeFileSync(path.join(dir, name), bytes);
+        const out = path.join(dir, `${name}.json`);
+        assert.equal(await runCli(['plan', '--task-file', path.join(dir, name), '--output', out]), 0);
+        summaries.push(JSON.parse(fs.readFileSync(out, 'utf8')).taskSummary);
+      }
+      assert.equal(summaries[0].title, text.trim());
+      assert.deepEqual(summaries[1], summaries[0]);
+      assert.deepEqual(summaries[2], summaries[0]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('produces markdown formatted plan', async () => {
     const tmpOut = path.join(os.tmpdir(), `forge-test-plan-${Date.now()}.md`);
     try {

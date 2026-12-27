@@ -370,7 +370,9 @@ export function classifyTaskIntent(task = {}, hostMetadata = {}) {
   const hostFile = hostMetadata.file;
   const framework = task.project?.framework ?? task.framework ?? hostMetadata.project?.framework ?? hostFile?.framework;
   const intentText = `${task.intent ?? ''} ${task.operation ?? ''}`.toLowerCase();
-  const taskType = String(task.taskType ?? 'generic').toLowerCase();
+  const requestedType = String(task.taskType ?? 'generic').toLowerCase();
+  // A caller that asks for Context by its own name means the same request.
+  const taskType = ['context', 'context-optimization'].includes(requestedType) ? 'large-context' : requestedType;
   const textualDomains = [/\bodoo\b/, /\bgithub\b/, /\bdocumentation\b/].filter((pattern) => pattern.test(intentText));
   const specifiedType = taskType !== 'generic' && taskType !== 'unknown';
   const ambiguousDomain = !domain && !specifiedType && (textualDomains.length > 1 ||

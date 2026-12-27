@@ -2,7 +2,7 @@ name: MB12 Native Capability Acceptance
 on:
   push:
     branches: [dev]
-    paths: ['afyx-context/**', 'afyx-forge/**', 'scripts/**', '.github/workflows/mb12-native.yml']
+    paths: ['afyx-context/**', 'afyx-forge/**', 'scripts/**', 'skills/**', '.github/workflows/mb12-native.yml']
   pull_request:
     branches: [dev]
   workflow_dispatch:

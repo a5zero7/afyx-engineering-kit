@@ -6,9 +6,11 @@ to check that a component really ran. Install first: [Installation](INSTALLATION
 Commands and output below were run on 2026-12-16 against build
 `1.9.0-dev.7`, the last development build before 2.0.0, installed with the `full`
 preset in an isolated Windows profile.
-Output is shortened. Examples use Bash syntax; in PowerShell, write `$HOME` for `~`.
-Two parts need version 2.0.0 or newer: UI
-Assurance (task 3) and workflow records in `trace`.
+Output is shortened. Two parts need version 2.0.0 or newer: UI Assurance (task 3)
+and workflow records in `trace`. Examples use Bash syntax. In PowerShell, write
+`$HOME` for `~`, join lines that end in `\`, and start a program that is given by
+its path like this:
+`& "$HOME/.afyx/context/current/bin/afyx-context.cmd" reduce …`.
 
 ## Know what state a component is in
 
@@ -76,7 +78,7 @@ tests cover it. Give file and line."* Open one of the lines to check the answer.
 
 **Large output** is Context's job. Pass the repeated or oversized text through it
 and keep the original recoverable. The installer puts its launcher in
-`~/.afyx/context/current/bin` and leaves `PATH` unchanged:
+`~/.afyx/context/current/bin`, which it does not add to `PATH`:
 
 ```bash
 ~/.afyx/context/current/bin/afyx-context reduce --state /absolute/state --owner me --session s1 --input request.json --budget 8000

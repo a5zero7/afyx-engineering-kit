@@ -53,19 +53,19 @@ export function runDoctor() {
   const isContextInstalled = hasContextCli || checkPathExists(path.join(contextRuntimeDir, 'metadata.json'));
   const isForgeInstalled = checkPathExists(path.join(forgeRuntimeDir, 'metadata.json'));
 
-  // 3. Skills Presence
-  const agentsSkillsDir = path.join(homeDir, '.agents', 'skills');
-  const geminiSkillsDir = path.join(homeDir, '.gemini', 'config', 'skills');
+  // 3. Skills Presence: the global folders the installers fill for Codex, Antigravity, and Claude Code
+  const skillsDirs = [
+    path.join(homeDir, '.agents', 'skills'),
+    path.join(homeDir, '.gemini', 'config', 'skills'),
+    path.join(process.env.CLAUDE_CONFIG_DIR || path.join(homeDir, '.claude'), 'skills'),
+  ];
+  const hasSkill = (...names) =>
+    skillsDirs.some((dir) => names.some((name) => checkPathExists(path.join(dir, name))));
 
-  const hasEfficientCoding =
-    checkPathExists(path.join(agentsSkillsDir, 'efficient-coding')) ||
-    checkPathExists(path.join(geminiSkillsDir, 'efficient-coding'));
-  const hasOdooEngineering =
-    checkPathExists(path.join(agentsSkillsDir, 'odoo-engineering')) ||
-    checkPathExists(path.join(geminiSkillsDir, 'odoo-engineering'));
-  const hasEngineeringExpert =
-    checkPathExists(path.join(agentsSkillsDir, 'afyx-engineering-expert')) ||
-    checkPathExists(path.join(geminiSkillsDir, 'afyx-engineering-expert'));
+  // Kits up to 0.1.0-alpha.8 installed the first two without the afyx- prefix.
+  const hasEfficientCoding = hasSkill('afyx-efficient-coding', 'efficient-coding');
+  const hasOdooEngineering = hasSkill('afyx-odoo-engineering', 'odoo-engineering');
+  const hasEngineeringExpert = hasSkill('afyx-engineering-expert');
 
   // 4. Governance & Evaluation Gate
   const evaluationGate = {

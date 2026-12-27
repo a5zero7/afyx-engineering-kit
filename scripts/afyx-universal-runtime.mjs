@@ -838,10 +838,9 @@ async function main() {
   let task = null;
   if (taskArg) {
     task = JSON.parse(taskArg);
-  } else if (taskFile === '-') {
-    task = JSON.parse(readFileSync(0, 'utf8'));
   } else {
-    task = JSON.parse(readFileSync(resolve(taskFile), 'utf8'));
+    // JSON.parse refuses the byte order mark that Windows PowerShell 5.1 writes.
+    task = JSON.parse(readFileSync(taskFile === '-' ? 0 : resolve(taskFile), 'utf8').replace(/^\uFEFF/, ''));
   }
   const authorizations = Object.fromEntries([...authorizedIds].map((id) => [id, true]));
   const result = await runInstalledAfyxWorkflow({

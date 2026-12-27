@@ -543,11 +543,12 @@ test('CLI performs the same real dynamic discovery and selective execution', () 
   const fx = fixture();
   const { id } = installDynamic(fx);
   const taskFile = join(fx.root, 'task.json');
-  write(taskFile, JSON.stringify({
+  // With the byte order mark that Windows PowerShell 5.1 writes.
+  write(taskFile, `\ufeff${JSON.stringify({
     id: 'cli-dynamic-1',
     customComponentId: id,
     needsCustomCapability: 'review-assistance',
-  }));
+  })}`);
   try {
     const result = spawnSync(process.execPath, [
       RUNTIME,

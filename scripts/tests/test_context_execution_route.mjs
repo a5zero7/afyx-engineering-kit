@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createInstalledHostAdapters, resolveContextExecutionMode } from '../afyx-host-adapters.mjs';
+import { invokeHostWorkflow } from '../afyx-host-bridge.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SOURCE = join(REPO, 'afyx-context', 'src');
@@ -56,6 +57,25 @@ test('in-process and subprocess routes deliver identical reductions with exact r
     }
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('afyx_workflow takes a long text to an installed Context under each of its names', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'afyx-context-named-'));
+  const installRoot = join(root, 'install'), projectRoot = join(root, 'project'), context = join(installRoot, 'context');
+  try {
+    mkdirSync(projectRoot);
+    const prepared = spawnSync(process.execPath, [join(REPO, 'scripts', 'afyx-context-artifact.mjs'), 'prepare', '--source', join(REPO, 'afyx-context'), '--target', join(context, 'current'),
+      '--metadata', join(context, 'metadata.json'), '--manifest', join(context, 'integrity.sha256'), '--revision', '0'.repeat(40)], { encoding: 'utf8', windowsHide: true });
+    assert.equal(prepared.status, 0, prepared.stderr);
+    for (const taskType of ['large-context', 'context', 'context-optimization']) {
+      const { results } = await invokeHostWorkflow({ task: { taskType, payload: { taskText: CONTENT } }, projectRoot, installRoot, provider: 'claude', authorizations: { 'afyx-context': true }, environment: {}, detail: 'compact' });
+      assert.deepEqual(results.map((item) => [item.componentId, item.executionStatus]), [['afyx-context', 'EXECUTED']], taskType);
+      assert.ok(results[0].output.renderedContext.length < CONTENT.length / 2, taskType);
+      rmSync(results[0].output.recovery.stateRoot, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

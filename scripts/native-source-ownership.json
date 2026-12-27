@@ -31,7 +31,7 @@
     {
       "path": "afyx-context/src/cli.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "ec7b5dd4a0e9de753a0d20f13baf58d7a4324b2052f16911929767fc1682be8d",
+      "reviewedSha256": "06508384d19fd3a67a7619bfaebb4d1d4ee5d9104a5ffe451aeae615cd97a20e",
       "evidence": "TP03: Context 2.1.0 (MINOR aditif) dan bundel pengembangan 1.9.0-dev.5."
     },
     {
@@ -229,7 +229,7 @@
     {
       "path": "afyx-forge/src/doctor.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4d1cb238114119906c3eff8da1fec39a0007219674392527c1d7db00b0e4b4da",
+      "reviewedSha256": "7d4fed49b90997d09e19f535c9d0e13d6967da9208362267c123748865dc7a40",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -241,7 +241,7 @@
     {
       "path": "afyx-forge/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "6a1deb50427f3d31626502feae60a393252c75ba7f689344e1793a564ee9f999",
+      "reviewedSha256": "52f0d2ed143ab43fcef4adef00c400d38d921f738c4b1c6b84f8f4bb4e66261b",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -2849,7 +2849,7 @@
     {
       "path": "scripts/afyx-capability-orchestrator.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9eecbdeb0a83deb40bae47249a2ac60b76a59e0655fef865ac8ca530fa3bf6f1",
+      "reviewedSha256": "0a51dae68baed66c9194be55b2d1563678ea41f17f1522bbebc8db7f9f9626ca",
       "evidence": "TP06 mempertahankan perutean impact lintas repositori dan batas slot Context. B2 AFYX-460: route resolver publik mengklasifikasi sendiri, execution berbagi hasil internal dan tidak menerima classification override dari pemanggil. Regression AQSA-06 menguji spoof classification tidak melewati authorization security audit atau explicit OFF."
     },
     {
@@ -2987,7 +2987,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "14ba9cc31c0b60bfc02825931da64222332ef8a96980a0598edf9863bad6401d",
+      "reviewedSha256": "7eb1f7f9bd202df8b81f6ee0fc17a05763ba6599393db2be523d784c6eba2174",
       "evidence": "TP07: teks tool mengikuti izin host."
     },
     {
@@ -3180,7 +3180,7 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "32727c9ce24a7de1ac80404333d65336b24933778d6a15605abdef9ff9cb2078",
+      "reviewedSha256": "27a4ce32946e96935dec4498d5418a38e951498acc859eae2034d5334949733b",
       "evidence": "TP07 mempertahankan hasil ringkas sebagai nilai dan diagnosis indeks. B2 AFYX-460 menghapus bundled capability hashes yang tidak dipakai dan menghindari klasifikasi preflight berulang. Regression JIT mengukur metadata host.file delapan menjadi dua pembacaan per workflow dan menjaga direct-source serta relational routing. TP01: status skill Claude Code dibaca dari CLAUDE_CONFIG_DIR bila diatur, sama seperti installer."
     },
     {

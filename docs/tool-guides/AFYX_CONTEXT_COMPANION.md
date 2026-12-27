@@ -18,7 +18,8 @@ OFF setting; discovery does not imply eager execution.
 
 ## Example CLI
 
-The installer leaves `PATH` unchanged.
+The installer does not add this launcher to `PATH`. In PowerShell write
+`& "$HOME/.afyx/context/current/bin/afyx-context.cmd"` for the program.
 
 ~~~bash
 ~/.afyx/context/current/bin/afyx-context reduce --state /absolute/owned/state --owner owner-a --session source-sha --input request.json --budget 16000

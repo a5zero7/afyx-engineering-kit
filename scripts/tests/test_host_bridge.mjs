@@ -354,6 +354,24 @@ test('host bridge CLI: executes direct-source negative case and relational workf
   }
 });
 
+test('host bridge CLI: accepts the byte order mark of Windows PowerShell 5.1 in a task file and on stdin', () => {
+  const fx = fixture();
+  try {
+    const text = `\ufeff${JSON.stringify({ taskType: 'string-replacement', exactKnownSource: true, path: 'src/math.ts' })}`;
+    const file = join(fx.projectRoot, 'task.json');
+    write(file, text);
+    for (const source of [file, '-']) {
+      const run = spawnSync(process.execPath, [HOST_BRIDGE, '--task-file', source,
+        '--project-root', fx.projectRoot, '--install-root', fx.installRoot, '--provider', 'antigravity'],
+      { encoding: 'utf8', timeout: 5_000, input: text });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(JSON.parse(run.stdout).executionStatus, 'DIRECT_SOURCE');
+    }
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test('host bridge MCP: stdio MCP server supports initialize, tools/list, and tools/call', async () => {
   const fx = fixture();
   const child = spawn(

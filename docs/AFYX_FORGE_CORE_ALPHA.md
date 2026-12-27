@@ -41,12 +41,12 @@ Forge Core menjembatani kebutuhan antara instruksi tingkat tinggi dan eksekusi k
 
 ## 3. Antarmuka Baris Perintah (CLI Commands)
 
-Installer tidak mengubah `PATH`. Launcher ada di `~/.afyx/forge/bin/afyx-forge` (`afyx-forge.cmd` di Windows); pakai path itu untuk perintah di bawah.
+Launcher ada di `~/.afyx/forge/bin/afyx-forge` dan tidak ditambahkan ke `PATH`; pakai jalur itu untuk perintah di bawah. Di PowerShell: `& "$HOME/.afyx/forge/bin/afyx-forge.cmd" doctor`.
 
 ### 3.1. Pemeriksaan Versi
 ```bash
 afyx-forge --version
-# Output: afyx-forge 0.1.0 (Afyx Forge Core Alpha - Bounded Engineering Guidance)
+# Output: afyx-forge 1.0.0 (Afyx Forge Core Alpha - Bounded Engineering Guidance)
 ```
 
 ### 3.2. Diagnostik Lingkungan (Doctor)

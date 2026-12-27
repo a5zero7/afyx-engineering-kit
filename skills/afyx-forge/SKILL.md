@@ -20,7 +20,7 @@ Do NOT use for trivial single-line changes, pure conversation, or when direct so
 
 ## CLI Usage
 
-The installer leaves `PATH` unchanged, so start the runtime from where it is installed. In PowerShell the launcher is `$env:USERPROFILE\.afyx\forge\bin\afyx-forge.cmd`. If the runtime is absent, plan without it.
+The installer does not put this launcher on `PATH`, so start it from where it is installed. In PowerShell write `& "$env:USERPROFILE\.afyx\forge\bin\afyx-forge.cmd" doctor`; a set `AFYX_FORGE_RUNTIME_ROOT` replaces `$env:USERPROFILE\.afyx\forge`. If the runtime is absent, plan without it.
 
 ```bash
 # Verify health, host surfaces, and component status

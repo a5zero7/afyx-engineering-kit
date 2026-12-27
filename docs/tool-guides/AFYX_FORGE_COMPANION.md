@@ -10,7 +10,8 @@ for a trivial known-file edit.
 
 ## Runtime use
 
-If Forge Core is installed (the installer leaves `PATH` unchanged):
+With Forge Core installed, use its launcher. The installer does not add it to `PATH`;
+in PowerShell write `& "$HOME/.afyx/forge/bin/afyx-forge.cmd"` for the program:
 
 ~~~bash
 ~/.afyx/forge/bin/afyx-forge doctor

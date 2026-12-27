@@ -45,6 +45,13 @@ function engineFrom(parsed) {
   });
 }
 
+// Strict UTF-8: a replaced byte would make the stored original differ from the input.
+// The decoder drops one leading byte order mark, which Windows PowerShell 5.1 writes.
+function decodeInput(bytes) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  try { return decoder.decode(bytes); } catch { throw new AceError('INVALID_INPUT', 'input must be valid UTF-8'); }
+}
+
 function readBoundedInput(inputPath) {
   if (inputPath !== '-') {
     let stat;
@@ -57,7 +64,7 @@ function readBoundedInput(inputPath) {
     if (stat.size > ACE_LIMITS.maxCliInputBytes) {
       throw new AceError('RESOURCE_LIMIT', `input exceeds the ${ACE_LIMITS.maxCliInputBytes} byte CLI limit`);
     }
-    return fs.readFileSync(inputPath, 'utf8');
+    return decodeInput(fs.readFileSync(inputPath));
   }
   const chunks = [];
   let size = 0;
@@ -71,7 +78,7 @@ function readBoundedInput(inputPath) {
     }
     chunks.push(chunk.subarray(0, count));
   }
-  return Buffer.concat(chunks, size).toString('utf8');
+  return decodeInput(Buffer.concat(chunks, size));
 }
 
 function main() {

@@ -96,6 +96,9 @@ deleted automatically.
 
 ## CLI
 
+After an installation the program is `~/.afyx/context/current/bin/afyx-context`
+(`afyx-context.cmd` on Windows). The installer does not add it to `PATH`.
+
 ```text
 afyx-context reduce --state <absolute-path> --owner <id> --session <id> --input <request.json|-> [--budget <chars>]
 afyx-context get --state <absolute-path> --owner <id> --session <id> --reference <ace:v1:...>

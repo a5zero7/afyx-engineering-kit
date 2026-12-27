@@ -55,3 +55,48 @@ test('CLI reports missing input without creating state', (t) => {
   assert.match(result.stderr, /INVALID_INPUT/);
   assert.equal(fs.existsSync(state), false);
 });
+
+for (const via of ['file', 'stdin']) {
+  test(`CLI accepts one leading byte order mark from ${via} and keeps marks inside content`, (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-context-cli-bom-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const state = path.join(root, 'state');
+    const file = path.join(root, 'request.json');
+    const content = '\ufeffid,value\r\n\ufeff1,exact\r\n'.repeat(30);
+    // Windows PowerShell 5.1 writes these bytes for `Set-Content -Encoding UTF8`.
+    const bytes = Buffer.from('\ufeff' + JSON.stringify({ segments: [{ id: 'a', content }, { id: 'b', content }] }));
+    fs.writeFileSync(file, bytes);
+    const identity = ['--state', state, '--owner', 'owner', '--session', 'session'];
+    const reduced = run(['reduce', ...identity, '--input', via === 'file' ? file : '-'], via === 'stdin' ? bytes : undefined);
+    assert.equal(reduced.status, 0, reduced.stderr);
+    const { items } = JSON.parse(reduced.stdout);
+    assert.equal(items[0].content, content);
+    assert.equal(items[1].disposition, 'reference');
+
+    const restored = run(['get', ...identity, '--reference', items[1].reference]);
+    assert.equal(restored.status, 0, restored.stderr);
+    assert.equal(restored.stdout, content);
+  });
+
+  test(`CLI rejects ${via} input that is not UTF-8 JSON without creating state`, (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'afyx-context-cli-encoding-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const state = path.join(root, 'state');
+    const file = path.join(root, 'request.json');
+    const json = '{"segments":[{"id":"one","content":"caf\u00e9"}]}';
+    const inputs = {
+      'Windows-1252 bytes': Buffer.from(json, 'latin1'),
+      'UTF-16LE': Buffer.from('\ufeff' + json, 'utf16le'),
+      'UTF-16BE': Buffer.from('\ufeff' + json, 'utf16le').swap16(),
+      'UTF-16LE without a mark': Buffer.from(json, 'utf16le'),
+      'two byte order marks': Buffer.from('\ufeff\ufeff' + json),
+    };
+    for (const [name, bytes] of Object.entries(inputs)) {
+      fs.writeFileSync(file, bytes);
+      const result = run(['reduce', '--state', state, '--owner', 'owner', '--session', 'session', '--input', via === 'file' ? file : '-'], via === 'stdin' ? bytes : undefined);
+      assert.equal(result.status, 2, name);
+      assert.match(result.stderr, /INVALID_INPUT/, name);
+      assert.equal(fs.existsSync(state), false, name);
+    }
+  });
+}
