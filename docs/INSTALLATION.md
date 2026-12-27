@@ -157,8 +157,8 @@ eligible and authorized; explicit OFF remains authoritative.
 Components outside the desired plan are preserved, not removed.
 
 For selected and healthy ACE installations, Forge planning and modular routing now
-use a **default-enabled, invoke-only-when-needed** policy. An installed Context also
-shortens long, repetitive [Graph answers](#kit-managed-runtime). See
+use a **default-enabled, invoke-only-when-needed** policy. Graph's own answers
+[stay whole by default](#kit-managed-runtime). See
 [Default Enablement & Provider Discovery Contract](AFYX_INSTALLER_DEFAULT_ENABLEMENT_CONTRACT.md)
 for the current implementation boundary and required validation. When the
 selected ACE or Forge runtime is installed through the Windows Kit wizard,
@@ -342,8 +342,8 @@ assistive planning; the historical 36-cell campaign remains `NOT_RUN`, and
 autonomous execution is forbidden. Afyx Context remains optional
 to install. Healthy selected Context and Forge runtimes receive on-demand
 provider skill companions on the supported host surfaces. Context route
-planning is default-enabled, and an installed Context shortens long, repetitive
-[Graph answers](#kit-managed-runtime).
+planning is default-enabled, and Graph's own answers
+[stay whole by default](#kit-managed-runtime).
 
 The installer never changes the terminal background. On capable terminals it
 uses the Afyx Electric Cyan, Soft Violet, Emerald, Amber, and Soft Coral palette.
@@ -591,10 +591,11 @@ matching Custom plan:
 ./verify.sh --preset custom --custom-component afyx-context
 ```
 
-Once Context is installed, Graph shortens an `inventory`, `callers`, `callees`, or
-`impact` answer of 24 KB to 1 MB when enough of it repeats. Answers that mention
-errors or security stay whole. `afyx_graph_ace_recover` returns the full text, and
-`AFYX_CONTEXT_OPT_IN=0` turns this off. The JavaScript consumer that `afyx-context`
+Graph answers stay whole by default. Only a Graph server that runs without the
+shared daemon (`AFYX_GRAPH_NO_DAEMON=1`) uses an installed Context to shorten an
+`inventory`, `callers`, `callees`, or `impact` answer of 24 KB to 1 MB, when at least
+15% of it repeats. It then lists `afyx_graph_ace_recover`, which returns the full
+text; `AFYX_CONTEXT_OPT_IN=0` turns this off. The JavaScript consumer that `afyx-context`
 offers to other programs is separate: it stays off until a program creates it with
 `enabled: true` and an owned absolute state directory.
 

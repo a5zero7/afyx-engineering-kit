@@ -121,8 +121,8 @@ explicit installation. A healthy installed component being eligible for a task
 is **not** the same as ACE executing or reducing output.
 
 Explicit `AFYX_CONTEXT_OPT_IN=0` and user/provider OFF settings must be honored.
-Once ACE is installed, Graph shortens its own long, repetitive answers and can
-return the full text; no universal net-token or cost savings are claimed. See the
+Graph's own answers stay whole by default, and no universal net-token or cost
+savings are claimed. See the
 [Kit Component Guide](../docs/COMPONENTS.md#afyx-context-engine) and
 [installation guide](../docs/INSTALLATION.md#ace-standalone-versus-kit-managed).
 

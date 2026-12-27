@@ -1605,7 +1605,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/session.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "311196dfb632edab3965f82d202993dfc5ec55976e1ea9396395631cd61ed34a",
+      "reviewedSha256": "7d2c8653572afc2d903fcb5488022fb53858e56fb3dff36710dfdda7cd6021a2",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: MCP notifications/cancelled AbortController lifecycle and response suppression."
     },
     {

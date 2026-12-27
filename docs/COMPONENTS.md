@@ -329,8 +329,8 @@ select it alone:
 
 The `ace.integration/v1` optional-consumer contract and
 `graph.ace.consumer/v1` bridge retain the complete Graph result as authoritative
-fallback. Once Context is installed, Graph also shortens its own long, repetitive
-answers; the [Installation Guide](INSTALLATION.md#kit-managed-runtime) has the limits.
+fallback. Graph's own answers stay whole by default; the
+[Installation Guide](INSTALLATION.md#kit-managed-runtime) names the one exception.
 On-demand ACE discovery/guidance for a healthy, selected component may be enabled
 without automatically reducing any output; explicit user/provider OFF settings
 always override availability.

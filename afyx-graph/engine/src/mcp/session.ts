@@ -97,6 +97,12 @@ export class MCPSession {
   /** Per-client runtime state. A reconnect receives a fresh context. */
   private readonly context = new AfyxSessionContext();
   private readonly ace = new McpAceRuntime();
+  /**
+   * Whether this session listed the recovery tool. The proxy answers `tools/list`
+   * without it, so a daemon session must not shorten an answer: its client could
+   * not ask for the original.
+   */
+  private recoveryOffered = false;
   /** Whether the root predicted at `initialize` has an index (picks the instructions variant too). */
   private rootIndexed = false;
   /** Indexed root whose open waits for the first tool call; null once started. */
@@ -267,7 +273,8 @@ export class MCPSession {
   }
 
   private listedTools(tools: ToolDefinition[]): unknown[] {
-    return this.ace.recoveryAvailable() ? [...tools, ACE_RECOVERY_DEFINITION] : tools;
+    this.recoveryOffered = this.ace.recoveryAvailable();
+    return this.recoveryOffered ? [...tools, ACE_RECOVERY_DEFINITION] : tools;
   }
 
   private async handleToolsCall(request: JsonRpcRequest): Promise<void> {
@@ -331,9 +338,9 @@ export class MCPSession {
       );
       if (controller.signal.aborted) return;
       if (process.env.AFYX_GRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} done\n`);
-      const publicResult = await this.ace.maybeOptimize(
-        toolName, sanitizedArgs, result, this.engine.getProjectPath() ?? this.explicitProjectPath,
-      );
+      const publicResult = this.recoveryOffered
+        ? await this.ace.maybeOptimize(toolName, sanitizedArgs, result, this.engine.getProjectPath() ?? this.explicitProjectPath)
+        : result;
       if (!controller.signal.aborted) {
         this.transport.sendResult(request.id, publicResult);
       }

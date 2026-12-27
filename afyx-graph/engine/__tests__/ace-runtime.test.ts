@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpAceRuntime } from '../src/mcp/ace-runtime';
+import type { MCPEngine } from '../src/mcp/engine';
+import { MCPSession } from '../src/mcp/session';
+import type { JsonRpcTransport, MessageHandler } from '../src/mcp/transport';
 
 const originalRuntime = process.env.AFYX_CONTEXT_RUNTIME_ROOT;
 const originalState = process.env.AFYX_CONTEXT_STATE_ROOT;
@@ -108,4 +111,31 @@ test('unique output and absent ACE do not start an optimizer or create state', a
   expect(runtime.recoveryAvailable()).toBe(false);
   const missing = await runtime.recover('ace:v1:' + 'a'.repeat(16) + ':' + 'b'.repeat(16) + ':' + 'c'.repeat(64), fixture.project);
   expect(missing.isError).toBe(true);
+});
+
+test('a session shortens an answer only after it has offered the recovery tool', async () => {
+  const { project, state } = fakeInstalledAce();
+  const whole = `Callers\n${'function sameLongCallerLine (typescript) - src/generated/one/very/long/path/module.ts:1\n'.repeat(400)}`;
+  let receive!: MessageHandler;
+  const sent = new Map<unknown, any>();
+  const transport = {
+    start: (handler: MessageHandler) => { receive = handler; }, stop: () => undefined, notify: () => undefined, send: () => undefined,
+    sendResult: (id: unknown, result: unknown) => { sent.set(id, result); }, sendError: (id: unknown, _code: unknown, message: string) => { sent.set(id, message); },
+  } as unknown as JsonRpcTransport;
+  const engine = {
+    hasDefaultAfyxGraph: () => true, getProjectPath: () => project, retryInitializeSync: () => undefined, ensureInitialized: async () => undefined,
+    getToolHandler: () => ({ getTools: () => [], executeRuntime: async () => ({ content: [{ type: 'text', text: whole }] }) }),
+  } as unknown as MCPEngine;
+  new MCPSession(transport, engine, { explicitProjectPath: project }).start();
+  const call = (id: number) => receive({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'afyx_graph_callers', arguments: { symbol: 'x' } } });
+
+  // The proxy lists the tools itself, so a daemon session sees only calls.
+  await call(1);
+  expect(sent.get(1).content[0].text).toBe(whole);
+  expect(fs.existsSync(state)).toBe(false);
+
+  await receive({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  expect(sent.get(2).tools.map((tool: { name: string }) => tool.name)).toContain('afyx_graph_ace_recover');
+  await call(3);
+  expect(sent.get(3).content[0].text).toMatch(/ace:v1:/);
 });
