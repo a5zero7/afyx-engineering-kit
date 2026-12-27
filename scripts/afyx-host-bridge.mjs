@@ -119,6 +119,13 @@ function involvedComponentIds(result) {
   return ids;
 }
 
+function withoutLongText(value) {
+  if (typeof value === 'string') return value.length > 256 ? `[${value.length} characters, as sent]` : value;
+  if (!value || typeof value !== 'object') return value;
+  return Array.isArray(value) ? value.map(withoutLongText)
+    : Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutLongText(entry)]));
+}
+
 /**
  * Opt-in delivery projection of the workflow envelope (TP03 Phase D).
  * Compact keeps every top-level key and the discovery shape, but lists only the
@@ -126,12 +133,17 @@ function involvedComponentIds(result) {
  * replaces per-tool inventories with counts, states a uniform observationSource
  * once, regroups Graph callers/impact by file without repeated lists and node ids,
  * omits null fields and classification flags that hold their default
- * (false/null/empty) value, and rounds millisecond timings to microseconds.
+ * (false/null/empty) value, rounds millisecond timings to microseconds, and
+ * gives only the length of a long text that the caller sent in the payload.
  * `detail: 'full'` returns the workflow result unchanged.
  */
 export function projectWorkflowEnvelope(result, detail = 'full') {
   if (detail !== 'compact' || !result || typeof result !== 'object') return result;
   const projected = { ...result, envelopeDetail: 'compact' };
+  if (Array.isArray(result.requests)) {
+    projected.requests = result.requests.map((request) => (request?.payload === undefined ? request
+      : { ...request, payload: withoutLongText(request.payload) }));
+  }
   if (Array.isArray(result.results)) {
     // A JSON text inside JSON escapes every quote; the compact Graph result is delivered as the value itself.
     projected.results = result.results.map((item) => (typeof item?.output === 'string'

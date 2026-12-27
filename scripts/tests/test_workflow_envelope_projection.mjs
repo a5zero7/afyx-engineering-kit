@@ -57,6 +57,22 @@ test('compact keeps every top-level key and lists only involved components with 
   assert.deepEqual(raw, rawResult(), 'projection must not mutate the workflow result');
 });
 
+test('compact does not send a long text of the payload back', () => {
+  const text = 'x'.repeat(5000);
+  const raw = { ...rawResult(), requests: [
+    { targetComponentId: 'afyx-context', payload: { taskText: text, target: 'src/a.js', paths: ['src', text] } },
+    { targetComponentId: 'afyx-graph', payload: text },
+  ] };
+  const before = structuredClone(raw);
+  const sent = '[5000 characters, as sent]';
+  assert.deepEqual(projectWorkflowEnvelope(raw, 'compact').requests, [
+    { targetComponentId: 'afyx-context', payload: { taskText: sent, target: 'src/a.js', paths: ['src', sent] } },
+    { targetComponentId: 'afyx-graph', payload: sent },
+  ]);
+  assert.deepEqual(raw, before, 'projection must not mutate the workflow result');
+  assert.equal(projectWorkflowEnvelope(raw).requests[1].payload, text);
+});
+
 test('mixed observation sources and foreign component ids stay explicit per entry', () => {
   const raw = rawResult();
   raw.discovery.capabilities['afyx-context'].observationSource = 'HOST_REPORTED';

@@ -2987,7 +2987,7 @@
     {
       "path": "scripts/afyx-host-bridge.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8bd457cef82c80f87b15e029a8d7b1c8571aa4f9548c780a085251d9d37e4557",
+      "reviewedSha256": "14ba9cc31c0b60bfc02825931da64222332ef8a96980a0598edf9863bad6401d",
       "evidence": "TP07: teks tool mengikuti izin host."
     },
     {
