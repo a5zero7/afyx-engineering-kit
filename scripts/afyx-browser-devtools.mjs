@@ -412,6 +412,10 @@ export class AfyxBrowserSession {
       // and the real browser runs outside the owned process without the CDP pipe. Chromium
       // builds without this switch ignore it.
       '--edge-skip-compat-layer-relaunch'];
+    // On macOS Chrome copies its app bundle at every start and deletes the copy about a second after it
+    // quits. The copy shares the main executable, so a browser started in that second can be resolved to
+    // the half-deleted copy and dies in dyld. The copy only serves self-updates; Chrome for Testing omits it.
+    if (process.platform === 'darwin') flags.push('--disable-features=MacAppCodeSignClone');
     if (this.headless) flags.push('--headless=new');
     flags.push('about:blank');
     try {

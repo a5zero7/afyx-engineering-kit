@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -151,5 +151,21 @@ test('a successful launch records its timeline and returns the same result as be
   assert.equal(diagnostics.browser, result.browser);
   assert.ok(diagnostics.firstReplyMs > 0 && diagnostics.firstReplyMs <= diagnostics.readyMs);
   assert.equal(diagnostics.stderrTail, '', 'stderr is not retained after a successful launch');
+  assert.equal(session.process.spawnargs.includes('--disable-features=MacAppCodeSignClone'), process.platform === 'darwin');
   assertNoLocalPaths(diagnostics, session.userDataDir);
+});
+
+test('an owned browser on macOS makes no copy of its app bundle', { skip: process.platform !== 'darwin', timeout: 60_000 }, async (t) => {
+  const browser = findChromeBinary();
+  if (!browser) { t.skip('NOT_TESTED: Chromium browser unavailable'); return; }
+  // Chrome puts the copies beside the temporary folder: /private/var/folders/<id>/X/com.google.Chrome.code_sign_clone/.
+  const root = join(realpathSync(tmpdir()), '..', 'X');
+  const copies = () => (existsSync(root) ? readdirSync(root) : []).filter((name) => name.endsWith('.code_sign_clone'))
+    .flatMap((name) => readdirSync(join(root, name)).map((copy) => `${name}/${copy}`));
+  const before = copies();
+  const session = new AfyxBrowserSession({ chromePath: browser });
+  t.after(() => session.close());
+  await session.launch();
+  await new Promise((done) => setTimeout(done, 1500)); // Chrome makes the copy in the background after it starts.
+  assert.deepEqual(copies().filter((copy) => !before.includes(copy)), []);
 });

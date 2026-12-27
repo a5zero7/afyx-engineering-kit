@@ -2843,7 +2843,7 @@
     {
       "path": "scripts/afyx-browser-devtools.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ae77e38c1042c5eef7ff14d1998a5138a93eaf9e768c467061eb110e31192630",
+      "reviewedSha256": "736eafa896a10ec0fb07c5764948404aa12671181761fe09afd07d026ef5a71f",
       "evidence": "TP06: hapus profil browser yang ditulis ulang setelah crash. AFYX-463 B4-E: diagnostik peluncuran browser (klasifikasi, linimasa, kode keluar, stderr tersanitasi) tanpa mengubah ambang 25 s; redaksi lokal dijalankan sebelum kebijakan bersama pada console dan RPC agar kredensial Bearer/Basic tanpa angka tidak lolos. AFYX-AEK-V2-FINAL-CLOSURE 2026-12-19: shared Bearer/Basic redaction (context+Graph mirror, corpus-pinned); AFYX-427 gitlink and embedded info/exclude/config fail-closed with doctor parity; AFYX-425 self-diff skipped when the index stamp is HEAD; Python self.m() excludes methods of nested classes (EXTRACTION_VERSION 38); sanitizeLaunchStderr matches resolved, mixed-separator and case-insensitive Windows paths; installer ref_path traversal guard. AFYX-AEK-FULL-CLOSURE 2026-12-19: pembersihan direktori download Browser DevTools diulang dan tidak lagi menimpa error unduhan (ENOTEMPTY di MB12 ubuntu, 558542f). TP01 akhir: komentar `removeProfile` menyebut sebab AFYX-428 yang sebenarnya; perilaku tidak berubah."
     },
     {
