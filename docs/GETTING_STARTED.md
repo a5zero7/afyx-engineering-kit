@@ -11,6 +11,9 @@ and workflow records in `trace`. Examples use Bash syntax. In PowerShell, write
 `$HOME` for `~`, join lines that end in `\`, and start a program that is given by
 its path like this:
 `& "$HOME/.afyx/context/current/bin/afyx-context.cmd" reduce …`.
+In Windows PowerShell 5.1, write a file with
+`'…' | Set-Content -Encoding utf8 task.json` instead of `echo '…' > task.json`.
+In Git Bash on Windows, write `afyx-graph.cmd` for `afyx-graph`.
 
 ## Know what state a component is in
 
@@ -48,7 +51,8 @@ afyx-graph init --yes
 afyx-graph status
 ```
 
-Look for `Freshness: FRESH`, `Extraction: COMPLETE`, and no pending changes. Then:
+Look for `Extraction: COMPLETE` and `CURRENT (0 pending)`: the index is then up to
+date. `Freshness` says `FRESH` only while every change is committed. Then:
 
 ```bash
 afyx-graph callers createOrder
@@ -73,7 +77,7 @@ tests cover it. Give file and line."* Open one of the lines to check the answer.
 - `callers` lists functions. A call inside an anonymous test callback has no
   function name, so use `affected` to find tests.
 - After editing, run `afyx-graph sync` if `status` shows pending files. You do not need
-  to commit first.
+  to commit first; `Freshness` then stays `STALE`, but `0 pending` is what counts.
 - Graph reads source. It cannot see runtime dispatch or database state.
 
 **Large output** is Context's job. Pass the repeated or oversized text through it
@@ -164,7 +168,7 @@ The last line is the same request with `AFYX_GRAPH_OPT_IN=0`: Graph did not run.
 | Update | `npx afyx-engineering-kit@<version> update` |
 | Return to an older version | Run that version's package with `update --allow-downgrade` |
 | See what removal would do | `npx afyx-engineering-kit uninstall --dry-run` |
-| Remove everything AFYX owns | `npx afyx-engineering-kit uninstall --all --purge-backups --non-interactive` |
+| Remove AFYX's programs, skills, host entries, and backups | `npx afyx-engineering-kit uninstall --all --purge-backups --non-interactive`. Context state, trace records, and usage logs stay in `~/.afyx` and `~/.codex/tools` |
 | Remove one project's index | `afyx-graph uninit` in that project |
 
 Something wrong? Run `npx afyx-engineering-kit doctor` first, then see

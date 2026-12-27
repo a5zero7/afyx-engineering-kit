@@ -282,6 +282,10 @@ try {
     if ($hookAJson.systemMessage -notmatch 'Input 80 .* Output 10 .* Reasoning 2') { throw 'Stop hook compact breakdown is incorrect.' }
     if ($hookA.Output -match 'decision|additionalContext|SENSITIVE TEST CONTENT') { throw 'Stop hook output contains continuation or transcript content.' }
 
+    $optedOut = Invoke-TestScript $stopHookPath @('-CodexHome', $codexHome, '-PricingPath', $pricingPath, '-RetryCount', '0') $eventA @{ AFYX_USAGE_OPT_IN = '0' }
+    Assert-Equal $optedOut.ExitCode 0 "Opted-out hook exit code; stderr: $($optedOut.Error)"
+    Assert-Equal $optedOut.Output.Trim() '{"continue":true}' 'AFYX_USAGE_OPT_IN=0 must silence the Stop hook'
+
     $debugLog = Join-Path $codexHome 'tools\logs\codex-usage-debug.log'
     if (Test-Path -LiteralPath $debugLog) { throw 'Debug-disabled hook unexpectedly created a debug log.' }
     $debugHook = Invoke-TestScript $stopHookPath @('-CodexHome', $codexHome, '-PricingPath', $pricingPath, '-RetryCount', '0') $eventA @{ AFYX_CODEX_USAGE_DEBUG = '1' }

@@ -27,7 +27,7 @@
   ```
 - Pemeriksaan kesehatan netral lintas provider:
   ```powershell
-  pwsh -NoProfile -File tools/afyx-usage-intelligence/afyx-usage-doctor.ps1 -Providers codex,antigravity,claude
+  pwsh -NoProfile -File "$env:USERPROFILE\.codex\tools\afyx-usage-doctor.ps1" -Providers codex,antigravity,claude
   ```
 - Instalasi/migrasi aman komponen Usage Intelligence:
   ```powershell

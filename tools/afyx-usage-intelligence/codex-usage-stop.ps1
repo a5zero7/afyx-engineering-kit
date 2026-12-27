@@ -67,6 +67,11 @@ try {
     # Codex mengirim payload JSON dalam UTF-8, termasuk saat code page Windows berbeda.
     [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
     $rawEvent = [Console]::In.ReadToEnd()
+    if ([string]$env:AFYX_USAGE_OPT_IN -eq '0') {
+        Write-DebugStage -Stage 'OPTED_OUT'
+        Write-HookResult
+        exit 0
+    }
     if ([string]::IsNullOrWhiteSpace($rawEvent)) {
         Write-DebugStage -Stage 'PAYLOAD_INVALID' -Message 'empty hook payload'
         Write-HookResult

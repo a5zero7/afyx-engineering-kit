@@ -677,6 +677,7 @@ if ($PlanJson -or $ExpectedPlan) {
     }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $planInput.blockers += 'Git is required by the installer.' }
     if ($actionDecisions['afyx-graph'] -notin @('skip', 'blocked') -and -not (Test-AfyxGraphNodeVersion ((& node --version 2>$null) -join ' '))) { $planInput.blockers += "Afyx Graph requires $AfyxGraphNodeRequirement." }
+    if ($PSVersionTable.PSVersion.Major -lt 7 -and [string]$actionDecisions['afyx-usage-intelligence'] -notin @('skip', 'blocked')) { $planInput.blockers += 'Afyx Usage Intelligence requires PowerShell 7.' }
     if (-not $SkipProviderConfiguration) {
         if ('codex' -in $Provider -and -not ($codexCommandDetected -or $vscodeExtensionDetected)) { $planInput.blockers += 'Selected Codex host is unavailable.' }
         if ('antigravity' -in $Provider -and -not ($antigravityCommandDetected -or $antigravityIdeDetected)) { $planInput.blockers += 'Selected Antigravity host is unavailable.' }
@@ -929,6 +930,13 @@ if ($providerMcpRequested -and -not $nodeCommand) { throw 'Node.js is required f
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git is required for Afyx source validation and lifecycle updates.' }
 if ($graphAction -ne 'skip' -and -not (Test-AfyxGraphNodeVersion $nodeVersion)) {
     throw "REQUIRED: Afyx Graph requires $AfyxGraphNodeRequirement; found $(if ($nodeVersion) { $nodeVersion } else { 'none' }). Nothing was changed. Install it from https://nodejs.org/, or choose a selection without Graph, such as -Preset minimal."
+}
+# The tracker is the last stage. Without this check Windows PowerShell 5.1 fails there, with everything else installed and no receipt.
+$usagePlanned = if ($controlPlan) { [string]$actionDecisions['afyx-usage-intelligence'] }
+    elseif ($InstallUsageTracker -or $Force -or $UpdateInstalled -or $componentActions.ContainsKey('afyx-usage-intelligence')) { Resolve-ComponentAction 'afyx-usage-intelligence' 'Usage Tracking' }
+    else { 'skip' }
+if ($PSVersionTable.PSVersion.Major -lt 7 -and $usagePlanned -notin @('skip', 'blocked')) {
+    throw "REQUIRED: Afyx Usage Intelligence requires PowerShell 7; this is $($PSVersionTable.PSVersion). Nothing was changed. Install it from https://aka.ms/powershell and run this command in pwsh, or choose a selection without it, such as -Preset minimal."
 }
 
 if ($graphAction -ne 'skip') {

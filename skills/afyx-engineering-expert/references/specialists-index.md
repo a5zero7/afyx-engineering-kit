@@ -6,7 +6,7 @@ This index provides selective routing for the 16 deep engineering specialists av
 
 1. **Selective Loading:** Do not load all specialists. Select **one primary reference** and at most **two supporting references** (which can be from core disciplines or specialists).
 2. **Direct Source Fast Path:** If source files, error logs, or exact symbols are already known, inspect them directly using standard tools (`rg`, file reads) before loading specialist guidance.
-3. **Odoo Engineering Authority:** For version-specific Odoo ORM, views, models, and transactions, defer to the `odoo-engineering` skill.
+3. **Odoo Engineering Authority:** For version-specific Odoo ORM, views, models, and transactions, defer to the `afyx-odoo-engineering` skill.
 4. **Forge A8 Authorization:** Destructive actions, production deployments, firmware flashing, or infrastructure mutations require explicit user approval.
 5. **No Overhead:** Do not trigger Graph, Context, or external tools unless the specific task complexity demands it.
 

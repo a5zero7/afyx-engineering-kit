@@ -37,6 +37,8 @@ for schemas. A same-name symbol alone provides no contract evidence.
 afyx-graph impact Query.item --file api/schema.graphql --peer-roots checkout --depth 3 --json
 ```
 
+In Git Bash on Windows, write `afyx-graph.cmd`.
+
 Relative peer roots are resolved from the producer's parent directory. Pass
 at most eight sibling roots. The output includes source locations, explicit
 `cross-repo-contract` links, and separately identified local `indexed-call`
@@ -48,7 +50,8 @@ For MCP, set the host-side `AFYX_GRAPH_PEER_ROOTS` to a JSON array of authorized
 roots, then pass a subset as `peerProjectPaths` to callers or impact. The
 tool list shows `peerProjectPaths` and `autoDiscoverPeers` only when
 `AFYX_GRAPH_PEER_ROOTS` or `AFYX_GRAPH_PEER_DISCOVERY_ROOT` is set; without
-them a peer request is refused. The
+them a peer request is refused. A Graph server that is already running keeps its
+old setting: close its hosts, or stop it with `afyx-graph daemon`, first. The
 installed host bridge instead receives allowed paths in trusted configuration
 as `trustedCapabilities.graph.peerProjectPaths`. Task payloads cannot grant
 that access.

@@ -53,4 +53,4 @@ Scale rigor to risk. A final answer should state the requested outcome, what was
 - `workflows/incident-reliability.md` — SRE response, containment, recovery, postmortem.
 - `workflows/ai-data-erp.md` — domain-specific ML, data, and ERP decision gates.
 
-Do not load workflows merely to make a short answer longer. Supporting examples and a concise results template are in `assets/`.
+Do not load workflows merely to make a short answer longer. A concise results template is in `assets/`.

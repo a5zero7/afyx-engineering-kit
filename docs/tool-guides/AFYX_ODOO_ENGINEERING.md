@@ -1,6 +1,6 @@
 # Afyx Odoo Engineering
 
-**Version-aware Odoo domain skill · v1.2.0 · Reference coverage: Odoo 10–20**
+**Version-aware Odoo domain skill · v1.3.0 · Reference coverage: Odoo 10–20**
 
 Odoo Engineering is an independently usable Afyx Agent Skill for Odoo models,
 ORM, views, server logic, security, reports, migrations, troubleshooting and
@@ -37,7 +37,7 @@ needed, without eagerly loading all eleven versions.
 
 ## Installation and independence
 
-- Component ID: `odoo-engineering`.
+- Component ID: `afyx-odoo-engineering`.
 - Available in the `full` preset or via explicit opt-in (`--preset custom --custom-component afyx-odoo-engineering`); optional for non-Odoo users. Existing v1.6.0 `recommended` installations preserve Odoo Engineering unless explicitly uninstalled.
 - No Afyx Graph, Forge, Expert or Context dependency is required to use the
   skill. Combine capabilities only for real cross-file, context, or review needs.
@@ -45,6 +45,6 @@ needed, without eagerly loading all eleven versions.
   [Installation](../INSTALLATION.md) and
   [Component Guide](../COMPONENTS.md#odoo-engineering).
 
-**Current status:** implemented version-scoped instruction skill, v1.2.0.
+**Current status:** implemented version-scoped instruction skill, v1.3.0.
 References support Odoo 10–20 but do **not** certify arbitrary third-party
 modules, release migrations, or installed-product routing without testing.

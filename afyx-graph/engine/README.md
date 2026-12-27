@@ -30,7 +30,7 @@ Regression gates, all local and deterministic (no model calls):
 
 Project state lives in `.afyx-graph-g2/` by default (database `afyx-graph.db`).
 Graph 1.x used `.afyx-graph/`; that state is read but never deleted. `AFYX_GRAPH_DIR` remains the backward-compatible override
-for a single directory name inside the project root.
+for a single directory name inside the project root; Graph 2 adds `-g2` to that name.
 
 For a read-only corpus, set `AFYX_GRAPH_STATE_DIR` to a dedicated absolute
 directory outside the corpus before every CLI or MCP invocation:
@@ -76,7 +76,7 @@ known, and it is rounded down. A stage that did not finish is marked `failed` or
 | `130` | Cancelled with Ctrl-C; the index is incomplete until you run it again |
 
 Output without a terminal, or with `TERM=dumb`, is one line per stage.
-`NO_COLOR` disables color, `AFYX_GRAPH_ASCII=1` avoids Unicode, and
+`NO_COLOR` disables color, `AFYX_GRAPH_ASCII=1` uses ASCII progress symbols, and
 `AFYX_GRAPH_REDUCED_MOTION=1` stops the animation. Use `--json` where a command
 offers it for scripts.
 
@@ -105,8 +105,8 @@ The persisted file catalog reports one explicit depth per indexed file:
 Generic Markdown (`.md`, `.markdown`) and JSON (`.json`) are metadata-indexed.
 Their prose and values do not enter symbol search, FTS, nodes, or edges. Shopify
 `templates/**/*.json` and `sections/**/*.json` retain their existing Liquid
-structural route. PowerShell and shell files retain bounded direct-source
-inspection but are not part of native structural extraction in this change.
+structural route. PowerShell and shell functions are indexed
+as symbols.
 
 `status`, MCP status, Inventory coverage, and Files metadata distinguish these
 depths. Discovery accounting keeps ignored paths unenumerated; `ignored` remains

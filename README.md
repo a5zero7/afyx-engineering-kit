@@ -31,6 +31,7 @@ A simple edit in a known file uses none of the runtimes. The agent reads and edi
 
 - **Node.js >= 22.13.0** for Graph; **>= 22.5.0** for the npm CLI, Context, and Forge.
 - **Git** for source identity and freshness checks.
+- **PowerShell 7** on Windows, for Codex with `recommended` or `full`: the usage tracker in these presets needs it.
 - **An AI host**, optional. Use `--skip-provider-configuration` to install without one.
 
 | Host | `--provider` | Supported integration | Real session, with an earlier 2.0.0 candidate |
@@ -82,6 +83,8 @@ afyx-graph status            # check that it is complete and current
 afyx-graph explore "how does login work"
 ```
 
+In Git Bash on Windows, write `afyx-graph.cmd`.
+
 Then ask your agent something that crosses files, for example: *"Use Afyx Graph to list what calls `createOrder` and which tests cover it."* The answer should name files and lines you can open.
 
 [First use](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/GETTING_STARTED.md) walks through a simple edit, a cross-file question, a UI review, and an Odoo task, and shows how to tell whether a component really ran.
@@ -112,11 +115,11 @@ Then ask your agent something that crosses files, for example: *"Use Afyx Graph 
 ```bash
 npx afyx-engineering-kit@2.0.0 uninstall --dry-run
 npx afyx-engineering-kit@2.0.0 uninstall --non-interactive                        # skills only
-npx afyx-engineering-kit@2.0.0 uninstall --all --purge-backups --non-interactive  # everything AFYX owns
+npx afyx-engineering-kit@2.0.0 uninstall --all --purge-backups --non-interactive  # also runtimes, host entries, and backups
 npm uninstall -g afyx-engineering-kit                                             # if installed globally
 ```
 
-Project indexes stay in your projects. Remove one with `afyx-graph uninit`.
+Project indexes stay in your projects. Remove one with `afyx-graph uninit`. Context state, trace records, and usage logs also stay, in `~/.afyx` and `~/.codex/tools`; delete them by hand if you no longer need them.
 
 ---
 
@@ -180,11 +183,13 @@ The package has no external runtime dependencies. Installers reject symlinked or
 | You see | Do this |
 |---|---|
 | `NOT READY` from `doctor` | Resolve the `[FAIL]` lines, then run it again |
-| `AFYX_RECEIPT_UNVERIFIED` from `update` | There is no matching installation, or it was made by 1.8.0 or earlier; run the `install` command in the message once |
+| `AFYX_RECEIPT_UNVERIFIED` from `update` | There is no matching installation, it was made by 1.8.0 or earlier, or the last run changed a single component. Run `install` with your preset once |
 | `DRIFTED` from `verify` | Run `update` to restore the packaged files |
 | `WORKSPACE_TRUST_REQUIRED` | Trust the workspace folder in Claude Code |
 | `GRAPH_RESTART_REQUIRED` | Close hosts and Graph sessions normally, then update again |
-| "Index is stale" or `STALE` | Run `afyx-graph sync` |
+| "Index is stale" or `STALE` | Run `afyx-graph sync`. `CURRENT (0 pending)` then means the index is up to date; `Freshness` stays `STALE` until you commit |
+| `Afyx Usage Intelligence requires PowerShell 7` | Install PowerShell 7 and run the command again, `.\install.ps1` in `pwsh`. Nothing was changed |
+| `running scripts is disabled on this system` | Write `npx.cmd` instead of `npx`, or run `powershell -ExecutionPolicy Bypass -File .\install.ps1 …` |
 | "another process is writing to this index" | Wait for it to finish; do not delete the lock |
 
 More: [Installer troubleshooting](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/INSTALLER_TROUBLESHOOTING.md), [Diagnostics](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/DIAGNOSTICS.md), [Provider configuration](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_PROVIDER_CONFIGURATION_POLICY.md).
@@ -193,7 +198,7 @@ More: [Installer troubleshooting](https://github.com/a5zero7/afyx-engineering-ki
 
 ## Mulai cepat (Bahasa Indonesia)
 
-1. Pasang Node.js `>= 22.13.0` dan Git.
+1. Pasang Node.js `>= 22.13.0` dan Git. Di Windows dengan Codex, pasang juga PowerShell 7.
 2. Pratinjau tanpa perubahan: `npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --dry-run`
 3. Pasang: `npx afyx-engineering-kit@2.0.0 install --preset recommended --provider codex --non-interactive`
 4. Verifikasi: `npx afyx-engineering-kit@2.0.0 verify --preset recommended --provider codex`, lalu mulai ulang sesi host.

@@ -18,33 +18,41 @@ for the Afyx Code Engineering Kit Windows installer (`install.ps1`, `AfyxSetup.e
   - To install without Graph, use the `minimal` preset, or `custom` with the components you want.
   - Ensure the Node.js installation directory is on the system or user `PATH`.
 
+### PowerShell 7 missing
+- **Symptom:** The installer stops with `Afyx Usage Intelligence requires PowerShell 7`. Nothing was changed.
+- **Cause:** `recommended` and `full` include the usage tracker when Codex is a selected provider, and the tracker runs on PowerShell 7 only.
+- **Resolution:**
+  - Install [PowerShell 7](https://aka.ms/powershell) and run the command again; run `.\install.ps1` in `pwsh`.
+  - Or use `-Preset minimal`, or `custom` with the components you want.
+
 ### Codex CLI detected as VS Code extension only
-- **Symptom:** Preflight reports `Codex host: native CLI unavailable; VS Code extension detected`.
+- **Symptom:** The installer reports `A VS Code extension does not provide native MCP configuration.`
 - **Cause:** Automatic MCP registration requires `codex.exe` or `codex.cmd` CLI on `PATH`. The VS Code extension does not provide headless MCP configuration CLI tooling.
 - **Resolution:**
   - Install the native Codex CLI tool.
-  - Or skip Codex provider MCP registration using `-SkipProviderConfiguration` or `-Provider skip`.
+  - Or skip Codex provider MCP registration using `-SkipProviderConfiguration`.
 
-### Git or tar command missing during source staging
-- **Symptom:** Installation stops with `Git and tar are required for clean source staging when building from local repository`.
-- **Cause:** When building Afyx Graph without a pre-existing release archive, the installer extracts a clean commit tree via `git archive` and `tar` to prevent uncommitted local changes from polluting the artifact.
+### Graph cannot be built from source
+- **Symptom:** Installation stops with `BUILD_ONLY: local fallback requires a validated Git checkout.`
+- **Cause:** The source folder is not a Git checkout, or Git is missing. When building Afyx Graph without a pre-existing release archive, the installer extracts a clean commit tree via `git archive` and `tar` to prevent uncommitted local changes from polluting the artifact.
 - **Resolution:**
   - Ensure Git for Windows is installed (it includes both `git.exe` and `tar.exe` in `C:\Program Files\Git\usr\bin`).
-  - Or provide a pre-packaged verified archive via `-ArchivePath <path>` with matching `SHA256SUMS`.
+  - Or install Graph from a verified archive that has its `SHA256SUMS` beside it: `.\scripts\install-afyx-graph.ps1 -ArchivePath <path>`.
 
 ---
 
 ## 2. Artifact and Release Cache Issues
 
 ### Afyx Graph release archive not found or revision mismatch
-- **Symptom:** Build or install stops with `Afyx Graph win32 release artifact not found` or `Ignoring valid but stale local release cache`.
+- **Symptom:** The `AfyxSetup.exe` builder stops with `Afyx Graph win32 release artifact not found`. The warning `Ignoring valid but stale local release cache` needs no action: the installer goes on and builds from source.
 - **Cause:** The release zip `afyx-graph-win32-x64.zip` in `afyx-graph\engine\release\` is missing, corrupted, or built from a different Git revision than requested.
 - **Resolution:**
-  - Build the Graph engine release archive:
-    ```powershell
-    Set-Location afyx-graph\engine
-    npm run build
-    node scripts/build-release.mjs
+  - Build the Graph engine release archive in Git Bash:
+    ```bash
+    cd afyx-graph/engine
+    npm ci
+    bash scripts/build-bundle.sh win32-x64
+    (cd release && sha256sum afyx-graph-win32-x64.zip > SHA256SUMS)
     ```
   - Verify that `afyx-graph-win32-x64.zip` and `SHA256SUMS` exist in `afyx-graph\engine\release\`.
 
@@ -60,7 +68,7 @@ for the Afyx Code Engineering Kit Windows installer (`install.ps1`, `AfyxSetup.e
 ## 3. Ownership and Integrity Conflicts
 
 ### Unknown or foreign ownership detected (`FOREIGN_EXISTS` / `AMBIGUOUS`)
-- **Symptom:** Installer aborts with `Refusing to replace skill ... because ownership is FOREIGN`.
+- **Symptom:** Installer aborts with `Desired-state plan is blocked before mutation: <component>:UNVERIFIED:USER`.
 - **Cause:** A file or skill exists in the destination root that was not installed by Afyx or has conflicting provenance metadata.
 - **Resolution:**
   - The installer enforces fail-closed isolation and will never overwrite unowned third-party files.
@@ -69,7 +77,7 @@ for the Afyx Code Engineering Kit Windows installer (`install.ps1`, `AfyxSetup.e
 ### Modified Afyx-owned component (`AFYX_OWNED_MODIFIED`)
 - **Symptom:** Installer reports that an owned component has been modified locally.
 - **Resolution:**
-  - Re-running the installer with `-Preset` or `-ComponentAction <id>=repair` safely archives the modified version to `$env:AFYX_BACKUP_ROOT` before restoring the canonical version.
+  - Re-running the installer with `-Preset` or `-ComponentAction <id>=repair` safely archives the modified version to `$env:AFYX_BACKUP_ROOT` before restoring the canonical version. After `-ComponentAction`, run `install` with your preset once so that `update` keeps working.
 
 ---
 
@@ -92,8 +100,8 @@ for the Afyx Code Engineering Kit Windows installer (`install.ps1`, `AfyxSetup.e
 - **Symptom:** Stale `.stage-*` or `.backup-*` directories remain in runtime roots.
 - **Cause:** A hard crash or power interruption during file copy.
 - **Resolution:**
-  - The lifecycle managers (`afyx-host-bridge-lifecycle.mjs`, `install-afyx-graph.ps1`) automatically clean up orphaned staging directories on subsequent runs.
-  - Run verification to confirm current active runtime status:
+  - They are not removed automatically. Run verification first:
      ```powershell
      .\verify.ps1 -Preset recommended
      ```
+  - When it passes, delete the leftover directories by hand.

@@ -121,8 +121,8 @@ explicit installation. A healthy installed component being eligible for a task
 is **not** the same as ACE executing or reducing output.
 
 Explicit `AFYX_CONTEXT_OPT_IN=0` and user/provider OFF settings must be honored.
-Automatic Graph MCP interception is still a separate, default-OFF path; no
-universal net-token or cost savings are claimed. See the
+Once ACE is installed, Graph shortens its own long, repetitive answers and can
+return the full text; no universal net-token or cost savings are claimed. See the
 [Kit Component Guide](../docs/COMPONENTS.md#afyx-context-engine) and
 [installation guide](../docs/INSTALLATION.md#ace-standalone-versus-kit-managed).
 
@@ -132,8 +132,8 @@ universal net-token or cost savings are claimed. See the
 Engineering Expert, Forge, and Kit consumers. `createOptionalIntegrationAdapter`
 catches an unavailable/failed ACE and returns original content, so the consumer
 remains independently functional. The Kit can install, update, verify, repair,
-and uninstall ACE as a managed explicit component, but ACE is absent from all
-implicit presets and installation never enables a consumer integration.
+and uninstall ACE as a managed component. It is part of `recommended` and `full`,
+not of `minimal`.
 
 AFYX-293 adds the first real consumer as a separate, default-OFF bridge. It does
 not alter Graph's CLI, API, MCP tools, or default responses:

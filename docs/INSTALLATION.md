@@ -42,7 +42,7 @@ The old Graph index is still there.
 ### Interactive installation
 
 An interactive ANSI terminal shows
-**Detect → Select → Configure → Review/Apply → Finish**. Narrow terminals,
+**Detect → Select → Configure → Install → Finish**. Narrow terminals,
 `NO_COLOR`, piped output, and CI use the text flow. Use `--ui plain` to request
 text output or `--ui tui` to require a capable interactive terminal. Core skills
 can be installed without a provider; an explicitly requested provider must be
@@ -123,12 +123,20 @@ the packaged component assets without requiring a Git checkout.
 | Requirement | When needed | Notes |
 |---|---|---|
 | Git | Always | Clone, source identity, and safe fast-forward update |
-| Windows PowerShell 5.1+ or PowerShell 7 | Windows | Native Windows path; WSL is not required |
+| Windows PowerShell 5.1+ or PowerShell 7 | Windows | Native Windows path; WSL is not required. Codex with `recommended` or `full` needs PowerShell 7, because the usage tracker does: run `.\install.ps1` in `pwsh`. The installer checks this before it changes anything |
 | Bash 3.2+ | Linux/macOS | `install.sh`, `update.sh`, `verify.sh`, `uninstall.sh` |
 | Codex CLI, Antigravity (`agy`), or Claude Code CLI | Skill/MCP host | Native Codex MCP configuration requires `codex.exe` or `codex.cmd` on Windows; the VS Code extension alone is not a CLI |
 | Node.js 22.13+ | Graph; ACE needs only 22.5+ | External runtime; not bundled in archives |
 | npm | Local build fallback/development | Not required by an already packaged runtime |
 | Archive and SHA-256 support | Graph artifact install | Platform package integrity checks |
+
+Where a PowerShell and a Bash block stand side by side, use the PowerShell one on
+Windows. The `.sh` scripts are for Linux and macOS and judge a Windows installation
+wrongly.
+
+If Windows answers `running scripts is disabled on this system`, write `npx.cmd`
+instead of `npx`, or start a script with
+`powershell -ExecutionPolicy Bypass -File .\install.ps1 …`.
 
 
 ## Presets are desired state
@@ -149,9 +157,8 @@ eligible and authorized; explicit OFF remains authoritative.
 Components outside the desired plan are preserved, not removed.
 
 For selected and healthy ACE installations, Forge planning and modular routing now
-use a **default-enabled, invoke-only-when-needed** policy. This does not yet turn
-on the native Graph-to-ACE consumer automatically for each provider: that is a
-separate runtime integration acceptance item. See
+use a **default-enabled, invoke-only-when-needed** policy. An installed Context also
+shortens long, repetitive [Graph answers](#kit-managed-runtime). See
 [Default Enablement & Provider Discovery Contract](AFYX_INSTALLER_DEFAULT_ENABLEMENT_CONTRACT.md)
 for the current implementation boundary and required validation. When the
 selected ACE or Forge runtime is installed through the Windows Kit wizard,
@@ -187,9 +194,8 @@ project working directory) and fails closed (`PROJECT_CONTEXT_REQUIRED`) when no
 valid project context can be established.
 
 Historical AFYX-owned workspace MCP files (`<workspace>/.agents/mcp_config.json`
-from earlier builds) are flagged by `doctor` / inspection and can be explicitly
-migrated (`--migrate-historical-workspace`) or cleaned during `uninstall` while
-preserving all foreign entries and ownership boundaries.
+from earlier builds) are flagged by `doctor` / inspection and cleaned during
+`uninstall`, which preserves all foreign entries and ownership boundaries.
 
 ```powershell
 # Codex + Antigravity use the compatible global/user scope
@@ -198,11 +204,11 @@ preserving all foreign entries and ownership boundaries.
 
 # Claude Code supports project-local MCP configuration
 .\install.ps1 -Preset full -Provider claude `
-  -ProviderScope workspace -WorkspaceRoot (Get-Location)
+  -ProviderScope workspace -WorkspaceRoot C:\path\to\your-project
 
 # Antigravity workspace-only skills (without workspace MCP)
 .\install.ps1 -Preset recommended -Provider antigravity `
-  -ProviderScope workspace -WorkspaceRoot (Get-Location) -SkipGraphMcp
+  -ProviderScope workspace -WorkspaceRoot C:\path\to\your-project -SkipGraphMcp
 
 # Preview and verify the same global multi-provider selection
 .\install.ps1 -WhatIf -Preset full -Provider codex,antigravity,claude -ProviderScope global
@@ -261,7 +267,7 @@ AFYX registers MCP only globally for Codex and Antigravity, so the per-project f
 
 ### Claude Desktop and team workspaces
 
-Select `--provider claude-desktop --provider-scope global` with a preset that includes Graph to register the Desktop MCP servers. AFYX resolves the configuration in `%APPDATA%` or the discovered MSIX package cache on Windows, `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or `~/.config` on Linux. It preserves foreign entries and backs up the configuration before an owned change. Restart Claude Desktop, then upload the generated skill ZIPs in **Settings → Skills**. The local Code tab can use the native Claude skill directory. CLI and IDE detection are separate from account authentication.
+Select `--provider claude-desktop --provider-scope global` with a preset that includes Graph to register the Desktop MCP servers. AFYX resolves the configuration in `%APPDATA%` or the discovered MSIX package cache on Windows, `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or `~/.config` on Linux. It preserves foreign entries and backs up the configuration before an owned change. Restart Claude Desktop, then upload the generated skill ZIPs in **Settings → Capabilities → Skills**. The local Code tab can use the native Claude skill directory. CLI and IDE detection are separate from account authentication.
 
 For Claude Code workspace scope, select `--provider claude --provider-scope workspace --workspace-root <path>`. By default the workspace `.mcp.json` uses this machine's absolute Node.js and runtime paths, so it works immediately for the installing user but should not be committed for a team. Claude Code offers the skills of the project, but `afyx_workflow` looks for skills only in the home folder of the provider and reports the ones of the project as `NOT_INSTALLED`.
 
@@ -336,15 +342,16 @@ assistive planning; the historical 36-cell campaign remains `NOT_RUN`, and
 autonomous execution is forbidden. Afyx Context remains optional
 to install. Healthy selected Context and Forge runtimes receive on-demand
 provider skill companions on the supported host surfaces. Context route
-planning is default-enabled, but automatic Graph MCP interception is not yet
-verified and remains separately gated.
+planning is default-enabled, and an installed Context shortens long, repetitive
+[Graph answers](#kit-managed-runtime).
 
 The installer never changes the terminal background. On capable terminals it
 uses the Afyx Electric Cyan, Soft Violet, Emerald, Amber, and Soft Coral palette.
 Set `NO_COLOR=1` for monochrome output. Redirected streams, CI, unsupported
 terminals, and explicit read-only commands use the same facts in deterministic
-plain text. Windows PowerShell 5.1 remains supported, and a terminal without
-advanced key handling uses numbered prompts instead.
+plain text. Windows PowerShell 5.1 remains supported, except for Codex with
+`recommended` or `full`, which needs PowerShell 7. A terminal without advanced key
+handling uses numbered prompts instead.
 
 Explicit automation remains unchanged and bypasses the wizard:
 
@@ -364,7 +371,7 @@ preserved; it is not treated as a failure or silently removed.
 ### Single-binary Windows installer (`AfyxSetup.exe`)
 
 For environments where cloning the repository is not preferred, the single-binary
-Windows Alpha bootstrapper packages the clean 7-component offline distribution
+Windows Alpha bootstrapper packages the clean 8-component offline distribution
 into an executable:
 
 ```powershell
@@ -400,7 +407,7 @@ Get-Content .\SHA256SUMS
 
 The accompanying `build-manifest.json` provides machine-readable metadata binding
 the executable and payload digests to the exact Git `source_revision`,
-distribution channel (`technical-alpha`), and component inventory. Note that the
+distribution channel (`stable` for 2.0.0), and component inventory. Note that the
 binary is currently an unsigned technical alpha candidate (`code_signing: UNSIGNED_ALPHA_CANDIDATE`).
 
 ### Clone and inspect
@@ -424,7 +431,8 @@ PowerShell plan. Neither is an installation acceptance result.
 .\install.ps1 -Preset full
 ```
 
-Run one of these, not all three. Full may configure the Afyx-owned Graph MCP entry
+Run one of these, not all three. For Codex, run `recommended` and `full` in
+PowerShell 7 (`pwsh`). Full may configure the Afyx-owned Graph MCP entry
 through `codex mcp` and update user PATH for the Graph launcher. Opt out explicitly:
 
 ```powershell
@@ -434,9 +442,7 @@ through `codex mcp` and update user PATH for the Graph launcher. Opt out explici
 ### Install selected components
 
 ```powershell
-.\install.ps1 -Preset custom `
-  -CustomComponent efficient-coding `
-  -CustomComponent afyx-graph
+.\install.ps1 -Preset custom -CustomComponent afyx-efficient-coding,afyx-graph
 ```
 
 ACE is a managed explicit option:
@@ -445,11 +451,15 @@ ACE is a managed explicit option:
 .\install.ps1 -Preset custom -CustomComponent afyx-context -Confirm:$false
 ```
 
-An equivalent direct lifecycle action is available when not using a preset:
+One component can also be installed, updated, or repaired without a preset:
 
 ```powershell
 .\install.ps1 -ComponentAction afyx-context=install -Confirm:$false
 ```
+
+Such a run leaves a receipt without a preset, so a later `update` stops with
+`AFYX_RECEIPT_UNVERIFIED`. Run `install` with your preset once and `update` works
+again.
 
 A preset is immutable for one operation; do not combine it with component actions
 or force replacement.
@@ -493,10 +503,9 @@ cd afyx-engineering-kit
 ./install.sh --preset recommended
 ```
 
-The scripts remain Bash 3.2 compatible, but macOS installation has not been
-accepted on a real host. No Darwin Graph archive is bundled, so `full` reports
-an unsupported Graph target. Minimal and Recommended do not require Graph;
-their macOS lifecycle remains untested.
+The scripts remain Bash 3.2 compatible. The npm package contains the Graph archives
+for both macOS architectures, and CI installs them on macOS. No external pilot has
+used them yet.
 
 ## What installation owns
 
@@ -582,9 +591,12 @@ matching Custom plan:
 ./verify.sh --preset custom --custom-component afyx-context
 ```
 
-Installation does not enable Graph–ACE integration. The bridge remains default
-OFF until a consumer is explicitly created with `enabled: true` and an owned
-absolute state directory.
+Once Context is installed, Graph shortens an `inventory`, `callers`, `callees`, or
+`impact` answer of 24 KB to 1 MB when enough of it repeats. Answers that mention
+errors or security stay whole. `afyx_graph_ace_recover` returns the full text, and
+`AFYX_CONTEXT_OPT_IN=0` turns this off. The JavaScript consumer that `afyx-context`
+offers to other programs is separate: it stays off until a program creates it with
+`enabled: true` and an owned absolute state directory.
 
 ### Source development
 
@@ -630,6 +642,8 @@ Close the session with `{"action":"close"}`. To disable Browser DevTools, remove
 .\verify.ps1 -Preset full
 .\scripts\afyx-doctor.ps1 -ProjectPath C:\src\project
 ```
+
+On Linux and macOS:
 
 ```bash
 ./verify.sh --preset full
@@ -692,9 +706,22 @@ Uninstall only components whose ownership can be proved:
 ./uninstall.sh --remove-afyx-graph
 ```
 
-Preview with `--dry-run` (`-WhatIf`). Graph uninstall removes the managed runtime,
-not project or external indexes. ACE uninstall retains independent ACE state; it does not interpret state
-runtime payload. Retired IDs `prompt-master` and `headroom` are unsupported by
+`--component` removes only the skill you name. The `--remove-…` options also remove
+**all** AFYX skills of the host. To remove one runtime and keep the skills, use its own
+installer; host entries that point to the runtime stay:
+
+```powershell
+.\scripts\install-afyx-context.ps1 -Uninstall
+.\scripts\install-afyx-graph.ps1 -Uninstall
+```
+
+```bash
+./scripts/install-afyx-context.sh --uninstall
+./scripts/install-afyx-graph.sh --uninstall
+```
+
+Preview with `--dry-run` (`-WhatIf`). Removing Graph keeps project and external
+indexes. Removing Context keeps its state folder. Retired IDs `prompt-master` and `headroom` are unsupported by
 install, verify, and uninstall selection. Explicit requests fail before mutation;
 existing external installations and configuration remain user-managed and untouched.
 
@@ -707,7 +734,8 @@ it. Foreign/missing/invalid ownership metadata or an ambiguous target+recovery
 combination fails closed for manual inspection.
 
 Backups default to `~/.afyx/backups/<component>` with a default maximum of 20 per
-component. Reaching the limit stops instead of silently deleting old evidence.
+component. At the limit the oldest completed, verified backups are removed; foreign,
+changed, and active ones stay.
 Do not copy a backup over an existing target; first prove the destination and
 ownership boundary.
 

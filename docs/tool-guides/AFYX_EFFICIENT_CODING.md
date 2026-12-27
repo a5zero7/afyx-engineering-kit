@@ -28,7 +28,7 @@ The reference files are progressively loaded **only when needed**:
 
 ## Installation and activation
 
-- Component ID: `efficient-coding`.
+- Component ID: `afyx-efficient-coding`.
 - Kit presets: `minimal`, `recommended` and `full`.
 - Installation is via the Kit's component/skill lifecycle or the appropriate
   host's native skill directory.
@@ -50,5 +50,4 @@ data integrity, or runtime checks just to minimize tokens. Preserve existing
 architecture and obtain authorization for out-of-scope or destructive actions.
 
 **Component status:** standalone instruction skill implemented at v1.2.2.
-The Kit as a whole remains Technical Alpha on the reviewed 2026-11-05 `dev`
-baseline. See [Component Guide](../COMPONENTS.md#efficient-coding).
+In the Kit only Afyx Graph is Technical Alpha. See [Component Guide](../COMPONENTS.md#efficient-coding).

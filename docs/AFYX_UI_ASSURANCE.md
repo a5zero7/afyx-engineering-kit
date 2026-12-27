@@ -39,7 +39,7 @@ Matikan dengan `payload.enabled: false`, `uiAssurance: false` pada tugas, `AFYX_
 
 | Klasifikasi | Arti |
 |---|---|
-| `VERIFIED_REGRESSION` | Handler kehilangan fungsinya, token CSRF hilang dari form POST, method tombol Odoo hilang dari sumber model yang diberikan, atau invariant dilanggar |
+| `VERIFIED_REGRESSION` | Fungsi yang dipanggil handler sudah tidak ada, token CSRF hilang dari form POST, method tombol Odoo hilang dari sumber model yang diberikan, atau invariant dilanggar |
 | `STRUCTURAL_CANDIDATE` | Handler, argumen, route, field, validasi, API, props, test id, atau binding Odoo berubah tanpa persetujuan |
 | `AMBIGUOUS` | Perubahan melibatkan ekspresi dinamis, spread, atau penggantian nama |
 | `AUTHORIZED_CHANGE` | Cocok dengan `authorizedChanges` |

@@ -134,6 +134,8 @@ afyx-graph impact MySymbol --path /absolute/project --depth 2
 afyx-graph affected --path /absolute/project src/service.ts
 ```
 
+In Git Bash on Windows, write `afyx-graph.cmd`.
+
 For exact supported Python inventory:
 
 ```bash
@@ -144,7 +146,7 @@ afyx-graph inventory _inherit sale.order --path /absolute/project --scope addons
 
 The default effective state is `<project>/.afyx-graph-g2`. Graph 1.x used
 `.afyx-graph`, which Graph 2 reads but never deletes. `AFYX_GRAPH_DIR` changes
-only that project-relative directory name. For a read-only corpus, set
+only that project-relative directory name, and Graph 2 adds `-g2` to it. For a read-only corpus, set
 `AFYX_GRAPH_STATE_DIR` to an absolute external directory before every CLI/MCP
 invocation:
 
@@ -281,8 +283,9 @@ part of `recommended` and `full`. Select it alone with `--preset custom
 
 Separate from the Alpha guidance runtime, `evals/forge/` maintains B0–B5
 candidates, deterministic fixtures, validation tools, controller and isolated
-evaluation preparations. The authorized **36-cell** campaign is still
-`0/36 NOT_RUN`; A8 has **no GO**. Do not equate native CLI availability,
+evaluation preparations. The **36-cell** campaign is still
+`0/36 NOT_RUN`. The owner approved A8 only for the local, assistive planner;
+autonomous execution is not authorized. Do not equate native CLI availability,
 synthetic validation, or healthy CI with final Forge A8/A12 acceptance.
 
 See [Forge Core README](../afyx-forge/README.md),
@@ -326,7 +329,8 @@ select it alone:
 
 The `ace.integration/v1` optional-consumer contract and
 `graph.ace.consumer/v1` bridge retain the complete Graph result as authoritative
-fallback. Automatic Graph MCP interception remains default OFF and is not enabled by installation.
+fallback. Once Context is installed, Graph also shortens its own long, repetitive
+answers; the [Installation Guide](INSTALLATION.md#kit-managed-runtime) has the limits.
 On-demand ACE discovery/guidance for a healthy, selected component may be enabled
 without automatically reducing any output; explicit user/provider OFF settings
 always override availability.
@@ -390,10 +394,11 @@ The POSIX Graph installer requires GitHub CLI attestation for GitHub release
 downloads. Use `--require-attestation` to require it for other archive sources.
 Verification must succeed on the exact archive before runtime promotion. A successful checksum alone does not establish publisher identity.
 
-Use `--prune-backups` in Bash or `-PruneBackups` in PowerShell to retain the
+`uninstall` can trim backups as well. `--prune-backups` (`-PruneBackups`) keeps the
 five newest completed, verified backups per selected AFYX skill.
-`--purge-backups` / `-PurgeBackups` removes all such backups after confirmation
-or explicit noninteractive authorization. Both operations preserve foreign,
+`--purge-backups` (`-PurgeBackups`) removes all of them after confirmation
+or explicit noninteractive authorization. Both are part of an uninstall, so the
+selected skills are removed too. Both preserve foreign,
 altered, and active rollback entries. Preview with `--dry-run` or `-WhatIf`.
 
 ## Usage Tracking

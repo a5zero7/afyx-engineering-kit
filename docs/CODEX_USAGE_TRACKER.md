@@ -3,7 +3,8 @@
 > **Catatan Konsolidasi (`afyx-usage-intelligence`):** Kemampuan lintas provider dan utilitas netral (`afyx-usage-intelligence.ps1`, `afyx-usage-doctor.ps1`, `afyx-usage-pricing.json`, `afyx-usage-latest.json`, `install-afyx-usage-intelligence.ps1`, serta env `AFYX_USAGE_DEBUG`) didokumentasikan pada [docs/AFYX_USAGE_INTELLIGENCE.md](AFYX_USAGE_INTELLIGENCE.md). Dokumen ini mempertahankan spesifikasi teknis jalur kompatibilitas Codex (`codex-usage-tracking`).
 
 **Windows-only optional local telemetry tool.** It is registered in the Kit as
-`codex-usage-tracking`, selected by the `full` preset on Windows, or by an
+`afyx-usage-intelligence` (earlier ID: `codex-usage-tracking`), selected on Windows by
+the `recommended` and `full` presets when Codex is a selected provider, or by an
 explicit supported installation option. It is not a required dependency for
 Graph, Expert, Forge, ACE, Efficient Coding or Odoo Engineering. It must follow
 host telemetry consent and should remain passive outside its selected scope.
@@ -69,21 +70,22 @@ The bundled `gpt-5.6-sol` standard-tier rates were verified on 2026-09-24 from t
 
 ## Installation
 
-Interactive installation through the main kit installer asks whether to install the optional tracker:
+`recommended` and `full` both include the tracker when Codex is a selected provider:
 
 ```powershell
-.\install.ps1
-# Install Codex Usage Tracking? [Y/N]: Y
+.\install.ps1 -Preset recommended -Provider codex
 ```
 
-For unattended installation or an explicit choice:
+Without a preset, choose it explicitly:
 
 ```powershell
 .\install.ps1 -InstallUsageTracker
 .\install.ps1 -SkipUsageTracker
 ```
 
-Without either switch, a non-interactive run skips the optional tracker instead of waiting for input. Selecting `N` or `-SkipUsageTracker` never removes an existing installation. Explicit removal is available through `.\uninstall.ps1 -RemoveUsageTracker`.
+Without a preset that includes it or `-InstallUsageTracker`, the tracker is skipped. `-SkipUsageTracker` never removes an existing installation.
+
+To silence the hook and keep the tracker, set `AFYX_USAGE_OPT_IN=0` for Codex. To remove only the tracker, run `pwsh -NoProfile -File .\scripts\install-codex-usage-tracker.ps1 -Uninstall`; `.\uninstall.ps1 -RemoveUsageTracker` also removes the AFYX skills.
 
 The dedicated component installer remains available in PowerShell 7:
 
@@ -91,7 +93,7 @@ The dedicated component installer remains available in PowerShell 7:
 pwsh -NoProfile -File .\scripts\install-codex-usage-tracker.ps1
 ```
 
-The Usage Tracker requires **PowerShell 7+** because it uses PowerShell 7 JSON behavior. This does not change the core Afyx installer contract: core skill installation remains compatible with Windows PowerShell 5.1+ or PowerShell 7 when the optional tracker is not selected.
+The Usage Tracker requires **PowerShell 7+** because it uses PowerShell 7 JSON behavior. This does not change the core Afyx installer contract: core skill installation remains compatible with Windows PowerShell 5.1+ or PowerShell 7 when the optional tracker is not selected. The installer checks this before it changes anything.
 
 This installs the runtime files under `%USERPROFILE%\.codex\tools` (or `%CODEX_HOME%\tools`), merges an Afyx-owned `Stop` handler into `%USERPROFILE%\.codex\hooks.json`, and creates or updates the global VS Code User Task at `%APPDATA%\Code\User\tasks.json`. Existing hook events, other `Stop` handlers, and unrelated tasks are preserved. Existing JSON files are backed up before a change, and repeated installation keeps exactly one Afyx handler. Invalid/non-strict JSON is not overwritten.
 
@@ -183,14 +185,14 @@ Debug logging is off by default. To enable it, set `AFYX_CODEX_USAGE_DEBUG=1` in
 ~/.codex/tools/logs/codex-usage-debug.log
 ```
 
-The log rotates at 1 MB and keeps one previous file. It records stages such as `HOOK_OBSERVED`, `PAYLOAD_INVALID`, `TRANSCRIPT_REJECTED`, `TRANSCRIPT_NOT_FOUND`, `TURN_ID_MISSING`, `TURN_NOT_FOUND`, `USAGE_EVENT_NOT_FOUND`, `USAGE_PARSE_FAILED`, `PRICING_FAILED`, `MESSAGE_GENERATED`, and `MESSAGE_EMITTED`. It never logs prompt/response text, reasoning, tool payloads, credentials, or the full environment.
+The log rotates at 1 MB and keeps one previous file. It records stages such as `HOOK_OBSERVED`, `OPTED_OUT`, `PAYLOAD_INVALID`, `TRANSCRIPT_REJECTED`, `TRANSCRIPT_NOT_FOUND`, `TURN_ID_MISSING`, `TURN_NOT_FOUND`, `USAGE_EVENT_NOT_FOUND`, `USAGE_PARSE_FAILED`, `PRICING_FAILED`, `MESSAGE_GENERATED`, and `MESSAGE_EMITTED`. It never logs prompt/response text, reasoning, tool payloads, credentials, or the full environment.
 
 ## Validation
 
-Run the dependency-free tests with:
+Run the dependency-free tests in a clone of the repository; the npm package does not contain them:
 
 ```powershell
-pwsh -NoProfile -File .\tools\codex-usage\tests\run-tests.ps1
+pwsh -NoProfile -File .\tools\afyx-usage-intelligence\tests\run-tests.ps1
 ```
 
 The tests cover consecutive turns, cumulative deltas, cache-write accounting, reasoning non-duplication, unknown models, aborted-turn gaps, live file tailing, session rollover, watcher restart behavior, Stop-hook JSON and exact correlation, hook/task merge idempotency, skip behavior, and preservation during uninstall.

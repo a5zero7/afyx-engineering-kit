@@ -69,12 +69,13 @@ For standalone lifecycle on Windows or Unix, inspect the dedicated installers:
 .\scripts\install-afyx-forge.ps1 -ValidateOnly
 ~~~
 
+On Linux and macOS:
+
 ~~~bash
 ./scripts/install-afyx-forge.sh --validate-only
 ~~~
 
-The current Kit-level Unix preset flow should not be assumed to select Forge
-Core: use the dedicated standalone installer when that capability is needed.
+`recommended` and `full` include Forge Core on Windows, Linux, and macOS.
 Read [Installation](../docs/INSTALLATION.md) and the
 [Forge Core Alpha guide](../docs/AFYX_FORGE_CORE_ALPHA.md) for supported flags,
 ownership and rollback. Never overwrite foreign/user-owned runtime state.

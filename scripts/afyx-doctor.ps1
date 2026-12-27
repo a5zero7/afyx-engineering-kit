@@ -201,8 +201,8 @@ if ((Test-Path -LiteralPath $mcpLock -PathType Leaf) -or
     (Test-Path -LiteralPath (Join-Path $mcpLock '.ace-lock'))) {
     Write-Line 'WARN' 'Codex MCP transaction lock' 'Owner requires verification. Run verify under the same provider scope.'
 }
-if (Test-Path -LiteralPath $SkillsRoot -PathType Container) {
-    $remnant = Get-ChildItem -LiteralPath $SkillsRoot -Force -Name |
+if (Test-Path -LiteralPath $context.SkillsRoot -PathType Container) {
+    $remnant = Get-ChildItem -LiteralPath $context.SkillsRoot -Force -Name |
         Where-Object { $_ -match '^\.[a-z0-9-]+\.afyx-(?:retired-rollback|stage)$' } |
         Select-Object -First 1
     if ($remnant) {
