@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AfyxBrowserSession, findChromeBinary } from '../afyx-browser-devtools.mjs';
 
-test('owned browser profile uses the canonical temporary parent when system temp is an alias', { timeout: 20000 }, async (t) => {
+test('owned browser profile uses the canonical temporary parent when system temp is an alias', { timeout: 60_000 }, async (t) => {
   const chromePath = findChromeBinary();
   if (!chromePath) { t.skip('NOT TESTED: compatible browser unavailable for temp-alias lifecycle'); return; }
   const parent = realpathSync(tmpdir());

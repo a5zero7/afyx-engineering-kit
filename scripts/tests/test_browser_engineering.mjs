@@ -69,7 +69,7 @@ test('only exact stale Fetch lifecycle responses spare the browser; interception
   assert.equal(closed, 6); assert.equal(session.interceptionDiagnostics.fatalErrors, 6);
 });
 
-test('real canceled and closed-page Fetch requests preserve a healthy owned page without widening origin policy', { timeout: 20000 }, async (t) => {
+test('real canceled and closed-page Fetch requests preserve a healthy owned page without widening origin policy', { timeout: 60_000 }, async (t) => {
   const chromePath = findChromeBinary(); if (!chromePath) { t.skip('NOT TESTED: compatible Chrome unavailable'); return; }
   const canceledHits = { 'cancel-request': 0, 'close-page': 0 };
   const server = createServer((request, response) => {
@@ -256,7 +256,7 @@ test('real owned Chrome: pages, DOM, interaction, diagnostics, trace, export and
   assert.equal(session.pendingCallbacks.size, 0);
 });
 
-test('real isolated sessions can run concurrently without page/profile ownership overlap', { timeout: 20000 }, async (t) => {
+test('real isolated sessions can run concurrently without page/profile ownership overlap', { timeout: 60_000 }, async (t) => {
   const chromePath = findChromeBinary(); if (!chromePath) { t.skip('NOT TESTED: compatible Chrome unavailable'); return; }
   const a = new AfyxBrowserSession({ chromePath }); const b = new AfyxBrowserSession({ chromePath });
   try {
@@ -267,7 +267,7 @@ test('real isolated sessions can run concurrently without page/profile ownership
   } finally { await Promise.all([a.close(), b.close()]); }
 });
 
-test('real browser crash rejects subsequent commands and cleans its owned profile', { timeout: 15000 }, async (t) => {
+test('real browser crash rejects subsequent commands and cleans its owned profile', { timeout: 60_000 }, async (t) => {
   const chromePath = findChromeBinary(); if (!chromePath) { t.skip('NOT TESTED: compatible Chrome unavailable'); return; }
   const session = new AfyxBrowserSession({ chromePath }); let profile;
   try {

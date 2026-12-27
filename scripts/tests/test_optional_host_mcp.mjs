@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { findChromeBinary } from '../afyx-browser-devtools.mjs';
+import { FIRST_REPLY_TIMEOUT_MS, findChromeBinary } from '../afyx-browser-devtools.mjs';
 import { HOST_BRIDGE_FILES, installHostBridge, uninstallHostBridge } from '../afyx-host-bridge-lifecycle.mjs';
 
 async function client(entry, args) {
@@ -19,10 +19,10 @@ async function client(entry, args) {
     if (item) { clearTimeout(item.timer); waiting.delete(value.id); item.resolve(value); }
   });
   return {
-    rpc(method, params) { return new Promise((resolve, reject) => {
+    rpc(method, params, limitMs = 8000) { return new Promise((resolve, reject) => {
       const requestId = ++id;
       const request = [method, params?.name, params?.arguments?.action ?? params?.arguments?.task?.taskType, params?.arguments?.detail].filter(Boolean).join(' ');
-      const timer = setTimeout(() => { waiting.delete(requestId); reject(new Error(`MCP timeout after 8000 ms: ${request} (request ${requestId}): ${diagnostics}`)); }, 8000);
+      const timer = setTimeout(() => { waiting.delete(requestId); reject(new Error(`MCP timeout after ${limitMs} ms: ${request} (request ${requestId}): ${diagnostics}`)); }, limitMs);
       waiting.set(requestId, { resolve, timer });
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params })}\n`);
     }); },
@@ -81,7 +81,7 @@ test('installed MCP executable starts through an ancestor alias instead of silen
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });
 
-test('installed bridge delivers UI assurance for every provider and inspects a page it opened', { timeout: 60_000 }, async (t) => {
+test('installed bridge delivers UI assurance for every provider and inspects a page it opened', { timeout: 120_000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'afyx-installed-ui-'));
   const runtimeRoot = join(root, 'runtime'); let active, server;
   const page = '<!doctype html><html lang="en"><head><title>t</title></head><body><button></button></body></html>';
@@ -107,8 +107,10 @@ test('installed bridge delivers UI assurance for every provider and inspects a p
     await new Promise((done) => server.listen(0, '127.0.0.1', done));
     const origin = `http://127.0.0.1:${server.address().port}`;
     active = await client(installed.entry, ['--project-root', root, '--capabilities', 'browser', '--browser-origins', origin]);
-    const browser = (args) => active.rpc('tools/call', { name: 'afyx_browser', arguments: args });
-    await browser({ action: 'navigate', url: `${origin}/` });
+    // AFYX gives a browser 25 s to start and then says why it did not. Wait longer than that, or a busy machine hides the reason.
+    const browser = (args) => active.rpc('tools/call', { name: 'afyx_browser', arguments: args }, FIRST_REPLY_TIMEOUT_MS + 15_000);
+    const opened = await browser({ action: 'navigate', url: `${origin}/` });
+    assert.ok(opened.result && !opened.result.isError, JSON.stringify(opened).slice(0, 1500));
     const inspected = await browser({ action: 'inspectUi' });
     assert.equal(inspected.result.structuredContent?.checks?.names.issues[0].code, 'NAME_MISSING', JSON.stringify(inspected).slice(0, 600));
     await browser({ action: 'close' });
