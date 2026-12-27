@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const SHA = /^[a-f0-9]{64}$/;
@@ -334,7 +334,13 @@ export function loadManifest(file) {
   catch { throw Error('manifest JSON invalid'); }
   return {...evaluateManifest(input, absolute), manifestSha256:digest(bytes)};
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+
+function isMainModule() {
+  try { return !!process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   if (process.argv.length !== 4 || process.argv[2] !== '--input') {
     process.stderr.write('Usage: node scripts/phase8-paired-evidence.mjs --input LOCAL_MANIFEST_JSON\n');
     process.exitCode = 2;

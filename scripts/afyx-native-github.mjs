@@ -1,5 +1,6 @@
 /** AFYX scoped read-only GitHub API/MCP. Host configuration owns scope and credentials. */
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,7 +146,12 @@ export function serveGitHubMcp({ reader, input = process.stdin, output = process
   return { close: () => lines.close(), drained: () => chain };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const value = (flag) => { const at = process.argv.indexOf(flag); return at < 0 ? null : process.argv[at + 1]; };
   const allowedRepositories = (value('--repositories') || '').split(',').filter(Boolean);
   const gh = value('--gh-executable');

@@ -137,6 +137,11 @@ function main(args) {
   } else throw new Error('Unknown install contract operation');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try { main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 3; }
 }

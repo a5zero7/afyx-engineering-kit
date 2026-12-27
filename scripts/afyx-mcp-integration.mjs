@@ -751,7 +751,12 @@ async function integrateCodex(options) {
   return result;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const options = {
     node: resolve(argument('--node')),
     entry: resolve(argument('--entry')),

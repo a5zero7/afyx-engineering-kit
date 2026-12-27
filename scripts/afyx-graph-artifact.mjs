@@ -185,7 +185,12 @@ export function verifyArtifactAttestation(archive, identity, {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try {
     const command = process.argv[2];
     const file = argument('--metadata');

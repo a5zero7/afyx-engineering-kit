@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { probeMcp } from './afyx-mcp-integration.mjs';
 
@@ -113,7 +113,12 @@ export async function prepareInteractiveDogfood({ graphArchive, model, effort } 
   return { root, manifestPath: join(root, 'session.json'), graph: graph.status };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const { values } = parseArgs({ options: { 'graph-archive': { type: 'string' }, model: { type: 'string' },
     effort: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) console.log('node scripts/prepare-interactive-dogfood-session.mjs [--graph-archive PATH] [--model MODEL --effort LEVEL]');

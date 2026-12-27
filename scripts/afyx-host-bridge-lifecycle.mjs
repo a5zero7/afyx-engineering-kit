@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import {
   copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
-  renameSync, rmdirSync, rmSync, writeFileSync,
+  realpathSync, renameSync, rmdirSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -232,7 +232,12 @@ function argument(name, fallback = '') {
   return index >= 0 ? process.argv[index + 1] : fallback;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try {
     const runtimeRoot = argument('--runtime-root');
     let result;

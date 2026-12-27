@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { installHostBridge } from '../afyx-host-bridge-lifecycle.mjs';
@@ -96,4 +96,54 @@ test('the Context example is accepted, stays readable and gives back the exact o
     writeFileSync(file, JSON.stringify(example));
     assert.match(powershell(skill.match(/`(\$env:USERPROFILE\\[^`]+afyx-context\.cmd)`/)[1], `reduce --state ${state} --owner owner --session session --input '${file}'`), /exact output/);
   }
+});
+
+// Skills, documents, the installer and the hosts start these programs by path, and that path may lead through a link: a
+// linked home folder, /var on macOS, a junction on Windows. Node resolves the link in import.meta.url but not in argv[1],
+// so a program that compares the two as they are does nothing and still reports success.
+// Program: [part of its answer, ...arguments]. None of these calls changes anything.
+const ANSWERS = {
+  'scripts/afyx-desktop-skills.mjs': ['Claude Desktop skills:'],
+  'scripts/afyx-global-routing.mjs': ['UNSUPPORTED_PROVIDER', '--providers', 'none'],
+  'scripts/afyx-graph-artifact.mjs': ['[artifact] usage:'],
+  'scripts/afyx-graph-quiescence.mjs': ['GRAPH_RESTART_REQUIRED'],
+  'scripts/afyx-host-bridge-lifecycle.mjs': ['NOT_INSTALLED'],
+  'scripts/afyx-install-contract.mjs': ['Unknown install contract operation'],
+  'scripts/afyx-installer-core.mjs': ['Unknown afyx-installer-core command'],
+  'scripts/afyx-lifecycle-probe.mjs': ['Unknown flag: --none', '--none'],
+  'scripts/afyx-local-link-ownership.mjs': ['NOT_INSTALLED', REPO, project],
+  'scripts/afyx-mcp-integration.mjs': ['MCP_BLOCKED'],
+  'scripts/afyx-modular-runtime.mjs': ['AfyxModularRuntimeActivation/v1'],
+  'scripts/afyx-native-github.mjs': ['AfyxGitHub/v1', '--repositories', 'owner/repo'],
+  'scripts/afyx-provider-backup.mjs': ['Provider backup cleanup', 'prune-owned'],
+  'scripts/afyx-provider-integration.mjs': ['UNKNOWN_PROVIDER', '--providers', 'none'],
+  'scripts/afyx-provider-inventory.mjs': ['anthropic.claude-code', '--claude-host'],
+  'scripts/afyx-runtime-drift.mjs': ['Usage: afyx-runtime-drift.mjs'],
+  'scripts/afyx-security-auditor.mjs': ['Usage: node scripts/afyx-security-auditor.mjs', '--help'],
+  'scripts/afyx-universal-runtime.mjs': ['--install-root'],
+  'scripts/afyx-update-preferences.mjs': ['AFYX_RECEIPT_UNVERIFIED'],
+  'scripts/resolve-git-release-artifacts.mjs': ['[artifact-resolver]'],
+  'scripts/dogfood_engineering_comparison.mjs': ['Penggunaan: node scripts/dogfood_engineering_comparison.mjs'],
+  'scripts/phase8-paired-evidence.mjs': ['Usage: node scripts/phase8-paired-evidence.mjs'],
+  'scripts/phase8-session-recorder.mjs': ['Phase 8 capture rejected'],
+  'scripts/prepare-interactive-dogfood-session.mjs': ['--graph-archive', '--help'],
+  'scripts/verify-upstream-provenance.mjs': ['provenance PASS'],
+  'afyx-graph/engine/scripts/deterministic-archive.mjs': ['[archive]'],
+  'afyx-graph/engine/scripts/distribution-contract.mjs': ['[distribution] usage:'],
+};
+// Outside a Git checkout this one would really prepare a package.
+if (existsSync(join(REPO, '.git'))) ANSWERS['scripts/prepare-g6-package.mjs'] = ['Packing a Git checkout'];
+
+test('a program started through a linked folder answers instead of doing nothing', () => {
+  const link = join(root, 'linked kit');
+  const alone = { ...env, PATH: project, NODE_OPTIONS: '--import=data:text/javascript,globalThis.fetch=null' }; // no Git, no host, no network
+  symlinkSync(REPO, link, 'junction'); // needs no administrator rights on Windows; other systems ignore the type
+  try {
+    const silent = [];
+    for (const [program, [answer, ...args]] of Object.entries(ANSWERS)) {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [join(link, program), ...args], { cwd: project, env: alone, encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+      if (!`${stdout}${stderr}`.includes(answer)) silent.push(`${program}: exit ${status}, output ${JSON.stringify(`${stdout}${stderr}`)}`);
+    }
+    assert.deepEqual(silent, []);
+  } finally { unlinkSync(link); } // the link alone, before the folder around it is removed
 });

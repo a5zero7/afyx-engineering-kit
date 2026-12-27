@@ -723,7 +723,12 @@ export function auditDirectory(rootDir, { failOnSeverity = null, maxFiles = 5000
     verification: 'HEURISTIC_CANDIDATES_NOT_CONFIRMED_VULNERABILITIES' };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try {
     const args = parseArgs({ allowPositionals: true, tokens: true, options: {
       help: { type: 'boolean', short: 'h' },

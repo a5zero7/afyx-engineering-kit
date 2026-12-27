@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, realpathSync, unlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const catalog = JSON.parse(readFileSync(new URL('./components.json', import.meta.url)));
 const aliases = new Map([['efficient-coding','afyx-efficient-coding'], ['odoo-engineering','afyx-odoo-engineering'],
@@ -80,7 +80,12 @@ export function forget(root) {
   } catch { return false; }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const [, , mode, root, workspace, scope] = process.argv;
   try {
     if (mode === 'forget') { if (forget(root)) console.log('Installation receipt: removed'); }

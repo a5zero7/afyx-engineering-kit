@@ -18,6 +18,7 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- **Pemasangan lewat folder bertautan:** 28 program AFYX, termasuk inti pemasang, pencopot, dan pemeriksa arsip Graph, berhenti tanpa melakukan apa pun dan melapor berhasil (exit 0) bila dijalankan lewat symlink atau junction, misalnya folder rumah yang ditautkan atau `/var` di macOS. Di Linux, pemasangan lalu melewati pendaftaran MCP dan host bridge, dan arsip Graph terpasang tanpa diperiksa, juga dengan `--require-attestation`. Kini semuanya berjalan seperti biasa.
 - Petunjuk skill Forge, Context, dan Engineering Expert kini dapat dijalankan setelah instalasi biasa. Sebelumnya `afyx-forge` ditulis seolah ada di `PATH`, auditor keamanan ditunjuk ke folder source AFYX, dan bentuk JSON untuk `afyx-context reduce` tidak disebut sehingga percobaan pertama ditolak.
 - Contoh di skill Context kini memakai `projection`: JSON, tabel, hasil pencarian, dan log yang melebihi batas tetap menampilkan sebagian isinya. Sebelumnya agen yang mengikuti skill hanya menerima rujukan tanpa isi.
 - Envelope ringkas `afyx_workflow` tidak lagi mengirim balik teks panjang dari `payload` pemanggil; yang tampil hanya panjangnya. Untuk satu log 45 KB lewat Context, jawabannya turun dari 53 KB menjadi 7,4 KB dengan hasil yang sama. Envelope lengkap tidak berubah.

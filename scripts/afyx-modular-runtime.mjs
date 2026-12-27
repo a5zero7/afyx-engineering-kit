@@ -16,8 +16,7 @@
  * 5. Bounded, sanitized runtime observability and execution prep
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -499,7 +498,12 @@ function parseJsonFileOrArg(jsonFlag, fileFlag, fallback = null) {
   return parseJsonArg(jsonFlag, fallback);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const task = parseJsonFileOrArg('--task-json', '--task-file', {}) || {};
   const provider = parseArg('--provider', 'codex');
   const installedComponents = parseJsonFileOrArg('--installed-json', '--installed-file', {}) || {};

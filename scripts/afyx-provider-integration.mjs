@@ -900,7 +900,12 @@ export async function runProviderLifecycle(options) {
   };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const scope = argument('--scope', 'global');
   const workspaceRoot = resolve(argument('--workspace-root', process.cwd()));
   const options = {

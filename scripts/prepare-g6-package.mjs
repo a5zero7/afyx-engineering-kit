@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -240,7 +241,12 @@ export function prepareG6Package(root, revision, { autoBuild = false, requireNot
   return revision;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   if (existsSync(join(root, '.git'))) {
     throw new Error('Packing a Git checkout would stamp source files. Use scripts/stage-npm-release.mjs to pack an immutable commit snapshot.');

@@ -2885,7 +2885,7 @@
     {
       "path": "scripts/afyx-desktop-skills.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "90f886aabbdb8b9e8202a0f098fa8a6e87a978cc38080c4a3f7526f15d9aeb1d",
+      "reviewedSha256": "1adc9343718b66453f920acdcc2d8f7943058979fff63ce793a390eefc0f7ee7",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
@@ -2951,19 +2951,19 @@
     {
       "path": "scripts/afyx-global-routing.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "fe0efd18c17aebb5d20eb0ab2e3169149790e92e1e519ada06ff8ea37cab2921",
+      "reviewedSha256": "978f7398f6d744e514617ae665c9fa28b09f0f683709892b6d4a19ab69abbf46",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "scripts/afyx-graph-artifact.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d0a8ff5ca451ee34e85be2948db306400ade72b2e3c4703e762c2fb5179fe39a",
+      "reviewedSha256": "e23618c57ffad813f56299d7be36309826304a80d04f3123384d841d4bcd7258",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
       "path": "scripts/afyx-graph-quiescence.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "161ea122d62e1cca80a9dc0b822831201c198e5d8d68270a2c0d746ef981cd3b",
+      "reviewedSha256": "fd69d2778e5ce058dc100d9c11bc8615056dcaf071afcdc23309a9f8bd152219",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: proses Windows yang baris perintahnya kosong diperiksa ulang per PID sampai terbaca atau berakhir; yang tetap tidak terbaca tetap ditolak."
     },
     {
@@ -2981,7 +2981,7 @@
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c37beb24c57bbfea8546a00d0d4aedc3b29d054503075995b674a33bf070f509",
+      "reviewedSha256": "6ac80417e6d00077b62d9983a55bfa027861b389f1763e1631e35dcdd2990ec7",
       "evidence": "TP04/AUA: UI assurance berbasis aturan, wiring, dan runtime, ditulis dari kontrak aturan AFYX; tanpa sumber asing. TP01 akhir: pemindahan folder menunggu sebentar di Windows ketika program lain sedang membuka berkas barunya; pada kegagalan, bridge sebelumnya dikembalikan sebelum folder sementara dihapus."
     },
     {
@@ -3005,7 +3005,7 @@
     {
       "path": "scripts/afyx-install-contract.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "03e65d1b6b3bdddb85272553eaeb19db2dd7608c318932aed85e6250b233ef59",
+      "reviewedSha256": "dc38699d3823246a0de3ef718d6cb36cfad8fe3d32eee5448ec9369ceb296f98",
       "evidence": "Reviewed AFYX installer plan snapshot and fingerprint contract using Node built-ins. The CI correction canonicalizes existing directory parents for legitimate macOS filesystem aliases while preserving rejection of component-root links, escaping links, cycles, and the existing resource bounds. Positive and negative regression evidence is recorded in ci-correction-windows.log and ci-correction-wsl.log; no third-party source added."
     },
     {
@@ -3017,7 +3017,7 @@
     {
       "path": "scripts/afyx-installer-core.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8e6e1df7997b5783a151b6234d903a1cee86a0cb8c0f2978603cb1a48c544a26",
+      "reviewedSha256": "94c43db976266411aa18b7f13fcf8bb2a06154290f66db02165049060ce20176",
       "evidence": "Afyx original unified Node.js installer core implementation (AFYX-368); pure Node.js standard library with zero external runtime dependencies."
     },
     {
@@ -3035,19 +3035,19 @@
     {
       "path": "scripts/afyx-lifecycle-probe.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e45b3ba0dcb58c862a78e12470a79d3a3b288bf3a6a32f1f10c1c9a7f6ef2a00",
+      "reviewedSha256": "954327b9033aa97dc70ccd6d6d23ed36bf592ad0d319b584e41f79eab3f23a13",
       "evidence": "AFYX-397 OPT-03/OPT-06: unified read-only lifecycle probe consolidating inventory, Host Bridge, drift, and routing."
     },
     {
       "path": "scripts/afyx-local-link-ownership.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "aa5bb42752cbb8dc1d50416b7427d3e596117e03ae610a2780c9152cc62ebac4",
+      "reviewedSha256": "6c61147c79a9bbbe270adfe151b23c5830f62f8a69abe81235e29e7f67caa4e1",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
       "path": "scripts/afyx-mcp-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1c739d6b0510b90a9ce0fefee7f9cbbc51b9221dcd0f9feba31d3e68835563f9",
+      "reviewedSha256": "5244e73a5ac819b55e43911bcb197d4c755a268e5604916226e67aa0d4b4c685",
       "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga"
     },
     {
@@ -3065,7 +3065,7 @@
     {
       "path": "scripts/afyx-modular-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "3a485d2bcecbb0e59a0a5ae2d27c2974f563d03b05683ab9dd09dea754be8825",
+      "reviewedSha256": "705433de7a88a410deb5608ec81eae0aa1a9a769e6c839878655e65d023fe770",
       "evidence": "Universal modular runtime with complete authority matrix for 8 universal native tools across codex, antigravity, and claude (AFYX-329)."
     },
     {
@@ -3077,7 +3077,7 @@
     {
       "path": "scripts/afyx-native-github.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8f78ac073602445f864dd7d56bc8e4e364f8820e6da9e0de5a0b1867bbbc7348",
+      "reviewedSha256": "384924a150205aaae95dd1950b6ccac7f65dd3c3f555c4b6cd59e5476a4f3fbf",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -3107,32 +3107,32 @@
     {
       "path": "scripts/afyx-provider-backup.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d480edce74d523903204b6a790d2c05d813add7b955af1e5fd5bac00733fdb5e",
+      "reviewedSha256": "fc04e6bea5a9c869858fef5344615c05184b80945f1942615d55e2f4eb1336ce",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts. AFYX-463: Windows ACL verification timeout raised to 30000ms with fail-closed timeout diagnostic.",
-      "sha256": "d480edce74d523903204b6a790d2c05d813add7b955af1e5fd5bac00733fdb5e"
+      "sha256": "fc04e6bea5a9c869858fef5344615c05184b80945f1942615d55e2f4eb1336ce"
     },
     {
       "path": "scripts/afyx-provider-integration.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "11a6e8e1f6b88e29cd062e6631247860c3d329f1fe8f901927a130da2a49ced0",
+      "reviewedSha256": "4977d9b24f3372461316c2a331fa5560595a74f4fc9c76266484b60e7db2117c",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import. AFYX-77: bounded installer maintenance authored against existing AFYX contracts. POSTV1-CI-AND-TRACKD-CERTIFICATION: koreksi AFYX berdasarkan log CI dan kontrak lifecycle native."
     },
     {
       "path": "scripts/afyx-provider-inventory.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e269574460fde16ba87651365929b8a8cee6c39be316d9b91d1c161473afd4a1",
+      "reviewedSha256": "4a7f097cef74bcbedd6b39aea5213f06003a4360126d9aedb92f5e057bf44ae0",
       "evidence": "MB12 native-source review retained. MB14 AFYX-328 technical delta review: existing filesystem inventory adds the official Antigravity extension identity and executable-presence fallback under the provider home, without launching it or claiming MCP readiness. Positive and preservation regressions pass; evidence AFYX-MB14-20261116. No upstream implementation or dependency imported; legal clearance remains separate."
     },
     {
       "path": "scripts/afyx-runtime-drift.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "13702d922c185b5354bf3067e8de361ed2ef085e09cd0ae10ab0f3699c702342",
+      "reviewedSha256": "338aeb7395b2a59937a4bc8f9b4d77878bc1663710578b885f5483d7552ed1f4",
       "evidence": "AFYX-389/390/391: AFYX-authored lifecycle, configuration, or package contract for Audit #4. Standard-library implementation and isolated fixture evidence."
     },
     {
       "path": "scripts/afyx-security-auditor.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6ed24dcd7cf88a9396f570566b7a8c07c7e5f925e7a7c28692061cf5daa8fa30",
+      "reviewedSha256": "7b33e3b691f132065bb2f05e07b6cb50589628da571aa19ce488d92d2fdb32ed",
       "evidence": "TP04/AUA: memuat modul Context dari bundel terpasang atau checkout lewat afyx-context-source; tanpa sumber asing. MASTER 02 closure 2026-12-25: SEC-SQL-01 clause/multiline/syntax accuracy and corpus precision/recall. MASTER 03 2026-12-25: SQL yang terpotong nilai sebelum klausa kembali terdeteksi."
     },
     {
@@ -3180,13 +3180,13 @@
     {
       "path": "scripts/afyx-universal-runtime.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "35257fdacbb6a60a7c96f61143308e2721b04ec21a64ee9661d561c151aa1f01",
+      "reviewedSha256": "32727c9ce24a7de1ac80404333d65336b24933778d6a15605abdef9ff9cb2078",
       "evidence": "TP07 mempertahankan hasil ringkas sebagai nilai dan diagnosis indeks. B2 AFYX-460 menghapus bundled capability hashes yang tidak dipakai dan menghindari klasifikasi preflight berulang. Regression JIT mengukur metadata host.file delapan menjadi dua pembacaan per workflow dan menjaga direct-source serta relational routing. TP01: status skill Claude Code dibaca dari CLAUDE_CONFIG_DIR bila diatur, sama seperti installer."
     },
     {
       "path": "scripts/afyx-update-preferences.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "475724f07d872929d7e6109f7dd99188ac2a6a3997b0ab6951f72c7e4a1d0cf2",
+      "reviewedSha256": "bc48737483c160fa23720b2b6a559d6a68384df4d4fe597ca60635d2581b71db",
       "evidence": "TP06: receipt rilis lama ditolak dengan satu perintah install yang pasti, uninstall penuh menghapus receipt milik AFYX, dan saran purge tidak diulang setelah purge."
     },
     {
@@ -3270,7 +3270,7 @@
     {
       "path": "scripts/dogfood_engineering_comparison.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "aa3eedf9fb83723f4097c5a789298b6a8f4d238c6c526742c199e1f7b9778a81",
+      "reviewedSha256": "d0a8e4d38c2e91552cbf433559ef5edd914dd87118c26f65925888d539f3bef9",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -3342,7 +3342,7 @@
     {
       "path": "scripts/phase8-paired-evidence.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eadae06ac8c9b826f56d8463ffa58ca3e6226b937edf635301c648f39d331f05",
+      "reviewedSha256": "71ef4f991cadc91e1bb3fc915c423f8cb245fd0d9ac899ea25f34efd338fe10e",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -3354,25 +3354,25 @@
     {
       "path": "scripts/phase8-session-recorder.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6c7b8dad76078261a4115d42f65a094304b28ed5ff7f636a68d45c8d5c61608d",
+      "reviewedSha256": "f4a553cb682ed0eaea80df9e7d02cd6f01023300757c1517fa4b165f20649996",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "scripts/prepare-g6-package.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "46e452ff52d284b78bb14fb0a374e1a87872cd0ccef68f77877d2566e58a01c2",
+      "reviewedSha256": "1ba3c4ff4b59267390bd9ac07785d9d4c8d9684c38feae3e1f61ba7979b00ef5",
       "evidence": "MB12 native-source review retained. MB14 AFYX-331 technical delta review: existing AFYX checksum validation extracted into a shared read-only verifier; no upstream source or dependency imported. Six negative checksum regressions and unchanged-marker assertions pass; evidence AFYX-MB14-20261116. Hash integrity is not legal clearance; AFYX-320/167 remain separate gates. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash."
     },
     {
       "path": "scripts/prepare-interactive-dogfood-session.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "555708d2045a9932f3fad62512f23f7a1ea5590458971904ab1b9c369ac7a000",
+      "reviewedSha256": "48b9e3c3cb556b2e872b652423303117c8ebbefa3a1d899ec89909b860a7f2d7",
       "evidence": "POSTV1-CERT-RECONCILE-AND-RELEASE-PREP: fixture dan preflight AFYX untuk AFYX-346/AFYX-8, tanpa kode pihak ketiga."
     },
     {
       "path": "scripts/resolve-git-release-artifacts.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4590a78514a654490c384afe7b915f2c81d577453321986bc844ae69378ccbc3",
+      "reviewedSha256": "adcb5bc605a30c897b1d74cded81448473b7e896948d72735d2e55e984f12a2c",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -3408,7 +3408,7 @@
     {
       "path": "scripts/verify-upstream-provenance.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "346852a126bda1ad50944d2b01b5c07287cd05fec099565d017b70a2d209f923",
+      "reviewedSha256": "33db40b9a716e5ac3e32609196a83f0858c42853ea888e43581f813a0a0a3c30",
       "evidence": "AFYX pure-native provenance validator enforcing zero third-party notices, zero DERIVED_MIT_UPSTREAM classifications, and Copyright (c) 2026 Afyx exclusivity."
     },
     {

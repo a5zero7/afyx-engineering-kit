@@ -9,7 +9,11 @@ export function inspectLocalLink(repositoryRoot, globalModules) {
     return { status: stat.isSymbolicLink() && realpathSync(entry) === repository ? 'OWNED_LINK' : 'FOREIGN_INSTALLATION', entry };
   } catch (error) { if (error.code === 'ENOENT') return { status: 'NOT_INSTALLED', entry }; return { status: 'UNVERIFIED', entry }; }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+if (isMainModule()) {
   const result = inspectLocalLink(process.argv[2], process.argv[3]);
   process.stdout.write(JSON.stringify(result) + '\n');
   if (!['OWNED_LINK', 'NOT_INSTALLED'].includes(result.status)) process.exitCode = 1;

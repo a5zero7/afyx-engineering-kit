@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Safe global routing instructions for registered providers. No provider or model invocation. */
-import { existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, closeSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -164,7 +164,11 @@ export function runGlobalRouting({operation='plan',providers=SUPPORTED,
     providers:summary.map(v=>({...v,postState:operation==='apply'?'IN_SYNC':'UNMANAGED_OR_ABSENT'}))};
 }
 function argument(name){const i=process.argv.indexOf(name);return i>=0?process.argv[i+1]:undefined;}
-if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+function isMainModule(){
+  try{return !!process.argv[1] && realpathSync(process.argv[1])===realpathSync(fileURLToPath(import.meta.url));}
+  catch{return false;}
+}
+if(isMainModule()){
   try{
     const operation=process.argv.includes('--uninstall')?'uninstall':
       process.argv.includes('--verify')?'verify':process.argv.includes('--apply')?'apply':'plan';

@@ -1456,8 +1456,12 @@ export function pruneOwnedProviderBackups({ providers, keep = 0, dryRun = false,
   return report;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) &&
-    process.argv[2] === 'prune-owned') {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule() && process.argv[2] === 'prune-owned') {
   try {
     const report = pruneOwnedProviderBackups({
       providers: (process.argv[3] ?? '').split(','),

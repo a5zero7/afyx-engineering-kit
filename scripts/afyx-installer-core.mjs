@@ -603,7 +603,12 @@ function main(argv) {
   throw new Error(`Unknown afyx-installer-core command: ${command || '(none)'}`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try {
     main(process.argv.slice(2));
   } catch (error) {

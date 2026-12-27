@@ -4,7 +4,7 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { claudeDesktopCodeCli, claudeDesktopConfig, claudeDesktopInstallations, compareVersions } from './afyx-claude-desktop.mjs';
 
@@ -318,7 +318,12 @@ export function selectableProviderIds(inventory) {
     .map((provider) => provider.id);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   if (process.argv.includes('--claude-host')) {
     process.stdout.write(JSON.stringify(detectClaudeHost()) + '\n');
   } else {

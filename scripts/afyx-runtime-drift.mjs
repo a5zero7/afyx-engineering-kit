@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HOST_BRIDGE_FILES } from './afyx-host-bridge-lifecycle.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -160,7 +160,12 @@ export function recordRuntimeIdentity(id, stagingRoot, localBuild = false, repo 
   writeFileSync(file, JSON.stringify(receipt, null, 2) + '\n', 'utf8');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try {
     const [command, id, target, option] = process.argv.slice(2);
     if (command === 'observe' && paths[id] && target) {

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Afyx
 // Unified read-only lifecycle probe consolidating provider inventory, Host Bridge
 // integrity, 4-component runtime drift, global CLAUDE.md routing, and MCP verify.
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runGlobalRouting } from './afyx-global-routing.mjs';
 import { verifyHostBridge } from './afyx-host-bridge-lifecycle.mjs';
 import { runProviderLifecycle } from './afyx-provider-integration.mjs';
@@ -104,7 +104,12 @@ export async function runUnifiedLifecycleProbe(opts = {}) {
   return { claudeHost, hostBridge, runtimeDrift, claudeRouting, workflowVerify };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   Promise.resolve()
     .then(() => runUnifiedLifecycleProbe(parseArgs(process.argv.slice(2))))
     .then(result => { console.log(JSON.stringify(result)); })

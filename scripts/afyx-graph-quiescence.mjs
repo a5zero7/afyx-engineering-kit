@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { resolve, normalize, isAbsolute, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { existsSync, realpathSync } from 'node:fs';
 
 // Launcher, daemon dan fallback resmi menjalankan entry JS yang sama.
@@ -52,7 +52,12 @@ export function refusalReason(error) {
   return 'the process list could not be read completely';
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   try { assertQuiescent(process.argv[2]); }
   catch (error) {
     console.error(`GRAPH_RESTART_REQUIRED: ${refusalReason(error)}. The runtime was not replaced. Close hosts, daemons and Graph CLI sessions normally, then run the update again.`);

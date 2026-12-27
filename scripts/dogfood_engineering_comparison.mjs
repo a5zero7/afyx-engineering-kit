@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const models = 'addons/enterprise_sales_order_management_v17_module/models';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -70,7 +70,12 @@ function runDiagnostic(pilotRoot) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+function isMainModule() {
+  try { return !!process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isMainModule()) {
   if (process.argv.length !== 4 || process.argv[2] !== '--pilot-root') {
     process.stderr.write('Penggunaan: node scripts/dogfood_engineering_comparison.mjs --pilot-root <direktori-pilot>\n');
     process.exitCode = 2;
