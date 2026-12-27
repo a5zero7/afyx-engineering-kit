@@ -63,7 +63,7 @@ import {
   cliCommandOptions,
   prepareCliInvocation,
 } from './cli-registry';
-import { resolveCliProjectPath as resolveProjectPath } from './cli-path';
+import { isCliProject, resolveCliProjectPath as resolveProjectPath } from './cli-path';
 import {
   cliDefinition,
   cliNode,
@@ -727,7 +727,8 @@ program
         process.exit(1);
       }
 
-      if (!isInitialized(projectPath)) {
+      // A project another `index` is rebuilding passes: the writer lock below names that rebuild.
+      if (!isCliProject(projectPath)) {
         error(`Afyx Graph not initialized in ${projectPath}`);
         const ancestor = pathArg ? resolveProjectPath(pathArg) : projectPath;
         if (ancestor !== projectPath) {

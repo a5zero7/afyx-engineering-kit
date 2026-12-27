@@ -18,6 +18,7 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- `afyx-graph index` yang dijalankan saat `index` lain sedang membangun ulang proyek yang sama kini selalu menyebut proses itu. Sebelumnya, selama beberapa milidetik ketika berkas database sedang diganti, perintah kedua bisa menyatakan proyek belum disiapkan atau membangun ulang indeks proyek induk.
 - **Pemasangan lewat folder bertautan:** 28 program AFYX, termasuk inti pemasang, pencopot, dan pemeriksa arsip Graph, berhenti tanpa melakukan apa pun dan melapor berhasil (exit 0) bila dijalankan lewat symlink atau junction, misalnya folder rumah yang ditautkan atau `/var` di macOS. Di Linux, pemasangan lalu melewati pendaftaran MCP dan host bridge, dan arsip Graph terpasang tanpa diperiksa, juga dengan `--require-attestation`. Kini semuanya berjalan seperti biasa.
 - Petunjuk skill Forge, Context, dan Engineering Expert kini dapat dijalankan setelah instalasi biasa. Sebelumnya `afyx-forge` ditulis seolah ada di `PATH`, auditor keamanan ditunjuk ke folder source AFYX, dan bentuk JSON untuk `afyx-context reduce` tidak disebut sehingga percobaan pertama ditolak.
 - Contoh di skill Context kini memakai `projection`: JSON, tabel, hasil pencarian, dan log yang melebihi batas tetap menampilkan sebagian isinya. Sebelumnya agen yang mengikuti skill hanya menerima rujukan tanpa isi.

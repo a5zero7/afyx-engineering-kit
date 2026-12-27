@@ -20,7 +20,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getAfyxGraphDir } from '../directory';
-import { isProcessAlive } from './process-liveness';
+import { isProcessAlive, isValidPidAlive } from './process-liveness';
 import { acquireAtomicLockfile } from './atomic-lockfile';
 
 /** Absolute path to the writer pid lockfile for `projectRoot`. */
@@ -188,6 +188,19 @@ export function readWriterLock(projectRoot: string): WriterLockInfo | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a live full rebuild owns the project right now.
+ *
+ * A rebuild deletes the database and creates it again while it holds this lock,
+ * so for a few milliseconds an initialized project has no database file. Ask
+ * here before reading a missing file as "not initialized".
+ */
+export function isFullReindexRunning(projectRoot: string): boolean {
+  let holder: WriterLockInfo | null = null;
+  try { holder = readWriterLock(projectRoot); } catch { /* unusable state directory: nothing runs in it */ }
+  return holder !== null && holder.mode === 'reindex' && isValidPidAlive(holder.pid);
 }
 
 /**

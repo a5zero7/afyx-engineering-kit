@@ -20,7 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { AfyxGraph } from '../src';
-import { DatabaseConnection } from '../src/db';
+import { DatabaseConnection, getDatabasePath, removeDatabaseFiles } from '../src/db';
 import {
   releaseWriterLockClaim,
   tryAcquireFullReindexWriterLock,
@@ -154,6 +154,52 @@ describe('afyx-graph index — full re-index keeps the graph populated (#874)', 
 
     expect(runAfyxGraphResult(['index', '--quiet'], tempDir).status).toBe(0);
     expect(graphCounts(tempDir).nodes).toBeGreaterThan(0);
+  });
+
+  // A rebuild holds the writer lock, deletes the database and creates it again. A second `index`
+  // that looked in between said "not initialized" and pointed to `init`, or walked up and rebuilt
+  // an enclosing project instead. Hold that moment still: lock taken, database gone.
+  it('names the running rebuild while that rebuild has the database deleted', () => {
+    runAfyxGraph(['init'], tempDir);
+    const claim = tryAcquireFullReindexWriterLock(tempDir);
+    expect(claim.kind).toBe('acquired');
+    try {
+      removeDatabaseFiles(getDatabasePath(tempDir));
+      for (const args of [['index', '--quiet'], ['index', tempDir, '--quiet']]) {
+        const refused = runAfyxGraphResult(args, tempDir);
+        expect(refused.status).toBe(1);
+        expect(refused.output).toMatch(/writer lock held/i);
+        expect(refused.output).not.toMatch(/not initialized/i);
+      }
+    } finally {
+      if (claim.kind === 'acquired') releaseWriterLockClaim(tempDir, claim.info);
+    }
+
+    // Nobody is rebuilding any more, so a missing database is again what it looks like.
+    const missing = runAfyxGraphResult(['index', '--quiet'], tempDir);
+    expect(missing.status).toBe(1);
+    expect(missing.output).toMatch(/not initialized/i);
+  });
+
+  it('does not rebuild an enclosing project while the nearer one is being rebuilt', () => {
+    const nested = path.join(tempDir, 'nested');
+    fs.mkdirSync(nested);
+    fs.writeFileSync(path.join(nested, 'c.ts'), 'export function inner() { return 1; }\n');
+    runAfyxGraph(['init'], tempDir);
+    runAfyxGraph(['init'], nested);
+    const enclosing = digest(getDatabasePath(tempDir));
+
+    const claim = tryAcquireFullReindexWriterLock(nested);
+    expect(claim.kind).toBe('acquired');
+    try {
+      removeDatabaseFiles(getDatabasePath(nested));
+      const refused = runAfyxGraphResult(['index', '--quiet'], nested);
+      expect(refused.status).toBe(1);
+      expect(refused.output).toMatch(/writer lock held/i);
+      expect(digest(getDatabasePath(tempDir))).toBe(enclosing);
+    } finally {
+      if (claim.kind === 'acquired') releaseWriterLockClaim(nested, claim.info);
+    }
   });
 
   it('allows at most one of two simultaneous destructive rebuilds to enter', async () => {

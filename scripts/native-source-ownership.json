@@ -283,8 +283,8 @@
     {
       "path": "afyx-graph/engine/src/bin/afyx-graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c785d35d0bb6960027f2dca3dcda8bc70b2b23774eff98140e8b6bfaaeb159ba",
-      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation. TP01 akhir: `status` memakai satu set jawaban git yang dibaca bersamaan (AFYX-425)."
+      "reviewedSha256": "a91ae01597dde9704094319f27ea2a9ea1d8c39b686222d37e75b432c90f26f5",
+      "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. AFYX-AEK-FULL-CLOSURE 2026-12-19: status membaca HEAD dan git status sekali lalu memakainya ulang untuk pending changes (AFYX-425); afyx-doctor.sh membaca freshness.json sebagai JSON lewat Node; pemeriksaan manifest runtime berbasis segmen '..' (B15). AFYX-427 2026-12-20: freshness.json without writer_generation is UNKNOWN (non-string INVALID) in Graph and both doctors; a full index withdraws the previous record before rewriting; sync --quiet exits 1 when refused by the writer lock. RR-01 2026-12-21: RR-01 reader/writer connection-role separation. TP01 akhir: `status` memakai satu set jawaban git yang dibaca bersamaan (AFYX-425). 28 Desember 2026: `index` kedua menyebut rebuild yang sedang berjalan ketika berkas database sedang diganti."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-parser.ts",
@@ -295,8 +295,8 @@
     {
       "path": "afyx-graph/engine/src/bin/cli-path.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "26c61cd5d7c19ccefafc17005887268dcaa4559586180c99a8a66379929162ff",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "49f1fb59abc6e8f275c77a126a94e25c64cafcbbba2a5f2724c2443cf558f3f6",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. 28 Desember 2026: `index` kedua menyebut rebuild yang sedang berjalan ketika berkas database sedang diganti."
     },
     {
       "path": "afyx-graph/engine/src/bin/cli-presentation.ts",
@@ -1701,8 +1701,8 @@
     {
       "path": "afyx-graph/engine/src/mcp/writer-lock.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8d7c6f7a5768f19134c47f58cd9fe428b9f71cde0bd4b959aae9ab0f20d3fcfc",
-      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
+      "reviewedSha256": "6bcc387d5713840466068aed0ac5b30e62e0af38090548bc226e16227f2de8c7",
+      "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. 28 Desember 2026: `index` kedua menyebut rebuild yang sedang berjalan ketika berkas database sedang diganti."
     },
     {
       "path": "afyx-graph/engine/src/product.ts",
