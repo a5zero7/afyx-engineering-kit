@@ -25,10 +25,10 @@ function fixture({ engineModule = true } = {}) {
   return { root, installRoot, projectRoot, cli: join(dist, 'cli.js') };
 }
 
-const run = (fx, mode, extra = {}, options = {}) => createInstalledHostAdapters({
+const run = (fx, mode, extra = {}, { payload = CONTENT, ...options } = {}) => createInstalledHostAdapters({
   installRoot: fx.installRoot, projectRoot: fx.projectRoot, stateRoot: join(fx.root, `state-${mode}`),
   environment: { AFYX_CONTEXT_EXECUTION: mode, ...extra }, ...options,
-})['afyx-context']({ taskType: 'context-optimization', payload: CONTENT }, options.call ?? {});
+})['afyx-context']({ taskType: 'context-optimization', payload }, options.call ?? {});
 
 test('route selection honours explicit values and keeps the default otherwise', () => {
   assert.equal(resolveContextExecutionMode({ AFYX_CONTEXT_EXECUTION: 'in-process' }), 'in-process');
@@ -54,6 +54,22 @@ test('in-process and subprocess routes deliver identical reductions with exact r
       assert.equal(got.status, 0, got.stderr);
       assert.equal(got.stdout, CONTENT);
     }
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('taskText, the text field that afyx_workflow offers, is reduced like a plain payload', async () => {
+  const fx = fixture();
+  try {
+    const { output: { recovery, ...plain } } = await run(fx, 'in-process');
+    rmSync(recovery.stateRoot, { recursive: true, force: true });
+    const result = await run(fx, 'in-process', {}, { payload: { taskText: CONTENT } });
+    assert.equal(result.status, 'SUCCESS', result.reason);
+    const { recovery: _, ...output } = result.output;
+    assert.deepEqual(output, plain);
+    const none = await run(fx, 'in-process', {}, { payload: { target: 'src' } });
+    assert.equal(none.reason, 'GRAPH_EVIDENCE_NOT_AVAILABLE');
   } finally {
     rmSync(fx.root, { recursive: true, force: true });
   }

@@ -563,8 +563,9 @@ export function createInstalledHostAdapters({
           maxTokens: 2000,
         }), 'bounded-context-optimization');
       }
-      const standaloneContent = typeof request.payload === 'string' ? request.payload
-        : (typeof request.text === 'string' ? request.text : (typeof request.input === 'string' ? request.input : null));
+      // taskText is the text field that the afyx_workflow schema offers.
+      const standaloneContent = [request.payload, request.payload?.taskText, request.text, request.input]
+        .find((value) => typeof value === 'string') ?? null;
       const contentToReduce = (source?.componentId === 'afyx-graph' && source.status === 'EXECUTED' && typeof source.output === 'string')
         ? source.output
         : standaloneContent;

@@ -38,11 +38,12 @@ node bin/afyx-forge.js plan --task "Investigate a cross-module authorization reg
 npm test
 ~~~
 
-After an installation that places the launcher on your PATH:
+The installer puts the launcher in `~/.afyx/forge/bin` (`afyx-forge.cmd` on
+Windows) and leaves PATH unchanged:
 
 ~~~bash
-afyx-forge doctor
-afyx-forge plan --task-file ./task.md --format json --output ./plan.json
+~/.afyx/forge/bin/afyx-forge doctor
+~/.afyx/forge/bin/afyx-forge plan --task-file ./task.md --format json --output ./plan.json
 ~~~
 
 The result has contract `afyx-forge-plan/v1` and is a **proposal**, not proof

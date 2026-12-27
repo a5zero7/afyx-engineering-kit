@@ -20,17 +20,17 @@ Do NOT use for trivial single-line changes, pure conversation, or when direct so
 
 ## CLI Usage
 
-The standalone runtime is available via the CLI:
+The installer leaves `PATH` unchanged, so start the runtime from where it is installed. In PowerShell the launcher is `$env:USERPROFILE\.afyx\forge\bin\afyx-forge.cmd`. If the runtime is absent, plan without it.
 
 ```bash
 # Verify health, host surfaces, and component status
-afyx-forge doctor
+"${AFYX_FORGE_RUNTIME_ROOT:-$HOME/.afyx/forge}/bin/afyx-forge" doctor
 
 # Formulate plan from task description
-afyx-forge plan --task "Refactor authentication tokens across api and storage services"
+"${AFYX_FORGE_RUNTIME_ROOT:-$HOME/.afyx/forge}/bin/afyx-forge" plan --task "Refactor authentication tokens across api and storage services"
 
 # Formulate plan from task file with markdown output
-afyx-forge plan --task-file ./task.md --format markdown --output ./plan.md
+"${AFYX_FORGE_RUNTIME_ROOT:-$HOME/.afyx/forge}/bin/afyx-forge" plan --task-file ./task.md --format markdown --output ./plan.md
 ```
 
 ## Core Principles

@@ -10,11 +10,11 @@ for a trivial known-file edit.
 
 ## Runtime use
 
-If Forge Core is installed and reachable:
+If Forge Core is installed (the installer leaves `PATH` unchanged):
 
 ~~~bash
-afyx-forge doctor
-afyx-forge plan --task "Review a cross-module authorization change"
+~/.afyx/forge/bin/afyx-forge doctor
+~/.afyx/forge/bin/afyx-forge plan --task "Review a cross-module authorization change"
 ~~~
 
 A plan or policy label never means the plan was executed. The runtime

@@ -2975,8 +2975,8 @@
     {
       "path": "scripts/afyx-host-adapters.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "7e13b6e75a191e0bc7b81d771f1d919bc50d3db356844df3805fefdb538ab25e",
-      "evidence": "TP07: bukti hasil Graph ringkas dan metadata relasi."
+      "reviewedSha256": "7a153d199d71eb01457ec64f419c812bf99211c4557f7c05e3f49b2d3e8b8deb",
+      "evidence": "TP07: bukti hasil Graph ringkas dan metadata relasi. MT02: teks Context dari payload.taskText."
     },
     {
       "path": "scripts/afyx-host-bridge-lifecycle.mjs",

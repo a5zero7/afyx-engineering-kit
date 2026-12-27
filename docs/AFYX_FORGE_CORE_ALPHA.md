@@ -41,6 +41,8 @@ Forge Core menjembatani kebutuhan antara instruksi tingkat tinggi dan eksekusi k
 
 ## 3. Antarmuka Baris Perintah (CLI Commands)
 
+Installer tidak mengubah `PATH`. Launcher ada di `~/.afyx/forge/bin/afyx-forge` (`afyx-forge.cmd` di Windows); pakai path itu untuk perintah di bawah.
+
 ### 3.1. Pemeriksaan Versi
 ```bash
 afyx-forge --version

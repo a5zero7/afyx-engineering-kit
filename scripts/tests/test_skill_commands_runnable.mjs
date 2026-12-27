@@ -1,0 +1,99 @@
+// Skills tell agents which commands to run. The installer leaves PATH unchanged and copies no scripts/ folder,
+// so every command is run here exactly as written, in a home that holds nothing but the installed runtimes.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { installHostBridge } from '../afyx-host-bridge-lifecycle.mjs';
+
+const REPO = resolve(import.meta.dirname, '..', '..');
+const SKILLS = join(REPO, 'skills');
+const WINDOWS = process.platform === 'win32';
+const BASH = WINDOWS ? join(process.env.ProgramFiles || 'C:/Program Files', 'Git', 'bin', 'bash.exe') : 'bash';
+const text = (file) => readFileSync(join(SKILLS, file), 'utf8').replaceAll('\r\n', '\n');
+
+const root = mkdtempSync(join(tmpdir(), 'afyx-skill-commands-'));
+const home = join(root, 'home with space');
+const project = join(root, 'project');
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^AFYX_/i.test(name)));
+Object.assign(env, { HOME: home, USERPROFILE: home });
+
+function command(file, args, options = {}) {
+  const result = spawnSync(file, args, { cwd: project, env, encoding: 'utf8', windowsHide: true, timeout: 60_000, ...options });
+  assert.equal(result.status, 0, `${args.at(-1)}\n${result.error ?? ''}${result.stderr}${result.stdout}`);
+  return result.stdout;
+}
+const bash = (line, options) => command(BASH, ['-c', line], options);
+/** Runs a launcher that a skill gives as `$env:USERPROFILE\...`. */
+const powershell = (launcher, args) => command('powershell', ['-NoProfile', '-NonInteractive', '-Command', `& "${launcher}" ${args}; exit $LASTEXITCODE`]);
+
+test.before(() => {
+  mkdirSync(project, { recursive: true });
+  const revision = '0'.repeat(40), context = join(home, '.afyx', 'context');
+  command(process.execPath, [join(REPO, 'scripts', 'afyx-forge-artifact.mjs'), '--source-root', join(REPO, 'afyx-forge'), '--stage-dir', join(home, '.afyx', 'forge'), '--revision', revision]);
+  command(process.execPath, [join(REPO, 'scripts', 'afyx-context-artifact.mjs'), 'prepare', '--source', join(REPO, 'afyx-context'), '--target', join(context, 'current'),
+    '--metadata', join(context, 'metadata.json'), '--manifest', join(context, 'integrity.sha256'), '--revision', revision]);
+  installHostBridge({ sourceRoot: join(REPO, 'scripts'), runtimeRoot: join(home, '.afyx', 'host-bridge'), sourceRevision: revision });
+});
+test.after(() => rmSync(root, { recursive: true, force: true }));
+
+test('no skill teaches a command that only works in the AFYX source tree or on PATH', () => {
+  const wrong = [];
+  for (const file of readdirSync(SKILLS, { recursive: true }).filter((name) => name.endsWith('.md'))) {
+    const content = text(file);
+    const shell = [...content.matchAll(/```(?:bash|sh|powershell)\n([\s\S]*?)```/g)].flatMap((block) => block[1].split('\n'));
+    const inline = [...content.replaceAll(/```[\s\S]*?```/g, '').matchAll(/`([^`\n]+)`/g)].map((span) => span[1]);
+    wrong.push(...[...shell, ...inline].filter((line) => /^\s*(?:node|python3?|bash|sh)\s+"?(?:\.\/)?scripts\//.test(line)).map((line) => `${file}: ${line}`),
+      ...shell.filter((line) => /^\s*afyx-[a-z]+(?:\s|$)/.test(line)).map((line) => `${file}: ${line}`));
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('Forge commands of the skill run as written', () => {
+  const skill = text('afyx-forge/SKILL.md');
+  const lines = skill.match(/```bash\n([\s\S]*?)```/)[1].split('\n').filter((line) => line && !line.startsWith('#'));
+  assert.equal(lines.length, 3);
+  writeFileSync(join(project, 'task.md'), 'Move the retry policy of the billing worker into its own module without changing behaviour.\n');
+  for (const line of lines) assert.notEqual(bash(line).trim(), '', line);
+  assert.match(readFileSync(join(project, 'plan.md'), 'utf8'), /^# /m);
+  if (WINDOWS) assert.match(powershell(skill.match(/`(\$env:USERPROFILE\\[^`]+afyx-forge\.cmd)`/)[1], '--version'), /afyx-forge/);
+});
+
+test('the auditor command of the expert review runs as written', () => {
+  const workflow = text('afyx-engineering-expert/workflows/review-audit.md');
+  const folder = join(project, 'audited');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'run.py'), 'import subprocess\nsubprocess.run(command, shell=True)\n');
+  const line = workflow.match(/`(node [^`]*afyx-security-auditor\.mjs" <targetDirectory>)`/)[1];
+  assert.match(bash(line.replace('<targetDirectory>', 'audited')), /run\.py/);
+  if (WINDOWS) assert.match(powershell('node', `"${workflow.match(/`(\$env:USERPROFILE\\[^`]+)`/)[1]}\\afyx-security-auditor.mjs" audited`), /run\.py/);
+});
+
+test('the Context example is accepted, stays readable and gives back the exact original', () => {
+  const skill = text('afyx-context/SKILL.md');
+  const launcher = skill.match(/`("\$\{AFYX_CONTEXT_RUNTIME_ROOT[^`]+)`/)[1];
+  const fill = (template, values) => values.reduce((line, value) => line.replace(/<[^>]+>/, value), template).replace('afyx-context', () => launcher);
+  const reduce = skill.match(/`(afyx-context reduce [^`]+)`/)[1], get = skill.match(/`(afyx-context get [^`]+)`/)[1];
+  const example = JSON.parse(skill.match(/`(\{"budgetChars"[^`]+\})`/)[1]);
+  const focus = JSON.parse(`{${skill.match(/`("projection":\{[^`]+\})`/)[1]}}`);
+  const state = `'${join(root, 'state')}'`;
+  const run = (request) => JSON.parse(bash(fill(reduce, [state, 'owner', 'session', '-']), { input: JSON.stringify(request) }));
+
+  assert.match(run(example).renderedContext, /<exact output>/);
+
+  const content = Array.from({ length: 900 }, (_, i) => `2026-12-01T10:${String(i % 60).padStart(2, '0')}:00 INFO request ${i} on worker-${i % 45}`).join('\n');
+  const [segment] = example.segments;
+  const result = run({ ...example, ...focus, segments: [{ ...segment, content }] });
+  assert.ok(result.renderedContext.length <= example.budgetChars);
+  assert.match(result.renderedContext, /request 862 on worker-7/);
+  const original = bash(fill(get, [state, 'owner', 'session', result.items[0].reference]));
+  assert.equal(original, content);
+
+  if (WINDOWS) {
+    const file = join(project, 'request.json');
+    writeFileSync(file, JSON.stringify(example));
+    assert.match(powershell(skill.match(/`(\$env:USERPROFILE\\[^`]+afyx-context\.cmd)`/)[1], `reduce --state ${state} --owner owner --session session --input '${file}'`), /exact output/);
+  }
+});

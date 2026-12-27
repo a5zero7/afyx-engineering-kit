@@ -18,9 +18,11 @@ OFF setting; discovery does not imply eager execution.
 
 ## Example CLI
 
+The installer leaves `PATH` unchanged.
+
 ~~~bash
-afyx-context reduce --state /absolute/owned/state --owner owner-a --session source-sha --input request.json --budget 16000
-afyx-context get --state /absolute/owned/state --owner owner-a --session source-sha --reference 'ace:v1:...'
+~/.afyx/context/current/bin/afyx-context reduce --state /absolute/owned/state --owner owner-a --session source-sha --input request.json --budget 16000
+~/.afyx/context/current/bin/afyx-context get --state /absolute/owned/state --owner owner-a --session source-sha --reference 'ace:v1:...'
 ~~~
 
 Exact recovery needs the original owner/session/state identity. On missing
@@ -28,5 +30,5 @@ data, an invalid digest or an unsafe lock, preserve/fall back to authoritative
 original output. There is **no universal token savings guarantee** and this
 skill does **not** automatically intercept Afyx Graph MCP.
 
-**Skill version:** 0.1.0. ACE is absent from every implicit Kit preset;
-install its runtime explicitly before using this companion.
+**Skill version:** 0.1.0. ACE and this companion are part of `recommended` and
+`full`; with `custom`, select `afyx-context`.

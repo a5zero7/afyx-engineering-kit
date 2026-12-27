@@ -259,10 +259,12 @@ domain guidance, and produce investigation, validation, and completion plans.
 It does **not** autonomously edit code, dispatch arbitrary agents, run a
 benchmark model, or certify that a proposed task has been executed.
 
+The installer puts the launcher in `~/.afyx/forge/bin` and leaves `PATH` unchanged:
+
 ```bash
-afyx-forge --version
-afyx-forge doctor
-afyx-forge plan --task "Investigate cross-module authorization failure" --format markdown
+~/.afyx/forge/bin/afyx-forge --version
+~/.afyx/forge/bin/afyx-forge doctor
+~/.afyx/forge/bin/afyx-forge plan --task "Investigate cross-module authorization failure" --format markdown
 ```
 
 `skills/afyx-forge/SKILL.md` is an optional, on-demand provider companion.
@@ -297,10 +299,13 @@ byte-exact recovery. It stores originals in a content-addressed state root,
 verifies digests on retrieval, serializes local writers, and recovers only when
 same-host process evidence safely proves a stale lock.
 
+The installer puts the launcher in `~/.afyx/context/current/bin` and leaves `PATH`
+unchanged:
+
 ```bash
-afyx-context reduce --state /absolute/owned/state --owner owner-a \
+~/.afyx/context/current/bin/afyx-context reduce --state /absolute/owned/state --owner owner-a \
   --session source-sha --input request.json --budget 16000
-afyx-context get --state /absolute/owned/state --owner owner-a \
+~/.afyx/context/current/bin/afyx-context get --state /absolute/owned/state --owner owner-a \
   --session source-sha --reference 'ace:v1:...'
 ```
 

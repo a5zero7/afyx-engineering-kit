@@ -75,11 +75,12 @@ tests cover it. Give file and line."* Open one of the lines to check the answer.
 - Graph reads source. It cannot see runtime dispatch or database state.
 
 **Large output** is Context's job. Pass the repeated or oversized text through it
-and keep the original recoverable:
+and keep the original recoverable. The installer puts its launcher in
+`~/.afyx/context/current/bin` and leaves `PATH` unchanged:
 
 ```bash
-afyx-context reduce --state /absolute/state --owner me --session s1 --input request.json --budget 8000
-afyx-context get    --state /absolute/state --owner me --session s1 --reference 'ace:v1:…'
+~/.afyx/context/current/bin/afyx-context reduce --state /absolute/state --owner me --session s1 --input request.json --budget 8000
+~/.afyx/context/current/bin/afyx-context get --state /absolute/state --owner me --session s1 --reference 'ace:v1:…'
 ```
 
 A 57,514-byte request holding the same 800-line log twice came back as 1,246

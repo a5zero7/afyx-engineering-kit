@@ -18,6 +18,9 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
 ### Perbaikan
+- Petunjuk skill Forge, Context, dan Engineering Expert kini dapat dijalankan setelah instalasi biasa. Sebelumnya `afyx-forge` ditulis seolah ada di `PATH`, auditor keamanan ditunjuk ke folder source AFYX, dan bentuk JSON untuk `afyx-context reduce` tidak disebut sehingga percobaan pertama ditolak.
+- Contoh di skill Context kini memakai `projection`: JSON, tabel, hasil pencarian, dan log yang melebihi batas tetap menampilkan sebagian isinya. Sebelumnya agen yang mengikuti skill hanya menerima rujukan tanpa isi.
+- `afyx_workflow` kini menerima teks untuk Context di `task.payload.taskText`, kolom teks yang ditawarkan skemanya. Sebelumnya permintaan itu selalu gagal dengan `GRAPH_EVIDENCE_NOT_AVAILABLE`.
 - Graph kini mengikuti nama Python yang diteruskan paket lewat `__init__.py`, untuk `from paket import nama` maupun `paket.nama()`. Sebelumnya panggilan itu tidak tercatat atau tertaut ke fungsi lain yang kebetulan bernama sama. `from x import *` tidak diikuti.
 - Graph kini mencatat panggilan TypeScript/JavaScript di dalam template literal dan panggilan TypeScript dengan argumen tipe, misalnya `buat<T>(x)`. `export * as ns` kini dibaca sebagai satu nama `ns`, sehingga `ns.fungsi()` tertaut ke modul yang benar.
 - Daftar pemanggil Graph kini menyebut panggilan di tingkat modul, di luar fungsi, sebagai catatan `berkas:baris`. Sebelumnya fungsi yang hanya dipanggil dari sana dilaporkan tidak punya pemanggil.
