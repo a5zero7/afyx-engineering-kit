@@ -26,28 +26,31 @@ $report = Get-AfyxUniversalUsageReport -Providers $Providers -IncludeEstimates:$
 if ($Json) {
     $report | ConvertTo-Json -Depth 8
 } else {
-    Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "  AFYX USAGE INTELLIGENCE (Universal Multi-Provider)      " -ForegroundColor Cyan
-    Write-Host "==========================================================" -ForegroundColor Cyan
+    # Colour is decoration only: every fact is in the text, and NO_COLOR or a redirect removes the colour.
+    $plain = [bool]$env:NO_COLOR -or [bool]$env:AFYX_PLAIN_OUTPUT -or [Console]::IsOutputRedirected
+    function Write-UsageLine {
+        param([string]$Text = '', [string]$Color = '')
+        if ($plain -or -not $Color) { Write-Host $Text } else { Write-Host $Text -ForegroundColor $Color }
+    }
+    Write-UsageLine 'Afyx Usage Intelligence' Cyan
     foreach ($r in $report) {
-        Write-Host "Provider: $($r.Provider.ToUpper()) | Status: $($r.Status)" -ForegroundColor Yellow
-        if ($r.Reason) {
-            Write-Host "  Reason: $($r.Reason)" -ForegroundColor DarkGray
-        }
+        Write-UsageLine
+        $name = switch ([string]$r.Provider) { 'codex' { 'Codex' } 'claude' { 'Claude Code' } 'antigravity' { 'Antigravity' } default { [string]$r.Provider } }
+        Write-UsageLine "$name  [$($r.Status)]" Cyan
+        if ($r.Reason) { Write-UsageLine "  $($r.Reason)" DarkGray }
         if ($r.PSObject.Properties['LocalEvidence'] -and $r.LocalEvidence.activity) {
-            Write-Host "  Observed sessions: $($r.LocalEvidence.activity.sessions)"
-            Write-Host "  Recorded model messages: $($r.LocalEvidence.activity.modelMessages)"
-            Write-Host "  Measured usage events: $($r.LocalEvidence.count)"
+            Write-UsageLine "  Observed sessions        $($r.LocalEvidence.activity.sessions)"
+            Write-UsageLine "  Recorded model messages  $($r.LocalEvidence.activity.modelMessages)"
+            Write-UsageLine "  Measured usage events    $($r.LocalEvidence.count)"
         }
         if ($r.ObservedTokens) {
-            Write-Host "  Input Tokens  : $($r.ObservedTokens.InputTokens)" -ForegroundColor Green
-            Write-Host "  Output Tokens : $($r.ObservedTokens.OutputTokens)" -ForegroundColor Green
-            Write-Host "  Total Tokens  : $($r.ObservedTokens.TotalTokens)" -ForegroundColor Green
+            Write-UsageLine "  Input tokens             $($r.ObservedTokens.InputTokens)"
+            Write-UsageLine "  Output tokens            $($r.ObservedTokens.OutputTokens)"
+            Write-UsageLine "  Total tokens             $($r.ObservedTokens.TotalTokens)"
         }
-        Write-Host "  Billed Cost   : NOT_AVAILABLE" -ForegroundColor White
+        Write-UsageLine '  Billed cost              NOT_AVAILABLE'
         if ($IncludeEstimates -and $null -ne $r.EstimatedApiCostUsd) {
-            Write-Host "  Estimated API : `$($r.EstimatedApiCostUsd)" -ForegroundColor DarkYellow
+            Write-UsageLine "  Estimated API cost       `$$($r.EstimatedApiCostUsd)"
         }
-        Write-Host "----------------------------------------------------------" -ForegroundColor DarkGray
     }
 }

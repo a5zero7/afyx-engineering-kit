@@ -199,7 +199,7 @@ if ($wizardMode) {
     Enable-AfyxDashboard -Terminal $terminal -Providers $providerSnapshot
 }
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {
-    Show-AfyxBanner -Terminal $terminal -Subtitle "Interactive Installer v$kitPkgVersion | Midnight Circuit"
+    Show-AfyxBanner -Terminal $terminal -Subtitle "v$kitPkgVersion — Installer"
 }
 
 try {
@@ -210,13 +210,13 @@ if ($wizardMode) {
         Write-AfyxStatus -Status INFO -Name 'Afyx Forge Core' -Detail 'optional Alpha assistive planner; formal 36-cell eval waived/not run; autonomous execution not authorized' -Terminal $terminal
         Write-AfyxStatus -Status INFO -Name 'Afyx Context' -Detail 'optional to install; enabled by default when healthy; used only when needed' -Terminal $terminal
         $presetOptions = @(
-            [pscustomobject]@{ Id = 'recommended'; Label = 'Recommended'; Detail = 'Universal engineering (5 components: Efficient Coding, Graph, Context, Forge, Usage).'; Enabled = $true },
-            [pscustomobject]@{ Id = 'minimal'; Label = 'Minimum'; Detail = 'Smallest footprint (Efficient Coding only).'; Enabled = $true },
-            [pscustomobject]@{ Id = 'full'; Label = 'Full'; Detail = 'All 8 registered components (adds Expert, UI Architect, Odoo).'; Enabled = $true },
-            [pscustomobject]@{ Id = 'custom'; Label = 'Custom'; Detail = 'Choose exact components'; Enabled = $true }
+            [pscustomobject]@{ Id = 'recommended'; Label = 'Recommended'; Detail = 'everyday engineering: Efficient Coding, Graph, Context, Forge, Usage'; Enabled = $true },
+            [pscustomobject]@{ Id = 'minimal'; Label = 'Minimal'; Detail = 'coding guidance skill only, used when you ask for it'; Enabled = $true },
+            [pscustomobject]@{ Id = 'full'; Label = 'Full'; Detail = 'all 8 components; adds Expert, UI Architect, Odoo'; Enabled = $true },
+            [pscustomobject]@{ Id = 'custom'; Label = 'Custom'; Detail = 'choose the components yourself'; Enabled = $true }
         )
         Show-AfyxStep -Current 2 -Terminal $terminal
-        $Preset = Read-AfyxSingleChoice -Prompt 'Choose an installation preset' -Options $presetOptions -DefaultId 'recommended' -Terminal $terminal
+        $Preset = Read-AfyxSingleChoice -Prompt 'Which kit should be installed?' -Options $presetOptions -DefaultId 'recommended' -Terminal $terminal
         Write-AfyxStatus -Status INFO -Name 'Preset selected' -Detail $Preset -Terminal $terminal
         if ($Preset -eq 'custom') {
             $componentOptions = @()
@@ -227,7 +227,7 @@ if ($wizardMode) {
                 elseif ([string]$component.id -eq 'codex-usage-tracking') { $detail += '; Codex/Windows only' }
                 $componentOptions += [pscustomobject]@{ Id = [string]$component.id; Label = [string]$component.name; Detail = $detail; Enabled = $true }
             }
-            $CustomComponent = @(Read-AfyxMultiChoice -Prompt 'Select components' -Options $componentOptions -DefaultId @('efficient-coding', 'odoo-engineering') -Terminal $terminal)
+            $CustomComponent = @(Read-AfyxMultiChoice -Prompt 'Which components should be installed?' -Options $componentOptions -DefaultId @('efficient-coding', 'odoo-engineering') -Terminal $terminal)
             Write-AfyxStatus -Status INFO -Name 'Components selected' -Detail ($CustomComponent -join ', ') -Terminal $terminal
         }
 
@@ -245,7 +245,7 @@ if ($wizardMode) {
             [pscustomobject]@{ Id = 'codex'; Label = 'Codex'; Detail = $(if ($codexDetected) { 'native CLI detected' } elseif ($vscodeExtensionDetected) { 'extension detected; native Codex CLI is still required for MCP configuration' } else { $codexHost.Detail }); Enabled = $codexDetected },
             [pscustomobject]@{ Id = 'antigravity'; Label = 'Antigravity'; Detail = $(if ($antigravityDetected) { 'CLI detected; MCP adapter supported' } elseif ($antigravityIdeDetected) { 'IDE detected; compatible CLI not found, MCP integration unavailable' } else { 'not detected: agy/antigravity CLI or recognized IDE path' }); Enabled = $antigravityDetected },
             [pscustomobject]@{ Id = 'claude'; Label = 'Claude Code'; Detail = $claudeDetail; Enabled = $claudeEnabled },
-            [pscustomobject]@{ Id = 'skip'; Label = 'Skip provider configuration'; Detail = 'skills/runtimes only; no MCP registration'; Enabled = $true }
+            [pscustomobject]@{ Id = 'skip'; Label = 'No host'; Detail = 'skills/runtimes only; no MCP registration'; Enabled = $true }
         )
         $supportedOptions = @($providerOptions | Where-Object { $_.Id -ne 'skip' })
         $unsupportedOptions = @($providerInventory | Where-Object { -not $_.supported -and $_.installed } | ForEach-Object {
@@ -254,7 +254,7 @@ if ($wizardMode) {
         $providerOptions = @($supportedOptions + $unsupportedOptions | Sort-Object -Property Label) + @($providerOptions | Where-Object { $_.Id -eq 'skip' })
         $detectedProviderDefaults = @($providerOptions | Where-Object { $_.Enabled -and $_.Id -ne 'skip' } | ForEach-Object { $_.Id })
         if (-not $detectedProviderDefaults.Count) { $detectedProviderDefaults = @('skip') }
-        $providerChoice = @(Read-AfyxMultiChoice -Prompt 'Select provider integrations' -Options $providerOptions -DefaultId $detectedProviderDefaults -Terminal $terminal)
+        $providerChoice = @(Read-AfyxMultiChoice -Prompt 'Which hosts should use AFYX?' -Options $providerOptions -DefaultId $detectedProviderDefaults -Terminal $terminal)
         Write-AfyxStatus -Status INFO -Name 'Provider selection' -Detail ($providerChoice -join ', ') -Terminal $terminal
         if ('skip' -in $providerChoice) {
             if ($providerChoice.Count -ne 1) { throw 'Skip provider configuration cannot be combined with a provider.' }
@@ -1034,7 +1034,7 @@ function Invoke-AfyxInstallStage {
         'Afyx Graph' { 'afyx-graph' }
         'Afyx Context Engine' { 'afyx-context' }
         'Afyx Forge Core' { 'afyx-forge' }
-        'Usage Tracking' { 'codex-usage-tracking' }
+        'Usage Tracking' { 'afyx-usage-intelligence' }
         default { '' }
     }
     $progressId = "runtime:$([guid]::NewGuid().ToString('N'))"
@@ -1089,7 +1089,7 @@ function Invoke-AfyxInstallStage {
     return $success
 }
 
-if ($wizardMode) { Show-AfyxStep -Current 4 -Terminal $terminal }
+if ($wizardMode) { Show-AfyxStep -Current 5 -Terminal $terminal }
 
 if ($ExpectedPlan) {
     $previousOutputEncoding = $OutputEncoding

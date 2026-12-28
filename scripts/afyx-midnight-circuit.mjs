@@ -1,17 +1,16 @@
 import { execFile } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { stripVTControlCharacters } from 'node:util';
-import { InstallerProgress, INSTALL_PROGRESS_PREFIX } from './afyx-install-progress.mjs';
+import { elapsedLabel, InstallerProgress, INSTALL_PROGRESS_PREFIX } from './afyx-install-progress.mjs';
 import { dirname, join } from 'node:path';
 import readline from 'node:readline';
 import { PACKAGE_ROOT, getPackageVersion } from './afyx-npm-installer.mjs';
 import { createBackendAdapter, summarizeExecution } from './afyx-install-backend.mjs';
 import { GRAPH_PACKAGE_TARGETS } from './afyx-graph-targets.mjs';
-import { detectInstallerEnvironment, environmentLines, recordBackendExecution } from './afyx-installer-environment.mjs';
+import { detectInstallerEnvironment, recordBackendExecution } from './afyx-installer-environment.mjs';
 
-const stages = ['DETECT', 'SELECT', 'CONFIGURE', 'REVIEW / APPLY', 'FINISH'];
-const supported = ['antigravity', 'claude', 'claude-desktop', 'codex'];
+const STEPS = ['Host', 'Kit', 'Review', 'Install'];
 
 export function terminalMode({ input = process.stdin, output = process.stdout, env = process.env, requested = 'auto' } = {}) {
   const interactive = Boolean(input.isTTY && output.isTTY && !env.CI);
@@ -59,49 +58,68 @@ export function runtimeSupport(preset, platform = process.platform, arch = proce
   return { supported: true, reason: '' };
 }
 
+const clean = (value) => stripVTControlCharacters(String(value ?? '')).replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ');
+const size = (text) => Array.from(text).length;
+
 function fit(value, width) {
-  const text = stripVTControlCharacters(String(value)).replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ');
-  const characters = Array.from(text);
-  return characters.length > width ? `${characters.slice(0, Math.max(0, width - 1)).join('')}…` : text;
+  const characters = Array.from(clean(value));
+  return characters.length > width ? (width > 0 ? `${characters.slice(0, width - 1).join('')}…` : '') : characters.join('');
 }
 
-function wrapLines(lines, inner) {
-  return lines.flatMap((line) => {
-    const text = stripVTControlCharacters(String(line)).replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ');
-    if (!text) return [''];
-    const chunks = [];
-    const characters = Array.from(text);
-    for (let index = 0; index < characters.length; index += inner) chunks.push(characters.slice(index, index + inner).join(''));
-    return chunks;
-  });
-}
-
-const tones = { cyan: '96', blue: '94', indigo: '94', purple: '95', text: '97', muted: '90', success: '92', error: '91', warning: '93' };
-const rgb = {
-  cyan: '34;211;238',
-  blue: '96;165;250',
-  indigo: '99;102;241',
-  purple: '139;92;246',
-  text: '229;242;255',
-  muted: '147;164;187',
-  success: '52;211;153',
-  error: '251;113;133',
-  warning: '251;191;36',
-  dark: '11;16;32',
-};
-const surfaces = { base: '48;2;11;16;32', panel: '48;2;17;25;43', focus: '48;2;34;211;238' };
-const styled = (text, tone, color, surface) => {
-  if (!color) return text;
-  if (color === 24) {
-    const fg = tone === 'focus' ? `1;38;2;${rgb.dark}` : `38;2;${rgb[tone] || rgb.text}`;
-    const bg = surface ? `;${surfaces[surface]}` : '';
-    return `\x1b[${fg}${bg}m${text}\x1b[0m`;
+/** Wrap at spaces; a word longer than the line is split, a path after a separator. */
+function wrap(value, width) {
+  const lines = [];
+  let line = '';
+  for (const word of clean(value).split(' ')) {
+    let rest = word;
+    while (size(line) + (line ? 1 : 0) + size(rest) > width) {
+      if (line) { lines.push(line); line = ''; if (size(rest) <= width) break; }
+      const characters = Array.from(rest);
+      const separator = Math.max(...['/', '\\'].map((mark) => characters.slice(0, width).lastIndexOf(mark))) + 1;
+      const at = separator > width / 3 ? separator : width;
+      lines.push(characters.slice(0, at).join('')); rest = characters.slice(at).join('');
+    }
+    line = line ? `${line} ${rest}` : rest;
   }
-  if (tone === 'focus') return `\x1b[1;46;30m${text}\x1b[0m`;
-  return `\x1b[${tones[tone] || tones.text}m${text}\x1b[0m`;
-};
-const paintLine = (text, tone, color, width, surface = 'base') =>
-  color === 24 ? styled(text.padEnd(width), tone, color, surface) : styled(text, tone, color);
+  return [...lines, line];
+}
+
+// Roles and values from docs/UX/design-tokens.json; test_design_tokens.mjs keeps them equal.
+export const TONES = Object.freeze({
+  canvas: '#0B1020', surface: '#11192B', selected: '#1B2844', line: '#33415E', text: '#E5F2FF', muted: '#93A4BB', dim: '#6F819B',
+  primary: '#22D3EE', secondary: '#8B5CF6', info: '#60A5FA', success: '#34D399', warning: '#FBBF24', error: '#FB7185',
+});
+const ANSI16 = { text: '97', muted: '37', dim: '90', line: '90', primary: '96', secondary: '95', info: '94', success: '92', warning: '93', error: '91' };
+const channels = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(';');
+
+function paint(text, tone, { color, bold = false, surface = 'canvas' }) {
+  if (!color || !text) return text;
+  if (color === 24) return `\x1b[${bold ? '1;' : ''}38;2;${channels(TONES[tone])};48;2;${channels(TONES[surface])}m${text}\x1b[0m`;
+  return surface === 'selected' ? `\x1b[${bold ? '1;' : ''}46;30m${text}\x1b[0m` : `\x1b[${bold ? '1;' : ''}${ANSI16[tone]}m${text}\x1b[0m`;
+}
+
+/** One screen line from `[text, tone, bold]` segments, cut or padded to exactly `width`. */
+function row(segments, width, color, surface = 'canvas') {
+  let left = width;
+  let out = '';
+  for (const [value, tone = 'text', bold = false] of segments) {
+    const text = fit(value, left);
+    left -= size(text);
+    out += paint(text, tone, { color, bold, surface });
+  }
+  return out + paint(' '.repeat(left), 'text', { color, surface });
+}
+
+/** Text at both ends of a line; the right side gives way first. */
+function ends(left, right, width, color) {
+  const used = left.reduce((sum, [text]) => sum + size(clean(text)), 0);
+  const wanted = right.reduce((sum, [text]) => sum + size(clean(text)), 0);
+  if (used + wanted + 2 > width) return row(left, width, color);
+  return row([...left, [' '.repeat(width - used - wanted)], ...right], width, color);
+}
+
+const ASCII = { '◆': '*', '◇': 'o', '✓': 'x', '×': 'X', '›': '>', '→': '>', '│': '|', '─': '-', '━': '=', '·': '-', '↑': '^', '↓': 'v', '—': '-', '–': '-', '…': '.' };
+const toAscii = (text) => stripVTControlCharacters(text).replace(/[^\x20-\x7e\n]/g, (glyph) => ASCII[glyph] ?? '?');
 const plainOutputs = new WeakSet();
 const previousFrames = new WeakMap();
 
@@ -124,180 +142,189 @@ function drawScreen(output, screen) {
   previousFrames.set(output, rows);
 }
 
-function panel(title, lines, width, limit, offset = 0, color = false, tone = 'cyan') {
-  const inner = Math.max(16, width - 4);
-  const caption = fit(title, width - 4);
-  const top = `╭ ${caption} ${'─'.repeat(Math.max(0, width - caption.length - 4))}╮`;
-  let wrapped = wrapLines(lines, inner);
-  if (limit && wrapped.length > limit) {
-    const start = Math.max(0, Math.min(offset, wrapped.length - Math.max(1, limit - 1)));
-    const total = wrapped.length;
-    wrapped = [...wrapped.slice(start, start + Math.max(1, limit - 1)), fit(`Tab: focus activity; ↑/↓ scroll (${start + 1}/${total})`, inner)];
-  }
-  return [styled(top, tone, color, 'panel'), ...wrapped.map((line) => {
-    const isFocus = /^›/.test(line);
-    const state = isFocus ? 'focus'
-      : /\b(FAILED|FAIL|BLOCKED)\b/.test(line) ? 'error'
-      : /\b(PASS|COMPLETED|HEALTHY)\b/.test(line) ? 'success'
-      : /\b(WARNING|RESTART)\b/.test(line) ? 'warning'
-      : /COMING SOON|OTHER DETECTED/.test(line) ? 'purple'
-      : /INDETERMINATE|RUNNING/.test(line) ? 'blue'
-      : /^─+$|^RECENT ACTIVITY\b/.test(line) ? 'muted'
-      : 'text';
-    const rowSurface = isFocus ? 'focus' : 'panel';
-    const borderLeft = styled('│ ', tone, color, 'panel');
-    const borderRight = styled(' │', tone, color, 'panel');
-    return `${borderLeft}${styled(line.padEnd(inner), state, color, rowSurface)}${borderRight}`;
-  }), styled(`╰${'─'.repeat(width - 2)}╯`, tone, color, 'panel')];
+/** Header facts, most useful first; the last ones are dropped when the line is short. */
+function machine(environment, room) {
+  const name = (item) => `${clean(item?.name) || 'Unknown'}${item?.version ? ` ${clean(item.version)}` : ''}`;
+  const os = name(environment?.os).replace(/^Microsoft (Windows \d+.*?)( \d+\.\d+\.\d+)?$/, '$1');
+  const facts = environment ? [os, environment.architecture, environment.subsystem, name(environment.invokingShell), `Node ${process.versions.node}`].filter(Boolean) : [];
+  while (facts.length && size(facts.join(' · ')) > room) facts.pop();
+  return facts.join(' · ');
 }
 
-export function renderFrame({ stage = 0, providers = [], providerSummary, selection = [], activity = [], width = 80, height = 24, activityOffset = 0, providerOffset = 0, hint = '', color = false, ascii = false, failed = false, installing = false, receipt = false, discovering = false, runtime = '', environment } = {}) {
-  const safeWidth = Math.max(40, width);
-  const labels = safeWidth < 112 ? ['DETECT', 'SELECT', 'CONFIG', 'APPLY', 'FINISH'] : stages;
-  const stepParts = labels.map((name, index) => styled(`${index === stage ? '[' : ''}${String(index + 1).padStart(2, '0')} ${name}${index < stage ? ' +' : index === stage ? failed ? ' FAILED]' : ' *]' : ''}`, index < stage ? 'success' : index === stage ? failed ? 'error' : 'cyan' : 'muted', color, 'base'));
-  const stepText = stepParts.join(paintLine('  ', 'muted', color, 2, 'base'));
-  const stepPlainLen = stripVTControlCharacters(stepText).length;
-  const stepPad = color === 24 && stepPlainLen < safeWidth ? styled(' '.repeat(safeWidth - stepPlainLen), 'muted', color, 'base') : '';
-  const stepLine = stepPlainLen <= safeWidth ? `${stepText}${stepPad}` : paintLine(fit(`STEP ${stage + 1}/5 ${stages[stage]}`, safeWidth), failed ? 'error' : 'cyan', color, safeWidth);
-  const ordered = [...providers].sort((a, b) => a.name.localeCompare(b.name));
-  const inventoryLines = (entries) => entries.flatMap((entry) => {
-    const products = (entry.products || []).map((product) => `${product.type}${product.version ? ` ${product.version}` : ''}`);
-    const statusText = entry.supported === false
-      ? 'COMING SOON'
-      : providerExtensionOnly(entry)
-        ? (entry.id === 'claude' ? 'IDE extension only — MCP configuration supported' : 'VS Code extension only — standalone CLI required for MCP registration')
-        : products.length ? 'detected' : 'not detected';
-    return [`${entry.name}: ${statusText}`, ...products.map((product) => `  ${product}`)];
+function stepper(step, { done, failed }, width, color) {
+  const parts = STEPS.map((name, index) => index < step || (index === step && done) ? ['✓', name, 'success']
+    : index === step ? failed ? ['×', name, 'error', true] : ['◆', name, 'primary', true] : ['◇', name, 'dim']);
+  const words = parts.reduce((sum, [glyph, name]) => sum + size(glyph) + size(name) + 1, 0);
+  const gap = Math.floor((width - words) / (STEPS.length - 1)) - 2;
+  if (gap < 1) return row([[`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`, failed ? 'error' : 'primary', true]], width, color);
+  return row(parts.flatMap(([glyph, name, tone, bold], index) => [
+    [`${glyph} ${name}`, tone, bold], ...(index < parts.length - 1 ? [[` ${'─'.repeat(gap)} `, 'dim']] : []),
+  ]), width, color);
+}
+
+/** Detail items are text, `{ text, tone, bold }`, or `{ key, value, tone }`. */
+function detailLines(items, width) {
+  const keyWidth = Math.min(12, Math.floor(width / 3));
+  return items.flatMap((item) => {
+    if (typeof item === 'string') return wrap(item, width).map((text) => [[text]]);
+    if (item.key === undefined) return wrap(item.text, width).map((text) => [[text, item.tone, item.bold]]);
+    return wrap(item.value, width - keyWidth).map((text, index) => [[(index ? '' : fit(item.key, keyWidth - 1)).padEnd(keyWidth), 'muted'], [text, item.tone]]);
   });
-  const supportedLines = inventoryLines(ordered.filter((entry) => entry.supported !== false));
-  const otherLines = inventoryLines(ordered.filter((entry) => entry.supported === false));
-  const providerLines = [...(providerSummary || []), ...supportedLines, ...(otherLines.length ? ['OTHER DETECTED', ...otherLines] : [])];
-  if (!providerLines.length) providerLines.push(discovering ? 'Discovery in progress' : 'No supported provider detected');
-  const footer = wrapLines([hint], safeWidth).slice(0, 2);
-  const identity = environment ? wrapLines(environmentLines(environment), safeWidth) : [];
-  const budget = Math.max(9, height - 4 - identity.length - footer.length);
-  const rightTone = failed ? 'error' : receipt ? 'success' : installing ? 'blue' : 'cyan';
-  let body;
-  if (safeWidth >= 80) {
-    const providerWidth = Math.max(28, Math.floor((safeWidth - 1) * 0.30));
-    const selectionWidth = safeWidth - providerWidth - 1;
-    const contentLimit = Math.max(6, budget - 2);
-    const choicesLimit = Math.max(3, Math.min(8, Math.floor(contentLimit * 0.5)));
-    const recentLimit = Math.max(2, contentLimit - choicesLimit - 2);
-    const activityLines = wrapLines(activity, selectionWidth - 4);
-    const start = Math.max(0, Math.min(activityOffset, Math.max(0, activityLines.length - recentLimit)));
-    const rightLines = [...selection.slice(0, choicesLimit).map((line) => fit(line, selectionWidth - 4)),
-      '─'.repeat(selectionWidth - 4), `RECENT ACTIVITY${activityLines.length > recentLimit ? ` (${start + 1}/${activityLines.length}; Tab, ↑/↓)` : ''}`,
-      ...activityLines.slice(start, start + recentLimit)];
-    const left = panel('PROVIDERS / HOST', providerLines, providerWidth, contentLimit, providerOffset, color, 'indigo');
-    const title = failed ? 'INSTALLATION FAILED' : installing ? 'INSTALLATION PROGRESS' : receipt ? 'VERIFIED RECEIPT'
-      : stage === 3 ? 'REVIEW / APPLY' : stage === 4 ? 'FINISH / VERIFICATION' : 'SELECTION / CONFIGURATION';
-    const right = panel(title, rightLines, selectionWidth, contentLimit, 0, color, rightTone);
-    const rows = Math.max(left.length, right.length);
-    const gutter = color === 24 ? styled(' ', 'text', color, 'base') : ' ';
-    body = Array.from({ length: rows }, (_, index) => `${left[index] || paintLine('', 'text', color, providerWidth, 'base')}${gutter}${right[index] || paintLine('', 'text', color, selectionWidth, 'base')}`);
-  } else {
-    const providerLimit = 2;
-    const selectionLimit = Math.max(3, Math.floor((budget - 6 - providerLimit) / 2));
-    const activityLimit = Math.max(2, budget - 6 - providerLimit - selectionLimit);
-    body = [panel('PROVIDERS / HOST', providerLines, safeWidth, providerLimit, 0, color, 'indigo'),
-      panel('SELECTION / STATUS', selection, safeWidth, selectionLimit, 0, color, rightTone),
-      panel('PLAN / ACTIVITY', activity, safeWidth, activityLimit, activityOffset, color, 'purple')].flat();
-  }
-  const screen = [
-    paintLine('AFYX / ENGINEERING KIT', 'cyan', color, safeWidth),
-    paintLine(fit(`Unified Installer | ${runtime || `v${getPackageVersion()}`} | Quality First. Efficiency by Design.`, safeWidth), 'purple', color, safeWidth),
-    ...identity.map((line) => paintLine(line, 'muted', color, safeWidth)),
-    stepLine,
-    paintLine('─'.repeat(safeWidth), 'indigo', color, safeWidth),
-    ...body,
-    ...footer.map((line) => paintLine(line, 'muted', color, safeWidth)),
-  ].join('\n');
-  return ascii ? stripVTControlCharacters(screen).replace(/[╭╮╰╯]/g, '+').replace(/─/g, '-').replace(/│/g, '|')
-    .replace(/[›→]/g, '>').replace(/↑/g, '^').replace(/↓/g, 'v').replace(/●/g, '*').replace(/○/g, 'o')
-    .replace(/[—–]/g, '-').replace(/…/g, '.').replace(/[^\x20-\x7e\n]/g, '?') : screen;
 }
 
-async function choosePlain({ input, output, frame, options, selected, multiple }) {
-  const rows = options.map((option, index) => `${index + 1}. ${option.label}`);
-  // Plain terminals have no panel scrolling: show every numbered option after
-  // the context frame, including choices below the terminal's visible height.
-  drawScreen(output, frame([], selected, { activityOffset: 0, activityFocus: false }));
-  output.write(rows.map((row) => fit(row, Number.MAX_SAFE_INTEGER).replace(/[—–]/g, '-').replace(/[^\x20-\x7e]/g, '?')).join('\n') + '\n');
+function listLines(rows, width, capacity, color) {
+  const labelWidth = Math.min(Math.max(12, ...rows.map((item) => size(clean(item.label)) + 2)), Math.max(12, Math.floor((width - 4) * (rows.some((item) => item.meta) ? 0.75 : 1))));
+  const cursor = Math.max(0, rows.findIndex((item) => item.cursor));
+  const room = rows.length > capacity ? capacity - 1 : capacity;
+  const start = Math.max(0, Math.min(cursor - Math.floor(room / 2), rows.length - room));
+  const lines = rows.slice(start, start + room).map((item) => {
+    const base = item.disabled ? 'dim' : 'text';
+    return row([[item.cursor ? '› ' : '  ', 'primary', true], [`${item.mark ?? ' '} `, item.markTone ?? 'primary', Boolean(item.cursor)],
+      [fit(item.label, labelWidth - 1).padEnd(labelWidth), item.tone ?? base, Boolean(item.cursor)],
+      [item.meta ?? '', item.metaTone ?? (item.disabled ? 'dim' : item.cursor ? 'text' : 'muted')]], width, color, item.cursor ? 'selected' : 'canvas');
+  });
+  if (rows.length > capacity) lines.push(row([[`    ${start + 1}–${start + room} of ${rows.length}`, 'dim']], width, color));
+  return lines;
+}
+
+/**
+ * One installer screen: identity, the four steps, a question with its explanation,
+ * the choices on the left, facts about the highlighted choice on the right, and the keys.
+ */
+export function renderFrame({ step = 0, done = false, failed = false, title = '', titleTone, subtitle = '', subtitleTone = 'muted', rows = [], detail = [],
+  keys = [], action = '', detailOffset = 0, detailFocus = false, onDetailOffset = () => {}, width = 80, height = 24, color = false, ascii = false, environment, version = getPackageVersion() } = {}) {
+  if (color === true) color = 16;
+  const total = Math.max(40, width);
+  const margin = total >= 100 ? 4 : total >= 80 ? 2 : 0;
+  const inner = total - 2 * margin;
+  const blank = row([], inner, color);
+  const brand = [['AFYX', 'text', true], [` Engineering Kit ${version}`, 'muted']];
+  const facts = machine(environment, inner - size(`AFYX Engineering Kit ${version}`) - 3);
+  const top = [...(height >= 28 ? [blank] : []), ends(brand, [[facts, 'muted']], inner, color), blank,
+    stepper(step, { done, failed }, inner, color), blank,
+    ...wrap(title, inner).slice(0, 2).map((text) => row([[text, titleTone ?? 'text', true]], inner, color)),
+    ...(subtitle ? wrap(subtitle, inner).slice(0, 2).map((text) => row([[text, subtitleTone]], inner, color)) : []), blank];
+  const hints = detailFocus ? [['↑↓', 'scroll'], ['tab', 'back to the list']] : keys;
+  const bottom = [row([['─'.repeat(inner), 'dim']], inner, color),
+    ends(hints.flatMap(([key, text]) => [[key, 'text', true], [` ${text}   `, 'muted']]), action && !detailFocus ? [[`enter  ${action}`, 'primary', true]] : [], inner, color)];
+  const space = Math.max(4, height - top.length - bottom.length);
+  const scroll = (items, columns, capacity) => {
+    const lines = detailLines(items, columns);
+    if (lines.length <= capacity) return lines.map((line) => row(line, columns, color));
+    const start = Math.max(0, Math.min(detailOffset, lines.length - capacity + 1));
+    onDetailOffset(start);
+    return [...lines.slice(start, start + capacity - 1).map((line) => row(line, columns, color)),
+      row([[`${detailFocus ? '↑↓' : 'tab'}  more (${start + 1}–${start + capacity - 1} of ${lines.length})`, detailFocus ? 'primary' : 'dim']], columns, color)];
+  };
+  let body;
+  if (total >= 80 && rows.length) {
+    const left = Math.floor((inner - 4) * 0.54);
+    const right = inner - left - 4;
+    const list = listLines(rows, left, space, color);
+    const facts = scroll(detail, right, space);
+    body = Array.from({ length: space }, (_, index) => `${list[index] ?? row([], left, color)}${row([[' '], ['│', 'line'], ['  ']], 4, color)}${facts[index] ?? row([], right, color)}`);
+  } else {
+    const list = rows.length ? listLines(rows, inner, Math.max(2, Math.min(rows.length, Math.floor((space - 1) / 2))), color) : [];
+    const facts = detail.length ? scroll(detail, inner, Math.max(2, space - list.length - (list.length ? 1 : 0))) : [];
+    body = [...list, ...(list.length && facts.length ? [blank] : []), ...facts];
+    while (body.length < space) body.push(blank);
+  }
+  const side = paint(' '.repeat(margin), 'text', { color });
+  const screen = [...top, ...body.slice(0, space), ...bottom].slice(0, Math.max(height, 14)).map((line) => `${side}${line}${side}`).join('\n');
+  return ascii ? toAscii(screen) : screen;
+}
+
+/** The same screen as running text, for terminals without cursor control and for screen readers. */
+function renderPlain({ step = 0, title, subtitle, detail = [], environment, version, columns = 80 }) {
+  const facts = machine(environment, 200);
+  return toAscii(['', `AFYX Engineering Kit ${version}`, ...(facts ? [facts] : []), `Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`, '', title, ...(subtitle ? wrap(subtitle, columns) : []),
+    ...detailLines(detail, columns).map((line) => `  ${line.map(([text]) => text).join('')}`), ''].join('\n'));
+}
+
+async function choosePlain({ input, output, show, options, selected, multiple, checks }) {
+  const open = options.filter((option) => !option.disabled);
+  // Every choice is printed, whatever the terminal height: plain text has no list to scroll.
+  show(null, {});
+  let number = 0;
+  output.write(`${options.map((option) => toAscii([option.disabled ? '   -' : `${String(++number).padStart(2)}.`, multiple && !option.disabled ? (checks.has(option.id) ? '[x]' : '[ ]') : '',
+    fit(option.label, Number.MAX_SAFE_INTEGER), option.meta ? `(${option.meta})` : ''].filter(Boolean).join(' '))).join('\n')}\n`);
+  const chosen = open.flatMap((option, index) => checks.has(option.id) ? [index + 1] : []);
+  const standard = Math.max(0, open.findIndex((option) => option.id === options[selected]?.id));
   const reader = readline.createInterface({ input, output, terminal: false });
   try {
     for (;;) {
       const answer = await new Promise((resolve) => {
         const closed = () => resolve('q');
         reader.once('close', closed);
-        reader.question(multiple ? 'Select numbers separated by commas (empty = none; q = back): ' : `Select number (Enter = ${selected + 1}; q = back): `, (value) => {
+        reader.question(multiple ? `Select numbers separated by commas (Enter = ${chosen.join(',') || 'none'}; 0 = none; q = back): ` : `Select number (Enter = ${standard + 1}; q = back): `, (value) => {
           reader.off('close', closed); resolve(value.trim());
         });
       });
       if (/^(q|quit|back)$/i.test(answer)) return null;
-      if (!answer) return multiple ? [] : options[selected].id;
+      if (!answer) return multiple ? chosen.map((index) => open[index - 1].id) : open[standard].id;
+      if (multiple && answer === '0') return [];
       const indices = answer.split(',').map((value) => /^\d+$/.test(value.trim()) ? Number(value.trim()) - 1 : -1);
-      if (indices.some((index) => index < 0 || index >= options.length) || (!multiple && indices.length !== 1)) {
+      if (indices.some((index) => index < 0 || index >= open.length) || (!multiple && indices.length !== 1)) {
         output.write('Invalid selection; use the displayed numbers.\n'); continue;
       }
-      return multiple ? [...new Set(indices)].map((index) => options[index].id) : options[indices[0]].id;
+      if (open[indices[0]].inert) { output.write(`${toAscii(detailLines(open[indices[0]].detail, output.columns || 80).map((line) => `  ${line.map(([text]) => text).join('')}`).join('\n'))}\n`); continue; }
+      return multiple ? [...new Set(indices)].map((index) => open[index].id) : open[indices[0]].id;
     }
   } finally { reader.close(); }
 }
 
-async function choose({ input, output, frame, options, selected = 0, multiple = false }) {
-  if (plainOutputs.has(output)) return choosePlain({ input, output, frame, options, selected, multiple });
+/** Resolves with the chosen id (or ids), or null for Esc. `show(option, view)` draws the screen around the choices.
+ * `fresh` drops keys pressed before the screen was visible, so none of them can answer a question nobody has seen. */
+async function choose({ input, output, show, options, selected = 0, multiple = false, checked = [], fresh = false }) {
+  const checks = new Set(checked);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  if (plainOutputs.has(output)) {
+    // Answers piped into the plain mode are kept.
+    if (fresh && input.isTTY) { input.resume(); await settle(); input.pause(); }
+    return choosePlain({ input, output, show, options, selected, multiple, checks });
+  }
   readline.emitKeypressEvents(input);
   input.setRawMode(true);
   input.resume();
-  const checks = new Set();
-  let cursor = selected;
-  let activityOffset = 0;
-  let activityFocus = false;
-  let providerOffset = 0;
-  let providerFocus = false;
+  if (fresh) await settle();
+  const open = options.flatMap((option, index) => option.disabled ? [] : [index]);
+  let cursor = open.includes(selected) ? selected : open[0] ?? -1;
+  let detailOffset = 0;
+  let detailFocus = false;
   const tooSmall = () => (output.columns || 80) < 80 || (output.rows || 24) < 24;
   const draw = () => {
     if (tooSmall()) {
+      previousFrames.delete(output);
       output.write('\x1b[H\x1b[0JResize the terminal to at least 80 columns by 24 rows. Esc cancels safely.\n');
       return;
     }
-      const capacity = Math.max(3, Math.min(8, Math.floor(((output.rows || 24) - 12) / 2)));
-    const start = Math.max(0, Math.min(cursor - Math.floor(capacity / 2), options.length - capacity));
-    const rows = options.slice(start, start + capacity).map((option, offset) => {
-      const index = start + offset;
-      const width = output.columns || 80;
-      const paneWidth = width >= 80 ? width - Math.max(28, Math.floor((width - 1) * 0.30)) - 1 : width;
-      return fit(`${index === cursor ? '›' : ' '} ${multiple ? checks.has(index) ? '[x]' : '[ ]' : index === cursor ? '●' : '○'} ${option.label}`, paneWidth - 4);
-    });
-      const screen = frame(rows, cursor, { activityOffset, activityFocus, providerOffset, providerFocus });
-      drawScreen(output, screen);
+    const rows = options.map((option, index) => ({ ...option, cursor: index === cursor && !detailFocus,
+      ...(multiple && !checks.has(option.id) ? { markTone: 'dim' } : {}),
+      mark: multiple ? (checks.has(option.id) ? '✓' : option.disabled ? ' ' : '◇') : option.mark ?? (index === cursor ? '◆' : ' ') }));
+    show(options[cursor] ?? null, { rows, detailOffset, detailFocus, onDetailOffset: (value) => { detailOffset = value; } });
   };
+  const move = (to) => { if (open.length) cursor = open[(to + open.length) % open.length]; detailOffset = 0; };
   draw();
   try {
     return await new Promise((resolve, reject) => {
       const onKey = (_text, key = {}) => {
-        if (key.ctrl && key.name === 'c') { cleanup(); reject(new Error('Installer canceled (Ctrl+C).')); return; }
+        if (key.ctrl && key.name === 'c') { cleanup(); reject(new Error('Installer cancelled (Ctrl+C).')); return; }
         if (key.name === 'escape') { cleanup(); resolve(null); return; }
         if (tooSmall()) return;
-        if (key.name === 'tab' || key.name === 'left' || key.name === 'right') {
-          if (activityFocus) { activityFocus = false; providerFocus = true; }
-          else if (providerFocus) providerFocus = false;
-          else activityFocus = true;
-        }
-        else if (providerFocus && (key.name === 'up' || key.name === 'k')) providerOffset = Math.max(0, providerOffset - 1);
-        else if (providerFocus && (key.name === 'down' || key.name === 'j')) providerOffset++;
-        else if (key.name === 'home' && !activityFocus && !providerFocus) cursor = 0;
-        else if (key.name === 'end' && !activityFocus && !providerFocus) cursor = options.length - 1;
-        else if (activityFocus && (key.name === 'up' || key.name === 'k')) activityOffset = Math.max(0, activityOffset - 1);
-        else if (activityFocus && (key.name === 'down' || key.name === 'j')) activityOffset++;
-        else if (key.name === 'up' || key.name === 'k') { cursor = (cursor - 1 + options.length) % options.length; activityOffset = 0; }
-        else if (key.name === 'down' || key.name === 'j') { cursor = (cursor + 1) % options.length; activityOffset = 0; }
-        else if (multiple && key.name === 'space' && !activityFocus && !providerFocus) { checks.has(cursor) ? checks.delete(cursor) : checks.add(cursor); }
-        else if (key.name === 'return') { if (activityFocus || providerFocus) { activityFocus = false; providerFocus = false; } else { cleanup(); resolve(multiple ? [...checks].map((index) => options[index].id) : options[cursor].id); return; } }
+        const up = key.name === 'up' || key.name === 'k';
+        const down = key.name === 'down' || key.name === 'j';
+        if (key.name === 'tab' || key.name === 'left' || key.name === 'right') detailFocus = !detailFocus;
+        else if (detailFocus && (up || down)) detailOffset = Math.max(0, detailOffset + (up ? -1 : 1));
+        else if (detailFocus && key.name === 'return') detailFocus = false;
+        else if (key.name === 'home' && !detailFocus) move(0);
+        else if (key.name === 'end' && !detailFocus) move(-1);
+        else if (up || down) move(open.indexOf(cursor) + (up ? -1 : 1));
+        else if (multiple && key.name === 'space' && !detailFocus && cursor >= 0) { const { id } = options[cursor]; if (!checks.delete(id)) checks.add(id); }
+        else if (key.name === 'return' && options[cursor]?.inert) return;
+        else if (key.name === 'return') { cleanup(); resolve(multiple ? options.filter((option) => checks.has(option.id)).map((option) => option.id) : options[cursor]?.id ?? null); return; }
         draw();
       };
-      const onResize = () => draw();
+      const onResize = () => { previousFrames.delete(output); output.write('\x1b[0m\x1b[2J'); draw(); };
       const onEnd = () => { cleanup(); reject(new Error('Terminal input closed before confirmation.')); };
       const onTerm = () => { cleanup(); reject(new Error('Installer interrupted (SIGTERM).')); };
       const cleanup = () => {
@@ -318,159 +345,248 @@ async function choose({ input, output, frame, options, selected = 0, multiple = 
   }
 }
 
+const PRESETS = [
+  ['recommended', 'Recommended', 'Code index, large-output handling, planning, and coding guidance for everyday engineering work.'],
+  ['minimal', 'Minimal', 'Only the coding guidance skill, used when you ask for it. No runtime is installed.'],
+  ['full', 'Full', 'Every component, including the Odoo, engineering, and interface specialists.'],
+  ['custom', 'Custom', 'Choose the components yourself.'],
+];
+const SURFACES = { CLI: 'CLI', 'IDE/Desktop': 'Desktop', 'VS Code Extension': 'VS Code', 'Local Code Configuration': 'Local configuration' };
+export const tidyHome = (path, home = homedir()) => path.startsWith(home) && /^(?:$|[\\/])/.test(path.slice(home.length)) ? `~${path.slice(home.length).replaceAll('\\', '/')}` : path;
+
+/** The host's own settings file that receives the AFYX server entries in the global scope. */
+function hostConfig(entry, env = process.env) {
+  if (entry.id === 'codex') return tidyHome(join(env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'));
+  if (entry.id === 'claude') return tidyHome(join(env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json'));
+  if (entry.id === 'antigravity') return tidyHome(join(homedir(), '.gemini', 'config', 'mcp_config.json'));
+  return entry.products?.find((product) => /\.json$/i.test(product.path || '')) ? tidyHome(entry.products.find((product) => /\.json$/i.test(product.path)).path) : 'claude_desktop_config.json';
+}
+
+export function hostOption(entry, platform = process.platform) {
+  const products = entry.products || [];
+  const meta = products.length ? [...new Set(products.map((product) => SURFACES[product.type] ?? product.type))].map((name) => {
+    const versions = [...new Set(products.filter((product) => (SURFACES[product.type] ?? product.type) === name && product.version).map((product) => product.version))];
+    return [name, ...versions].join(' ');
+  }).join(', ') : 'not installed';
+  if (providerSelectable(entry, platform)) return { id: entry.id, label: entry.name, meta, entry };
+  return { id: entry.id, label: entry.name, disabled: true, entry, meta: !products.length ? meta
+    : entry.supported === false ? 'found, support coming soon'
+      : providerExtensionOnly(entry) ? 'VS Code extension only — standalone CLI required for MCP registration' : `${meta}; not usable without its CLI` };
+}
+
+/** Recorded activity, `[mm:ss] STATE message`, as a readable line. */
+function activityItem(text) {
+  const match = /^\[([\d:]+)\] ([A-Z]+) (.*)$/s.exec(text);
+  if (!match) return { text, tone: 'warning' };
+  const [, time, state, message] = match;
+  const [glyph, tone] = { COMPLETED: ['✓', 'text'], FAILED: ['×', 'error'], CANCELLED: ['×', 'warning'] }[state] ?? ['◆', 'muted'];
+  return { key: `${time} ${glyph}`, value: message, tone };
+}
+
+/** The last finished steps and the current one; a step that has ended is not listed twice. */
+const recentActivity = (activity, count) => activity.filter((line, index) => index === activity.length - 1 || !/^\[[\d:]+\] (RUNNING|QUEUED) /.test(line)).slice(-count).map(activityItem);
+
+const COMPONENT_NOTES = {
+  'afyx-efficient-coding': 'A coding guidance skill. The host loads it only when you ask for it.',
+  'afyx-odoo-engineering': 'A skill with version-specific Odoo knowledge.',
+  'afyx-engineering-expert': 'A skill for system-level engineering that spans several disciplines.',
+  'afyx-ui-architect': 'A skill for reviewing and building user interfaces.',
+  'afyx-graph': 'A local code index. Hosts query it for callers, call paths, and the impact of a change.',
+  'afyx-context': 'Shortens very large tool output and keeps the original recoverable.',
+  'afyx-forge': 'Turns a complex task into a plan with checks for completion.',
+  'afyx-usage-intelligence': 'Shows how many tokens your Codex sessions used.',
+};
+
+/** What AFYX adds to a host and where, from the same rules the lifecycle scripts use. */
+function hostDetail(entry, env = process.env) {
+  if (!entry.products?.length) return [{ text: entry.name, bold: true }, 'Not found on this machine. Install it, then run the installer again.'];
+  const skills = { codex: join(homedir(), '.agents', 'skills'), claude: join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'skills'), antigravity: join(homedir(), '.gemini', 'config', 'skills') }[entry.id];
+  if (entry.supported === false) return [{ text: entry.name, bold: true }, 'AFYX cannot set up this host yet. Nothing is changed in it.'];
+  return [{ text: entry.name, bold: true }, '', { key: 'Adds', value: entry.id === 'claude-desktop' ? 'MCP servers, skills' : 'MCP servers, skills, routing instructions' },
+    { key: 'MCP config', value: hostConfig(entry, env) }, { key: 'Skills', value: skills ? tidyHome(skills) : 'imported in the app' },
+    '', { text: 'Only AFYX entries are merged. Your other settings stay as they are.', tone: 'muted' }];
+}
+
+function actionMeta(item) {
+  const action = item.backendAction;
+  const version = item.availableVersion || item.version || '';
+  if (action === 'blocked') return { meta: 'blocked', metaTone: 'error' };
+  if (action === 'skip') return { meta: `unchanged${item.version ? ` ${item.version}` : ''}` };
+  if (item.version && item.version !== version) return { meta: `${action} ${item.version} → ${version}` };
+  return { meta: `${action} ${version}`.trim() };
+}
+
+function componentDetail(item, plan) {
+  return [{ text: item.name, bold: true }, item.detail || '', { key: 'State', value: String(item.currentState).toLowerCase() }, { key: 'Target', value: tidyHome(item.target) },
+    ...(plan.additionalTargets || []).filter((target) => target.id === item.id).map((target) => ({ key: 'Also', value: tidyHome(target.target) })),
+    { key: 'Version', value: `${item.version || 'none'} → ${item.availableVersion || 'n/a'}` }, { key: 'Owner', value: String(item.ownership).toLowerCase() },
+    { key: 'Needs', value: (item.prerequisites || []).map((requirement) => requirement.key).join(', ') || 'nothing else' }];
+}
+
 export async function runMidnightCircuit({ input = process.stdin, output = process.stdout, pkgRoot = PACKAGE_ROOT, platform = process.platform, arch = process.arch, hosts, options = {}, plain = false, environment, detectEnvironment = detectInstallerEnvironment, backend = createBackendAdapter({ platform, pkgRoot }) } = {}) {
   if (plain) plainOutputs.add(output); else plainOutputs.delete(output);
   previousFrames.delete(output);
-  let providers = hosts ?? [];
-  let available = [];
   const progressModel = new InstallerProgress({ reducedMotion: process.env.AFYX_REDUCED_MOTION === '1' });
-  const frame = (stage, selection, activity, hint, view = {}) => renderFrame({ stage, providers,
-    providerSummary: stage >= 3 ? [`Selected: ${provider.join(', ') || 'skipped'}`, `Scope: ${scope}`] : undefined,
-    selection, activity, width: output.columns || 80, height: plain ? Math.max(40, 20 + providers.length * 6 + selection.length + activity.length) : output.rows || 24, ...view,
-    color: !plain && process.env.NO_COLOR === undefined ? output.getColorDepth?.() >= 24 ? 24 : 16 : false, ascii: plain,
-    runtime: `v${environment?.package?.version || getPackageVersion()} | Node ${process.versions.node} | source ${environment?.package?.sourceRevision?.slice(0, 8) || 'Unknown'}${environment?.package?.dirty ? '+' : ''}`,
-    environment,
-    discovering: [...progressModel.operations.values()].some((item) => item.phase === 'discovery' && item.state === 'running'),
-    hint: `${hint}${view.activityFocus ? ' [ACTIVITY FOCUS]' : view.providerFocus ? ' [PROVIDERS FOCUS]' : ''}` });
-  let providerMode = 'skip';
-  let preset = 'recommended';
+  const color = !plain && process.env.NO_COLOR === undefined ? output.getColorDepth?.() >= 24 ? 24 : 16 : false;
+  const show = (view) => {
+    const args = { environment, version: environment?.package?.version || getPackageVersion(), ...view };
+    if (plain) output.write(renderPlain({ ...args, columns: output.columns || 80 }));
+    else drawScreen(output, renderFrame({ ...args, width: output.columns || 80, height: output.rows || 24, color }));
+  };
+  const leave = () => { if (!plain) output.write(`\x1b[0m\x1b[?25h\x1b[${output.rows || 24};1H\n`); };
+  const catalog = JSON.parse(readFileSync(join(pkgRoot, 'scripts', 'components.json'), 'utf8')).components;
+  const shortName = (name) => String(name).replace(/^Afyx /, '');
+  const needsCodex = (id) => id === 'codex-usage-tracking' || id === 'afyx-usage-intelligence';
   let provider = [];
+  let preset = 'recommended';
   let scope = 'global';
   let custom = [];
-  let step = 0;
   let reviewedPlan;
   let reviewNotice = '';
   const backendOptions = () => ({ ...options, preset, provider: provider.join(','), providerScope: scope,
     customComponents: custom, skipProviderConfiguration: provider.length === 0, nonInteractive: true });
-  const selectedComponents = () => presetComponents(preset, custom, pkgRoot)
-    .filter((id) => (id !== 'codex-usage-tracking' && id !== 'afyx-usage-intelligence') || (platform === 'win32' && provider.includes('codex')));
+  const usable = (id) => !needsCodex(id) || (platform === 'win32' && provider.includes('codex'));
+  const componentsOf = (id) => presetComponents(id, custom, pkgRoot).filter(usable);
+  const hostNames = () => provider.map((id) => providers.find((entry) => entry.id === id)?.name ?? id).join(', ') || 'none, host setup skipped';
+
+  /** Ask one question. Each option's own `detail` fills the right side. */
+  const ask = ({ step, title, titleTone, subtitle, subtitleTone, detail, keys, action, done, failed, ...question }) => choose({ input, output, ...question,
+    show: (option, view) => show({ step, title, titleTone, subtitle, subtitleTone, done, failed, detail: option?.detail ?? detail ?? [],
+      action: option?.inert ? '' : option?.action ?? action ?? '', keys: keys ?? [['↑↓', 'move'], ['esc', 'back']], ...view }) });
+
   if (!plain) output.write('\x1b[2J\x1b[H');
-  const operation = async (phase, message, stage, action) => {
+  const operation = async (phase, message, step, action) => {
     const id = progressModel.begin(phase, message);
-    const show = () => drawScreen(output, frame(stage, [progressModel.current()], progressModel.activity.slice(-5), 'Working — Ctrl+C interrupts safely.'));
-    show();
-    const timer = !plain ? setInterval(show, progressModel.reducedMotion ? 1000 : 80) : null;
+    const { started } = progressModel.operations.get(id);
+    const working = () => show({ step, title: `${message}…`, subtitle: `Working ${elapsedLabel(progressModel.clock() - started)}`,
+      detail: recentActivity(progressModel.activity, 5), keys: [['ctrl+c', 'stop safely']] });
+    if (plain) output.write(`${message}...\n`); else working();
+    const timer = !plain ? setInterval(working, progressModel.reducedMotion ? 1000 : 250) : null;
     const controller = new AbortController();
     const cancel = () => { controller.abort(); progressModel.stop('cancelled'); if (!plain) output.write('\x1b[0m\x1b[?25h'); };
     process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
-    try { const result = await action(controller.signal); if (controller.signal.aborted) throw new Error('Installer operation canceled'); progressModel.end(id); return result; }
+    try { const result = await action(controller.signal); if (controller.signal.aborted) throw new Error('Installer operation cancelled'); progressModel.end(id); return result; }
     catch (error) { progressModel.end(id, controller.signal.aborted ? 'cancelled' : 'failed', `${message}: ${String(error.message).split('\n')[0].slice(0, 512)}`); throw error; }
     finally { if (timer) clearInterval(timer); process.off('SIGINT', cancel); process.off('SIGTERM', cancel); }
   };
-  environment ??= await operation('discovery', 'Identifying OS, invoking shell, terminal and backend', 0,
-    (signal) => detectEnvironment({ platform, arch, pkgRoot, signal }));
-  providers = hosts ?? await operation('discovery', 'Discovering CLI, IDE and extension inventory', 0, (signal) => discoverHosts(pkgRoot, signal));
-  available = providers.filter((entry) => providerSelectable(entry, platform)).map((entry) => entry.id);
-  providerMode = available.length ? 'all' : 'skip';
+  environment ??= await operation('discovery', 'Checking this machine', 0, (signal) => detectEnvironment({ platform, arch, pkgRoot, signal }));
+  const providers = hosts ?? await operation('discovery', 'Looking for installed hosts', 0, (signal) => discoverHosts(pkgRoot, signal));
+  const hostOptions = providers.map((entry) => ({ ...hostOption(entry, platform), detail: hostDetail(entry) }));
+  provider = hostOptions.filter((option) => !option.disabled).map((option) => option.id);
+  const ready = provider.length;
+
   const plan = async (phase = 'planning') => {
     try {
-      const result = await operation(phase, phase === 'revalidation' ? 'Revalidating plan fingerprint' : 'Generating read-only installation plan', 3, (signal) => backend.plan(backendOptions(), { signal }));
+      const result = await operation(phase, phase === 'revalidation' ? 'Checking that nothing changed since your review' : 'Preparing the plan, nothing is written', 2, (signal) => backend.plan(backendOptions(), { signal }));
       recordBackendExecution(environment, backend.executionShell);
       return result;
-    }
-    catch (error) {
+    } catch (error) {
       const diagnostic = recordInstallerDiagnostic(error);
-      drawScreen(output, frame(3, ['FAILED — backend plan unavailable'],
-        [String(error.message).split('\n')[0], `Diagnostic log: ${diagnostic}`, 'No installation has been applied.'], 'Run again after resolving the diagnostic.', { failed: true }));
+      show({ step: 2, failed: true, title: 'FAILED — backend plan unavailable', titleTone: 'error', subtitle: 'Nothing was installed. Run the installer again after resolving the problem.',
+        detail: [String(error.message).split('\n')[0], { key: 'Log', value: diagnostic }] });
+      leave();
       throw new Error(`Backend plan failed. Diagnostic log: ${diagnostic}`);
     }
   };
-  while (true) {
-    if (step === 0) {
-      const result = await choose({ input, output, frame: (rows, _cursor, view) => frame(0, rows, ['Inspecting supported host installations.', 'No configuration changes before confirmation.'], 'Enter: continue  Esc: cancel  Ctrl+C: cancel', view), options: [{ id: 'continue', label: 'Continue to selection' }] });
-      if (result === null) return null;
-      step = 1;
-    } else if (step === 1) {
-      const options = [
-        { id: 'all', label: `All detected (${available.join(', ') || 'none'})` },
-        { id: 'recommended', label: 'Recommended provider' },
-        { id: 'custom', label: 'Custom provider selection' },
-        { id: 'skip', label: 'Skip provider integration' },
-      ];
-      const chosen = await choose({ input, output, frame: (rows, _cursor, view) => frame(1, rows, ['Provider selection is separate from component installation.'], '↑/↓: move  Enter: choose  Esc: back', view), options, selected: options.findIndex((x) => x.id === providerMode) });
-      if (chosen === null) { step = 0; continue; }
-      providerMode = chosen;
-      if (chosen === 'custom' && available.length) {
-        const customHosts = await choose({ input, output, frame: (rows, _cursor, view) => frame(1, rows, ['Space: toggle available providers.'], '↑/↓: move  Space: toggle  Enter: confirm  Esc: back', view), options: providers.filter((entry) => providerSelectable(entry, platform)).map((entry) => ({ id: entry.id, label: entry.name })), multiple: true });
-        if (customHosts === null) continue;
-        provider = customHosts;
-      } else provider = chosen === 'skip' ? [] : chosen === 'recommended' ? available.slice(0, 1) : [...available];
-      step = 2;
-    } else if (step === 2) {
-      const choices = ['recommended', 'minimal', 'full', 'custom'].map((id) => ({ id, label: `${id[0].toUpperCase()}${id.slice(1)} — ${id === 'full' ? 'all 8 registered components' : id === 'custom' ? 'select exact components' : id === 'recommended' ? 'universal engineering (5 components)' : 'minimum coding guidance (Efficient Coding)'}` }));
-      const chosen = await choose({ input, output, frame: (rows, _cursor, view) => frame(1, rows, ['Choose a component preset.'], '↑/↓: move  Enter: choose  Esc: back', view), options: choices, selected: choices.findIndex((x) => x.id === preset) });
-      if (chosen === null) { step = 1; continue; }
-      preset = chosen;
-      const support = runtimeSupport(preset, platform, arch);
-      if (!support.supported) { output.write(`${support.reason}\n`); continue; }
-      if (preset === 'custom') {
-        const all = JSON.parse(readFileSync(join(pkgRoot, 'scripts', 'components.json'), 'utf8')).components
-          .filter((entry) => (entry.platforms === 'all' || (platform === 'win32' && entry.platforms === 'windows')) &&
-            ((entry.id !== 'codex-usage-tracking' && entry.id !== 'afyx-usage-intelligence') || provider.includes('codex')));
-        const selected = await choose({ input, output, frame: (rows, _cursor, view) => frame(2, rows, ['Space: toggle components.'], '↑/↓: move  Space: toggle  Enter: confirm  Esc: back', view), options: all.map((entry) => ({ id: entry.id, label: entry.name || entry.id })), multiple: true });
-        if (selected === null || selected.length === 0) continue;
-        if (selected.includes('afyx-graph') && !runtimeSupport('full', platform, arch).supported) {
-          output.write(`${runtimeSupport('full', platform, arch).reason}\n`);
-          continue;
-        }
-        custom = selected;
-      }
-      step = 3;
-    } else if (step === 3) {
-      const scopeOptions = [{ id: 'global', label: 'Global provider scope' }];
-      if (!provider.includes('codex') && !provider.includes('antigravity') && !provider.includes('claude-desktop')) scopeOptions.push({ id: 'workspace', label: 'Workspace provider scope' });
-      const chosen = await choose({ input, output, frame: (rows, _cursor, view) => frame(2, rows, [`Preset: ${preset}`, `Components: ${selectedComponents().join(', ')}`, `Provider: ${provider.join(', ') || 'skipped'}`], '↑/↓: move  Enter: choose  Esc: back', view), options: scopeOptions, selected: Math.max(0, scopeOptions.findIndex((item) => item.id === scope)) });
-      if (chosen === null) { step = 2; continue; }
-      scope = chosen;
-      step = 4;
-    } else if (step === 4) {
-      drawScreen(output, frame(3, ['Reading the backend installation plan…'], ['Read-only inspection; no installation changes yet.'], ''));
+
+  let screen = 'host';
+  while (screen !== 'install') {
+    if (screen === 'host') {
+      const chosen = await ask({ step: 0, title: 'Which hosts should use AFYX?', multiple: true, options: hostOptions, checked: provider,
+        subtitle: ready ? `${ready} ready on this machine. Nothing is written until you approve the plan.`
+          : 'No ready host found. You can install the components now and set up a host later.',
+        keys: [['↑↓', 'move'], ...(ready ? [['space', 'toggle']] : []), ['esc', 'quit']], action: 'Choose kit →' });
+      if (chosen === null) { leave(); return null; }
+      provider = chosen;
+      // Only Claude Code reads MCP servers from a workspace, so only then is there a choice.
+      if (provider.join() === 'claude') screen = 'scope';
+      else { scope = 'global'; screen = 'kit'; }
+    } else if (screen === 'scope') {
+      const chosen = await ask({ step: 0, title: 'Where should Claude Code use AFYX?', subtitle: 'The scope decides which settings file is changed.', action: 'Choose kit →',
+        selected: scope === 'workspace' ? 1 : 0, options: [
+          { id: 'global', label: 'All projects', detail: ['AFYX is available in every project you open.', { key: 'MCP config', value: hostConfig({ id: 'claude' }) }] },
+          { id: 'workspace', label: 'This workspace only', detail: ['AFYX is available only in the current workspace.', { key: 'Folder', value: options.workspaceRoot || process.cwd() }] },
+        ] });
+      if (chosen === null) screen = 'host';
+      else { scope = chosen; screen = 'kit'; }
+    } else if (screen === 'kit') {
+      const chosen = await ask({ step: 1, title: 'Which kit should be installed?', subtitle: 'You can change this later by running the installer again.', action: 'Review plan →',
+        selected: PRESETS.findIndex(([id]) => id === preset), options: PRESETS.map(([id, label, text]) => {
+          const support = runtimeSupport(id, platform, arch);
+          const names = id === 'custom' ? [] : componentsOf(id).map((component) => shortName(catalog.find((entry) => entry.id === component).name));
+          return { id, label, disabled: !support.supported, action: id === 'custom' ? 'Choose components →' : undefined,
+            meta: !support.supported ? support.reason : id === 'custom' ? 'you decide' : `${names.length} component${names.length === 1 ? '' : 's'}`,
+            detail: [{ text: label, bold: true }, '', text, ...(names.length ? ['', ...names.map((name) => ({ text: `✓ ${name}` }))] : [])] };
+        }) });
+      if (chosen === null) screen = provider.join() === 'claude' ? 'scope' : 'host';
+      else { preset = chosen; screen = preset === 'custom' ? 'custom' : 'review'; }
+    } else if (screen === 'custom') {
+      const graph = runtimeSupport('full', platform, arch);
+      const chosen = await ask({ step: 1, title: 'Which components should be installed?', multiple: true, checked: custom.filter(usable), action: 'Review plan →',
+        subtitle: reviewNotice || 'Choose at least one.', subtitleTone: reviewNotice ? 'warning' : 'muted', keys: [['↑↓', 'move'], ['space', 'toggle'], ['esc', 'back']],
+        options: catalog.filter((entry) => (entry.platforms === 'all' || (platform === 'win32' && entry.platforms === 'windows')) && usable(entry.id)).map((entry) => {
+          const blocked = entry.id === 'afyx-graph' && !graph.supported;
+          return { id: entry.id, label: shortName(entry.name), disabled: blocked, meta: blocked ? 'not available on this platform' : entry.type,
+            detail: [{ text: shortName(entry.name), bold: true }, '', COMPONENT_NOTES[entry.id] ?? ''] };
+        }) });
+      reviewNotice = '';
+      if (chosen === null) screen = 'kit';
+      else if (!chosen.length) reviewNotice = 'Choose at least one component to continue.';
+      else { custom = chosen; screen = 'review'; }
+    } else {
       reviewedPlan = await plan();
-      const items = reviewedPlan.components;
-      const choices = items.map((item) => ({ id: item.id, label: `${item.name}: ${item.backendAction.toUpperCase()} (${item.currentState})` }));
-      choices.push({ id: 'apply', label: 'Apply exactly this reviewed plan' }, { id: 'cancel', label: 'Cancel without changes' });
-      const confirmation = await choose({ input, output, frame: (rows, cursor, view) => {
-        const item = items[cursor];
-        const details = item ? [
-          `${item.id}: current=${item.currentState}; desired=${item.desired}; action=${item.backendAction}`,
-          `Target: ${item.target}`,
-          ...(reviewedPlan.additionalTargets || []).filter((target) => target.id === item.id).map((target) => `Provider target: ${target.target}`),
-          `Ownership: ${item.ownership}; platform: ${item.compatibility}`,
-          `Version: ${item.version || 'none'} → ${item.availableVersion || 'n/a'}; ${item.detail}`,
-          `Prerequisites: ${(item.prerequisites || []).map((requirement) => requirement.key).join(', ') || 'none declared'}`,
-        ] : [reviewNotice || 'Backend state and owned files are fingerprinted before confirmation.',
-          ...(reviewedPlan.blockers || []).map((reason) => `BLOCK: ${reason}`),
-          ...items.filter((entry) => entry.desired && entry.backendAction === 'blocked').map((entry) => `BLOCK: ${entry.name}: ${entry.detail}`)];
-        return frame(3, rows, details, '↑/↓: inspect  Tab: focus activity  Enter: choose  Esc: back', view);
-      }, options: choices, selected: items.length });
-      if (confirmation === null) { step = 3; continue; }
-      if (confirmation === 'cancel') return null;
-      if (confirmation !== 'apply') continue;
-      if ((reviewedPlan.blockers || []).length || items.some((item) => item.desired && item.backendAction === 'blocked')) {
-        reviewNotice = 'The backend plan is BLOCKED. Resolve the displayed ownership/prerequisite issue first.';
-        continue;
+      const items = reviewedPlan.components.filter((item) => item.desired || item.backendAction !== 'skip');
+      const blocked = items.filter((item) => item.desired && item.backendAction === 'blocked');
+      const blockers = [...(reviewedPlan.blockers || []), ...blocked.map((item) => `${shortName(item.name)}: ${item.detail}`)];
+      const changes = items.filter((item) => item.desired && item.backendAction !== 'skip').length;
+      const summary = [{ text: blockers.length ? 'What stops this plan' : 'What will happen', bold: true },
+        ...blockers.map((reason) => ({ text: `BLOCK: ${reason}`, tone: 'error' })),
+        { key: 'Hosts', value: hostNames() }, { key: 'Scope', value: scope === 'global' ? 'all projects' : 'this workspace only' },
+        { key: 'Kit', value: PRESETS.find(([id]) => id === preset)[1] }, { key: 'Changes', value: `${changes} of ${items.length} components` },
+        '', { text: 'Only this plan is applied. If anything changes first, you review it again.', tone: 'muted' }];
+      const chosen = await ask({ step: 2, fresh: true, title: blockers.length ? 'This plan cannot be installed yet' : 'Ready to install?', titleTone: blockers.length ? 'warning' : undefined,
+        subtitle: reviewNotice || (blockers.length ? 'Resolve the reason shown, then check again. Nothing has been written.' : 'Nothing has been written yet. The list shows what happens to each component.'),
+        subtitleTone: reviewNotice ? 'warning' : 'muted', detail: summary, options: [
+          blockers.length ? { id: 'again', label: 'Check again', action: 'Check again' } : { id: 'apply', label: 'Approve and install', action: 'Install →' },
+          { id: 'cancel', label: 'Cancel without changes', action: 'Quit' },
+          ...items.map((item) => ({ id: `component:${item.id}`, inert: true, label: shortName(item.name), ...actionMeta(item), detail: componentDetail(item, reviewedPlan) })),
+        ] });
+      reviewNotice = '';
+      if (chosen === null) screen = preset === 'custom' ? 'custom' : 'kit';
+      else if (chosen === 'cancel') { leave(); return null; }
+      else if (chosen === 'apply') {
+        const currentPlan = await plan('revalidation');
+        if (currentPlan.fingerprint === reviewedPlan.fingerprint) screen = 'install';
+        else reviewNotice = 'PLAN CHANGED: something changed on this machine. Review the updated plan.';
       }
-      drawScreen(output, frame(3, ['Revalidating the reviewed plan…'], ['Owned program files and provider configuration must still match.'], ''));
-      const currentPlan = await plan('revalidation');
-      if (currentPlan.fingerprint !== reviewedPlan.fingerprint) {
-        reviewNotice = 'PLAN CHANGED: installation state changed. Inspect and confirm the updated plan.';
-        continue;
-      }
-      break;
     }
   }
+
   const tracePath = join(mkdtempSync(join(tmpdir(), 'afyx-installer-execution-')), 'backend.log');
   writeFileSync(tracePath, `Source root: ${pkgRoot}\nPlan: ${reviewedPlan.fingerprint}\n`, { mode: 0o600 });
-  const applyId = progressModel.begin('install', 'Applying confirmed installation plan');
+  const applyId = progressModel.begin('install', 'Applying the approved plan');
   const selectedItems = reviewedPlan.components.filter((item) => item.desired);
   const plannedOperations = new Set(selectedItems.filter((item) => item.backendAction !== 'skip').map((item) => item.id));
   const completedOperations = new Set();
-  if (plannedOperations.size) progressModel.accept({ operationId: applyId, phase: 'install', state: 'running', completed: 0, total: plannedOperations.size, message: 'Component operations; final verification pending' });
+  const applyStarted = progressModel.operations.get(applyId).started;
   const buffers = new Map();
   const showProgress = () => {
     const known = new Map([...progressModel.operations.values()].filter((item) => item.componentId).map((item) => [item.componentId, item]));
-    const lines = selectedItems.map((item) => `${item.name}: ${known.has(item.id) ? progressModel.describe(known.get(item.id)) : item.backendAction === 'skip' ? 'UNCHANGED; VERIFY PENDING' : 'QUEUED'}`);
-    drawScreen(output, frame(3, lines, [progressModel.current(), 'Final installation verification is pending.', ...progressModel.activity.slice(-5), `Backend log: ${tracePath}`], 'Ctrl+C: interrupt safely; completed changes require verification.', { installing: true }));
+    const rows = selectedItems.map((item) => {
+      const current = known.get(item.id);
+      const label = shortName(item.name);
+      if (!current) return item.backendAction === 'skip' ? { label, mark: '✓', markTone: 'dim', meta: 'unchanged' } : { label, mark: '◇', markTone: 'dim', tone: 'muted', meta: 'waiting' };
+      if (current.state === 'completed') return { label, mark: '✓', markTone: 'success', meta: 'applied' };
+      if (current.state !== 'running' && current.state !== 'queued') return { label, mark: '×', markTone: 'error', meta: current.state, metaTone: 'error' };
+      const amount = current.total === null ? elapsedLabel(progressModel.clock() - current.started) : `${Math.floor(100 * current.completed / current.total)}%`;
+      return { label, mark: '◆', markTone: 'primary', meta: `${current.phase} ${amount}`, metaTone: 'primary' };
+    });
+    const total = plannedOperations.size;
+    const bar = total ? Math.floor(24 * completedOperations.size / total) : 0;
+    show({ step: 3, title: 'Installing AFYX', rows, keys: [['ctrl+c', 'stop safely']],
+      subtitle: `${total ? `${completedOperations.size} of ${total} changes applied` : 'No component changes needed'}, ${elapsedLabel(progressModel.clock() - applyStarted)} elapsed. Everything is verified afterwards.`,
+      detail: [...(total ? [{ text: `${'━'.repeat(bar)}${'─'.repeat(24 - bar)} ${completedOperations.size}/${total}`, tone: 'primary' }] : []),
+        ...recentActivity(progressModel.activity, 6), { key: 'Log', value: tidyHome(tracePath) }] });
   };
   const consume = (raw) => {
     const line = stripVTControlCharacters(raw).trim();
@@ -479,16 +595,12 @@ export async function runMidnightCircuit({ input = process.stdin, output = proce
         const event = JSON.parse(line.slice(INSTALL_PROGRESS_PREFIX.length));
         if (event.componentId && !reviewedPlan.components.some((item) => item.id === event.componentId)) throw new Error('Unknown progress component');
         const accepted = progressModel.accept(event);
-        if (plannedOperations.has(accepted.componentId) && accepted.state === 'completed' && ['install', 'update', 'repair'].includes(accepted.phase)) {
-          completedOperations.add(accepted.componentId);
-          progressModel.accept({ operationId: applyId, phase: 'install', state: 'running', completed: completedOperations.size,
-            total: plannedOperations.size, message: 'Component operations; final verification pending' });
-        }
+        if (plannedOperations.has(accepted.componentId) && accepted.state === 'completed' && ['install', 'update', 'repair'].includes(accepted.phase)) completedOperations.add(accepted.componentId);
       } catch {
         progressModel.activity.push('WARNING: malformed backend progress; see complete backend log.');
       }
     } else if (/\b(error|failed|warning|rollback|recovery)\b/i.test(line)) {
-      progressModel.activity.push(`Backend diagnostic: ${line.slice(0, 512)}`);
+      progressModel.activity.push(`WARNING: ${line.slice(0, 512)}`);
     }
     if (progressModel.activity.length > 64) progressModel.activity.splice(0, progressModel.activity.length - 64);
   };
@@ -506,74 +618,60 @@ export async function runMidnightCircuit({ input = process.stdin, output = proce
   showProgress();
   let animation = null;
   const startProgress = () => {
-    if (!animation && !plain) animation = setInterval(showProgress, progressModel.reducedMotion ? 1000 : 80);
+    if (!animation && !plain) animation = setInterval(showProgress, progressModel.reducedMotion ? 1000 : 250);
   };
   const finish = async (exitCode) => {
     if (animation) clearInterval(animation);
     for (const pending of buffers.values()) if (pending) consume(pending);
-    progressModel.accept({ operationId: applyId, phase: 'install', state: exitCode === 0 ? 'completed' : 'failed',
-      completed: completedOperations.size === plannedOperations.size && plannedOperations.size ? completedOperations.size : null,
-      total: completedOperations.size === plannedOperations.size && plannedOperations.size ? plannedOperations.size : null,
-      message: 'Backend execution ended; final verification determines installation status' });
+    progressModel.end(applyId, exitCode === 0 ? 'completed' : 'failed', 'Installer finished; verification decides the result');
     if (exitCode !== 0) progressModel.stop('failed');
     try {
-      drawScreen(output, frame(4, ['Verifying installed components…'], [`Installer exit: ${exitCode}; awaiting backend verification.`], ''));
-      const actual = await operation('validation', 'Inspecting installed component state', 4, (signal) => backend.plan(backendOptions(), { signal }));
-      const verification = await operation('verify', 'Verifying installed components and provider configuration', 4, (signal) => backend.verify(backendOptions(), { signal }));
+      const actual = await operation('validation', 'Reading the installed state', 3, (signal) => backend.plan(backendOptions(), { signal }));
+      const verification = await operation('verify', 'Verifying components and host settings', 3, (signal) => backend.verify(backendOptions(), { signal }));
       const verificationPath = join(dirname(tracePath), 'verification.json');
       recordBackendExecution(environment, backend.executionShell);
       writeFileSync(verificationPath, JSON.stringify({ ...verification, environment }, null, 2) + '\n', { mode: 0o600 });
-      const result = await operation('receipt', 'Generating verified installation receipt', 4, () => summarizeExecution(actual, verification, exitCode, reviewedPlan));
+      const result = await operation('receipt', 'Writing the receipt', 3, () => summarizeExecution(actual, verification, exitCode, reviewedPlan));
+      const passed = result.status === 'PASS';
       const checks = verification.rows.filter((row) => row.state === 'FAIL' || /^(Afyx Graph MCP|Antigravity MCP|Claude Code MCP|Afyx workflow MCP|Provider MCP|Afyx Context Engine|Afyx Forge Core|Core readiness)$/.test(row.name));
       const failedChecks = checks.filter((row) => row.state === 'FAIL' && row.name !== 'Core readiness');
-      const receiptChoices = [
-        ...result.components.map((item, index) => ({ id: `component:${index}`, label: `${item.name}: ${item.outcome}; ${item.version || 'n/a'}` })),
-        ...checks.map((row, index) => ({ id: `check:${index}`, label: `${row.name}: ${row.state}` })),
-        { id: 'close', label: `Finish — ${result.status}; verify exit=${verification.exitCode}` },
+      const summary = [
+        ...failedChecks.flatMap((row) => [{ text: `FAILED CHECK: ${row.name}`, tone: 'error', bold: true }, row.detail || 'See the verification log.']),
+        ...(passed ? [] : ['', 'Review the failed checks before changing anything. Preserve user changes; repair only what you approve, then verify again.', '']),
+        ...(provider.length ? ['Restart your hosts so they load the new settings.'] : ['No host was set up. Run the installer again to add one.']),
+        { key: 'Hosts', value: hostNames() }, { key: 'Result', value: `${result.status}, installer exit=${exitCode}, verify exit=${verification.exitCode}` },
+        ...(passed ? ['', { text: 'Later: afyx-engineering-kit verify, update, or uninstall.', tone: 'muted' }, ''] : ['']),
+        { text: `Verification log: ${tidyHome(verificationPath)}`, tone: 'muted' }, { text: `Installer log: ${tidyHome(tracePath)}`, tone: 'muted' }];
+      const ORDER = { FAILED: 0 };
+      const receipt = { step: 3, done: passed, failed: !passed, title: passed ? 'AFYX is installed and verified' : 'Installation needs attention', titleTone: passed ? 'success' : 'error',
+        subtitle: passed ? 'The list shows each component and check.' : 'One or more checks failed. The list shows each one.', detail: summary };
+      const rows = [
+        ...checks.filter((row) => row.state === 'FAIL').map((row, index) => ({ id: `failed:${index}`, label: row.name, mark: '×', markTone: 'error', meta: 'failed', metaTone: 'error',
+          detail: [{ text: row.name, bold: true }, row.detail || 'See the verification log.'] })),
+        ...result.components.map((item, index) => ({ item, state: actual.components[index], index })).filter(({ item }) => item.status !== 'SKIPPED')
+          .sort((a, b) => (ORDER[a.item.status] ?? 1) - (ORDER[b.item.status] ?? 1)).map(({ item, state, index }) => ({
+            id: `component:${index}`, label: shortName(item.name), mark: item.status === 'PASS' ? '✓' : '×', markTone: item.status === 'PASS' ? 'success' : 'error',
+            meta: `${item.outcome === 'SKIPPED' ? 'unchanged' : item.outcome.toLowerCase()}${item.version ? ` ${item.version}` : ''}`,
+            detail: componentDetail(state, reviewedPlan) })),
+        ...checks.filter((row) => row.state !== 'FAIL').map((row, index) => ({ id: `check:${index}`, label: row.name, ...(row.state === 'OK' ? { mark: '✓', markTone: 'success' } : { mark: '◇', markTone: 'dim' }), meta: String(row.state).toLowerCase(),
+          detail: [{ text: row.name, bold: true }, row.detail || ''] })),
       ];
-      const summary = [`Result: ${result.status}; installer exit=${exitCode}; verify exit=${verification.exitCode}`,
-        ...failedChecks.map((row) => `FAILED CHECK: ${row.name}: ${row.detail || 'Inspect the verification diagnostic.'}`),
-        ...(result.status === 'PASS' ? [] : ['Recovery: review the failed checks before making changes.',
-          'Preserve user changes; authorize prerequisite/configuration changes or repairs, then verify.']),
-        `Verification log: ${verificationPath}`,
-        `Provider configuration: ${provider.length ? 'see backend checks' : 'SKIPPED by user'}`,
-        `Backend log: ${tracePath}`, provider.length ? 'Provider MCP changes may require restarting the agent host.' : 'No provider registration requested.',
-        'Inspect component versions and backend checks with ↑/↓.',
-        result.status === 'PASS' ? 'Maintenance: use verify, update, or selective uninstall.'
-          : 'Inspect each failed readiness check and the full verification log.'];
       if (input.isTTY && output.isTTY) {
-        let selected = receiptChoices.length - 1;
         try {
-        while (true) {
-          const choice = await choose({ input, output, options: receiptChoices, selected,
-            frame: (rows, cursor, view) => {
-              let detail = summary;
-              if (cursor < result.components.length) {
-                const item = result.components[cursor];
-                const state = actual.components[cursor];
-                detail = [`${item.name}: ${item.status}; outcome=${item.outcome}; version=${item.version || 'none'}`,
-                  `Target: ${state.target}`, `Ownership: ${state.ownership}; state=${state.currentState}`, state.detail];
-              } else if (cursor < receiptChoices.length - 1) {
-                const row = checks[cursor - result.components.length];
-                detail = [`${row.name}: ${row.state}`, row.detail];
-              }
-              return frame(4, rows, detail, '↑/↓: inspect  Tab: focus activity  Enter: select  Esc: finish', { ...view, failed: result.status !== 'PASS', receipt: result.status === 'PASS' });
-            } });
-          if (choice === null || choice === 'close') break;
-          selected = receiptChoices.findIndex((item) => item.id === choice);
-        }
+          await ask({ ...receipt, action: 'Close', keys: [['↑↓', 'inspect'], ['esc', 'close']],
+            options: [{ id: 'close', label: `Finish — ${result.status}`, meta: `verify exit=${verification.exitCode}` }, ...rows.map((row) => ({ ...row, action: 'Close', inert: plain }))] });
         } catch (error) {
           output.write(`\nReceipt closed: ${error.message} Verified result: ${result.status}.\n`);
           return /Ctrl\+C|SIGTERM/.test(error.message) ? 130 : 1;
         }
-      } else drawScreen(output, frame(4, result.components.map((item) => `${item.name}: ${item.status}; ${item.version || 'n/a'}`), summary, '', { failed: result.status !== 'PASS', receipt: result.status === 'PASS' }));
-      if (!plain) output.write('\x1b[0m\x1b[?25h\n');
-      return result.status === 'PASS' ? 0 : 1;
+      } else show({ ...receipt, rows });
+      leave();
+      return passed ? 0 : 1;
     } catch (error) {
       const diagnostic = recordInstallerDiagnostic(error);
-      drawScreen(output, frame(4, ['Verification: NOT TESTED / FAILED'],
-        [`Installer exit: ${exitCode}`, String(error.message).split('\n')[0], `Diagnostic log: ${diagnostic}`, `Backend log: ${tracePath}`], 'Run verify and resolve the backend diagnostic before retrying.', { failed: true }));
-      if (!plain) output.write('\x1b[0m\x1b[?25h\n');
+      show({ step: 3, failed: true, title: 'Verification: NOT TESTED / FAILED', titleTone: 'error', subtitle: 'Changes may have been made but could not be verified. Resolve the problem, then run verify.',
+        detail: [String(error.message).split('\n')[0], { key: 'Installer', value: `exit=${exitCode}` }, { key: 'Diagnostic', value: diagnostic }, { key: 'Log', value: tracePath }] });
+      leave();
       return 1;
     }
   };

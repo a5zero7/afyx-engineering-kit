@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { stripVTControlCharacters } from 'node:util';
 import { parseCliArgs } from '../afyx-npm-installer.mjs';
-import { presetComponents, providerSelectable, renderFrame, runMidnightCircuit, runtimeSupport, terminalMode } from '../afyx-midnight-circuit.mjs';
+import { hostOption, presetComponents, providerSelectable, renderFrame, runMidnightCircuit, runtimeSupport, terminalMode, tidyHome } from '../afyx-midnight-circuit.mjs';
+
+// The installer keeps its logs in the temporary folder; these runs must not leave any behind.
+const logs = mkdtempSync(join(tmpdir(), 'afyx-midnight-circuit-test-'));
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = logs;
+test.after(() => rmSync(logs, { recursive: true, force: true }));
 
 function fakeTerminal(keys) {
   const input = new EventEmitter();
@@ -47,7 +55,7 @@ function backendFixture() {
 }
 
 test('custom provider keyboard selection cannot include detected unsupported products', { timeout: 5000 }, async () => {
-  const terminal = fakeTerminal(['return', 'down', 'down', 'return', 'space', 'return', 'return', 'return', 'return']);
+  const terminal = fakeTerminal(['down', 'down', 'return', 'return', 'return']);
   const hosts = [
     { id: 'codex', name: 'Codex', supported: true, products: [{ type: 'CLI' }] },
     { id: 'opencode', name: 'OpenCode', supported: false, products: [{ type: 'CLI' }] },
@@ -55,44 +63,68 @@ test('custom provider keyboard selection cannot include detected unsupported pro
   const result = await runMidnightCircuit({ ...terminal, hosts, backend: backendFixture() });
   assert.equal(result.provider, 'codex');
   assert.equal(result.skipProviderConfiguration, false);
+  assert.match(stripVTControlCharacters(terminal.output.text), /OpenCode +found, support coming soon/);
   assert.equal(terminal.input.rawMode, false);
 });
 
-test('review activity keyboard scrolling preserves selection and requires explicit apply', { timeout: 5000 }, async () => {
-  const terminal = fakeTerminal(['return', 'return', 'return', 'return', 'tab', 'down', 'return', 'return']);
+test('ready hosts start selected and clearing them all skips host setup', { timeout: 5000 }, async () => {
+  const terminal = fakeTerminal(['space', 'return', 'return', 'return']);
+  const result = await runMidnightCircuit({ ...terminal, hosts: [{ id: 'codex', name: 'Codex', products: [{ type: 'CLI' }] }], backend: backendFixture() });
+  assert.equal(result.provider, '');
+  assert.equal(result.skipProviderConfiguration, true);
+});
+
+test('only a Claude Code selection offers the workspace scope', { timeout: 5000 }, async () => {
+  const claude = { id: 'claude', name: 'Claude Code', products: [{ type: 'CLI' }] };
+  const alone = fakeTerminal(['return', 'down', 'return', 'return', 'return']);
+  assert.equal((await runMidnightCircuit({ ...alone, hosts: [claude], backend: backendFixture() })).providerScope, 'workspace');
+  const both = fakeTerminal(['return', 'return', 'return']);
+  const result = await runMidnightCircuit({ ...both, hosts: [claude, { id: 'codex', name: 'Codex', products: [{ type: 'CLI' }] }], backend: backendFixture() });
+  assert.deepEqual([result.provider, result.providerScope], ['claude,codex', 'global']);
+});
+
+test('a custom kit needs a component and keeps the choice when stepping back', { timeout: 5000 }, async () => {
+  const terminal = fakeTerminal(['return', 'end', 'return', 'return', 'space', 'return', 'escape', 'return', 'return']);
+  const result = await runMidnightCircuit({ ...terminal, hosts: [], platform: 'win32', arch: 'x64', backend: backendFixture() });
+  assert.deepEqual(result.customComponents, ['afyx-efficient-coding']);
+  assert.match(terminal.output.text, /Choose at least one component to continue/);
+});
+
+test('a blocked plan cannot be approved, can be checked again, and explains the reason', { timeout: 5000 }, async () => {
+  const terminal = fakeTerminal(['return', 'return', 'return', 'down', 'return']);
+  const base = backendFixture().plan();
+  let plans = 0;
+  const result = await runMidnightCircuit({ ...terminal, hosts: [], backend: { plan: async () => { plans++; return { ...base, blockers: ['Git is missing'] }; } } });
+  assert.equal(result, null);
+  assert.equal(plans, 2);
+  assert.match(stripVTControlCharacters(terminal.output.text), /BLOCK: Git is missing/);
+  assert.doesNotMatch(terminal.output.text, /Approve and install/);
+});
+
+test('reading a component or scrolling its details never approves the plan', { timeout: 5000 }, async () => {
+  const terminal = fakeTerminal(['return', 'return', 'down', 'down', 'return', 'tab', 'down', 'return', 'home', 'return']);
   terminal.output.columns = 80; terminal.output.rows = 24;
   const result = await runMidnightCircuit({ ...terminal, hosts: [], backend: backendFixture() });
   assert.equal(result.expectedPlan, 'fixture-plan');
   assert.equal(result.skipProviderConfiguration, true);
-  assert.match(terminal.output.text, /ACTIVITY FOCUS/);
+  assert.match(terminal.output.text, /back to the list/);
   assert.equal(terminal.input.rawMode, false);
 });
 
-test('provider inventory focus and overflow scroll work before installation planning', { timeout: 5000 }, async () => {
-  const terminal = fakeTerminal(['tab', 'tab', 'down', 'down', 'return', 'escape']);
-  terminal.output.columns = 100;
-  terminal.output.rows = 24;
+test('quitting the host screen never starts installation planning', { timeout: 5000 }, async () => {
+  const terminal = fakeTerminal(['tab', 'down', 'tab', 'escape']);
   let plans = 0;
   const result = await runMidnightCircuit({ ...terminal,
-    hosts: [{ id: 'codex', name: 'Codex', supported: true,
-      products: Array.from({ length: 30 }, (_, index) => ({ type: 'CLI', version: `1.0.${index}` })) }],
+    hosts: [{ id: 'codex', name: 'Codex', supported: true, products: [{ type: 'CLI', version: '1.0.0' }] }],
     backend: { plan: async () => { plans++; throw new Error('Planning must remain idle'); } },
   });
   assert.equal(result, null);
   assert.equal(plans, 0);
-  assert.match(terminal.output.text, /PROVIDERS FOCUS/);
-  const patches = [...terminal.output.text.matchAll(/\x1b\[(\d+);1H\x1b\[2K([\s\S]*?)(?=\x1b\[\d+;1H|$)/g)]
-    .map((match) => ({ row: Number(match[1]), text: stripVTControlCharacters(match[2]) }));
-  const initialProviderRow = patches.find((patch) => patch.text.includes('Codex: detected'));
-  assert.ok(initialProviderRow);
-  assert.ok(patches.some((patch) => patch.row === initialProviderRow.row && patch.text.includes('CLI 1.0.1')),
-    'Two downward scrolls must move the first visible provider row without changing the selected option');
-  assert.doesNotMatch(terminal.output.text, /REVIEW \/ APPLY \[/);
   assert.equal(terminal.input.rawMode, false);
 });
 
 test('asynchronous planning keeps feedback alive and releases animation and signal handlers on failure', async () => {
-  const terminal = fakeTerminal(['return', 'return', 'return', 'return']);
+  const terminal = fakeTerminal(['return', 'return']);
   const before = ['SIGINT', 'SIGTERM'].map((name) => process.listenerCount(name));
   let observedSignal;
   await assert.rejects(runMidnightCircuit({ ...terminal, hosts: [], backend: {
@@ -103,9 +135,9 @@ test('asynchronous planning keeps feedback alive and releases animation and sign
     },
   } }), /Backend plan failed/);
   assert.ok(observedSignal instanceof AbortSignal);
-  assert.match(terminal.output.text, /INDETERMINATE/);
+  assert.match(terminal.output.text, /Working 00:00/);
   assert.match(terminal.output.text, /FAILED/);
-  assert.doesNotMatch(terminal.output.text, /VERIFIED RECEIPT/);
+  assert.doesNotMatch(terminal.output.text, /installed and verified/);
   assert.equal(terminal.input.rawMode, false);
   assert.deepEqual(['SIGINT', 'SIGTERM'].map((name) => process.listenerCount(name)), before);
   const final = terminal.output.text;
@@ -114,7 +146,7 @@ test('asynchronous planning keeps feedback alive and releases animation and sign
 });
 
 test('stale plans require another review and can be cancelled before any apply', async () => {
-  const terminal = fakeTerminal(['return', 'return', 'return', 'return', 'return', 'down', 'return']);
+  const terminal = fakeTerminal(['return', 'return', 'return', 'down', 'return']);
   const base = backendFixture().plan();
   let plans = 0;
   const result = await runMidnightCircuit({ ...terminal, hosts: [], backend: {
@@ -123,11 +155,11 @@ test('stale plans require another review and can be cancelled before any apply',
   assert.equal(result, null);
   assert.equal(plans, 3);
   assert.match(terminal.output.text, /PLAN CHANGED/);
-  assert.doesNotMatch(terminal.output.text, /VERIFIED RECEIPT/);
+  assert.doesNotMatch(terminal.output.text, /installed and verified/);
 });
 
 test('malformed or completed progress cannot override failed backend verification', async () => {
-  const terminal = fakeTerminal(['return', 'return', 'return', 'return', 'return']);
+  const terminal = fakeTerminal(['return', 'return', 'return']);
   const base = backendFixture().plan();
   let plans = 0;
   const candidate = await runMidnightCircuit({ ...terminal, hosts: [], backend: {
@@ -142,15 +174,17 @@ test('malformed or completed progress cannot override failed backend verificatio
   candidate.startProgress();
   assert.equal(await candidate.finish(0), 1);
   assert.match(terminal.output.text, /FAILED/);
-  assert.doesNotMatch(terminal.output.text, /VERIFIED RECEIPT/);
+  assert.doesNotMatch(terminal.output.text, /installed and verified/);
   const final = terminal.output.text;
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(terminal.output.text, final);
 });
 
 test('ASCII fallback contains no ANSI or unsupported glyphs and NO_COLOR presence is honored', () => {
-  const screen = renderFrame({ ascii: true, color: true, selection: ['● Selected → ready — value'], hint: '↑/↓ Tab …' });
-  assert.match(screen, /\* Selected > ready - value/);
+  const screen = renderFrame({ ascii: true, title: 'Ready — value…', rows: [{ label: 'Codex', mark: '✓', cursor: true }], keys: [['↑↓', 'move']], action: 'Next →' });
+  assert.match(screen, /Ready - value\./);
+  assert.match(screen, /> x Codex/);
+  assert.match(screen, /\^v move +enter  Next >/);
   assert.doesNotMatch(screen, /[^\x20-\x7e\n]/);
   assert.equal(terminalMode({ input: { isTTY: true }, output: { isTTY: true, columns: 100, rows: 30 }, env: { NO_COLOR: '' } }), 'plain');
 });
@@ -168,9 +202,49 @@ test('plain numbered menus expose every option including Finish after long compo
   backend.plan = async () => base;
   const selection = await runMidnightCircuit({ input, output, hosts: [], backend, plain: true });
   assert.equal(await selection.finish(0), 1);
-  assert.match(output.text, /2\. Finish - FAILED/);
+  assert.match(output.text, /1\. Finish - FAILED/);
   assert.doesNotMatch(output.text, /\x1b/);
   input.destroy();
+});
+
+test('plain receipt prints a chosen row and stays open until Finish', { timeout: 10000 }, async () => {
+  const input = new PassThrough(); input.isTTY = true;
+  const output = new EventEmitter(); output.isTTY = true; output.columns = 80; output.rows = 24; output.text = '';
+  const answers = ['', '', '1', '2', '3', '1'];
+  output.write = (text) => { output.text += text; if (text.startsWith('Select number')) setImmediate(() => input.write(`${answers.shift()}\n`)); };
+  const backend = backendFixture();
+  const selection = await runMidnightCircuit({ input, output, hosts: [], backend, plain: true });
+  backend.verify = () => ({ rows: [{ name: 'Core readiness', state: 'FAIL', detail: 'Reason only in the list.' }], exitCode: 1 });
+  assert.equal(await selection.finish(1), 1);
+  assert.equal(answers.length, 0, 'the receipt closed before Finish was chosen');
+  assert.match(output.text, /Reason only in the list/);
+  assert.match(output.text, /\/isolated\/skills\/efficient-coding/);
+  input.destroy();
+});
+
+test('Enter pressed while the plan is prepared cannot approve it', { timeout: 10000 }, async () => {
+  const input = new PassThrough(); input.isTTY = true; input.setRawMode = () => {};
+  const output = new EventEmitter(); output.isTTY = true; output.columns = 100; output.rows = 30; output.text = '';
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  output.write = (text) => { output.text += text; };
+  const backend = backendFixture(); const { plan } = backend; let plans = 0;
+  backend.plan = async () => { plans++; input.write('\r\r'); await wait(20); return plan(); };
+  let settled = false;
+  const run = runMidnightCircuit({ input, output, hosts: [], backend, environment: fakeTerminal([]).environment }).then((value) => { settled = true; return value; });
+  await wait(50); input.write('\r'); await wait(50); input.write('\r'); await wait(500);
+  assert.equal(settled, false);
+  assert.equal(plans, 1, 'the unread plan was approved');
+  assert.match(output.text, /Ready to install\?/);
+  input.write('\x1b[B\r');
+  assert.equal(await run, null);
+  input.destroy();
+});
+
+test('only the home folder itself is shortened in a path', () => {
+  const home = process.platform === 'win32' ? 'C:\\Users\\a' : '/home/a';
+  assert.equal(tidyHome(home, home), '~');
+  assert.equal(tidyHome(`${home}/x`, home), '~/x');
+  assert.equal(tidyHome(`${home}-work/x`, home), `${home}-work/x`);
 });
 
 test('terminal selection respects TTY, CI, plain output, width, and explicit TUI', () => {
@@ -214,33 +288,28 @@ test('provider selection distinguishes supported hosts from extension-only Antig
   assert.equal(providerSelectable({ id: 'opencode', products: [{ type: 'CLI' }] }, 'linux'), false);
 });
 
-test('wide layout has provider/main columns and narrow layout stacks content', () => {
-  const args = { stage: 2, providers: [{ name: 'Codex', products: [{ type: 'CLI' }] }], selection: ['Recommended'], activity: ['Ready'] };
-  const wide = renderFrame({ ...args, width: 120 });
-  assert.match(wide, /PROVIDERS \/ HOST.*SELECTION \/ CONFIGURATION/);
-  assert.match(wide, /RECENT ACTIVITY/);
+test('wide screens put details beside the list and narrow screens put them below', () => {
+  const args = { step: 1, title: 'Question', rows: [{ label: 'Choice', cursor: true }], detail: ['Explanation'] };
+  assert.match(renderFrame({ ...args, width: 120 }), /› +Choice.*│ +Explanation/);
   const narrow = renderFrame({ ...args, width: 65 });
-  assert.ok(narrow.indexOf('PROVIDERS / HOST') < narrow.indexOf('SELECTION / STATUS'));
-  assert.ok(narrow.indexOf('SELECTION / STATUS') < narrow.indexOf('PLAN / ACTIVITY'));
+  assert.ok(narrow.indexOf('Choice') < narrow.indexOf('Explanation'));
+  assert.doesNotMatch(narrow, /│/);
 });
 
-test('multiple extension installations remain grouped under one provider', () => {
-  const frame = renderFrame({ width: 120, providers: [{ name: 'Claude Code', products: [
-    { type: 'VS Code Extension', version: '2.1.300' },
-    { type: 'VS Code Extension', version: '2.1.322' },
-  ] }] });
-  assert.equal(frame.split('Claude Code:').length - 1, 1);
-  assert.match(frame, /2\.1\.300/);
-  assert.match(frame, /2\.1\.322/);
+test('several installations of one host stay on one row with every version', () => {
+  const option = hostOption({ id: 'claude', name: 'Claude Code', supported: true, products: [
+    { type: 'VS Code Extension', version: '2.1.300' }, { type: 'VS Code Extension', version: '2.1.322' }] });
+  assert.equal(option.meta, 'VS Code 2.1.300 2.1.322');
 });
 
-test('long backend details remain scrollable within a 24-row review screen', () => {
-  const args = { width: 80, height: 24, stage: 3, providerSummary: ['Selected: skipped'],
-    selection: ['component 1', 'component 2', 'Apply'], activity: Array.from({ length: 14 }, (_, index) => `detail-${index}`) };
+test('long details remain scrollable and a long list keeps the cursor visible within 24 rows', () => {
+  const args = { width: 80, height: 24, step: 2, title: 'Review', detail: Array.from({ length: 24 }, (_, index) => `detail-${index}`),
+    rows: Array.from({ length: 40 }, (_, index) => ({ label: `component ${index}`, cursor: index === 30 })) };
   const first = renderFrame(args);
-  const later = renderFrame({ ...args, activityOffset: 8 });
-  assert.ok(first.split('\n').length <= 24);
-  assert.match(first, /RECENT ACTIVITY/);
+  const later = renderFrame({ ...args, detailOffset: 8, detailFocus: true });
+  assert.equal(first.split('\n').length, 24);
+  assert.match(first, /component 30/);
+  assert.match(first, /tab  more \(1–/);
   assert.match(later, /detail-8/);
   assert.doesNotMatch(later, /detail-0/);
 });
@@ -268,8 +337,8 @@ test('Ctrl+C restores terminal mode and reports cancellation', async () => {
   assert.equal(terminal.input.rawMode, false);
 });
 
-test('five-stage no-provider flow returns explicit safe backend options', async () => {
-  const terminal = fakeTerminal(['return', 'return', 'return', 'return', 'return']);
+test('four-step flow without a host returns explicit safe backend options', async () => {
+  const terminal = fakeTerminal(['return', 'return', 'return']);
   const result = await runMidnightCircuit({ ...terminal, hosts: [], backend: backendFixture() });
   assert.equal(result.preset, 'recommended');
   assert.equal(result.provider, '');
@@ -280,7 +349,7 @@ test('five-stage no-provider flow returns explicit safe backend options', async 
 });
 
 test('a changed backend fingerprint requires a second explicit confirmation', async () => {
-  const terminal = fakeTerminal(Array(6).fill('return'));
+  const terminal = fakeTerminal(Array(4).fill('return'));
   const backend = backendFixture();
   const original = backend.plan();
   let calls = 0;
@@ -291,7 +360,7 @@ test('a changed backend fingerprint requires a second explicit confirmation', as
 });
 
 test('Finish fails when verification finds an unhealthy component despite installer exit zero', async () => {
-  const terminal = fakeTerminal(Array(5).fill('return'));
+  const terminal = fakeTerminal(Array(3).fill('return'));
   const backend = backendFixture();
   const result = await runMidnightCircuit({ ...terminal, hosts: [], backend });
   terminal.input.isTTY = false;
@@ -299,7 +368,7 @@ test('Finish fails when verification finds an unhealthy component despite instal
 });
 
 test('Finish exposes the specific failed readiness row and preserves failure despite healthy components', async () => {
-  const terminal = fakeTerminal(Array(5).fill('return'));
+  const terminal = fakeTerminal(Array(3).fill('return'));
   const backend = backendFixture();
   const original = backend.plan();
   const result = await runMidnightCircuit({ ...terminal, hosts: [], backend });
@@ -318,11 +387,11 @@ test('Finish exposes the specific failed readiness row and preserves failure des
   assert.match(text, /AFYX_OWNED_MODIFIED/);
   assert.match(text, /Verification log:/);
   assert.match(text, /Preserve user changes/);
-  assert.doesNotMatch(text, /VERIFIED RECEIPT/);
+  assert.doesNotMatch(text, /installed and verified/);
 });
 
 test('Finish consumes backend states and verification before offering a successful receipt', async () => {
-  const terminal = fakeTerminal(Array(6).fill('return'));
+  const terminal = fakeTerminal(Array(4).fill('return'));
   const backend = backendFixture();
   const original = backend.plan();
   const result = await runMidnightCircuit({ ...terminal, hosts: [], backend });
@@ -333,24 +402,13 @@ test('Finish consumes backend states and verification before offering a successf
   assert.equal(terminal.input.rawMode, false);
 });
 
-test('Hybrid Midnight Circuit palette renders 24-bit base/panel/cyan selection, safe 16-color fallback, and clean ASCII', () => {
-  const args = {
-    width: 100, height: 26,
-    providers: [{ id: 'codex', name: 'Codex', products: [{ type: 'CLI' }] }],
-    selection: ['› ● [1] Recommended', '  ○ [2] Minimal'],
-    activity: ['Inspecting supported host installations.'],
-    hint: '↑/↓: move  Enter: choose',
-  };
+test('the palette paints the AFYX canvas and cursor row in 24-bit colour with a 16-colour fallback', () => {
+  const args = { width: 100, height: 26, title: 'Question', rows: [{ label: 'Recommended', mark: '✓', cursor: true }] };
   const truecolor = renderFrame({ ...args, color: 24 });
-  assert.match(truecolor, /\x1b\[38;2;34;211;238;48;2;11;16;32m/);
-  assert.match(truecolor, /\x1b\[38;2;99;102;241;48;2;17;25;43m/);
-  assert.match(truecolor, /\x1b\[1;38;2;11;16;32;48;2;34;211;238m› ● \[1\] Recommended/);
-
+  assert.match(truecolor, /38;2;34;211;238;48;2;11;16;32m/);
+  assert.match(truecolor, /\x1b\[1;38;2;229;242;255;48;2;27;40;68mRecommended/);
   const ansi16 = renderFrame({ ...args, color: 16 });
-  assert.doesNotMatch(ansi16, /48;2;/);
-  assert.match(ansi16, /\x1b\[1;46;30m› ● \[1\] Recommended/);
-
-  const plain = renderFrame({ ...args, color: false, ascii: true });
-  assert.doesNotMatch(plain, /\x1b\[/);
-  assert.match(plain, /> \* \[1\] Recommended/);
+  assert.doesNotMatch(ansi16, /[34]8;2;/);
+  assert.match(ansi16, /\x1b\[1;46;30mRecommended/);
+  for (const frame of [truecolor, ansi16]) assert.equal(stripVTControlCharacters(frame), renderFrame(args));
 });

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { parseCliArgs, buildSubprocessCall, getPackageVersion } from '../afyx-npm-installer.mjs';
-import { providerSelectable, providerExtensionOnly, renderFrame } from '../afyx-midnight-circuit.mjs';
+import { providerSelectable, providerExtensionOnly, hostOption } from '../afyx-midnight-circuit.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -99,22 +99,9 @@ test('VS Code extension-only providers distinguish Codex CLI requirement from Cl
   assert.equal(providerExtensionOnly(cliCodex), false);
   assert.equal(providerSelectable(cliCodex), true);
 
-  const frame = renderFrame({
-    stage: 0,
-    width: 180,
-    height: 30,
-    providers: [extOnlyCodex],
-    environment: {
-      os: { name: 'macOS' },
-      architecture: 'arm64',
-      invokingShell: { name: 'Zsh' },
-      terminal: { name: 'Terminal.app' },
-      backendShell: { name: 'Bash' },
-      package: { version: '1.0.1', sourceRevision: 'a'.repeat(40) },
-    },
-  });
-  const normalizedFrame = frame.replace(/[│╭╮╰╯─\s]/g, '');
-  assert.ok(normalizedFrame.includes('VSCodeextensiononly—standaloneCLIrequiredforMCPregistration'));
+  const option = hostOption(extOnlyCodex, 'darwin');
+  assert.equal(option.disabled, true);
+  assert.equal(option.meta, 'VS Code extension only — standalone CLI required for MCP registration');
 });
 
 test('README documents the current Kit and Graph versions and portable npm installation', () => {

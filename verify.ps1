@@ -135,7 +135,7 @@ foreach ($id in $CustomComponent) {
 $controlPlan = if ($Preset) { Get-AfyxControlPlan -Preset $Preset -CustomComponent $CustomComponent -Provider $Provider -Context $componentContext -StateById $componentStates } else { $null }
 
 $kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Encoding utf8 | ConvertFrom-Json).version
-Show-AfyxBanner -Terminal $terminal -Subtitle "Readiness Verification v$kitPkgVersion | Midnight Circuit"
+Show-AfyxBanner -Terminal $terminal -Subtitle "v$kitPkgVersion — Verification"
 $gitSource = Get-Command git -ErrorAction SilentlyContinue
 if ($gitSource -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) {
     $sourceCommit = (& git -C $PSScriptRoot rev-parse HEAD 2>$null) -join ''

@@ -75,7 +75,7 @@ This contract complements the existing Afyx component registry and ProviderAdapt
 
 ### AFYX-131: Release Packaging and UI Surface
 - **Implemented and tested (Windows Alpha):**
-  - Midnight Circuit TUI Dashboard and step progress indicators (`scripts/lib/AfyxTerminal.psm1`).
+  - Guided installer (`scripts/afyx-midnight-circuit.mjs`) and its PowerShell fallback without Node.js (`scripts/lib/AfyxTerminal.psm1`).
   - Adaptive wide/narrow terminal layouts (40-col and 80-col) with bounded text wrapping.
   - Interactive keyboard navigation, multi-choice component selection, and cancellation without mutation (`OperationCanceledException`).
   - Plain-text and `NO_COLOR` graceful fallback modes.

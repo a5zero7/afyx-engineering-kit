@@ -67,8 +67,8 @@ test('progress transitions are bounded, final states cannot regress, cancellatio
 });
 
 test('canonical frames fit viewport, preserve text parity without color, and contain no terminal data injection', () => {
-  const args = { providers: [{ id: 'codex', name: 'Codex', products: [{ type: 'CLI', version: '1' }] }],
-    selection: ['> Recommended'], activity: ['Real operation INDETERMINATE 00:01', '\x1b[2Juntrusted control'], hint: 'Enter continue | Esc back | Ctrl+C cancel' };
+  const args = { title: 'Question', subtitle: 'Explanation', rows: [{ label: 'Recommended', meta: '\x1b[31mred\nline', cursor: true }],
+    detail: ['Real operation 00:01', '\x1b[2Juntrusted control', { key: 'Path', value: 'C:/long/'.repeat(30) }], keys: [['esc', 'back'], ['ctrl+c', 'stop safely']], action: 'Continue' };
   for (const [width, height] of [[65, 24], [80, 24], [100, 30], [140, 35]]) {
     const plain = renderFrame({ ...args, width, height });
     assert.ok(plain.split('\n').length <= height, `${width} rows`);

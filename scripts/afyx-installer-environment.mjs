@@ -128,7 +128,7 @@ export async function detectInstallerEnvironment({ platform = process.platform, 
     } catch { /* No ancestor repository may claim an unstamped package's identity. */ }
   })());
   await Promise.all(jobs);
-  if (signal?.aborted) throw new Error('Environment discovery canceled');
+  if (signal?.aborted) throw new Error('Environment discovery cancelled');
   return state;
 }
 

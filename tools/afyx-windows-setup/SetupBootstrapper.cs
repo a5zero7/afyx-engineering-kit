@@ -10,10 +10,9 @@ namespace Afyx.WindowsSetup
     {
         static int Main(string[] args)
         {
-            Console.WriteLine("====================================================================");
-            Console.WriteLine("  Afyx Code Engineering Kit — Unified Windows Setup (8 Components)");
-            Console.WriteLine("  Midnight Circuit Architecture | Technical Alpha Candidate");
-            Console.WriteLine("====================================================================");
+            Console.WriteLine();
+            WriteTone("AFYX Engineering Kit", ConsoleColor.Cyan, false);
+            WriteTone(" - Windows setup", ConsoleColor.Gray, true);
 
             string currentExePath = Assembly.GetExecutingAssembly().Location;
             string exeDir = Path.GetDirectoryName(currentExePath);
@@ -90,9 +89,7 @@ namespace Afyx.WindowsSetup
 
             if (payloadStream == null)
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("ERROR: Setup payload package not found inside executable or adjacent directory.");
-                Console.ResetColor();
+                WriteTone("ERROR: Setup payload package not found inside executable or adjacent directory.", ConsoleColor.Red, true);
                 return 1;
             }
 
@@ -148,9 +145,7 @@ namespace Afyx.WindowsSetup
 
                 if (extractOnly)
                 {
-                    Console.ForegroundColor = ConsoleColor.Green;
-                    Console.WriteLine("Payload successfully extracted to: " + stagingDir);
-                    Console.ResetColor();
+                    WriteTone("Payload successfully extracted to: " + stagingDir, ConsoleColor.Green, true);
                     return 0;
                 }
 
@@ -162,9 +157,7 @@ namespace Afyx.WindowsSetup
                 string targetScript = Path.Combine(stagingDir, scriptName);
                 if (!File.Exists(targetScript))
                 {
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine("ERROR: Target script not found: " + targetScript);
-                    Console.ResetColor();
+                    WriteTone("ERROR: Target script not found: " + targetScript, ConsoleColor.Red, true);
                     return 1;
                 }
 
@@ -194,9 +187,7 @@ namespace Afyx.WindowsSetup
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("Setup failed: " + ex.Message);
-                Console.ResetColor();
+                WriteTone("Setup failed: " + ex.Message, ConsoleColor.Red, true);
                 return 1;
             }
             finally
@@ -211,6 +202,16 @@ namespace Afyx.WindowsSetup
                     catch { }
                 }
             }
+        }
+
+        // Colour only on a console that did not opt out; redirected output stays plain text.
+        static void WriteTone(string text, ConsoleColor tone, bool endLine)
+        {
+            bool color = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR")) && !Console.IsOutputRedirected;
+            if (color) Console.ForegroundColor = tone;
+            Console.Write(text);
+            if (color) Console.ResetColor();
+            if (endLine) Console.WriteLine();
         }
 
         static bool IsCommandAvailable(string cmd)
@@ -246,13 +247,13 @@ namespace Afyx.WindowsSetup
             Console.WriteLine("  --uninstall              Execute uninstallation workflow.");
             Console.WriteLine("  -Preset <preset>         Specify preset: minimal, recommended, full, or custom.");
             Console.WriteLine("  -CustomComponent <list>  Specify components: efficient-coding, odoo-engineering,");
-            Console.WriteLine("                           afyx-engineering-expert, afyx-graph, afyx-context,");
-            Console.WriteLine("                           afyx-forge, codex-usage-tracking.");
+            Console.WriteLine("                           afyx-engineering-expert, afyx-ui-architect, afyx-graph,");
+            Console.WriteLine("                           afyx-context, afyx-forge, afyx-usage-intelligence.");
             Console.WriteLine("  -ValidateOnly            Run read-only pre-flight checks without making changes.");
             Console.WriteLine("  -WhatIf                  Preview actions without making changes.");
             Console.WriteLine("  -Provider <providers>    Configure providers (codex, antigravity, claude).");
             Console.WriteLine();
-            Console.WriteLine("When executed with no arguments, interactive setup wizard will launch.");
+            Console.WriteLine("When executed with no arguments, the interactive installer starts.");
         }
     }
 }

@@ -40,12 +40,12 @@ class TerminalPresentationTests(unittest.TestCase):
         script = f"""
 Import-Module '{MODULE}' -Force
 $terminal = [pscustomobject]@{{ Ansi = $false; Interactive = $true; Width = 40 }}
-Show-AfyxBanner -Terminal $terminal -Subtitle 'Midnight Circuit'
+Show-AfyxBanner -Terminal $terminal -Subtitle 'v2.0.0 - Installer'
 Show-AfyxStep -Current 3 -Terminal $terminal
 """
         result = self.run_ps(script)
-        self.assertIn("Step 3/5: Configure", result.stdout)
-        self.assertIn("A F Y X", result.stdout)
+        self.assertIn("Step 2 of 4: Host", result.stdout)
+        self.assertIn("AFYX Engineering Kit", result.stdout)
         self.assertTrue(all(len(line) <= 40 for line in result.stdout.splitlines()), result.stdout)
 
     def test_module_import_is_quiet_and_exports_only_approved_public_verbs(self) -> None:
@@ -463,7 +463,7 @@ if ($withArg.WizardMode -or $withArg.Count -ne 1) { throw 'WithArg failed' }
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn("The property 'Count' cannot be found on this object", result.stdout + result.stderr)
-            self.assertRegex(result.stdout, r"Interactive Installer(?: v[^ ]+)? \| Midnight Circuit")
+            self.assertRegex(result.stdout, r"AFYX Engineering Kit v[^ ]+ \S+ Installer")
             self.assertIn("Component Inventory", result.stdout)
             self.assertIn("Prerequisite Inventory", result.stdout)
             self.assertIn("Provider Plan", result.stdout)
@@ -508,7 +508,7 @@ if ($withArg.WizardMode -or $withArg.Count -ne 1) { throw 'WithArg failed' }
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn("The property 'Count' cannot be found on this object", result.stdout + result.stderr)
             version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-            self.assertIn(f"Interactive Installer v{version} | Midnight Circuit", result.stdout)
+            self.assertRegex(result.stdout, rf"AFYX Engineering Kit v{re.escape(version)} \S+ Installer")
             self.assertIn("Installation Receipt", result.stdout)
             self.assertIn("existing healthy components were preserved", result.stdout)
             self.assertFalse((root / "skills").exists())
@@ -760,8 +760,8 @@ $terminal = [pscustomobject]@{{
 }}
 Enable-AfyxDashboard -Terminal $terminal -Providers @('Codex: CLI detected')
         $frame = @(Get-AfyxDashboardFrame -Terminal $terminal) -join "`n"
-        if ($frame -notmatch 'AFYX  /  ENGINEERING KIT' -or $frame -notmatch 'ALPHA INSTALLER') {{ throw 'Cohesive dashboard header missing' }}
-        if ($frame -match 'FFFF') {{ throw 'Legacy ASCII wordmark remains' }}
+        if ($frame -notmatch 'AFYX Engineering Kit' -or $frame -notmatch '◆ Kit') {{ throw 'Cohesive dashboard header missing' }}
+        if ($frame -match 'MIDNIGHT|FFFF') {{ throw 'Legacy wordmark remains' }}
 if (-not (Test-AfyxDashboard -Terminal $terminal)) {{ throw 'Dashboard should be enabled' }}
 Disable-AfyxDashboard -Terminal $terminal
 if (Test-AfyxDashboard -Terminal $terminal) {{ throw 'Dashboard should be disabled after cleanup' }}

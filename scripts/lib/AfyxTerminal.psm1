@@ -10,6 +10,8 @@ $script:AfyxPalette = @{
     Error     = '38;2;251;113;133'
     Text      = '38;2;229;242;255'
     Muted     = '38;2;147;164;187'
+    Dim       = '38;2;111;129;155'
+    Line      = '38;2;51;65;94'
 }
 
 function Test-AfyxAnsiSupport {
@@ -54,7 +56,7 @@ function Get-AfyxStyledText {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
-        [ValidateSet('Primary', 'Secondary', 'Accent', 'Success', 'Warning', 'Error', 'Text', 'Muted')][string]$Tone = 'Text',
+        [ValidateSet('Primary', 'Secondary', 'Accent', 'Success', 'Warning', 'Error', 'Text', 'Muted', 'Dim', 'Line')][string]$Tone = 'Text',
         [Parameter(Mandatory)]$Terminal
     )
     if (-not $Terminal.Ansi) { return $Text }
@@ -83,7 +85,7 @@ function Write-AfyxText {
     [CmdletBinding()]
     param(
         [AllowEmptyString()][string]$Text = '',
-        [ValidateSet('Primary', 'Secondary', 'Accent', 'Success', 'Warning', 'Error', 'Text', 'Muted')][string]$Tone = 'Text',
+        [ValidateSet('Primary', 'Secondary', 'Accent', 'Success', 'Warning', 'Error', 'Text', 'Muted', 'Dim', 'Line')][string]$Tone = 'Text',
         [Parameter(Mandatory)]$Terminal,
         [string]$Indent = ''
     )
@@ -98,22 +100,31 @@ function Write-AfyxText {
 }
 
 function Show-AfyxBanner {
+    # The one identity line every AFYX command starts with: product, version, context.
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Terminal, [string]$Subtitle = 'Code Engineering Kit')
+    param([Parameter(Mandatory)]$Terminal, [string]$Subtitle = '')
     Write-Host ''
-    $width = [Math]::Max(34, [Math]::Min(76, $Terminal.Width - 4))
-    $top = if ($Terminal.Ansi) { [string][char]0x256D + ([string][char]0x2500 * $width) + [char]0x256E } else { '+' + ('-' * $width) + '+' }
-    $bottom = if ($Terminal.Ansi) { [string][char]0x2570 + ([string][char]0x2500 * $width) + [char]0x256F } else { '+' + ('-' * $width) + '+' }
-    Write-Host (Get-AfyxStyledText -Text $top -Tone Primary -Terminal $Terminal)
-    $lines = @('  A F Y X  /  ENGINEERING KIT', "  $Subtitle", '  Quality First. Efficiency by Design.')
-    foreach ($line in $lines) {
-        foreach ($part in @(Format-AfyxWrappedText -Text $line -Width ($width - 2))) {
-            $edge = if ($Terminal.Ansi) { [string][char]0x2502 } else { '|' }
-            $padded = $part.PadRight($width)
-            Write-Host ((Get-AfyxStyledText -Text $edge -Tone Primary -Terminal $Terminal) + (Get-AfyxStyledText -Text $padded -Tone Text -Terminal $Terminal) + (Get-AfyxStyledText -Text $edge -Tone Primary -Terminal $Terminal))
-        }
+    $brand = 'AFYX Engineering Kit'
+    if (($brand.Length + 1 + $Subtitle.Length) -le $Terminal.Width) {
+        Write-Host ((Get-AfyxStyledText -Text $brand -Tone Primary -Terminal $Terminal) + $(if ($Subtitle) { ' ' + (Get-AfyxStyledText -Text $Subtitle -Tone Muted -Terminal $Terminal) }))
+        return
     }
-    Write-Host (Get-AfyxStyledText -Text $bottom -Tone Primary -Terminal $Terminal)
+    Write-AfyxText -Text $brand -Tone Primary -Terminal $Terminal
+    Write-AfyxText -Text $Subtitle -Tone Muted -Terminal $Terminal
+}
+
+function Get-AfyxStepText {
+    # The installer's four steps in this wizard's order; its five internal stages map onto them.
+    param([Parameter(Mandatory)][int]$Current, [Parameter(Mandatory)]$Terminal, [int]$Width = 80, [string]$Background = '')
+    $steps = @('Kit', 'Host', 'Review', 'Install')
+    $active = [Math]::Max(0, $Current - 2)
+    if ($Width -lt 60) { return [pscustomobject]@{ Text = "Step $($active + 1) of 4: $($steps[$active])"; Segments = @() } }
+    $segments = @(for ($i = 0; $i -lt $steps.Count; $i++) {
+        $glyph = if (-not $Terminal.Ansi) { if ($i -lt $active) { 'x' } elseif ($i -eq $active) { '*' } else { 'o' } }
+                 elseif ($i -lt $active) { [string][char]0x2713 } elseif ($i -eq $active) { [string][char]0x25C6 } else { [string][char]0x25C7 }
+        [pscustomobject]@{ Text = "$glyph $($steps[$i])"; Tone = $(if ($i -lt $active) { 'Success' } elseif ($i -eq $active) { 'Primary' } else { 'Dim' }) }
+    })
+    return [pscustomobject]@{ Text = ''; Segments = $segments }
 }
 
 function Show-AfyxStep {
@@ -126,17 +137,11 @@ function Show-AfyxStep {
         Show-AfyxDashboard -Terminal $Terminal -ForceFull
         return
     }
-    $steps = @('Detect', 'Select', 'Configure', 'Install', 'Finish')
-    $parts = @()
-    for ($i = 0; $i -lt $steps.Count; $i++) {
-        $tone = if (($i + 1) -eq $Current) { 'Primary' } elseif (($i + 1) -lt $Current) { 'Success' } else { 'Muted' }
-        $parts += Get-AfyxStyledText -Text "[$($i + 1) $($steps[$i])]" -Tone $tone -Terminal $Terminal
-    }
-    if ($Terminal.Width -lt 72) {
-        Write-AfyxText -Terminal $Terminal -Tone Primary -Text "Step $Current/5: $($steps[$Current - 1])"
-    } else {
-        Write-Host ('  ' + ($parts -join ' > '))
-    }
+    $step = Get-AfyxStepText -Current $Current -Terminal $Terminal -Width $Terminal.Width
+    Write-Host ''
+    if ($step.Text) { Write-AfyxText -Terminal $Terminal -Tone Primary -Text $step.Text; return }
+    $rule = if ($Terminal.Ansi) { [string][char]0x2500 * 4 } else { '----' }
+    Write-Host (@($step.Segments | ForEach-Object { Get-AfyxStyledText -Text $_.Text -Tone $_.Tone -Terminal $Terminal }) -join (' ' + (Get-AfyxStyledText -Text $rule -Tone Dim -Terminal $Terminal) + ' '))
 }
 
 function Write-AfyxSection {
@@ -153,7 +158,7 @@ function Write-AfyxSection {
         return
     }
     Write-Host ''
-    Write-AfyxText -Terminal $Terminal -Tone Primary -Text "-- $Title"
+    Write-AfyxText -Terminal $Terminal -Tone Primary -Text $Title
 }
 
 function Get-AfyxStatusTone {
@@ -324,7 +329,7 @@ function Show-AfyxChoiceFrame {
     }
     $border = if ($Terminal.Ansi) { [string][char]0x2500 } else { '-' }
     $lineCount = @(Format-AfyxWrappedText -Text $Prompt -Width $Terminal.Width).Count + 2
-    Write-AfyxText -Terminal $Terminal -Tone Secondary -Text (('  ' + $border * ([Math]::Max(20, [Math]::Min(72, $Terminal.Width - 4)))))
+    Write-AfyxText -Terminal $Terminal -Tone Dim -Text (('  ' + $border * ([Math]::Max(20, [Math]::Min(72, $Terminal.Width - 4)))))
     Write-AfyxText -Terminal $Terminal -Tone Text -Text $Prompt
     for ($i = 0; $i -lt $Options.Count; $i++) {
         $option = $Options[$i]
@@ -337,10 +342,10 @@ function Show-AfyxChoiceFrame {
         $lineCount += @(Format-AfyxWrappedText -Text $optionText -Width $Terminal.Width -Indent '  ').Count
         Write-AfyxText -Terminal $Terminal -Tone $tone -Text $optionText -Indent '  '
     }
-    $helpText = if ($Multiple) { 'Up/Down move | Space toggle | Enter continue | Esc cancel' } else { 'Up/Down move | Enter select | Esc cancel' }
+    $helpText = if ($Multiple) { 'up/down move, space toggle, enter continue, esc cancel' } else { 'up/down move, enter select, esc cancel' }
     $lineCount += @(Format-AfyxWrappedText -Text $helpText -Width $Terminal.Width -Indent '  ').Count
     Write-AfyxText -Terminal $Terminal -Tone Muted -Text $helpText -Indent '  '
-    Write-AfyxText -Terminal $Terminal -Tone Secondary -Text (('  ' + $border * ([Math]::Max(20, [Math]::Min(72, $Terminal.Width - 4)))))
+    Write-AfyxText -Terminal $Terminal -Tone Dim -Text (('  ' + $border * ([Math]::Max(20, [Math]::Min(72, $Terminal.Width - 4)))))
     return $lineCount
 }
 
@@ -717,11 +722,11 @@ function Format-AfyxDashboardSegment {
     $foreground = $script:AfyxPalette[$Tone]
     if (-not $foreground) { $foreground = $script:AfyxPalette.Text }
     $backgroundCode = switch ($Background) {
-        'Focus' { '48;2;34;211;238' }
+        'Focus' { '48;2;27;40;68' }
         'Base' { '48;2;11;16;32' }
         default { '48;2;17;25;43' }
     }
-    if ($Background -eq 'Focus') { $foreground = '38;2;11;16;32' }
+    if ($Background -eq 'Focus') { $foreground = "1;$($script:AfyxPalette.Text)" }
     return "$script:AfyxAnsi[$foreground;$backgroundCode" + "m$Text$script:AfyxAnsi[0m"
 }
 
@@ -740,7 +745,8 @@ function New-AfyxDashboardPanel {
     $vertical = [string][char]0x2502
     $top = [string][char]0x256D + ($horizontal * ($Width - 2)) + [char]0x256E
     $bottom = [string][char]0x2570 + ($horizontal * ($Width - 2)) + [char]0x256F
-    $borderTone = if ($Focused) { 'Primary' } else { 'Secondary' }
+    $borderTone = if ($Focused) { 'Primary' } else { 'Line' }
+    $titleTone = if ($Focused) { 'Primary' } else { 'Muted' }
     $result = @((Format-AfyxDashboardSegment -Text $top -Tone $borderTone -Background Base -Terminal $Terminal))
     $interior = [Math]::Max(0, $Height - 2)
     $contentWidth = [Math]::Max(4, $Width - 4)
@@ -754,7 +760,7 @@ function New-AfyxDashboardPanel {
                 $downArrow = if ($endIndex -lt $TotalCount) { 'v' } else { ' ' }
                 $headerText = " $Title $upArrow[$($StartIndex + 1)-$endIndex/$TotalCount]$downArrow"
             }
-            [pscustomobject]@{ Text = $headerText; Tone = $borderTone; Selected = $false }
+            [pscustomobject]@{ Text = $headerText; Tone = $titleTone; Selected = $false }
         } elseif (($index - 1) -lt $Items.Count) {
             $Items[$index - 1]
         } else {
@@ -779,25 +785,24 @@ function Get-AfyxDashboardFrame {
     $width = [Math]::Max(40, [int]$Terminal.Width)
     $height = [Math]::Max(20, [int]$Terminal.Height)
     $wide = $width -ge 96
-    $brandLines = @(
-        ' AFYX  /  ENGINEERING KIT'
-        ' MIDNIGHT CIRCUIT  |  ALPHA INSTALLER'
-        " $($state.Section)  |  Component versions and source identity in the review"
+    # Header lines keep the frame height: identity, section, then the steps.
+    $frame = @(
+        (Format-AfyxDashboardSegment -Text (Fit-AfyxDashboardLine -Text '' -Width $width) -Tone Text -Background Base -Terminal $Terminal)
+        (Format-AfyxDashboardSegment -Text (Fit-AfyxDashboardLine -Text '  AFYX Engineering Kit' -Width $width) -Tone Text -Background Base -Terminal $Terminal)
+        (Format-AfyxDashboardSegment -Text (Fit-AfyxDashboardLine -Text "  $($state.Section)" -Width $width) -Tone Muted -Background Base -Terminal $Terminal)
     )
-    $header = @($brandLines | ForEach-Object { Fit-AfyxDashboardLine -Text $_ -Width $width })
-    $frame = @($header | ForEach-Object { Format-AfyxDashboardSegment -Text $_ -Tone Primary -Background Base -Terminal $Terminal })
-    $steps = @('DETECT', 'SELECT', 'CONFIGURE', 'REVIEW/APPLY', 'FINISH')
-    if ($wide) {
-        $stepParts = @()
-        for ($index = 0; $index -lt $steps.Count; $index++) {
-            $mark = if (($index + 1) -eq $state.Step) { '>' } elseif (($index + 1) -lt $state.Step) { '+' } else { ' ' }
-            $stepParts += "$mark$($index + 1) $($steps[$index])"
+    $step = Get-AfyxStepText -Current $state.Step -Terminal $Terminal -Width $width
+    if ($step.Text) { $frame += Format-AfyxDashboardSegment -Text (Fit-AfyxDashboardLine -Text "  $($step.Text)" -Width $width) -Tone Primary -Background Base -Terminal $Terminal }
+    else {
+        $used = 2
+        $line = Format-AfyxDashboardSegment -Text '  ' -Tone Text -Background Base -Terminal $Terminal
+        for ($index = 0; $index -lt $step.Segments.Count; $index++) {
+            if ($index) { $line += Format-AfyxDashboardSegment -Text (' ' + ([string][char]0x2500 * 6) + ' ') -Tone Dim -Background Base -Terminal $Terminal; $used += 8 }
+            $line += Format-AfyxDashboardSegment -Text $step.Segments[$index].Text -Tone $step.Segments[$index].Tone -Background Base -Terminal $Terminal
+            $used += $step.Segments[$index].Text.Length
         }
-        $stepText = '  ' + ($stepParts -join '  --  ')
-    } else {
-        $stepText = "  STEP $($state.Step)/5  $($steps[$state.Step - 1])"
+        $frame += $line + (Format-AfyxDashboardSegment -Text (' ' * ($width - $used)) -Tone Text -Background Base -Terminal $Terminal)
     }
-    $frame += Format-AfyxDashboardSegment -Text (Fit-AfyxDashboardLine -Text $stepText -Width $width) -Tone Secondary -Background Base -Terminal $Terminal
 
     $choice = @()
     if ($state.Prompt) {
@@ -826,7 +831,7 @@ function Get-AfyxDashboardFrame {
     if (-not $activity.Count) { $activity = @([pscustomobject]@{ Text = 'Awaiting selection'; Tone = 'Muted'; Selected = $false }) }
     $panelHeight = $height - 5
     if ($wide) {
-        $gap = '  '
+        $gap = Format-AfyxDashboardSegment -Text '  ' -Tone Text -Background Base -Terminal $Terminal
         $usable = $width - 4
         $leftWidth = [Math]::Floor($usable * 0.25)
         $middleWidth = [Math]::Floor($usable * 0.44)
@@ -838,9 +843,9 @@ function Get-AfyxDashboardFrame {
         $middleHeight = [Math]::Min($panelHeight, [Math]::Max(8, $choice.Count + 3))
         $rightHeight = [Math]::Min($panelHeight, [Math]::Max(8, $activity.Count + 3))
         $contentHeight = [Math]::Max($leftHeight, [Math]::Max($middleHeight, $rightHeight))
-        $left = New-AfyxDashboardPanel -Title 'PROVIDERS / HOST' -Items @(Select-AfyxDashboardWindow -Items $providers -Capacity ($leftHeight - 3) -State $state -Panel 0) -Width $leftWidth -Height $leftHeight -Terminal $Terminal -Focused ($state.Focus -eq 0) -TotalCount $providers.Count -StartIndex ([int]$state.Scroll[0])
-        $middle = New-AfyxDashboardPanel -Title 'SELECTION / STATUS' -Items @(Select-AfyxDashboardWindow -Items $choice -Capacity ($middleHeight - 3) -State $state -Panel 1) -Width $middleWidth -Height $middleHeight -Terminal $Terminal -Focused ($state.Focus -eq 1) -TotalCount $choice.Count -StartIndex ([int]$state.Scroll[1])
-        $right = New-AfyxDashboardPanel -Title 'PLAN / ACTIVITY' -Items @(Select-AfyxDashboardWindow -Items $activity -Capacity ($rightHeight - 3) -State $state -Panel 2) -Width $rightWidth -Height $rightHeight -Terminal $Terminal -Focused ($state.Focus -eq 2) -TotalCount $activity.Count -StartIndex ([int]$state.Scroll[2])
+        $left = New-AfyxDashboardPanel -Title 'Hosts' -Items @(Select-AfyxDashboardWindow -Items $providers -Capacity ($leftHeight - 3) -State $state -Panel 0) -Width $leftWidth -Height $leftHeight -Terminal $Terminal -Focused ($state.Focus -eq 0) -TotalCount $providers.Count -StartIndex ([int]$state.Scroll[0])
+        $middle = New-AfyxDashboardPanel -Title 'Selection' -Items @(Select-AfyxDashboardWindow -Items $choice -Capacity ($middleHeight - 3) -State $state -Panel 1) -Width $middleWidth -Height $middleHeight -Terminal $Terminal -Focused ($state.Focus -eq 1) -TotalCount $choice.Count -StartIndex ([int]$state.Scroll[1])
+        $right = New-AfyxDashboardPanel -Title 'Plan and activity' -Items @(Select-AfyxDashboardWindow -Items $activity -Capacity ($rightHeight - 3) -State $state -Panel 2) -Width $rightWidth -Height $rightHeight -Terminal $Terminal -Focused ($state.Focus -eq 2) -TotalCount $activity.Count -StartIndex ([int]$state.Scroll[2])
         $blankLeft = Format-AfyxDashboardSegment -Text (' ' * $leftWidth) -Tone Muted -Background Base -Terminal $Terminal
         $blankMiddle = Format-AfyxDashboardSegment -Text (' ' * $middleWidth) -Tone Muted -Background Base -Terminal $Terminal
         $blankRight = Format-AfyxDashboardSegment -Text (' ' * $rightWidth) -Tone Muted -Background Base -Terminal $Terminal
@@ -856,11 +861,11 @@ function Get-AfyxDashboardFrame {
         $choice = @(Expand-AfyxDashboardItems -Items $choice -Width ($width - 4))
         $providers = @(Expand-AfyxDashboardItems -Items $providers -Width ($width - 4))
         $activity = @(Expand-AfyxDashboardItems -Items $activity -Width ($width - 4))
-        $frame += New-AfyxDashboardPanel -Title 'SELECTION / STATUS' -Items @(Select-AfyxDashboardWindow -Items $choice -Capacity ($mainHeight - 3) -State $state -Panel 1) -Width $width -Height $mainHeight -Terminal $Terminal -Focused ($state.Focus -eq 1) -TotalCount $choice.Count -StartIndex ([int]$state.Scroll[1])
-        $frame += New-AfyxDashboardPanel -Title 'PROVIDERS / HOST' -Items @(Select-AfyxDashboardWindow -Items $providers -Capacity ($subHeight - 3) -State $state -Panel 0) -Width $width -Height $subHeight -Terminal $Terminal -Focused ($state.Focus -eq 0) -TotalCount $providers.Count -StartIndex ([int]$state.Scroll[0])
-        $frame += New-AfyxDashboardPanel -Title 'PLAN / ACTIVITY' -Items @(Select-AfyxDashboardWindow -Items $activity -Capacity ($subHeight - 3) -State $state -Panel 2) -Width $width -Height $subHeight -Terminal $Terminal -Focused ($state.Focus -eq 2) -TotalCount $activity.Count -StartIndex ([int]$state.Scroll[2])
+        $frame += New-AfyxDashboardPanel -Title 'Selection' -Items @(Select-AfyxDashboardWindow -Items $choice -Capacity ($mainHeight - 3) -State $state -Panel 1) -Width $width -Height $mainHeight -Terminal $Terminal -Focused ($state.Focus -eq 1) -TotalCount $choice.Count -StartIndex ([int]$state.Scroll[1])
+        $frame += New-AfyxDashboardPanel -Title 'Hosts' -Items @(Select-AfyxDashboardWindow -Items $providers -Capacity ($subHeight - 3) -State $state -Panel 0) -Width $width -Height $subHeight -Terminal $Terminal -Focused ($state.Focus -eq 0) -TotalCount $providers.Count -StartIndex ([int]$state.Scroll[0])
+        $frame += New-AfyxDashboardPanel -Title 'Plan and activity' -Items @(Select-AfyxDashboardWindow -Items $activity -Capacity ($subHeight - 3) -State $state -Panel 2) -Width $width -Height $subHeight -Terminal $Terminal -Focused ($state.Focus -eq 2) -TotalCount $activity.Count -StartIndex ([int]$state.Scroll[2])
     }
-    $footer = if ($wide) { '  UP/DOWN scroll/move  TAB/ARROWS switch panel  SPACE toggle  ENTER continue  ESC cancel' } else { '  UP/DOWN move  TAB panel  SPACE toggle  ENTER select  ESC cancel' }
+    $footer = if ($wide) { '  up/down move   tab next panel   space toggle   enter continue   esc cancel' } else { '  up/down move   tab panel   space toggle   enter select   esc cancel' }
     $frame += Format-AfyxDashboardSegment -Text (Fit-AfyxDashboardLine -Text $footer -Width $width) -Tone Muted -Background Base -Terminal $Terminal
     return $frame
 }

@@ -333,11 +333,11 @@ open the native Afyx wizard:
 .\install.ps1
 ```
 
-The Midnight Circuit interface uses Up/Down to move, Space to toggle custom
-components, Enter to continue, and Esc to cancel before mutation. It guides the
-operator through environment detection, preset/components, provider and scope,
-the authoritative desired-state plan, explicit confirmation, real lifecycle
-work, and a final receipt. Forge Core is approved only for bounded local
+The guided installer has four steps: Host, Kit, Review, and Install. Use Up/Down
+to move, Space to select, Enter to continue, and Esc to go back. Hosts that are
+ready are selected already; clear them all to install without host setup. Nothing
+is written until you approve the plan in Review. A plan that changes after your
+review is shown again, and the last screen reports the verified result. Forge Core is approved only for bounded local
 assistive planning; the historical 36-cell campaign remains `NOT_RUN`, and
 autonomous execution is forbidden. Afyx Context remains optional
 to install. Healthy selected Context and Forge runtimes receive on-demand
@@ -345,8 +345,8 @@ provider skill companions on the supported host surfaces. Context route
 planning is default-enabled, and Graph's own answers
 [stay whole by default](#kit-managed-runtime).
 
-The installer never changes the terminal background. On capable terminals it
-uses the Afyx Electric Cyan, Soft Violet, Emerald, Amber, and Soft Coral palette.
+On terminals with 24-bit colour the guided installer paints its own dark
+background while it runs; other commands keep your terminal's background.
 Set `NO_COLOR=1` for monochrome output. Redirected streams, CI, unsupported
 terminals, and explicit read-only commands use the same facts in deterministic
 plain text. Windows PowerShell 5.1 remains supported, except for Codex with
@@ -375,7 +375,7 @@ Windows Alpha bootstrapper packages the clean 8-component offline distribution
 into an executable:
 
 ```powershell
-# Interactive Midnight Circuit wizard from standalone package
+# Guided installer from standalone package
 .\AfyxSetup.exe
 
 # Non-interactive discovery check

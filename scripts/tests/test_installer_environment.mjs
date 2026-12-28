@@ -73,13 +73,13 @@ test('checkout identity beats an ignored marker and unstamped packages do not in
 test('aborted environment detection does not continue as successful Unknown metadata', async () => {
   const controller = new AbortController(); controller.abort();
   await assert.rejects(detectInstallerEnvironment({ platform: 'unknown', pkgRoot: '/fixture', signal: controller.signal,
-    readText: files, executeCommand: async () => '' }), /canceled/);
+    readText: files, executeCommand: async () => '' }), /cancelled/);
 });
 for (const width of [40, 80, 120, 180]) test(`environment header remains bounded at ${width} columns`, async () => {
   const environment = await detectInstallerEnvironment({ platform: 'win32', pkgRoot: '/fixture', readText: files, env: {},
     executeCommand: async () => { throw Error('unobserved'); } });
-  const frame = renderFrame({ width, height: 24, environment, selection: ['Continue'], hint: 'Enter: continue' });
+  const frame = renderFrame({ width, height: 24, environment, title: 'Question', rows: [{ label: 'Continue', cursor: true }], action: 'Continue' });
   assert.ok(frame.split('\n').every((line) => Array.from(line).length <= width));
   assert.ok(frame.split('\n').length <= 24);
-  assert.match(frame, /Shell: Unknown/); assert.match(frame, /Terminal:/);
+  assert.match(frame, /AFYX Engineering Kit/); if (width >= 120) assert.match(frame, /· Unknown/);
 });

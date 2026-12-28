@@ -205,13 +205,13 @@
     {
       "path": "afyx-forge/src/classifier.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "af02afd2afda24aa6a5fbbda363bf89ad0f084db1d68b9ca11843bceebcb4243",
+      "reviewedSha256": "9ee36ed9662ed368ba24f967141b7012666c3900732ffe1bded63ba806f0775f",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "afyx-forge/src/cli.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "bf11e96251b7c8d69802d7c493f64aa707812389ea4f690b436be4c5b2cfc6ed",
+      "reviewedSha256": "f3e64635dbd8730cb796e57c1c87dc2018b73e8b0fa7ef06eb8203ea2405f0b8",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -235,13 +235,13 @@
     {
       "path": "afyx-forge/src/guidance.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "af7c73cb13f15eb463920efe5e3a1fd2c469214e78d3a09ef334aef06e058d17",
+      "reviewedSha256": "8e32db7ca6613ab65d6af71586e3b059f91c3ebee60ad2ff5204d6b0138c2431",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "afyx-forge/src/index.js",
       "classification": "PUBLIC_API_BARREL",
-      "reviewedSha256": "52f0d2ed143ab43fcef4adef00c400d38d921f738c4b1c6b84f8f4bb4e66261b",
+      "reviewedSha256": "b0568c93e13b5db8a7d3d98b62391f3fd44afd55534d252e038447f7b39822a9",
       "evidence": "MB12 review: authored from AFYX functional requirements and existing reviewed 251f73a contracts; no upstream implementation, prompts, assets or dependency imported. Trusted-host boundaries and negative/regression tests recorded in MB12-native-consolidation-20261114-r1."
     },
     {
@@ -253,13 +253,13 @@
     {
       "path": "afyx-forge/src/planning.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "155e5f4822b24271f7b6ed02aefc7e004982fd9ca36b44bf1bf580f36f953ac8",
+      "reviewedSha256": "ae47fea12a6c5af3fdcbcdeeb78573c1e19718625fd1b1fa6b19b53001af4ea5",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
       "path": "afyx-forge/src/policy.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a26f4e2234936c8fb244fff44f93f224b72d2153b98766f95c8c67b18128559f",
+      "reviewedSha256": "63d000229152d38f4f00d98685c2145785402cea707a24dc310a5f2ac5b66967",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -1581,7 +1581,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/relationship-tool.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e3f1fb54ac1ca36c763545e48ba65c79843ce536a6eeb5e717a746ad1e6a8798",
+      "reviewedSha256": "3315461485410c22a319123990670b4d75a429dcdbc7c0c8e4464f3ee5a3e3cc",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services. MASTER 02 closure 2026-12-25: callees true total and output-budget truncation parity. TP01 akhir: daftar pemanggil memberi tahu bila tingkat berikutnya masih ada."
     },
     {
@@ -1593,7 +1593,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/server-instructions.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "37d8bb66f25741f91a75c87300feab9a142bcefaf63bdda1d68614f241511dde",
+      "reviewedSha256": "56b0939d0ea2ec69d5159bd0a4339a4692180fc6bca60b57895de84e92edd2e1",
       "evidence": "TP07: kesegaran berbasis isi, hasil Graph ringkas, dan instruksi alat. MASTER 04 2026-12-25: pengulangan pada instruksi tanpa indeks dihapus."
     },
     {
@@ -1671,7 +1671,7 @@
     {
       "path": "afyx-graph/engine/src/mcp/tools.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "22842e6b36e48ce8293b4fed52b0ae5ccdef0fec3cacd5e59cae81eadff8cec0",
+      "reviewedSha256": "9eb892de21f98f1116a01328b13a19b2ec55ce3252d66caefe19aef9bf81d8a7",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. PE-01 2026-12-23: gate catch-up berlaku untuk semua tool call serentak sampai selesai atau batas waktu. MASTER 02 closure 2026-12-25: custom catch-up timeout caller-visible staleness notice. MASTER 02 closure 2026-12-25: request AbortSignal propagation via AsyncLocalStorage. MASTER 04 2026-12-25: getStaticTools memakai omitPeerArguments bila host tidak mengatur peer."
     },
     {
@@ -2578,7 +2578,7 @@
     {
       "path": "afyx-graph/engine/src/ui/shimmer-worker.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "763f87328b7089429a49867be306183e1992d384f243ca02a8ef00617b0f6070",
+      "reviewedSha256": "c3f2a9a5f8e5284de91a367a3fb80a7d4a7a9d0fc6e40cf8a1bc7e99be1d8c34",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
@@ -2640,7 +2640,7 @@
     {
       "path": "afyx-graph/engine/ui/src/lib/export-svg.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "a9691cdef17cb15bc8c2dab5e1d3468062ab18c408a921c5afd8f6b6d714c2ca",
+      "reviewedSha256": "564d1f98e2447dbb47cb9368470b83996bd05db40b7aa2a1760a873cc1232237",
       "evidence": "Independently authored AFYX native component implementing source-grounded graph analysis and runtime services."
     },
     {
@@ -2785,7 +2785,7 @@
     {
       "path": "afyx-graph/engine/ui/src/native/graph.ts",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5c3e59a36309a462219694bb4d7ac7b3e0c6352e66cde7d1c7782da9a003c790",
+      "reviewedSha256": "32303e666fa6bf936164e8b8d7e75d297c494c0c5d797159c26d33d25e66666f",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
@@ -2809,13 +2809,13 @@
     {
       "path": "bin/afyx-engineering-kit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5238cb8d656241340702ceba84cac03a98096e43d5ad34eba7c9ec4fa6419a78",
+      "reviewedSha256": "200dfc75888faa0f19624515165f5d1c1b0175206f04da721dc3016fb060ac89",
       "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing"
     },
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "51ca3de00d81ef448fc9756fa9258a94b428e38afc4862776e7a0c7340499875",
+      "reviewedSha256": "70a14777089c3482504c2884ee7f57e979d8513d6e7ae393f175ad46e9454fac",
       "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
@@ -3023,7 +3023,7 @@
     {
       "path": "scripts/afyx-installer-environment.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "4d94b54310900dae97ef68951dfc2b7670ede49f6906275e1fcb82ff373db86f",
+      "reviewedSha256": "d45cba22949f5a619d76bc5917a339f5f9fc53637e41b72600777fb78f84859f",
       "evidence": "Independently authored AFYX read-only installer environment adapter using Node built-ins and native OS observations; separates invoking shell, terminal, backend and source identity. No third-party implementation or asset is embedded."
     },
     {
@@ -3053,7 +3053,7 @@
     {
       "path": "scripts/afyx-midnight-circuit.mjs",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c186422055806faa1322f7ffc6ac4468ec483c9e20a2184c71eb53e15ea3820f",
+      "reviewedSha256": "c0f0d9327d04a72774f48535e42988c0a20534721789471e9e4bb962a24e1352",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing."
     },
     {
@@ -3300,7 +3300,7 @@
     {
       "path": "scripts/install-afyx-graph.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "417309764ce4c1bd32321a3844dc328cace40a41a0aaaa5369471f4454d0fe5f",
+      "reviewedSha256": "980ee33a06f12a4c1aa29f8d2001f2b36dee945997ab07f08a942e1b125b6f37",
       "evidence": "M02: Kunci transaksi dan verifikasi proses Graph saat jalur lama dinonaktifkan. TP01 akhir: galat penolakan pembaruan memuat sebabnya, juga ketika keluaran langkah dibuang penginstal utama. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash."
     },
     {
@@ -3454,7 +3454,7 @@
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "d1ad397c664bccbdcd7d657b417fe251afbf4de6f85fa6e5db67f57577dc084b",
+      "reviewedSha256": "ead5c13b2c610ae1ac5f45a8e8d389ca7570c1729e4765d849b7dfef070fc048",
       "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "75272e6ef61d8f97d92de60a4888ed35a74b6833d0f75f9fb91b5612abe575bf"
     },

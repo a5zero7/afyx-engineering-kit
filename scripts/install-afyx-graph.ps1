@@ -317,7 +317,8 @@ function Resolve-Archive {
         return [pscustomobject]@{ Path = $local; Source = 'local-release-cache'; Commit = $identity.sourceRevision; RevisionStatus = $identity.revisionStatus; BuildProvenance = 'RELEASE_CACHE' }
     }
     if (-not $Offline) {
-        $downloadRoot = Join-Path ([System.IO.Path]::GetTempPath()) "afyx-graph-download-$([guid]::NewGuid().ToString('N'))"
+        # Inside the transaction, so the install's finally block removes it on every outcome.
+        $downloadRoot = Join-Path $transaction 'download'
         $candidateTags = @()
         if ($requestedRevision) {
             $shortSha = if ($requestedRevision.Length -ge 12) { $requestedRevision.Substring(0, 12) } else { $requestedRevision }

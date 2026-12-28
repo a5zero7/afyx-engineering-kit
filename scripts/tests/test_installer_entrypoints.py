@@ -30,12 +30,12 @@ class NativeEntrypointTests(unittest.TestCase):
                 command = [executable, '-NoProfile', '-File', str(ROOT / 'install.ps1')] if os.name == 'nt' else [executable, str(ROOT / 'install.sh')]
                 terminal = TerminalProcess(command, project, env)
                 try:
-                    screen = terminal.wait_for('Continue to selection', timeout=30)
-                    self.assertIn('Unified Installer', screen)
-                    self.assertIn('Shell:', screen)
-                    self.assertNotIn('MIDNIGHT CIRCUIT | ALPHA INSTALLER', screen)
+                    screen = terminal.wait_for('Which hosts should use AFYX?', timeout=30)
+                    self.assertIn('AFYX Engineering Kit', screen)
+                    self.assertIn('◆ Host', screen)
+                    self.assertNotIn('up/down move', screen)
                     terminal.send(b'\x1b')
-                    terminal.wait_for('Installation canceled without changes.', timeout=10)
+                    terminal.wait_for('Installation cancelled without changes.', timeout=10)
                     self.assertFalse((profile / '.afyx').exists())
                     self.assertFalse((profile / '.agents/skills').exists())
                 finally:

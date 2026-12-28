@@ -23,11 +23,17 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parents[2]
-ENTER, ESC, DOWN, HOME, END = b"\r", b"\x1b", b"\x1b[B", b"\x1b[H", b"\x1b[F"
+ENTER, ESC, DOWN, HOME = b"\r", b"\x1b", b"\x1b[B", b"\x1b[H"
 
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def host_deselection(screen):
+    """Keys that clear the preselected hosts: the check mark follows the cursor column on the host rows."""
+    ready = sum(1 for line in screen.splitlines() if re.match(r"\s*(?:›\s)?\s*✓ ", line.split("│")[0]))
+    return DOWN.join([b" "] * ready)
 
 
 def main():
@@ -38,7 +44,6 @@ def main():
     parser.add_argument("--tarball")
     parser.add_argument("--npx-cli")
     parser.add_argument("--source", default=str(ROOT))
-    parser.add_argument("--legacy-navigation", action="store_true")
     parser.add_argument("--plain", action="store_true", help="Exercise the shared NO_COLOR numbered wizard")
     parser.add_argument("--resize", action="store_true", help="Capture a real terminal resize before selection")
     parser.add_argument("--reduced-motion", action="store_true")
@@ -122,27 +127,25 @@ def main():
             result["frames"].append({"stage": stage, "path": str(path), "sha256": digest(path)})
             receipt.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         try:
-            frame("01-detect", "Continue")
+            question = "Which hosts should use AFYX?"
+            frame("01-host", question)
             if args.resize and not args.plain:
-                terminal.resize(90, 28); frame("01-detect-90x28", "Continue")
-                terminal.resize(120, 35); frame("01-detect-120x35", "Continue")
-            provider_marker = terminal.send(ENTER)
-            frame("02-select", "Skip provider integration", after=provider_marker)
-            preset_marker = terminal.send((b'' if args.legacy_navigation or args.plain else END) + ENTER)
-            frame("02-preset", "Choose a component preset.", after=preset_marker)
+                terminal.resize(90, 28); frame("01-host-90x28", question)
+                terminal.resize(120, 35); frame("01-host-120x35", question)
+            # Host setup stays out of the fixture: clear every preselected host.
+            kit_marker = terminal.send(b"0" + ENTER if args.plain else host_deselection(terminal.screen()) + ENTER)
+            frame("02-kit", "Which kit should be installed?", after=kit_marker)
             preset_index = {"recommended": 0, "minimal": 1, "full": 2, "custom": 3}[preset]
-            configure_marker = terminal.send((str(preset_index + 1).encode() if args.plain else (b'' if args.legacy_navigation else HOME) + DOWN * preset_index) + ENTER)
+            review_marker = terminal.send((str(preset_index + 1).encode() if args.plain else HOME + DOWN * preset_index) + ENTER)
             if preset == "custom":
-                frame("03-components", "Space: toggle components.", after=configure_marker)
+                frame("02-components", "Which components should be installed?", after=review_marker)
                 if case == "custom-ui":
-                    configure_marker = terminal.send((b"4" if args.plain else DOWN * 3 + b" ") + ENTER)
+                    review_marker = terminal.send((b"4" if args.plain else DOWN * 3 + b" ") + ENTER)
                 else:
-                    configure_marker = terminal.send((b"1,2" if args.plain else b" " + DOWN + b" ") + ENTER)
-            frame("03-configure", "Global provider scope", after=configure_marker)
-            review_marker = terminal.send(ENTER)
-            frame("04-review", "Apply exactly", after=review_marker)
+                    review_marker = terminal.send((b"1,2" if args.plain else b" " + DOWN + b" ") + ENTER)
+            frame("03-review", "Approve and install", after=review_marker)
             apply_marker = terminal.send(ENTER)
-            frame("05-finish", "Finish - PASS" if args.plain else "Finish — PASS", after=apply_marker)
+            frame("04-finish", "Finish - PASS" if args.plain else "Finish — PASS", after=apply_marker)
             assert "verify exit=0" in (terminal.raw.decode("utf-8", "replace") if args.plain else terminal.screen()), terminal.screen()
             if case == "custom-ui":
                 ui_skill = fixture / "skills" / "afyx-ui-architect" / "SKILL.md"

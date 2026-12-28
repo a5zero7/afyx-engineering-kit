@@ -91,7 +91,7 @@ async function main() {
     if ((mode === 'tui' || (process.stdin.isTTY && process.stdout.isTTY && !process.env.CI)) && !hasSelections &&
         !parsed.options.nonInteractive && !parsed.options.dryRun && !parsed.options.validateOnly) {
       const selection = await runMidnightCircuit({ options: parsed.options, plain: mode === 'plain' });
-      if (!selection) { console.log('Installation canceled without changes.'); return; }
+      if (!selection) { console.log('Installation cancelled without changes.'); return; }
       finish = selection.finish;
       onOutput = selection.onOutput;
       startProgress = selection.startProgress;
