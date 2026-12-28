@@ -27,6 +27,9 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - Forge punya kategori `UNCLASSIFIED` untuk tugas yang tidak dikenalinya.
 
 ### Perbaikan
+- Paket lama tidak lagi diam-diam menurunkan versi. Tanpa `--allow-downgrade`, runtime dan salinan skill di folder host yang lebih baru kini juga dipertahankan, dan pemasang menyebutkannya. Untuk kembali penuh ke rilis lama, jalankan `update --allow-downgrade` dari paket rilis itu.
+- Berkas versi lama yang sedang dipakai program lain tidak lagi membatalkan pemasangan skill atau Context yang sudah lulus pemeriksaan (Windows).
+- `--component <id>=repair` untuk komponen yang sehat kini diterima juga di Linux dan macOS.
 - Forge membaca ekstensi berkas utuh. Sebelumnya `.json` dibaca `.js`, dan `.tsx` dibaca `.ts`.
 - Forge tidak lagi menyebut setiap tugas yang tidak dikenal sebagai cacat, dan tidak menyarankan perubahan kode pada tugas hanya-baca.
 - Peta arsitektur di viewer Graph kembali tampil untuk proyek dengan sedikit modul. Sebelumnya kanvasnya kosong karena gambar diskalakan dua kali.

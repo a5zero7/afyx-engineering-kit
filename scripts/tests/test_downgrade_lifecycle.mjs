@@ -129,6 +129,27 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     assert.match(skillContent, /version:\s*"2\.0\.0"/, 'Higher version must be preserved without --allow-downgrade');
   });
 
+  // A newer component keeps its version in every place it is installed, also when its files or revision look drifted.
+  test('Step 3b: Keep a newer provider copy and a newer drifted skill, and say so', () => {
+    const workspace = join(tempRoot, 'workspace');
+    const primary = join(testSkillsRoot, 'afyx-efficient-coding');
+    const copy = join(workspace, '.claude', 'skills', 'afyx-efficient-coding');
+    cpSync(primary, copy, { recursive: true });
+    writeFileSync(join(primary, 'references', 'tool-routing.md'), '# edited by the user\n', 'utf8');
+    const res = spawnSync(process.execPath, [
+      cliPath, 'install', '--preset', 'custom', '--custom-component', 'afyx-efficient-coding', '--non-interactive',
+      '--no-build-fallback', '--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', workspace,
+      '--skills-root', testSkillsRoot, '--graph-runtime-root', testGraphRoot,
+    ], { env: { ...isolatedEnv, CLAUDE_CONFIG_DIR: join(tempRoot, 'claude-home') }, encoding: 'utf8' });
+    const output = `exit ${res.status}\n${res.stdout}${res.stderr}`;
+    for (const root of [primary, copy]) {
+      assert.match(readFileSync(join(root, 'SKILL.md'), 'utf8'), /version:\s*"2\.0\.0"/, `${root} must keep its newer version\n${output}`);
+    }
+    assert.match(readFileSync(join(primary, 'references', 'tool-routing.md'), 'utf8'), /edited by the user/);
+    assert.equal(output.match(/kept 2\.0\.0, newer than 1\.3\.\d+ in this package\. Use --allow-downgrade/g)?.length, 2, output);
+    cpSync(join(REPO_ROOT, 'skills', 'afyx-efficient-coding', 'references', 'tool-routing.md'), join(primary, 'references', 'tool-routing.md'));
+  });
+
   test('Step 4: Execute authorized downgrade with --allow-downgrade and verify backup snapshot', () => {
     const res = spawnSync(process.execPath, [
       cliPath,
@@ -187,6 +208,27 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     assert.ok(existsSync(join(testSkillsRoot, 'custom-foreign-skill', 'SKILL.md')), 'Foreign skill intact');
     const foreignContent = readFileSync(join(testSkillsRoot, 'custom-foreign-skill', 'SKILL.md'), 'utf8');
     assert.equal(foreignContent.trim(), '# Preserved User Foreign Skill');
+  });
+
+  test('Step 5b: A failed cleanup keeps the verified new version and leaves the old one whole', { skip: process.platform !== 'win32' }, () => {
+    const res = spawnSync('pwsh', ['-NoProfile', '-Command', `
+      $ErrorActionPreference = 'Stop'
+      $module = Import-Module '${join(REPO_ROOT, 'scripts', 'lib', 'AfyxSkillLifecycle.psm1')}' -Force -PassThru
+      # Stand in for a locked file: nothing below a set-aside folder can be deleted.
+      & $module { function script:Remove-Item { [CmdletBinding()] param([string]$LiteralPath, [switch]$Recurse, [switch]$Force)
+        if ($LiteralPath -like '*afyx-old*') { Write-Error 'in use'; return }
+        Microsoft.PowerShell.Management\\Remove-Item @PSBoundParameters } }
+      $root = '${join(tempRoot, 'locked')}'; $target = Join-Path $root 'afyx-efficient-coding'
+      foreach ($version in '1.0.0', '2.0.0') {
+        $stage = New-Item -ItemType Directory -Force (Join-Path $root "stage-$version")
+        Set-Content (Join-Path $stage 'SKILL.md') "---\`nname: afyx-efficient-coding\`nversion: \`"$version\`"\`n---"
+        Install-AfyxSkillTransaction -SkillsRoot $root -Component afyx-efficient-coding -Name Skill -Stage $stage.FullName -Target $target -Owner afyx -Version $version
+      }
+      Get-Content (Join-Path $target 'SKILL.md'); Get-ChildItem $root -Force -Directory | ForEach-Object { "$($_.Name) $(@(Get-ChildItem $_ -Force -File).Count)" }`], { env: isolatedEnv, encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    assert.match(res.stdout, /version: "2\.0\.0"/);
+    assert.match(res.stdout, /\.afyx-efficient-coding\.afyx-old-[0-9a-f]{32} 2/);
+    assert.match(res.stdout, /can be deleted later/);
   });
 
   test('Step 6: Idempotent re-run after downgrade maintains healthy state', () => {

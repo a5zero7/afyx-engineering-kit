@@ -690,6 +690,9 @@ bundled in the package that is running. To move forward, run a newer pinned
 package, `npx afyx-engineering-kit@<version> update`, or install it globally first
 with `npm install -g afyx-engineering-kit@<version>`. A component already newer
 than the bundled one is not replaced unless `--allow-downgrade` or `--force` is given.
+The installer names what it kept. This covers every place a component is installed,
+including the skill copies in host folders. To go back to an older release completely,
+run that release's package with `update --allow-downgrade`.
 
 ## Uninstall
 

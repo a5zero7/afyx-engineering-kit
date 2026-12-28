@@ -521,6 +521,7 @@ function Install-AfyxSkillTransaction {
     }
     if ($state -eq 'UNSAFE') { throw "Refusing unsafe skill target $Target." }
     $old = Join-Path (Split-Path -Parent $Target) ".$((Split-Path -Leaf $Target)).afyx-old"
+    $discard = "$old-$([guid]::NewGuid().ToString('N'))"
     $backup = ''
     $hadExisting = Test-Path -LiteralPath $Target
     $movedToOld = $false
@@ -535,7 +536,8 @@ function Install-AfyxSkillTransaction {
         $movedStageToTarget = $true
         $installed = Get-AfyxSkillOwnership -Target $Target -Component $Component -ExpectedOwner $Owner
         if ($installed -notin @('AFYX_OWNED_UNMODIFIED', 'EXTERNAL_UPSTREAM')) { throw "$Name post-install ownership verification failed." }
-        if ($movedToOld) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction Stop }
+        # Set the old version aside whole, so a locked file cannot turn it into a half-deleted rollback source.
+        if ($movedToOld) { Move-Item -LiteralPath $old -Destination $discard -ErrorAction Stop; $movedToOld = $false }
         if ($backup) { Remove-Item -LiteralPath "$backup.afyx-active" -Force -ErrorAction SilentlyContinue; Write-Verbose "Backup: $backup" }
     } catch {
         $rollbackOk = $true
@@ -557,6 +559,10 @@ function Install-AfyxSkillTransaction {
             throw "$Name installation failed and rollback verification was incomplete; protected backup preserved at $backup."
         }
         throw
+    }
+    if (Test-Path -LiteralPath $discard) {
+        Remove-Item -LiteralPath $discard -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $discard) { Write-Warning "$Name is installed. The previous version is still in use and can be deleted later: $discard" }
     }
 }
 

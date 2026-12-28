@@ -257,7 +257,7 @@ if ($wizardMode) {
         $providerChoice = @(Read-AfyxMultiChoice -Prompt 'Which hosts should use AFYX?' -Options $providerOptions -DefaultId $detectedProviderDefaults -Terminal $terminal)
         Write-AfyxStatus -Status INFO -Name 'Provider selection' -Detail ($providerChoice -join ', ') -Terminal $terminal
         if ('skip' -in $providerChoice) {
-            if ($providerChoice.Count -ne 1) { throw 'Skip provider configuration cannot be combined with a provider.' }
+            if ($providerChoice.Count -ne 1) { throw '"No host" cannot be combined with a host.' }
             $Provider = @()
             $SkipProviderConfiguration = $true
         } else {
@@ -432,6 +432,14 @@ function Compare-AfyxVersion([string]$Installed, [string]$Available) {
     catch { return [string]::Compare($Installed, $Available, $true) }
 }
 
+function Test-AfyxKeepsNewer([string]$Installed, [string]$Available) {
+    return -not ($AllowDowngrade -or $Force) -and (Compare-AfyxVersion $Installed $Available) -gt 0
+}
+
+function Get-AfyxKeepsNewerText([string]$Label, [string]$Installed, [string]$Available) {
+    return "${Label}: kept $Installed, newer than $Available in this package. Use --allow-downgrade to replace it."
+}
+
 function Get-ComponentAction([string]$Id, [string]$Label) {
     $aliasId = switch ($Id) {
         'efficient-coding' { 'afyx-efficient-coding' }
@@ -469,6 +477,7 @@ function Get-ComponentAction([string]$Id, [string]$Label) {
     }
     elseif ($Force) {
         if ($state.State -eq 'UNKNOWN') { throw "$Label ownership is unknown; -Force cannot take ownership." }
+        $available = Get-AvailableVersion $Id
         $action = if ($state.State -eq 'NOT INSTALLED') { 'install' }
             elseif ($state.State -in @('INCOMPLETE', 'INVALID', 'DRIFTED')) { 'repair' }
             elseif ($available -and (Compare-AfyxVersion $state.Version $available) -gt 0) { 'downgrade' }
@@ -502,6 +511,11 @@ function Get-ComponentAction([string]$Id, [string]$Label) {
         }
     }
     if ($action -eq 'blocked') { return $action }
+    # An older package also sees another source revision as drift. That alone does not authorize a downgrade.
+    if ($action -in @('install', 'update', 'repair') -and (Test-AfyxKeepsNewer ([string]$state.Version) (Get-AvailableVersion $Id))) {
+        Write-Host (Get-AfyxKeepsNewerText $Label $state.Version (Get-AvailableVersion $Id))
+        $action = 'skip'
+    }
     $allowed = switch ($state.State) {
         'NOT INSTALLED' {
             $legacyPath = Join-Path $SkillsRoot ($Id -replace '^afyx-', '')
@@ -552,6 +566,14 @@ function Read-InstallChoice([string]$Label) {
 
 function Install-ManagedSkillSafely([string]$Component, [string]$Name, [string]$Source, [string]$Target, [bool]$ReplaceExisting, [string]$InstallRoot = $SkillsRoot, [bool]$AuthorizeRepair = $false) {
     if ((Test-Path -LiteralPath $Target) -and -not $ReplaceExisting) { return 'skipped' }
+    if ($ReplaceExisting) {
+        $installedVersion = Get-AfyxSkillVersion -Directory $Target
+        $packageVersion = Get-AfyxSkillVersion -Directory $Source
+        if (Test-AfyxKeepsNewer $installedVersion $packageVersion) {
+            Write-Host (Get-AfyxKeepsNewerText "$Name [$InstallRoot]" $installedVersion $packageVersion)
+            return 'skipped'
+        }
+    }
     if ($WhatIfPreference) { Write-Host "WhatIf: would stage and install $Name at $Target"; return 'planned' }
     $progressOperation = "skill:$Component`:$([guid]::NewGuid().ToString('N'))"
     Write-AfyxInstallerProgress -OperationId $progressOperation -ComponentId $Component -Phase install -State running -Message "Installing $Name"

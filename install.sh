@@ -274,6 +274,14 @@ version_lt() {
   }'
 }
 
+# A newer installed version is replaced only with --allow-downgrade or --force.
+keeps_newer() {
+  local label="$1" installed="$2" available="$3"
+  if "$allow_downgrade" || "$force" || [[ -z "$installed" || -z "$available" ]]; then return 1; fi
+  version_lt "$available" "$installed" || return 1
+  printf '%s: kept %s, newer than %s in this package. Use --allow-downgrade to replace it.\n' "$label" "$installed" "$available" >&2
+}
+
 explicit_action() {
   local wanted="$1" specification id action
   for specification in ${component_actions[@]+"${component_actions[@]}"}; do
@@ -343,8 +351,10 @@ component_action() {
     read -r -p "$label ownership/health is unknown. [A] Adopt verified legacy install / [S] Skip [S]: " answer || answer=
     case "$answer" in [aA]|[aA][dD][oO][pP][tT]) action=adopt ;; *) action=skip ;; esac
   fi
+  # An older package also sees another source revision as drift. That alone does not authorize a downgrade.
+  case "$action" in install|update|repair) if keeps_newer "$label" "$installed" "$available"; then action=skip; fi ;; esac
   case "$state:$action" in
-    'NOT INSTALLED':install|'NOT INSTALLED':adopt|'NOT INSTALLED':skip|HEALTHY:update|HEALTHY:adopt|HEALTHY:skip|INCOMPLETE:repair|INCOMPLETE:skip|INVALID:repair|INVALID:skip|DRIFTED:repair|DRIFTED:skip|UNKNOWN:adopt|UNKNOWN:skip) ;;
+    'NOT INSTALLED':install|'NOT INSTALLED':adopt|'NOT INSTALLED':skip|HEALTHY:update|HEALTHY:repair|HEALTHY:adopt|HEALTHY:skip|INCOMPLETE:repair|INCOMPLETE:skip|INVALID:repair|INVALID:skip|DRIFTED:repair|DRIFTED:skip|UNKNOWN:adopt|UNKNOWN:skip) ;;
     *) printf '%s state %s does not permit action %s.\n' "$label" "$state" "$action" >&2; return 2 ;;
   esac
   printf '%s' "$action"
@@ -383,6 +393,7 @@ safe_skill_install() {
   local component="$1" label="$2" source="$3" target="$4" replace="$5" target_skills_root="${6:-$skills_root}" parent stage version authorize=false
   local skills_root="$target_skills_root"
   if [[ -e "$target" && "$replace" != true ]]; then printf skipped; return; fi
+  if [[ "$replace" == true ]] && keeps_newer "$label [$target_skills_root]" "$(afyx_skill_version "$target")" "$(afyx_skill_version "$source")"; then printf skipped; return; fi
   if "$dry_run"; then printf 'planned'; return; fi
   parent="$(dirname "$target")"; afyx_assert_skill_target "$target_skills_root" "$target" || return 1
   stage="$(mktemp -d "$parent/.skill-stage.XXXXXX")" || return 1

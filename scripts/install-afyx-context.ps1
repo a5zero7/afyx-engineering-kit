@@ -117,6 +117,7 @@ $provenance = if ($fromPackageMarker) { 'RELEASE_CANDIDATE_SNAPSHOT' } elseif ($
 $parent = Split-Path -Parent $RuntimeRoot
 New-Item -ItemType Directory -Force -Path $parent | Out-Null
 $prepared = Join-Path $parent ".afyx-context-stage-$([guid]::NewGuid().ToString('N'))"
+$discard = "$recoveryRoot-$([guid]::NewGuid().ToString('N'))"
 $swapped = $false
 try {
     New-Item -ItemType Directory -Path $prepared | Out-Null
@@ -133,12 +134,17 @@ try {
     Move-Item -LiteralPath $prepared -Destination $RuntimeRoot
     $swapped = $true
     if (-not (Test-OwnedRuntime $RuntimeRoot)) { throw 'Installed Afyx Context runtime failed post-swap verification.' }
-    if (Test-Path -LiteralPath $recoveryRoot) { Remove-Item -LiteralPath $recoveryRoot -Recurse -Force }
+    # Set the old runtime aside whole, so a locked file cannot turn it into a half-deleted rollback source.
+    if (Test-Path -LiteralPath $recoveryRoot) { Move-Item -LiteralPath $recoveryRoot -Destination $discard }
 } catch {
     if ($swapped -and (Test-Path -LiteralPath $RuntimeRoot)) { Remove-Item -LiteralPath $RuntimeRoot -Recurse -Force }
     if ((Test-Path -LiteralPath $recoveryRoot) -and -not (Test-Path -LiteralPath $RuntimeRoot)) { Move-Item -LiteralPath $recoveryRoot -Destination $RuntimeRoot }
     throw
 } finally {
     if (Test-Path -LiteralPath $prepared) { Remove-Item -LiteralPath $prepared -Recurse -Force -ErrorAction SilentlyContinue }
+}
+if (Test-Path -LiteralPath $discard) {
+    Remove-Item -LiteralPath $discard -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $discard) { Write-Warning "The previous Context runtime is still in use and can be deleted later: $discard" }
 }
 Write-Host "Afyx Context Engine installed at $RuntimeRoot; source revision $revision; PATH and user state unchanged."
