@@ -2,7 +2,7 @@ import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -135,18 +135,26 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     const primary = join(testSkillsRoot, 'afyx-efficient-coding');
     const copy = join(workspace, '.claude', 'skills', 'afyx-efficient-coding');
     cpSync(primary, copy, { recursive: true });
+    // A stand-in host: the plan only needs to find it.
+    const bin = join(tempRoot, 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "2.1.0 (Claude Code)"\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'claude.cmd'), '@echo 2.1.0 (Claude Code)\r\n');
+    const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH');
     writeFileSync(join(primary, 'references', 'tool-routing.md'), '# edited by the user\n', 'utf8');
     const res = spawnSync(process.execPath, [
       cliPath, 'install', '--preset', 'custom', '--custom-component', 'afyx-efficient-coding', '--non-interactive',
       '--no-build-fallback', '--provider', 'claude', '--provider-scope', 'workspace', '--workspace-root', workspace,
       '--skills-root', testSkillsRoot, '--graph-runtime-root', testGraphRoot,
-    ], { env: { ...isolatedEnv, CLAUDE_CONFIG_DIR: join(tempRoot, 'claude-home') }, encoding: 'utf8' });
+    ], { env: { ...isolatedEnv, CLAUDE_CONFIG_DIR: join(tempRoot, 'claude-home'), [pathKey]: `${bin}${delimiter}${process.env[pathKey]}` }, encoding: 'utf8' });
     const output = `exit ${res.status}\n${res.stdout}${res.stderr}`;
     for (const root of [primary, copy]) {
       assert.match(readFileSync(join(root, 'SKILL.md'), 'utf8'), /version:\s*"2\.0\.0"/, `${root} must keep its newer version\n${output}`);
     }
     assert.match(readFileSync(join(primary, 'references', 'tool-routing.md'), 'utf8'), /edited by the user/);
-    assert.equal(output.match(/kept 2\.0\.0, newer than 1\.3\.\d+ in this package\. Use --allow-downgrade/g)?.length, 2, output);
+    // Once for the skill itself, once for its copy in the host folder.
+    assert.match(output, /Afyx Efficient Coding: kept 2\.0\.0, newer than 1\.3\.\d+ in this package\. Use --allow-downgrade/);
+    assert.match(output, /Afyx Efficient Coding \[.+skills\]: kept 2\.0\.0, newer than 1\.3\.\d+/);
     cpSync(join(REPO_ROOT, 'skills', 'afyx-efficient-coding', 'references', 'tool-routing.md'), join(primary, 'references', 'tool-routing.md'));
   });
 
