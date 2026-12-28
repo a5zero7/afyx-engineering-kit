@@ -688,6 +688,16 @@ if ! "$dry_run"; then
   export AFYX_MIGRATE_EXCLUDE
   afyx_migrate_legacy_skills ${target_migration_roots[@]+"${target_migration_roots[@]}"}
 fi
+# Each component is replaced or restored as a whole; the ones before a failure stay installed, so name them and the way on.
+report_incomplete() {
+  local code=$? entry finished=""
+  ((code != 0)) && ! "$dry_run" || return 0
+  for entry in "Afyx Efficient Coding=${efficient_result:-skipped}" "Afyx Odoo Engineering=${odoo_result:-skipped}" "Afyx Engineering Expert=${expert_result:-skipped}" "Afyx UI Architect=${ui_architect_result:-skipped}" "Afyx Graph=${graph_result:-skipped}" "Afyx Context Engine=${context_result:-skipped}" "Afyx Forge Core=${forge_result:-skipped}"; do
+    case "${entry#*=}" in skipped|current|'') ;; *) finished="${finished:+$finished, }${entry%%=*}" ;; esac
+  done
+  [[ -z "$finished" ]] || printf "[WARNING] Installation is incomplete - finished before the failure and kept: %s. Fix the cause, then run the same command again; it continues with the rest. If you chose single components, leave out the finished ones. 'verify' shows the current state.\n" "$finished" >&2
+}
+trap report_incomplete EXIT
 run mkdir -p "$skills_root"
 efficient_result=skipped
 odoo_result=skipped

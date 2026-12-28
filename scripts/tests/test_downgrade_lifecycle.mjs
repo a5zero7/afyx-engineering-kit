@@ -256,4 +256,32 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     assert.equal(res.status, 0, `Verify must succeed post-downgrade: ${res.stderr || res.stdout}`);
     assert.match(res.stdout, /IN_SYNC|HEALTHY/);
   });
+
+  test('Step 7: A component that fails half-way names what is installed, and the same command finishes the rest', () => {
+    const skills = join(tempRoot, 'incomplete', 'skills');
+    const blocker = join(tempRoot, 'incomplete', 'blocker');
+    mkdirSync(skills, { recursive: true });
+    // Forge comes after the skills and cannot create its folder below a file.
+    writeFileSync(blocker, 'mine');
+    const run = () => {
+      const res = spawnSync(process.execPath, [
+        cliPath, 'install', '--preset', 'custom', '--custom-component', 'afyx-efficient-coding', '--custom-component', 'afyx-forge',
+        '--non-interactive', '--no-build-fallback', '--skip-provider-configuration', '--skills-root', skills, '--graph-runtime-root', testGraphRoot,
+      ], { env: { ...isolatedEnv, AFYX_INSTALL_ROOT: join(tempRoot, 'incomplete', 'afyx'), AFYX_FORGE_RUNTIME_ROOT: join(blocker, 'forge') }, encoding: 'utf8' });
+      return { status: res.status, text: `${res.stdout}${res.stderr}` };
+    };
+    const first = run();
+    assert.notEqual(first.status, 0, first.text);
+    assert.match(first.text, /Installation is incomplete - finished before the failure and kept: Afyx Efficient Coding\. .*run the same command again/, first.text);
+    assert.ok(existsSync(join(skills, 'afyx-efficient-coding', 'SKILL.md')), first.text);
+    assert.equal(readFileSync(blocker, 'utf8'), 'mine');
+    assert.ok(!existsSync(join(tempRoot, 'incomplete', 'afyx', 'install-receipt.json')), 'an incomplete run must not write a receipt');
+
+    rmSync(blocker);
+    const second = run();
+    assert.equal(second.status, 0, second.text);
+    assert.doesNotMatch(second.text, /Installation is incomplete/);
+    assert.ok(existsSync(join(blocker, 'forge', 'metadata.json')), second.text);
+    assert.ok(existsSync(join(tempRoot, 'incomplete', 'afyx', 'install-receipt.json')));
+  });
 });

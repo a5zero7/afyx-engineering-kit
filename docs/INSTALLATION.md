@@ -737,6 +737,19 @@ leaves a deterministic owned recovery directory and no target, retry may restore
 it. Foreign/missing/invalid ownership metadata or an ambiguous target+recovery
 combination fails closed for manual inspection.
 
+Recovery works per component, not for the whole kit. If one component fails, the
+command returns a nonzero exit code. The failed component goes back to its previous
+version, or stays absent on a first install. If only a host registration failed, the
+new version stays. Components finished before the failure stay installed, the
+installer names the main ones, and no new install receipt is written.
+
+Fix the cause and run the same command again. Finished components keep the same
+version and the rest is installed. After a run with `--component`, name only the
+components that are not finished yet: `install` is refused for a healthy one.
+`verify` shows what is missing or drifted in the meantime. To return everything to
+the earlier release instead, run `update --allow-downgrade` from that release's
+package.
+
 Backups default to `~/.afyx/backups/<component>` with a default maximum of 20 per
 component. At the limit the oldest completed, verified backups are removed; foreign,
 changed, and active ones stay.

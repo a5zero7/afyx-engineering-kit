@@ -202,6 +202,7 @@ if (-not (Test-AfyxDashboard -Terminal $terminal)) {
     Show-AfyxBanner -Terminal $terminal -Subtitle "v$kitPkgVersion — Installer"
 }
 
+$summary = [ordered]@{}
 try {
 if ($wizardMode) {
     try {
@@ -1121,7 +1122,6 @@ if ($ExpectedPlan) {
         if ($LASTEXITCODE -ne 0) { throw 'PLAN_CHANGED: state changed before mutation; review a new plan.' }
     } finally { $OutputEncoding = $previousOutputEncoding }
 }
-$summary = [ordered]@{}
 $providerFailures = @()
 $changesApplied = $false
 $skillActions = @{}
@@ -1472,6 +1472,13 @@ else { Write-AfyxStatus -Status 'NO CHANGE' -Name 'Installation' -Detail 'existi
 } catch {
     if (Test-AfyxDashboard -Terminal $terminal) {
         Write-AfyxStatus -Status FAILED -Name 'Installation stopped' -Detail $_.Exception.Message -Terminal $terminal
+    }
+    # Each component is replaced or restored as a whole; the ones before the failure stay installed, so name them and the way on.
+    $finished = @(if (-not $WhatIfPreference) {
+        $summary.GetEnumerator() | Where-Object { $_.Value -notin @('skipped', 'current', 'BLOCKED', 'INCOMPATIBLE') } | ForEach-Object { $_.Key }
+    })
+    if ($finished.Count) {
+        Write-AfyxStatus -Status WARNING -Name 'Installation is incomplete' -Detail "finished before the failure and kept: $($finished -join ', '). Fix the cause, then run the same command again; it continues with the rest. If you chose single components, leave out the finished ones. 'verify' shows the current state." -Terminal $terminal
     }
     throw
 } finally {
