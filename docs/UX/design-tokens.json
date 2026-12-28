@@ -1,0 +1,21 @@
+{
+  "schema": "AfyxDesignTokens/v1",
+  "dark": {
+    "canvas": "#0B1020", "surface": "#11192B", "selected": "#1B2844", "line": "#33415E",
+    "text": "#E5F2FF", "muted": "#93A4BB", "dim": "#6F819B",
+    "primary": "#22D3EE", "secondary": "#8B5CF6", "info": "#60A5FA",
+    "success": "#34D399", "warning": "#FBBF24", "error": "#FB7185"
+  },
+  "light": {
+    "canvas": "#F7FAFE", "surface": "#EEF3F9", "selected": "#E1EAF4", "line": "#B4C2D5",
+    "text": "#0B1020", "muted": "#4F6079", "dim": "#7488A3",
+    "primary": "#0C6E89", "secondary": "#6D28D9", "info": "#1D4ED8",
+    "success": "#047857", "warning": "#92500A", "error": "#BE123C"
+  },
+  "glyphs": {
+    "stepCurrent": "◆", "stepNext": "◇", "done": "✓", "cursor": "›", "separator": "│", "rule": "─", "failed": "×", "attention": "!"
+  },
+  "ascii": {
+    "stepCurrent": "*", "stepNext": "o", "done": "x", "cursor": ">", "separator": "|", "rule": "-", "failed": "X", "attention": "!"
+  }
+}

@@ -263,7 +263,7 @@ describe('flowSvg', () => {
     expect(svg).toContain(EXPORT_COLORS.ink);
     // No token from the dark set appears anywhere in the file: dark paper,
     // dark ink, dark accent. An export follows the reader's page, not ours.
-    for (const dark of ['#1c1a14', '#f3f1ea', '#d48b96', '#34322a']) {
+    for (const dark of ['#11192b', '#e5f2ff', '#22d3ee', '#26324b']) {
       expect(svg, dark).not.toContain(dark);
     }
   });

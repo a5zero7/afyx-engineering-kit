@@ -78,25 +78,25 @@ import { kindLetter, FILLED_KINDS } from './kinds';
 /* ---------------------------------------------------------------- tokens -- */
 
 /**
- * The light token set (`ui/src/app.css`, the bare `:root` block), as literal
+ * The light token set (`ui/src/lib/theme.css`, the bare `:root` block), as literal
  * hex. Copied deliberately rather than read from `getComputedStyle`: an export
  * must not depend on a stylesheet having loaded, and must not follow the
  * reader's theme into a dark image on a white page.
  */
 export const EXPORT_COLORS = {
-  paper: '#f7f6f2',
-  paper2: '#f1efe8',
-  press: '#e8e6dd',
-  ink: '#16150f',
-  ink2: '#56544a',
-  ink3: '#87847a',
-  ink4: '#b4b1a5',
-  ruleSoft: '#d6d3c8',
-  ruleFaint: '#e6e3d9',
-  accent: '#7a2230',
-  accentSoft: '#f0e3e5',
-  accentLine: '#d9b3b9',
-  codeComment: '#6a675d',
+  paper: '#f7fafe',
+  paper2: '#eef3f9',
+  press: '#e1eaf4',
+  ink: '#0b1020',
+  ink2: '#33415e',
+  ink3: '#4f6079',
+  ink4: '#7488a3',
+  ruleSoft: '#d3ddea',
+  ruleFaint: '#e4ebf4',
+  accent: '#0c6e89',
+  accentSoft: '#ddf3f8',
+  accentLine: '#9ad5e3',
+  codeComment: '#4f6079',
 } as const;
 
 export const MONO_STACK =

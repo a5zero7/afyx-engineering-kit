@@ -29,10 +29,8 @@ export function renderMapGraph(
   onSelect?: (id: string) => void
 ): GraphRender {
   const host = element('section', { className: 'native-graph', tabindex: 0, 'aria-label': `Graph. ${VIEWPORT_KEYS}` });
-  const svg = svgElement('svg', {
-    className: 'native-graph-svg',
-    viewBox: `0 0 ${Math.max(layout.width, 1)} ${Math.max(layout.height, 1)}`,
-  });
+  // No viewBox: the viewport already fits the drawing, and a second scale pushed small maps out of view.
+  const svg = svgElement('svg', { className: 'native-graph-svg' });
   const content = svgElement('g', { className: 'native-graph-content' });
   svg.append(arrowMarker(), content);
   host.append(svg);

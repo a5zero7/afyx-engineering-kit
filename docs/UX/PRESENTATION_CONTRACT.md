@@ -1,6 +1,6 @@
 # Kontrak presentasi bersama
 
-Aturan tampilan untuk semua permukaan yang dibaca manusia: CLI Graph, viewer Graph, installer, updater, verifier, doctor, dan uninstall. Kontrak ini menyatukan arti dan istilah, bukan kode: tiap permukaan tetap memakai renderer dan token yang sudah dimilikinya. Keluaran untuk mesin (`--json`, MCP, SARIF, `AfyxInstallerProgress/v1`) tidak diatur di sini dan tidak boleh berubah karena alasan tampilan.
+Aturan tampilan untuk semua permukaan yang dibaca manusia: CLI Graph, viewer Graph, installer, updater, verifier, doctor, dan uninstall. Kontrak ini menyatukan arti dan istilah; warna, tanda, dan pola layar ada di [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md). Keluaran untuk mesin (`--json`, MCP, SARIF, `AfyxInstallerProgress/v1`) tidak diatur di sini dan tidak boleh berubah karena alasan tampilan.
 
 ## Identitas
 
@@ -42,16 +42,9 @@ Sebut apa yang tidak terjadi, sebabnya, keadaan sekarang, dan satu langkah berik
 
 ## Token
 
-| Makna | Installer (latar gelap) | Viewer terang | Viewer gelap |
-|---|---|---|---|
-| Teks utama | `#E5F2FF` | `--ink` | `--ink` |
-| Teks sekunder | `#93A4BB` | `--ink-3` `#66635a` | `--ink-3` `#999689` |
-| Sukses atau siap | `#34D399` | `--ink` dengan penanda isi | sama |
-| Perhatian | `#FBBF24` | `--amber` | `--amber` |
-| Galat | `#FB7185` | `--accent-ink` | `--accent-ink` |
+Semua permukaan memakai peran warna yang sama dari [`design-tokens.json`](design-tokens.json), dengan varian gelap dan terang. Di viewer, nama variabel CSS lama (`--ink`, `--paper`, `--accent`) tetap ada dan berisi token itu.
 
 - Teks memenuhi kontras 4,5:1 pada setiap latar yang dipakainya. `--ink-4` hanya untuk garis dan hiasan.
-- Viewer memakai kertas-dan-tinta, installer memakai Midnight Circuit. Keduanya sengaja berbeda; artinya yang sama.
 - Viewer: setiap kontrol dapat dicapai dan dijalankan dengan keyboard, fokus tidak hilang saat data diperbarui, dan isi dapat dibaca pada lebar 320 px.
 
 ## Kendali pengguna

@@ -1,10 +1,11 @@
 /* =====================================================================
    @a5zero7/afyx-graph-ui — design tokens
 
-   The engine's paper/ink editorial system, as specified in
-   docs/design/afyx-graph-ui-design-spec.md §2.2: flat, hairline rules,
-   square corners everywhere, no shadows, no gradients, sentence case,
-   one oxblood accent, one amber (the "untested" badge).
+   The AFYX identity: a midnight canvas, slate surfaces, one cyan for what is
+   active, and semantic colours only for state. The values come from
+   docs/UX/design-tokens.json (`dark` is the identity, `light` the same roles
+   for a light page); `ui-theme.test.ts` keeps them equal and checks contrast.
+   Flat, hairline rules, square corners, no shadows, sentence case.
 
    This file is the package's whole theming surface. Import it once and
    override any variable on a narrower selector — the components read
@@ -13,44 +14,35 @@
    other by the Symbol view's layout pass, and a host that moves one of
    them moves a callee row away from the line it points at.
 
-   Colour and type only. Every token is defined once on the bare :root
-   below and only REDEFINED in the two dark blocks, so a host that sets
-   `--accent` on its own container gets it in both schemes.
+   Every token is defined once on the bare :root below and only REDEFINED in
+   the two dark blocks, so a host that sets `--accent` on its own container
+   gets it in both schemes.
+
+   --ink-4 and the --rule family are for lines and shapes, never for text.
    ===================================================================== */
 
-/* ---------- tokens: light / paper (the bare :root set) ---------- */
+/* ---------- tokens: light (the bare :root set) ---------- */
 :root {
-  --paper: #f7f6f2;
-  --paper-2: #f1efe8;
-  --press: #e8e6dd;
-  --press-2: #dedbd0;
-  --ink: #16150f;
-  --ink-2: #56544a;
-  --ink-3: #66635a;
-  --ink-4: #b4b1a5;
-  --rule: #16150f;
-  --rule-soft: #d6d3c8;
-  --rule-faint: #e6e3d9;
-  --accent: #7a2230;
-  --accent-ink: #5e1a25;
-  --accent-soft: #f0e3e5;
-  --accent-line: #d9b3b9;
-  --amber: #8a5a0b;
-  --amber-soft: #f3e9d2;
-
-  /* The one code colour that is not a plain re-use of the ink ramp.
-     --ink-3 is text too (counts, metadata, line numbers), so it was darkened
-     from the spec value to clear 4.5:1 on --paper, --paper-2 and --press.
-     The spec asks for comments at --ink-3; measured against --paper that
-     was 3.46:1 and against the hot-line tint --accent-soft it is 3.00:1,
-     both under the 4.5:1 an AA reading of 12.5px body text needs. This is
-     the smallest step DOWN the same warm-grey ramp that clears 4.5:1 on
-     all three backgrounds a code line can have (paper 5.23, paper-2 4.92,
-     accent-soft 4.53) while staying quieter than --ink-2, which strings
-     and numbers use — so the recession order the spec describes is
-     unchanged, only legible. Dark needed the mirror step UP (4.51 on
-     accent-soft, where --ink-3 was 4.10). */
-  --code-comment: #6a675d;
+  --paper: #f7fafe;
+  --paper-2: #eef3f9;
+  --press: #e1eaf4;
+  --press-2: #d3dfec;
+  --ink: #0b1020;
+  --ink-2: #33415e;
+  --ink-3: #4f6079;
+  --ink-4: #7488a3;
+  --rule: #b4c2d5;
+  --rule-soft: #d3ddea;
+  --rule-faint: #e4ebf4;
+  --accent: #0c6e89;
+  --accent-ink: #155e75;
+  --accent-soft: #ddf3f8;
+  --accent-line: #9ad5e3;
+  --amber: #92500a;
+  --amber-soft: #fbf0d9;
+  --success: #047857;
+  --danger: #be123c;
+  --code-comment: #4f6079;
 
   --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -65,30 +57,31 @@
   color-scheme: light dark;
 }
 
-/* ---------- tokens: dark / ink ----------
-   Every colour is defined on the bare :root above; these blocks only
-   redefine. `:not([data-theme="light"])` lets an explicit light choice
-   win over the OS preference. */
+/* ---------- tokens: dark ----------
+   `:not([data-theme="light"])` lets an explicit light choice win over the OS
+   preference. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #16150f;
-    --paper-2: #1c1a14;
-    --press: #23211a;
-    --press-2: #2c2a22;
-    --ink: #f3f1ea;
-    --ink-2: #b8b5a8;
-    --ink-3: #999689;
-    --ink-4: #5d5b52;
-    --rule: #f3f1ea;
-    --rule-soft: #34322a;
-    --rule-faint: #26241d;
-    --accent: #d48b96;
-    --accent-ink: #e5a5ae;
-    --accent-soft: #33201f;
-    --accent-line: #6b3a42;
-    --amber: #d9a94a;
-    --amber-soft: #2e2716;
-    --code-comment: #8e8b81;
+    --paper: #0b1020;
+    --paper-2: #11192b;
+    --press: #1b2844;
+    --press-2: #24345a;
+    --ink: #e5f2ff;
+    --ink-2: #c1d1e6;
+    --ink-3: #93a4bb;
+    --ink-4: #6f819b;
+    --rule: #33415e;
+    --rule-soft: #26324b;
+    --rule-faint: #1a243b;
+    --accent: #22d3ee;
+    --accent-ink: #22d3ee;
+    --accent-soft: #10303f;
+    --accent-line: #1f6f83;
+    --amber: #fbbf24;
+    --amber-soft: #2c2614;
+    --success: #34d399;
+    --danger: #fb7185;
+    --code-comment: #93a4bb;
   }
 }
 
@@ -99,24 +92,26 @@
    put a light reader inside a dark application, and the reverse. */
 :root[data-theme='dark'],
 [data-theme='dark'] {
-  --paper: #16150f;
-  --paper-2: #1c1a14;
-  --press: #23211a;
-  --press-2: #2c2a22;
-  --ink: #f3f1ea;
-  --ink-2: #b8b5a8;
-  --ink-3: #999689;
-  --ink-4: #5d5b52;
-  --rule: #f3f1ea;
-  --rule-soft: #34322a;
-  --rule-faint: #26241d;
-  --accent: #d48b96;
-  --accent-ink: #e5a5ae;
-  --accent-soft: #33201f;
-  --accent-line: #6b3a42;
-  --amber: #d9a94a;
-  --amber-soft: #2e2716;
-  --code-comment: #8e8b81;
+  --paper: #0b1020;
+  --paper-2: #11192b;
+  --press: #1b2844;
+  --press-2: #24345a;
+  --ink: #e5f2ff;
+  --ink-2: #c1d1e6;
+  --ink-3: #93a4bb;
+  --ink-4: #6f819b;
+  --rule: #33415e;
+  --rule-soft: #26324b;
+  --rule-faint: #1a243b;
+  --accent: #22d3ee;
+  --accent-ink: #22d3ee;
+  --accent-soft: #10303f;
+  --accent-line: #1f6f83;
+  --amber: #fbbf24;
+  --amber-soft: #2c2614;
+  --success: #34d399;
+  --danger: #fb7185;
+  --code-comment: #93a4bb;
   color-scheme: dark;
 }
 
@@ -124,23 +119,25 @@
    the OS is painting dark. `:root[data-theme='light']` needs no block — the
    media query above already excludes it. */
 [data-theme='light'] {
-  --paper: #f7f6f2;
-  --paper-2: #f1efe8;
-  --press: #e8e6dd;
-  --press-2: #dedbd0;
-  --ink: #16150f;
-  --ink-2: #56544a;
-  --ink-3: #66635a;
-  --ink-4: #b4b1a5;
-  --rule: #16150f;
-  --rule-soft: #d6d3c8;
-  --rule-faint: #e6e3d9;
-  --accent: #7a2230;
-  --accent-ink: #5e1a25;
-  --accent-soft: #f0e3e5;
-  --accent-line: #d9b3b9;
-  --amber: #8a5a0b;
-  --amber-soft: #f3e9d2;
-  --code-comment: #6a675d;
+  --paper: #f7fafe;
+  --paper-2: #eef3f9;
+  --press: #e1eaf4;
+  --press-2: #d3dfec;
+  --ink: #0b1020;
+  --ink-2: #33415e;
+  --ink-3: #4f6079;
+  --ink-4: #7488a3;
+  --rule: #b4c2d5;
+  --rule-soft: #d3ddea;
+  --rule-faint: #e4ebf4;
+  --accent: #0c6e89;
+  --accent-ink: #155e75;
+  --accent-soft: #ddf3f8;
+  --accent-line: #9ad5e3;
+  --amber: #92500a;
+  --amber-soft: #fbf0d9;
+  --success: #047857;
+  --danger: #be123c;
+  --code-comment: #4f6079;
   color-scheme: light;
 }

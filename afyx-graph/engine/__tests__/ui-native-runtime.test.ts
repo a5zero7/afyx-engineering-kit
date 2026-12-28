@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createViewport } from '../ui/src/native/viewport';
+import { renderMapGraph } from '../ui/src/native/graph';
 import { HomeView } from '../ui/src/native/views';
 import type { WireStats } from '../ui/src/lib/wire';
 import type { WireDeadCode } from '../ui/src/lib/wire';
@@ -41,6 +42,14 @@ describe('native UI viewport', () => {
     viewport.reset();
     expect(viewport.state).toEqual({ x: 0, y: 0, scale: 1 });
     viewport.dispose();
+  });
+});
+
+describe('native UI map', () => {
+  it('scales once: the viewport transforms the drawing, so the svg must not scale it again', () => {
+    const graph = renderMapGraph({ width: 400, height: 200, nodes: [], edges: [] } as never);
+    expect(graph.element.querySelector('svg')?.hasAttribute('viewBox')).toBe(false);
+    graph.dispose();
   });
 });
 

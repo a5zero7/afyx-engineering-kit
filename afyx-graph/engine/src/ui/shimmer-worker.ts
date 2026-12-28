@@ -54,10 +54,11 @@ class TerminalPainter {
     this.painted = '';
   }
 
+  /** Pulses between the primary colour for light and for dark pages: work in progress, not a warning. */
   private accent(frame: number): string {
     if (!this.colors) return '';
     const pulse = (Math.sin(frame * 2 * Math.PI / 13) + 1) / 2;
-    return `${this.rgb(160, 100, 9, 251, 191, 36, pulse)}\x1b[1m`;
+    return `${this.rgb(12, 110, 137, 34, 211, 238, pulse)}\x1b[1m`;
   }
 
   private progressBar(frame: number, filled: number, empty: number): string {
@@ -73,7 +74,7 @@ class TerminalPainter {
         continue;
       }
       const intensity = Math.max(0, 1 - Math.abs(column - shimmer) / 3);
-      result += `${this.rgb(160, 100, 9, 251, 191, 36, intensity)}\x1b[1m${this.glyphs.barFilled}`;
+      result += `${this.rgb(12, 110, 137, 34, 211, 238, intensity)}\x1b[1m${this.glyphs.barFilled}`;
     }
     return `${result}${reset}${dim}${this.glyphs.barEmpty.repeat(empty)}${reset}`;
   }
