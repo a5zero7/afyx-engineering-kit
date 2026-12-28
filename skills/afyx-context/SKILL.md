@@ -1,6 +1,6 @@
 ---
 name: afyx-context
-description: Use the locally installed Afyx Context Engine to reduce genuinely large or repeated agent tool output while retaining recoverable original evidence. Activate only when context optimization materially helps; do not alter source evidence, diagnostics, security findings, or user data.
+description: Shorten genuinely large or repeated tool output with the local Afyx Context Engine; originals stay recoverable. Never alter source evidence, diagnostics, security findings, or user data.
 metadata:
   version: "0.1.0"
 ---

@@ -1,6 +1,6 @@
 # Afyx Efficient Coding
 
-**Quality-first engineering workflow · Skill v1.2.2**
+**Quality-first engineering workflow · Skill v1.3.0**
 
 Efficient Coding is an independent, instruction-only Afyx skill for coding,
 debugging, refactoring, and code investigation. It prefers correctness,
@@ -8,6 +8,10 @@ source-backed evidence, minimal safe changes, and focused validation. It is
 **not** a runtime, a mandatory Forge stage, or a general-chat instruction.
 
 ## When to use it
+
+The skill is loaded only when you ask for it: type `/afyx-efficient-coding` in Claude
+Code or `$afyx-efficient-coding` in Codex. The host does not offer it to the model by
+itself. Antigravity has no documented setting for this and may still choose it.
 
 Use for actual code work when the source, defect, change boundary or validation
 needs to be established. Skip it for plain conversation, general prompt writing
@@ -49,5 +53,5 @@ claim successful tests unless they ran. Do not skip required security, schema,
 data integrity, or runtime checks just to minimize tokens. Preserve existing
 architecture and obtain authorization for out-of-scope or destructive actions.
 
-**Component status:** standalone instruction skill implemented at v1.2.2.
+**Component status:** standalone instruction skill implemented at v1.3.0.
 In the Kit only Afyx Graph is Technical Alpha. See [Component Guide](../COMPONENTS.md#efficient-coding).

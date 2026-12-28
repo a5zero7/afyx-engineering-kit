@@ -1,8 +1,9 @@
 ---
 name: afyx-efficient-coding
 description: Quality-first workflow for software implementation, debugging, refactoring, and code investigation. Applies to coding work, not general conversation, prompt writing, or document-only tasks.
+disable-model-invocation: true
 metadata:
-  version: "1.2.2"
+  version: "1.3.0"
 ---
 
 # AFYX Efficient Coding

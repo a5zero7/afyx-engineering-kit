@@ -129,7 +129,7 @@ class ComponentContractTests(unittest.TestCase):
     def test_skill_healthy_and_versioned(self) -> None:
         self.install_skill("afyx-efficient-coding")
         for shell, states in self.shells().items():
-            self.assertEqual(states["afyx-efficient-coding"], ("HEALTHY", "1.2.2"), shell)
+            self.assertEqual(states["afyx-efficient-coding"], ("HEALTHY", "1.3.0"), shell)
 
     def test_skill_incomplete_when_a_reference_is_missing(self) -> None:
         (self.install_skill("afyx-efficient-coding") / "references" / "tool-routing.md").unlink()
@@ -141,6 +141,15 @@ class ComponentContractTests(unittest.TestCase):
             self.assertEqual(states["afyx-engineering-expert"], ("HEALTHY", "1.0.0"), shell)
         (target / "workflows" / "review-audit.md").unlink()
         self.assert_state("afyx-engineering-expert", "INCOMPLETE")
+
+    def test_skill_frontmatter_values_are_valid_plain_yaml(self) -> None:
+        # Hosts parse this block as YAML, where an unquoted value may not contain ": ".
+        for skill in sorted((Path(__file__).resolve().parents[2] / "skills").glob("*/SKILL.md")):
+            block = skill.read_text(encoding="utf-8").split("---", 2)[1]
+            for line in block.strip().splitlines():
+                value = line.partition(":")[2].strip()
+                if not value.startswith(('"', "'")):
+                    self.assertNotIn(": ", value, f"{skill.parent.name}: {line[:60]}")
 
     def test_skill_invalid_without_frontmatter(self) -> None:
         write(self.skills / "afyx-odoo-engineering" / "SKILL.md", "no frontmatter here\n")

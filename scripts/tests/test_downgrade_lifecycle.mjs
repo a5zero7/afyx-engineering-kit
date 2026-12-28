@@ -151,7 +151,7 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     // Verify skill was downgraded to bundled version
     const skillContent = readFileSync(join(testSkillsRoot, 'afyx-efficient-coding', 'SKILL.md'), 'utf8');
     assert.doesNotMatch(skillContent, /version:\s*"2\.0\.0"/, 'Skill should no longer be 2.0.0 after downgrade');
-    assert.match(skillContent, /version:\s*"1\.2\.\d+"/, 'Skill should be at packaged 1.2.x version');
+    assert.match(skillContent, /version:\s*"1\.3\.\d+"/, 'Skill should be at packaged 1.3.x version');
 
     // Verify backup of previous version was created in backup directory
     const backups = existsSync(join(testBackupRoot, 'afyx-efficient-coding'));

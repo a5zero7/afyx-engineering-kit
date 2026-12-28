@@ -1,6 +1,6 @@
 ---
 name: afyx-forge
-description: Standalone Afyx Forge Core adaptive engineering policy and actionable guidance engine. Formulates structured investigation plans, tool recommendations, validation scopes, and completion criteria for complex tasks that need structured planning. Skip routine edits, simple lookups, and tasks whose plan is already clear.
+description: Plan a complex task with Afyx Forge Core, covering investigation steps, validation scope, and completion criteria. Skip routine edits, simple lookups, and tasks whose plan is already clear.
 metadata:
   version: "0.1.0"
 ---

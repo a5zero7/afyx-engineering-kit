@@ -150,7 +150,7 @@ class DoctorTests(unittest.TestCase):
         self.install_core()
         for shell, (_code, out) in self.doctors().items():
             separator = "—" if shell == "bash" else "-"
-            self.assertIn(f"[OK] Afyx Efficient Coding {separator} 1.2.2", out, shell)
+            self.assertIn(f"[OK] Afyx Efficient Coding {separator} 1.3.0", out, shell)
             self.assertIn(f"[OK] Afyx Odoo Engineering {separator} 1.3.0", out, shell)
             self.assertNotIn("[FAIL] Afyx Efficient Coding", out, shell)
 

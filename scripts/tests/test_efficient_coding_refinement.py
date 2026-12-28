@@ -48,9 +48,17 @@ class EfficientCodingRefinementTests(unittest.TestCase):
         text = corpus(CANDIDATE)
         for anchor in ("n+1", "memory", "i/o", "concurrency", "afyx-first", "external fallback"):
             self.assertIn(anchor, text)
-        # a7d014e independently revised the current skill to 1.2.2; the frozen
-        # evaluation candidates remain unchanged and are not current releases.
-        self.assertRegex((CANDIDATE / "SKILL.md").read_text(encoding="utf-8"), r'(?m)^\s+version: "1\.2\.2"$')
+        # The frozen evaluation candidates remain unchanged and are not current releases.
+        self.assertRegex((CANDIDATE / "SKILL.md").read_text(encoding="utf-8"), r'(?m)^\s+version: "1\.3\.0"$')
+
+    def test_runs_only_when_asked(self) -> None:
+        # Claude Code reads the front matter, Codex the policy file next to it.
+        front = (CANDIDATE / "SKILL.md").read_text(encoding="utf-8").split("---")[1]
+        self.assertIn("\ndisable-model-invocation: true\n", front)
+        self.assertEqual(
+            (CANDIDATE / "agents" / "openai.yaml").read_text(encoding="utf-8").split(),
+            ["policy:", "allow_implicit_invocation:", "false"],
+        )
 
     def test_rejected_rigid_suggestions_are_absent(self) -> None:
         text = corpus(CANDIDATE)

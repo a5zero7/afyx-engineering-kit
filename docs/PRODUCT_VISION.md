@@ -132,7 +132,7 @@ billing savings. Negative-net findings are retained rather than hidden.
 | Afyx Engineering Expert 0.1.1 | Usable instruction skill | No framework certification, SME sign-off, or final D.6 acceptance claim |
 | Forge Core 0.1.0 / formal Forge campaign | Standalone assistive planning runtime is available; formal B0–B5 campaign remains gated | No autonomous engineering execution, full-matrix A8 GO, 36-cell benchmark PASS, or A12 acceptance |
 | ACE 0.1.0 | Standalone and Kit-managed explicit option | No universal token/context saving; no distributed coordination or production authentication |
-| Afyx Efficient Coding 1.2.2 | Independent coding-process instruction skill | No autonomous tool execution or assumed test PASS |
+| Afyx Efficient Coding 1.3.0 | Independent coding-process instruction skill | No autonomous tool execution or assumed test PASS |
 | Afyx Odoo Engineering 1.2.0 | Version-scoped reference coverage for Odoo 10–20 | No substitute for exact repository/runtime version evidence |
 | Usage Tracking | Optional Windows toolset | API-equivalent estimates are not invoices or provider-authoritative billing |
 
