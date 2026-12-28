@@ -24,16 +24,46 @@ export interface RelationshipToolSource {
   groupDefinitions(nodes: Node[], fileFilter?: string): { groups: Node[][]; filteredOut: boolean };
   getCallers(nodeId: string): Array<{ node: Node; edge: Edge }>;
   getCallees(nodeId: string): Array<{ node: Node; edge: Edge }>;
+  /** Every edge into a node. `getCallers` keeps one edge per caller, so repeated calls are only here. */
+  findUsages?(nodeId: string): Array<{ node: Node; edge: Edge }>;
 }
 
 interface CollectedRelationships {
   nodes: Node[];
   labels: Map<string, string>;
+  /** Lines on which a related node calls the symbol. */
+  callLines: Map<string, Set<number>>;
   /** `file:line` of calls outside any function: no caller to name, but a change still reaches them. */
   moduleCalls: string[];
 }
 
 const MODULE_CALLS_SHOWN = 20;
+const CALL_LINES_SHOWN = 12;
+
+/**
+ * Lines on which each caller calls or instantiates `targetId`, by caller id.
+ * Heuristic edges are left out: their line is where the link was inferred, not a call.
+ */
+function callLinesInto(source: RelationshipToolSource, targetId: string): Map<string, Set<number>> {
+  const lines = new Map<string, Set<number>>();
+  for (const { node, edge } of source.findUsages?.(targetId) ?? []) {
+    if ((edge.kind !== 'calls' && edge.kind !== 'instantiates') || !edge.line || edge.provenance === 'heuristic') continue;
+    let own = lines.get(node.id);
+    if (!own) lines.set(node.id, own = new Set());
+    own.add(edge.line);
+  }
+  return lines;
+}
+
+function shownLines(lines: ReadonlySet<number>): string {
+  const sorted = [...lines].sort((a, b) => a - b);
+  const more = sorted.length > CALL_LINES_SHOWN ? ` +${sorted.length - CALL_LINES_SHOWN} more` : '';
+  return sorted.slice(0, CALL_LINES_SHOWN).join(', ') + more;
+}
+
+function callLinesText(lines: ReadonlySet<number> | undefined): string {
+  return lines?.size ? `, calls at ${shownLines(lines)}` : '';
+}
 
 /** A module is not an executable caller, so its calls stay out of the list and its count. */
 function moduleCall({ node, edge }: { node: Node; edge: Edge }): string | null {
@@ -81,12 +111,18 @@ export function executeRelationshipTool(
     const seen = new Set<string>();
     const nodes: Node[] = [];
     const labels = new Map<string, string>();
+    const callLines = new Map<string, Set<number>>();
     const moduleCalls = new Set<string>();
 
     for (const definition of definitionNodes) {
       const relationships = direction === 'callers'
         ? source.getCallers(definition.id)
         : source.getCallees(definition.id);
+      if (direction === 'callers' && relationships.length > 0) {
+        for (const [id, found] of callLinesInto(source, definition.id)) {
+          callLines.set(id, new Set([...(callLines.get(id) ?? []), ...found]));
+        }
+      }
       for (const relationship of relationships) {
         const outside = direction === 'callers' ? moduleCall(relationship) : null;
         if (outside) moduleCalls.add(outside);
@@ -99,7 +135,7 @@ export function executeRelationshipTool(
         }
       }
     }
-    return { nodes, labels, moduleCalls: [...moduleCalls] };
+    return { nodes, labels, callLines, moduleCalls: [...moduleCalls] };
   };
 
   const noun = direction;
@@ -113,7 +149,7 @@ export function executeRelationshipTool(
     const note = fileFilter && !filteredOut ? '' : allMatches.note;
     const total = collected.nodes.length;
     return textToolResult(fitRelationships(limit, (shown, fitted) =>
-      formatNodeList(collected.nodes.slice(0, shown), title, collected.labels, total)
+      formatNodeList(collected.nodes.slice(0, shown), title, collected, total)
       + (total > shown ? `\n\n> Showing ${shown} of ${total} ${noun}; ${cutReason(shown, fitted)}.` : '')
       + moduleCallsNote(collected.moduleCalls) + note + filterNote));
   }
@@ -137,7 +173,7 @@ export function executeRelationshipTool(
         const label = collected.labels.get(relatedNode.id);
         lines.push(
           `- ${relatedNode.name} (${relatedNode.kind}) - ${relatedNode.filePath}${location}`
-          + `${label ? ` — via ${label}` : ''}`,
+          + `${label ? ` — via ${label}` : ''}${callLinesText(collected.callLines.get(relatedNode.id))}`,
         );
       }
       if (collected.nodes.length > shown) {
@@ -179,6 +215,8 @@ interface LeveledCaller {
   node: Node;
   /** Every reached symbol this caller calls directly, with its edge label. */
   targets: Map<string, string>;
+  /** Lines of those calls, by the same symbol name. */
+  callLines: Map<string, Set<number>>;
 }
 
 interface CallerLevels {
@@ -212,14 +250,16 @@ function collectCallerLevels(
     const found: LeveledCaller[] = [];
     const next: Node[] = [];
     for (const target of frontier) {
-      for (const relationship of source.getCallers(target.id)) {
+      const relationships = source.getCallers(target.id);
+      const linesInto = relationships.length > 0 ? callLinesInto(source, target.id) : new Map<string, Set<number>>();
+      for (const relationship of relationships) {
         const outside = moduleCall(relationship);
         if (outside) moduleCalls.add(roots.has(target.id) ? outside : `${outside} → ${target.qualifiedName}`);
         const { node, edge } = relationship;
         if (!isSourceGroundedRelationship(relationship) || roots.has(node.id)) continue;
         let caller = reached.get(node.id);
         if (!caller) {
-          caller = { node, targets: new Map() };
+          caller = { node, targets: new Map(), callLines: new Map() };
           reached.set(node.id, caller);
           found.push(caller);
         }
@@ -227,6 +267,8 @@ function collectCallerLevels(
         const name = target.qualifiedName;
         // A call outranks a weaker link between the same two symbols.
         if (!label || !caller.targets.has(name)) caller.targets.set(name, label ?? '');
+        const lines = linesInto.get(node.id);
+        if (lines) caller.callLines.set(name, new Set([...(caller.callLines.get(name) ?? []), ...lines]));
         if ((edge.kind === 'calls' || edge.kind === 'instantiates') && !followed.has(node.id)) {
           followed.add(node.id);
           next.push(node);
@@ -260,10 +302,15 @@ function formatCallerLevels({ head, levels, total, deeper, moduleCalls }: Caller
     remaining = Math.max(0, remaining - found.length);
     for (const [file, callers] of byFile) {
       lines.push(file);
-      for (const { node, targets } of callers) {
-        const links = [...targets].map(([name, label]) => label ? `${name} (${label})` : name);
+      for (const { node, targets, callLines } of callers) {
+        const links = [...targets].map(([name, label]) => {
+          const at = callLines.get(name);
+          const detail = [label, at?.size ? `line${at.size > 1 ? 's' : ''} ${shownLines(at)}` : ''].filter(Boolean).join(', ');
+          return detail ? `${name} (${detail})` : name;
+        });
         // Level 1 always links to the symbol itself; repeat it only when it says more.
-        const via = index === 0 && links.length === 1 && links[0] === head.qualifiedName ? '' : ` → ${links.join(', ')}`;
+        const own = index === 0 && targets.size === 1 && targets.get(head.qualifiedName) === '';
+        const via = own ? callLinesText(callLines.get(head.qualifiedName)) : ` → ${links.join(', ')}`;
         lines.push(`- ${node.qualifiedName}:${node.startLine} (${node.kind})${via}`);
       }
     }
@@ -283,14 +330,14 @@ function definitionHeading(group: Node[]): string {
   return `**${head.qualifiedName}** (${head.kind}) — ${head.filePath}${line}`;
 }
 
-function formatNodeList(nodes: Node[], title: string, labels: Map<string, string>, total = nodes.length): string {
+function formatNodeList(nodes: Node[], title: string, { labels, callLines }: CollectedRelationships, total = nodes.length): string {
   const lines: string[] = [`**${title} (${total} found)**`, ''];
   for (const node of nodes) {
     const location = node.startLine ? `:${node.startLine}` : '';
     const label = labels.get(node.id);
     lines.push(
       `- ${node.name} (${node.kind}) - ${node.filePath}${location}`
-      + `${label ? ` — via ${label}` : ''}`,
+      + `${label ? ` — via ${label}` : ''}${callLinesText(callLines.get(node.id))}`,
     );
   }
   return lines.join('\n');

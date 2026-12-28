@@ -748,6 +748,7 @@ export class ToolHandler {
       groupDefinitions: (nodes, fileFilter) => this.groupDefinitions(nodes, fileFilter),
       getCallers: (nodeId) => cg.getCallers(nodeId),
       getCallees: (nodeId) => cg.getCallees(nodeId),
+      findUsages: (nodeId) => cg.findUsages(nodeId),
     };
   }
 

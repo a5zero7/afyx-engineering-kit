@@ -24,9 +24,9 @@
  */
 export const SERVER_INSTRUCTIONS = `Afyx Graph, a code index for answers that span files: who calls a symbol (direct or through several levels), what a change affects, how A reaches B, where a feature lives. For one known file or a text search, your own tools are cheaper.
 
-- Who calls X, or what can reach X → \`afyx_graph_callers\`; \`depth\` adds callers of callers. Call paths (including callbacks and JSX), or source for an unfamiliar feature → \`afyx_graph_explore\`. Exact Python class assignments, such as Odoo \`_inherit\` → \`afyx_graph_inventory\`; read every page.
-- Do not present ranked/capped results as exhaustive. Use direct source inspection where coverage is stale, failed, skipped or unsupported. \`Read\` the files a ⚠️ banner names, or every file you rely on if it says auto-sync is DISABLED.
-- \`*\` runs are masked credentials: \`Read\` the line before \`Edit\`. No index → use built-in tools; the user decides \`afyx-graph init\`.
+- Callers (with the line of each call), call paths, or source for an unfamiliar feature → \`afyx_graph_explore\`. Exact Python class assignments, such as Odoo \`_inherit\` → \`afyx_graph_inventory\`; read every page.
+- Ranked/capped results are not exhaustive. Inspect source where coverage is stale, failed, skipped or unsupported; \`Read\` the files a ⚠️ banner names, or all you rely on if auto-sync is DISABLED.
+- \`*\` runs are masked credentials: \`Read\` the line before \`Edit\`. No index → built-in tools; the user decides \`afyx-graph init\`.
 `;
 
 /**

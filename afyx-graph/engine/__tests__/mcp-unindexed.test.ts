@@ -170,7 +170,7 @@ describe('No-root-index session policy', () => {
     child = spawnServer(tempDir);
     const init = await request(child, { id: 0, method: 'initialize', params: initializeParams(tempDir) });
     const instructions = (init.result as { instructions: string }).instructions;
-    expect(instructions).toMatch(/Who calls X, or what can reach X/);
+    expect(instructions).toMatch(/Callers \(with the line of each call\)/);
     expect(instructions).not.toMatch(/inactive/i);
 
     const list = await request(child, { id: 1, method: 'tools/list' });

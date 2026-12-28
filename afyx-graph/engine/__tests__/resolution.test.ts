@@ -32,9 +32,8 @@ describe('Resolution Module', () => {
     if (cg) {
       cg.destroy();
       cg = undefined;
-    } else if (fs.existsSync(tempDir)) {
-      fs.rmSync(tempDir, { recursive: true });
     }
+    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   describe('Name Matcher', () => {

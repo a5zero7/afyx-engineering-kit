@@ -58,9 +58,9 @@ describe('afyx_graph_callers depth', () => {
 
   it('puts each caller at its shortest level and names the call that links it', async () => {
     const out = await callers({ symbol: 'second', depth: 3 });
-    expect(level(out, 1)).toMatch(/- both:\d+ \(function\)\n/);
-    expect(level(out, 1)).toMatch(/- ping:\d+ \(function\) → second, pong\n/);
-    expect(level(out, 2)).toMatch(/- pong:\d+ \(function\) → ping/);
+    expect(level(out, 1)).toMatch(/- both:\d+ \(function\), calls at 8\n/);
+    expect(level(out, 1)).toMatch(/- ping:\d+ \(function\) → second \(line 11\), pong \(line 11\)\n/);
+    expect(level(out, 2)).toMatch(/- pong:\d+ \(function\) → ping \(line 14\)/);
     expect(out).toContain('3 within 3 levels');
     expect(out).not.toContain('Level 3');
   });
@@ -70,8 +70,8 @@ describe('afyx_graph_callers depth', () => {
     expect(level(out, 1)).toContain('app/one.py');
     expect(level(out, 1)).toMatch(/- Box::hold:\d+ \(method\)/);
     // `both` is a direct caller that also reaches the target through `second`.
-    expect(level(out, 1)).toMatch(/- both:\d+ \(function\) → target, second/);
-    expect(level(out, 2)).toMatch(/- second:\d+ \(function\) → direct/);
+    expect(level(out, 1)).toMatch(/- both:\d+ \(function\) → target \(line 8\), second \(line 8\)/);
+    expect(level(out, 2)).toMatch(/- second:\d+ \(function\) → direct \(line 5\)/);
     expect(level(out, 3)).toMatch(/- ping:\d+/);
     expect(level(out, 3)).not.toContain('both');
     expect(out).not.toContain('uses_other');
