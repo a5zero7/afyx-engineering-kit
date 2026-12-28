@@ -17,7 +17,22 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - **Pemanggil bertingkat:** `afyx_graph_callers` kini tampil secara default di MCP. Dengan `depth` (maksimum 5), jawabannya memuat pemanggil dari pemanggil per tingkat, lengkap dengan panggilan yang menghubungkannya. Tanpa `depth`, jawabannya tidak berubah.
 - **Envelope ringkas** sebagai pilihan (`detail: "compact"`). Default tetap envelope lengkap.
 
+- **Pemasang baru:** empat langkah, Host, Kit, Review, dan Install. Host yang siap sudah tercentang, tiap pilihan menampilkan rinciannya, dan plan yang terhalang menyebut alasannya serta dapat diperiksa ulang. Persetujuan, fingerprint, dan mode skrip tidak berubah.
+- **Satu tampilan** untuk pemasang, viewer Graph, keluaran PowerShell, program setup Windows, bantuan Forge, dan ringkasan pemakaian. Spesifikasinya di `docs/UX/DESIGN_SYSTEM.md`.
+- **Baris panggilan:** daftar pemanggil di `afyx_graph_explore` dan `afyx_graph_callers` menyebut baris setiap panggilan, misalnya `calls at 14, 22`.
+
+### Yang berubah
+- **Efficient Coding 1.3.0** hanya dimuat bila diminta: `/afyx-efficient-coding` di Claude Code, `$afyx-efficient-coding` di Codex. Teksnya tidak lagi ikut di setiap permintaan. Antigravity belum punya pengaturan ini.
+- Teks tetap yang ditambahkan AFYX ke tiap permintaan Claude Code turun dari 4.193 menjadi 3.326 byte: kebijakan global, instruksi server Graph, dan deskripsi skill Context dan Forge dipersingkat.
+- Forge punya kategori `UNCLASSIFIED` untuk tugas yang tidak dikenalinya.
+
 ### Perbaikan
+- Forge membaca ekstensi berkas utuh. Sebelumnya `.json` dibaca `.js`, dan `.tsx` dibaca `.ts`.
+- Forge tidak lagi menyebut setiap tugas yang tidak dikenal sebagai cacat, dan tidak menyarankan perubahan kode pada tugas hanya-baca.
+- Peta arsitektur di viewer Graph kembali tampil untuk proyek dengan sedikit modul. Sebelumnya kanvasnya kosong karena gambar diskalakan dua kali.
+- Enter yang tertekan saat plan disiapkan tidak lagi dapat menyetujui plan yang belum terlihat.
+- Progres komponen Usage Intelligence tampil benar saat pemasangan di Windows. Sebelumnya barisnya tetap "waiting" walau sudah terpasang.
+- Pemasang Graph di Windows menghapus folder unduhannya di semua keadaan. Sebelumnya folder `afyx-graph-download-*` tertinggal di folder sementara.
 - **Pemasangan lewat folder bertautan:** 28 program AFYX, termasuk inti pemasang, pencopot, dan pemeriksa arsip Graph, berhenti tanpa melakukan apa pun dan melapor berhasil (exit 0) bila dijalankan lewat symlink atau junction, misalnya folder rumah yang ditautkan atau `/var` di macOS. Di Linux, pemasangan lalu melewati pendaftaran MCP dan host bridge, dan arsip Graph terpasang tanpa diperiksa, juga dengan `--require-attestation`. Kini semuanya berjalan seperti biasa.
 - Di Windows PowerShell 5.1, `recommended` dan `full` dengan Codex kini ditolak sebelum ada yang diubah, karena pelacak pemakaian di dalamnya butuh PowerShell 7. Sebelumnya pemasangan gagal di langkah terakhir: komponen lain sudah terpasang, tanda terimanya tidak ada, dan `update` menolak.
 - `scripts/afyx-doctor.ps1` kini berjalan sampai selesai di Windows PowerShell 5.1 tanpa `-SkillsRoot`, dan sisa transaksi skill di folder bawaan ikut diperiksa. Sebelumnya doctor berhenti di tengah.

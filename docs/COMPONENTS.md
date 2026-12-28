@@ -21,7 +21,7 @@ names, MCP tool names, and schemas do not change with display names.
 | **Afyx Graph** `afyx-graph` | Structural code index: CLI, MCP, local viewer | A task asks about callers, dependencies, impact, or unfamiliar code | The file is known and the change is local | Node.js 22.13+, an initialized project |
 | **Afyx Context Engine** `afyx-context` | Bounded views with exact recovery; ledger, memory, compaction | Output is large or repeated | Output is small, or is protected diagnostics or security evidence | Node.js 22.5+ |
 | **Afyx Forge Core** `afyx-forge` | Task classification, plans, and completion checks | The task is complex and has no clear plan | The edit is routine | Node.js 22.5+ |
-| **Afyx Efficient Coding** `afyx-efficient-coding` | Skill for implementation, debugging, and refactoring | Any coding task | Conversation, prompt writing, document-only work | A host that loads skills |
+| **Afyx Efficient Coding** `afyx-efficient-coding` | Skill for implementation, debugging, and refactoring | You ask for it by name | Everyday edits; the host does not load it by itself | A host that loads skills |
 | **Afyx Odoo Engineering** `afyx-odoo-engineering` | Skill for one detected Odoo version, 10–20 | The repository is Odoo | Any other repository | A host that loads skills |
 | **Afyx Engineering Expert** `afyx-engineering-expert` | Skill for work that spans disciplines | Requirements, architecture, security, or operations must be weighed together | Narrow coding or Odoo questions | A host that loads skills |
 | **Afyx UI Architect** `afyx-ui-architect` | Skill for interface design, review, and accessibility | The task is UI work | Backend, schema, infrastructure, or text-only edits | A host that loads skills; UI Assurance needs authorization |
@@ -32,7 +32,7 @@ names, MCP tool names, and schemas do not change with display names.
 | `afyx-graph` | `2.1.0` | Technical Alpha | `recommended`, `full` | Windows x64, Linux x64, macOS | `AFYX_GRAPH_OPT_IN=0` |
 | `afyx-context` | `2.1.0` | Stable | `recommended`, `full` | All | `AFYX_CONTEXT_OPT_IN=0` |
 | `afyx-forge` | `1.0.0` | Stable, assistive only | `recommended`, `full` | All | `AFYX_FORGE_OPT_IN=0` |
-| `afyx-efficient-coding` | `1.2.2` | Stable | `minimal`, `recommended`, `full` | All | Uninstall the skill |
+| `afyx-efficient-coding` | `1.3.0` | Stable | `minimal`, `recommended`, `full` | All | Uninstall the skill |
 | `afyx-odoo-engineering` | `1.3.0` | Stable | `full` | All | Uninstall the skill |
 | `afyx-engineering-expert` | `1.0.0` | Stable; comparative acceptance pending | `full` | All | Uninstall the skill |
 | `afyx-ui-architect` | `1.1.0` | Stable | `full` | All | Uninstall the skill; `AFYX_UI_ASSURANCE=0` for its checks |
@@ -302,6 +302,10 @@ byte-exact recovery. It stores originals in a content-addressed state root,
 verifies digests on retrieval, serializes local writers, and recovers only when
 same-host process evidence safely proves a stale lock.
 
+Two limits decide whether it helps. Output that contains a sign of an error, such as
+the word "error", is returned whole, because diagnostics must not be shortened. Input
+above 1 MB is refused. Most output of builds and tests therefore stays as it is.
+
 The installer puts the launcher in `~/.afyx/context/current/bin`, which it does not
 add to `PATH`:
 
@@ -348,14 +352,15 @@ Owner/session mismatch and corrupt content fail closed by design.
 
 ## Efficient Coding
 
-Efficient Coding 1.2.2 is a quality-first implementation workflow:
+Efficient Coding 1.3.0 is a quality-first implementation workflow:
 `GROUND → LOCATE → REPRODUCE → CHANGE → VALIDATE → REPORT`. It routes known-file
 work directly, uses structural intelligence only when relationships matter, and
 expands validation according to risk.
 
-It is part of every preset and has no runtime dependency. Invoke
-it for coding, debugging, refactoring, or code investigation—not general chat or
-prompt-writing tasks. Validation still depends on the target repository's actual
+It is part of every preset and has no runtime dependency. It is loaded only when
+you ask for it: `/afyx-efficient-coding` in Claude Code, `$afyx-efficient-coding` in
+Codex. Its text therefore adds nothing to other requests there. Antigravity has no
+documented setting for this and may still list it. Validation still depends on the target repository's actual
 toolchain. See the [Efficient Coding Guide](tool-guides/AFYX_EFFICIENT_CODING.md) and
 its authoritative [`SKILL.md`](../skills/afyx-efficient-coding/SKILL.md).
 

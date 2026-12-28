@@ -65,7 +65,7 @@ Replace `codex` with your host, or use `--skip-provider-configuration` in place 
 
 | Preset | Components | Contents |
 |---|---|---|
-| `minimal` | 1 | Efficient Coding |
+| `minimal` | 1 | Efficient Coding, used when you ask for it |
 | `recommended` | 5 | Efficient Coding, Graph, Context, Forge, and Usage Intelligence (Windows with Codex selected) |
 | `full` | 8 | `recommended` plus Odoo Engineering, Engineering Expert, and UI Architect |
 | `custom` | Your choice | Repeat `--custom-component <id>` |
@@ -132,7 +132,7 @@ Project indexes stay in your projects. Remove one with `afyx-graph uninit`. Cont
 | [Graph](afyx-graph/engine/README.md) (`afyx-graph`) | Runtime | `2.1.0` | Technical Alpha | `recommended`, `full` | [README](afyx-graph/engine/README.md) |
 | [Context](afyx-context/README.md) (`afyx-context`) | Runtime | `2.1.0` | Stable | `recommended`, `full` | [README](afyx-context/README.md) |
 | [Forge](afyx-forge/README.md) (`afyx-forge`) | Runtime | `1.0.0` | Stable, assistive only | `recommended`, `full` | [README](afyx-forge/README.md) |
-| [Efficient Coding](skills/afyx-efficient-coding/SKILL.md) (`afyx-efficient-coding`) | Skill | `1.2.2` | Stable | all | [Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) |
+| [Efficient Coding](skills/afyx-efficient-coding/SKILL.md) (`afyx-efficient-coding`) | Skill | `1.3.0` | Stable | all | [Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_EFFICIENT_CODING.md) |
 | [Odoo Engineering](skills/afyx-odoo-engineering/SKILL.md) (`afyx-odoo-engineering`) | Skill | `1.3.0` | Stable | `full` | [Guide](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/tool-guides/AFYX_ODOO_ENGINEERING.md) |
 | [Engineering Expert](skills/afyx-engineering-expert/SKILL.md) (`afyx-engineering-expert`) | Skill | `1.0.0` | Stable; comparative acceptance pending | `full` | [README](skills/afyx-engineering-expert/README.md) |
 | [UI Architect](skills/afyx-ui-architect/SKILL.md) (`afyx-ui-architect`) | Skill | `1.1.0` | Stable | `full` | [UI Assurance](https://github.com/a5zero7/afyx-engineering-kit/blob/main/docs/AFYX_UI_ASSURANCE.md) |
@@ -168,7 +168,7 @@ These are library and Host Bridge interfaces, not subcommands of `afyx-engineeri
 ## 7. Limits
 
 - Graph is static evidence. Runtime dispatch, generated behavior, and database state need their own checks.
-- Context can cost more than it saves on small or unique content.
+- Context can cost more than it saves on small or unique content. It returns output that contains errors whole and refuses input above 1 MB.
 - Forge plans; autonomous execution remains blocked by contract.
 - UI Assurance measures specific rules. It is not a WCAG conformance claim, and its accuracy has not been independently evaluated.
 - Usage figures are local estimates, not provider billing. Antigravity native telemetry is `NOT_AVAILABLE`.
