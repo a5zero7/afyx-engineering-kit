@@ -12740,6 +12740,10 @@ describe('Unsupported-language projects report what they skipped (#1502)', () =>
     tempDir = createTempDir();
   });
 
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
   it('counts files it could not index, by extension, on the git path', async () => {
     const runGit = (...args: string[]) =>
       execFileSync('git', args, { cwd: tempDir, stdio: 'pipe' });

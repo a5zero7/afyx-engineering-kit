@@ -329,8 +329,8 @@ class UnifiedInstallerIntegrationTests(unittest.TestCase):
     def test_wizard_contract_uses_three_provider_multiselect(self) -> None:
         source = (ROOT / "install.ps1").read_text(encoding="utf-8")
         self.assertIn("Id = 'claude'; Label = 'Claude Code'", source)
-        self.assertIn("Read-AfyxMultiChoice -Prompt 'Select provider integrations'", source)
-        self.assertIn("Id = 'skip'; Label = 'Skip provider configuration'", source)
+        self.assertIn("Read-AfyxMultiChoice -Prompt 'Which hosts should use AFYX?'", source)
+        self.assertIn("Id = 'skip'; Label = 'No host'", source)
         self.assertNotIn("Id = 'both'; Label = 'Codex + Antigravity'", source)
         self.assertIn("ProviderAdapter/v1 owns one transactional MCP configuration pass", source)
 

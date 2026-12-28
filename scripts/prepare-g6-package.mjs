@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import {
   copyFileSync,
   cpSync,
@@ -40,8 +40,8 @@ export function buildGraphBundle({ root, target, revision, outputDir }) {
   } catch {
     const tscPath = join(engineRoot, 'node_modules', 'typescript', 'bin', 'tsc');
     if (!existsSync(tscPath)) {
-      const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-      execFileSync(npmCmd, ['ci'], {
+      // Through a shell: Node refuses to start npm.cmd directly on Windows.
+      execSync('npm ci', {
         cwd: engineRoot,
         stdio: ['inherit', 2, 2],
       });

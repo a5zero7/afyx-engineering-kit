@@ -932,7 +932,7 @@ print(answer)
         self.assertNotEqual(current_hash, frozen_efficient["content_sha256"])
         self.assertRegex(
             (current_source / "SKILL.md").read_text(encoding="utf-8"),
-            r'(?m)^\s+version: "1\.2\.2"$',
+            r'(?m)^\s+version: "1\.3\.0"$',
         )
 
         preflight_environment = copy.deepcopy(environment)
