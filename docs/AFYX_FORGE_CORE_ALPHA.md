@@ -21,8 +21,9 @@ Forge Core menjembatani kebutuhan antara instruksi tingkat tinggi dan eksekusi k
 1. **Standalone Native Runtime:**
    - Dijalankan via CLI `afyx-forge` atau programmatic API Node.js ESM.
    - Ringan, tanpa dependensi eksternal berat, tanpa background daemon yang selalu berjalan.
-2. **Observable Task Classification (6 Strata Forge A0–A3):**
+2. **Observable Task Classification (Strata Forge A0–A3):**
    - Mengklasifikasikan tugas ke dalam 6 kategori standar: `KNOWN_FILE_BUG`, `UNKNOWN_DEFECT_DIAGNOSIS`, `CROSS_MODULE_CHANGE`, `SECURITY_SENSITIVE`, `DATA_RELIABILITY`, dan `NEGATIVE_SIMPLE`.
+   - Tugas yang tidak cocok dengan kategori mana pun menjadi `UNCLASSIFIED`: Forge memberi langkah netral dan tidak menebak bahwa itu cacat. Tugas hanya-baca tidak mendapat saran mengubah kode.
    - Mendeteksi framework otomatis (Odoo, TypeScript, Python) dan mengekstrak referensi path berkas.
 3. **Adaptive Engineering Policy:**
    - Menetapkan mode eksekusi proporsional: `DIRECT_MINIMAL`, `FOCUSED_INVESTIGATION`, `STRUCTURAL_GRAPH_AWARE`, `DOMAIN_SPECIALIST`, atau `SECURITY_DEFENSE_IN_DEPTH`.

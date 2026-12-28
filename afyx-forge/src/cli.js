@@ -8,30 +8,30 @@ import { createForgePlan, runDoctor, FORGE_CORE_VERSION, refineTaskDirective, cr
 
 function printHelp() {
   console.log(`
-Afyx Forge Core v${FORGE_CORE_VERSION} — Standalone Adaptive Engineering Guidance Runtime
+Afyx Forge Core v${FORGE_CORE_VERSION} — engineering plans and guidance
 
-USAGE:
+Usage:
   afyx-forge <command> [options]
 
-COMMANDS:
-  refine        Refine --task <text> without executing tools
-  profiles      List AFYX-owned domain profiles [--domain <name>]
-  plan      Formulate an actionable engineering plan and adaptive routing policy
-  doctor    Diagnose agent surfaces, runtime components, and governance gates
-  version   Display version and build metadata
-  help      Display help information
+Commands:
+  plan                  Turn a task into a plan with checks for completion
+  refine                Restate a task given with --task <text>
+  profiles              List domain profiles [--domain <name>]
+  doctor                Check hosts, runtime components, and governance gates
+  version               Show the version
+  help                  Show this help
 
-OPTIONS for 'plan':
-  --task <string>       Direct task description string
-  --task-file <path>    Path to task markdown/text file
-  --format <type>       Output format: 'json' (default) or 'markdown'
-  --output <path>       Save result to specified file path instead of stdout
+Options for plan:
+  --task <text>         The task itself
+  --task-file <path>    Read the task from a text or Markdown file
+  --format <type>       json (default) or markdown
+  --output <path>       Write the result to a file instead of the terminal
 
-GLOBAL OPTIONS:
-  -v, --version         Show version
-  -h, --help            Show help
+Global options:
+  -v, --version         Show the version
+  -h, --help            Show this help
 
-EXAMPLES:
+Examples:
   afyx-forge doctor
   afyx-forge plan --task "Fix NullPointerException in checkout payment settlement"
   afyx-forge plan --task-file ./task-description.md --format markdown

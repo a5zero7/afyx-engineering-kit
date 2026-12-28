@@ -44,6 +44,10 @@ export function generateGuidance(classification, policy, taskText, inspectionOnl
     investigationPriorities.push('1. Direct Inspection: Read the target file directly at the exact symbol location.');
     investigationPriorities.push('2. Focused Edit: Apply the minimal necessary change while preserving surrounding comments and structure.');
     investigationPriorities.push('3. Unit Verification: Execute the single affected unit test.');
+  } else if (executionMode === EXECUTION_MODES.FOCUSED_INVESTIGATION && primaryCategory === TASK_CATEGORIES.UNCLASSIFIED) {
+    investigationPriorities.push('1. Requested Outcome: State what the task asks for and read the files it names.');
+    investigationPriorities.push('2. Focused Search: Locate the code or records that the outcome depends on.');
+    investigationPriorities.push('3. Smallest Scope: Do only what the outcome needs and check the result against the request.');
   } else if (executionMode === EXECUTION_MODES.FOCUSED_INVESTIGATION) {
     investigationPriorities.push('1. Symptom Reproduction: Reproduce the observed defect or error trace before modifying code.');
     investigationPriorities.push('2. Root-Cause Isolation: Trace variable states and caller paths using focused search.');

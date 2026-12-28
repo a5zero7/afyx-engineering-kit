@@ -37,7 +37,7 @@ export function deriveAdaptivePolicy(classification, environment = {}) {
     executionMode = EXECUTION_MODES.DOMAIN_SPECIALIST;
   } else if (primaryCategory === TASK_CATEGORIES.CROSS_MODULE_CHANGE) {
     executionMode = EXECUTION_MODES.STRUCTURAL_GRAPH_AWARE;
-  } else if (primaryCategory === TASK_CATEGORIES.UNKNOWN_DEFECT_DIAGNOSIS) {
+  } else if (primaryCategory === TASK_CATEGORIES.UNKNOWN_DEFECT_DIAGNOSIS || primaryCategory === TASK_CATEGORIES.UNCLASSIFIED) {
     executionMode = EXECUTION_MODES.FOCUSED_INVESTIGATION;
   } else {
     executionMode = EXECUTION_MODES.DIRECT_MINIMAL;
@@ -99,7 +99,8 @@ export function deriveAdaptivePolicy(classification, environment = {}) {
         : executionMode === EXECUTION_MODES.DOMAIN_SPECIALIST ? 'DOMAIN_AWARE' : 'HIGH_RISK';
   return {
     executionMode,
-    executionDirective,
+    // An unrecognised task has no known kind of work, so it gets no directive (optional in the contract).
+    ...(primaryCategory === TASK_CATEGORIES.UNCLASSIFIED && executionMode === EXECUTION_MODES.FOCUSED_INVESTIGATION ? {} : { executionDirective }),
     graphRouting,
     graphRoutingReason,
     contextEngine,

@@ -46,7 +46,8 @@
             "CROSS_MODULE_CHANGE",
             "SECURITY_SENSITIVE",
             "DATA_RELIABILITY",
-            "NEGATIVE_SIMPLE"
+            "NEGATIVE_SIMPLE",
+            "UNCLASSIFIED"
           ]
         },
         "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },

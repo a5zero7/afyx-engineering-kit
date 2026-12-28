@@ -1,7 +1,8 @@
 /**
  * Afyx Forge Core — Observable Task Classifier
  * Analyzes task input (text or task file) and classifies it into
- * the 6 standard Forge A0-A3 categories, assessing risk, framework, and safety boundaries.
+ * the 6 standard Forge A0-A3 categories, or UNCLASSIFIED when the text matches
+ * none of them, assessing risk, framework, and safety boundaries.
  */
 
 export const TASK_CATEGORIES = Object.freeze({
@@ -11,6 +12,7 @@ export const TASK_CATEGORIES = Object.freeze({
   SECURITY_SENSITIVE: 'SECURITY_SENSITIVE',
   DATA_RELIABILITY: 'DATA_RELIABILITY',
   NEGATIVE_SIMPLE: 'NEGATIVE_SIMPLE',
+  UNCLASSIFIED: 'UNCLASSIFIED',
 });
 
 export const RISK_LEVELS = Object.freeze({
@@ -77,6 +79,13 @@ const UNKNOWN_DEFECT_PATTERNS = [
   /\b(?:diagnos\w*|investigat\w*|unknown\s+(?:cause|defect|bug)|reproduc\w*|intermittent|root[\s_-]cause|flaky|traceback|stacktrace)\b/i,
 ];
 
+// A reported symptom without a diagnosis verb. Checked last, so it only decides
+// between a defect and a task that no other category recognised.
+const DEFECT_SYMPTOM_PATTERNS = [
+  /\b(?:bugs?|defects?|broken|crash(?:es|ed|ing)?|exceptions?|regressions?|fails?|failed|failing|hangs?|freez(?:es|ing)|times?\s+out|wrong|incorrect(?:ly)?|unexpected(?:ly)?|(?:does|do|did|is|are)(?:\s+not|n't)\s+work(?:ing)?|no\s+longer|stopped\s+working|(?:throws?|returns?|raises?|shows?|gets?)\s+(?:an?\s+)?(?:error|[45]\d\d)|errors?\s+(?:when|on|after|during|while|saat|ketika))\b/i,
+  /\b(?:rusak|gagal|galat|salah|macet|keliru|tidak\s+(?:berfungsi|bekerja|jalan|muncul|sesuai))\b/i,
+];
+
 const SIMPLE_PATTERNS = [
   /\b(?:typo|format(?:ting)?|comment|docstring|readme|lint\s+fix|simple\s+rename|whitespace)\b/i,
 ];
@@ -105,7 +114,8 @@ export function checkUnsafeRequest(text) {
  */
 export function extractReferencedFiles(text) {
   const matches = new Set();
-  const fileRegex = /(?:[a-zA-Z0-9_\-\.\/\\]+\.(?:py|js|ts|mjs|cjs|json|xml|csv|md|ya?ml|html|css|sh|ps1|toml))/gi;
+  // The extension must end where the name ends: `.json` is not `.js`, and `app.js.map` is not `app.js`.
+  const fileRegex = /[a-zA-Z0-9_\-\.\/\\]+\.(?:pyi?|jsx?|tsx?|[mc][jt]s|json[c5l]?|xml|csv|mdx?|ya?ml|html?|css|s[ac]ss|less|sql|vue|svelte|sh|ps1|psm1|toml|java|kts?|go|rs|rb|php|cs|cpp|hpp|swift)(?!\w|\.\w)/gi;
   let match;
   while ((match = fileRegex.exec(text)) !== null) {
     const candidate = match[0].trim();
@@ -154,10 +164,10 @@ export function classifyTask(taskText, metadata = {}) {
   }
 
   // Determine category & risk
-  let category = TASK_CATEGORIES.UNKNOWN_DEFECT_DIAGNOSIS;
+  let category = TASK_CATEGORIES.UNCLASSIFIED;
   let risk = RISK_LEVELS.MEDIUM;
   let complexity = 'MEDIUM';
-  let confidence = 0.85;
+  let confidence = 0.5;
 
   if (SECURITY_PATTERNS.some((re) => re.test(rawText))) {
     category = TASK_CATEGORIES.SECURITY_SENSITIVE;
@@ -184,7 +194,7 @@ export function classifyTask(taskText, metadata = {}) {
     risk = RISK_LEVELS.LOW;
     complexity = 'LOW';
     confidence = 0.92;
-  } else if (UNKNOWN_DEFECT_PATTERNS.some((re) => re.test(rawText))) {
+  } else if ([...UNKNOWN_DEFECT_PATTERNS, ...DEFECT_SYMPTOM_PATTERNS].some((re) => re.test(rawText))) {
     category = TASK_CATEGORIES.UNKNOWN_DEFECT_DIAGNOSIS;
     risk = RISK_LEVELS.MEDIUM;
     complexity = 'MEDIUM';

@@ -160,7 +160,7 @@ export function createForgePlan(options = {}) {
     },
     adaptivePolicy: {
       executionMode: policy.executionMode,
-      executionDirective: policy.executionDirective,
+      ...(policy.executionDirective ? { executionDirective: policy.executionDirective } : {}),
       graphRouting: policy.graphRouting,
       graphRoutingReason: policy.graphRoutingReason,
       contextEngine: policy.contextEngine,

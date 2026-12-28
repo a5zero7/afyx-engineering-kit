@@ -4,7 +4,7 @@
 // Explicit, whole-task read-only directives win over everything else. A
 // prohibition scoped to a location ("do not modify the code in vendor/") is an
 // exclusion inside an implementation task, not a read-only scope.
-const EXPLICIT_READ_ONLY_SCOPE = /\b(?:read[\s-]+only|(?:investigation|audit|advisory|analysis|inspection)[\s-]+only|(?:investigat(?:e|ion)|analy(?:ze|se|sis)|inspect(?:ion)?|review|audit)\s+only|only\s+(?:investigate|analyze|analyse|inspect|review|audit)|baca[\s-]+saja|(?:investigasi|audit|analisis|inspeksi|panduan|saran)\s+saja|(?:(?:do not|don't|must not|without|no)\s+(?:(?:modify|edit|change|write)(?:ing)?\s+(?:the\s+)?(?:source|code|files|anything)|(?:code|source|file)\s+(?:changes|edits))|(?:jangan|tanpa|dilarang)\s+(?:mengubah|ubah|menyunting|edit|modifikasi|perubahan)\s+(?:kode|berkas|file|apa\s*pun))\b(?!\s+(?:in|inside|under|within|outside|of|for|di|pada|dalam)\b))/i;
+const EXPLICIT_READ_ONLY_SCOPE = /\b(?:read[\s-]+only|(?:investigation|audit|advisory|analysis|inspection)[\s-]+only|(?:investigat(?:e|ion)|analy(?:ze|se|sis)|inspect(?:ion)?|review|audit)\s+only|only\s+(?:investigate|analyze|analyse|inspect|review|audit)|baca[\s-]+saja|(?:investigasi|audit|analisis|inspeksi|panduan|saran)\s+saja|(?:(?:do not|don't|must not|without|no)\s+(?:(?:modify(?:ing)?|edit(?:ing)?|chang(?:e|ing)|writ(?:e|ing))\s+(?:(?:the|any)\s+){0,2}(?:source|code|files?|anything)|(?:code|source|file)\s+(?:changes|edits))|make\s+no\s+(?:changes|edits)|(?:jangan|tanpa|dilarang)\s+(?:mengubah|ubah|menyunting|edit|modifikasi|perubahan)\s+(?:kode|berkas|file|apa\s*pun))\b(?!\s+(?:structure|style|names?|layout|format(?:ting)?|behaviou?r|conventions?|comments?|order|unnecessarily|needlessly|unless|in|inside|under|within|outside|of|for|to|except|other|besides|but|that|which|di|pada|dalam|selain|kecuali|yang)\b(?!\s+(?:this|the)\s+(?:repo|repository|project|codebase|workspace)\b)))/i;
 
 // Audit context alone ("the XSS found in the security audit") does not make a
 // task read-only; it only does when no implementation intent is present.
@@ -114,7 +114,9 @@ export function buildExecutionPlan(requirements, classification, policy) {
       ? 'Map trust boundaries and reproduce the unsafe or failing case before editing.'
       : policy.executionMode === 'STRUCTURAL_GRAPH_AWARE'
         ? 'Map affected interfaces and dependencies with available, authorized evidence.'
-        : 'Reproduce the symptom and isolate the smallest supported root cause.';
+        : classification.primaryCategory === 'UNCLASSIFIED'
+          ? `State the requested outcome and read the source it depends on${target}.`
+          : 'Reproduce the symptom and isolate the smallest supported root cause.';
   const validation = policy.executionMode === 'SECURITY_DEFENSE_IN_DEPTH'
     ? 'Run positive, negative, and regression tests for the affected security boundary.'
     : `Run focused tests${target} and the required affected regression gate.`;
