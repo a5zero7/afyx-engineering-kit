@@ -298,26 +298,9 @@ $unknownProviders = @($Provider | Where-Object { $_ -notin $providerIds })
 if ($unknownProviders.Count) { throw "Unknown provider(s): $($unknownProviders -join ', ')" }
 if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $Provider = @($providerIds | Where-Object { $_ -in $Provider })
-$providerSkillRoots = @()
-$codexDuplicateRoot = $null
-if ('codex' -in $Provider) {
-    $providerSkillRoots += $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot } else { Join-Path $env:USERPROFILE '.agents\skills' })
-    $codexHomeSkills = Join-Path $codexHome 'skills'
-    # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
-    if ([IO.Path]::GetFullPath($providerSkillRoots[0]) -ne [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE '.agents\skills'))) { $providerSkillRoots += $codexHomeSkills }
-    else { $codexDuplicateRoot = $codexHomeSkills }
-}
-if ('antigravity' -in $Provider) {
-    if ($ProviderScope -eq 'workspace') { $providerSkillRoots += (Join-Path $WorkspaceRoot '.agents\skills') }
-    else {
-        $providerSkillRoots += @((Join-Path $GeminiHome 'config\skills'), (Join-Path $GeminiHome 'antigravity-cli\skills'))
-        $antigravityIdeSkills = Join-Path $GeminiHome 'antigravity\skills'
-        $providerSkillRoots += $antigravityIdeSkills
-    }
-}
-if ('claude' -in $Provider) {
-    $providerSkillRoots += $(if ($ProviderScope -eq 'workspace') { Join-Path $WorkspaceRoot '.claude\skills' } else { Join-Path $ClaudeHome 'skills' })
-}
+$skillRoots = Get-AfyxSkillRoots -Provider $Provider -ProviderScope $ProviderScope -SkillsRoot $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot }) -CodexHome $codexHome -WorkspaceRoot $WorkspaceRoot `
+    -GeminiHome $GeminiHome -ClaudeHome $ClaudeHome -AfyxInstallRoot $AfyxInstallRoot
+$providerSkillRoots = @($skillRoots.Roots)
 if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $providerSkillRoots.Count) { $SkillsRoot = $providerSkillRoots[0] }
 $primarySkillsPath = [System.IO.Path]::GetFullPath($SkillsRoot)
 $additionalSkillRoots = @($providerSkillRoots |
@@ -836,7 +819,7 @@ foreach ($providerId in $Provider) {
     $providerPlanStatus = if (-not $detected -or ($providerId -eq 'antigravity' -and $ProviderScope -eq 'workspace' -and -not $SkipGraphMcp)) { 'BLOCKED' } else { 'PLANNED' }
     Write-AfyxStatus -Status $providerPlanStatus -Name $providerRecord.name -Detail "detected=$detected; scope=$effectiveScope; capabilities=$($providerRecord.capabilities); planned-config=$configPath" -Terminal $terminal
     if ($providerId -eq 'antigravity') {
-        $plannedSkills = if ($ProviderScope -eq 'workspace') { Join-Path $WorkspaceRoot '.agents\skills' }
+        $plannedSkills = if ($ProviderScope -eq 'workspace') { @($providerSkillRoots | Where-Object { $_ -like '*.agents*skills' })[-1] }
             else { @((Join-Path $GeminiHome 'config\skills'), (Join-Path $GeminiHome 'antigravity-cli\skills')) -join ';' }
         Write-AfyxStatus -Status PLANNED -Name 'Antigravity skills' -Detail $plannedSkills -Terminal $terminal
     } elseif ($providerId -eq 'claude') {
@@ -1365,13 +1348,19 @@ if ($forgeCompanionDesired -and $forgeReadyForCompanion -and $Provider.Count) {
     }
 }
 
-# Earlier versions also copied the skills into Codex's own folder. Unchanged copies go to the backups; changed ones stay and are named.
-if ($codexDuplicateRoot -and -not $WhatIfPreference) {
-    foreach ($id in @($skillDefinitions.Id) + @('afyx-context', 'afyx-forge')) {
-        $copy = Join-Path $codexDuplicateRoot $id
-        if (-not (Test-Path -LiteralPath $copy) -or -not (Test-Path -LiteralPath (Join-Path $SkillsRoot $id))) { continue }
-        try { Remove-AfyxSkillSafely -SkillsRoot $codexDuplicateRoot -Component $id -Target $copy -ExpectedOwner 'afyx' -Confirm:$false; $changesApplied = $true }
-        catch { Write-Warning "Codex cannot run `$$id while $copy also exists. $($_.Exception.Message)" }
+# Codex must find one copy of each skill. Unchanged second copies go to the backups; changed ones stay and are named.
+if (-not $WhatIfPreference) {
+    $sharedHosts = @($skillRoots.Hosts)
+    # A copy in the project was there for Antigravity, which now reads the shared one. Record that before the copy goes.
+    if ($skillRoots.WorkspaceSkills -in $skillRoots.Duplicates -and (Test-Path -Path (Join-Path $skillRoots.WorkspaceSkills 'afyx-*\.afyx-install.json'))) { $sharedHosts += 'antigravity' }
+    if ($skillRoots.Record -and $sharedHosts.Count) { Set-AfyxSharedSkillHosts -Path $skillRoots.HostsPath -Hosts $sharedHosts }
+    foreach ($duplicateRoot in $skillRoots.Duplicates) {
+        foreach ($id in @($skillDefinitions.Id) + @('afyx-context', 'afyx-forge')) {
+            $copy = Join-Path $duplicateRoot $id
+            if (-not (Test-Path -LiteralPath $copy) -or -not (Test-Path -LiteralPath (Join-Path $SkillsRoot $id))) { continue }
+            try { Remove-AfyxSkillSafely -SkillsRoot $duplicateRoot -Component $id -Target $copy -ExpectedOwner 'afyx' -Confirm:$false; $changesApplied = $true }
+            catch { Write-Warning "Codex cannot run `$$id while $copy also exists. $($_.Exception.Message)" }
+        }
     }
 }
 

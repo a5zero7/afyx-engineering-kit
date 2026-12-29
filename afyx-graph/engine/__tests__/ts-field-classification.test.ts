@@ -23,8 +23,9 @@ import { AfyxGraph } from '../src';
 
 describe('TS/JS class field classification (#808)', () => {
   let tmpDir: string | undefined;
-  afterEach(() => {
-    if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+  afterEach(async () => {
+    // After a timeout the test still holds the database open; the retries wait for it.
+    if (tmpDir) await fs.promises.rm(tmpDir, { recursive: true, force: true, maxRetries: 12, retryDelay: 100 });
     tmpDir = undefined;
   });
 
@@ -95,7 +96,6 @@ describe('TS/JS class field classification (#808)', () => {
       expect(fontsProp.signature).toBe('Fonts fonts');
     } finally {
       cg.destroy();
-      tmpDir = undefined;
     }
   });
 
@@ -122,7 +122,6 @@ describe('TS/JS class field classification (#808)', () => {
       expect(cg.getNodesByName('onClick')[0]?.kind).toBe('method');
     } finally {
       cg.destroy();
-      tmpDir = undefined;
     }
   });
 
@@ -149,7 +148,6 @@ describe('TS/JS class field classification (#808)', () => {
       expect(fnRefs.length).toBeGreaterThan(0);
     } finally {
       cg.destroy();
-      tmpDir = undefined;
     }
   });
 });

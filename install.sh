@@ -153,34 +153,6 @@ skill_providers="$provider_list"
 if "$skip_provider_configuration" && ! "$provider_explicit"; then
   skill_providers=
 fi
-additional_skill_roots=()
-codex_duplicate_root=""
-if [[ "$skills_root_explicit" == false && "$provider_scope" == workspace && ",$skill_providers," == *,antigravity,* ]]; then
-  skills_root="$workspace_root/.agents/skills"
-fi
-if [[ ",$skill_providers," == *,codex,* ]]; then
-  codex_home_skills="$codex_home/skills"
-  # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
-  if [[ "$skills_root" == "$HOME/.agents/skills" ]]; then codex_duplicate_root="$codex_home_skills"
-  elif [[ "$skills_root" != "$codex_home_skills" ]]; then additional_skill_roots+=("$codex_home_skills"); fi
-fi
-if [[ "$provider_scope" == global && ",$skill_providers," == *,antigravity,* ]]; then
-  antigravity_config_skills="$gemini_home/config/skills"
-  antigravity_cli_skills="$gemini_home/antigravity-cli/skills"
-  antigravity_ide_skills="$gemini_home/antigravity/skills"
-  if [[ "$skills_root_explicit" == false && "$skill_providers" == antigravity ]]; then skills_root="$antigravity_config_skills"; fi
-  [[ "$skills_root" == "$antigravity_config_skills" ]] || additional_skill_roots+=("$antigravity_config_skills")
-  [[ "$skills_root" == "$antigravity_cli_skills" ]] || additional_skill_roots+=("$antigravity_cli_skills")
-  [[ "$skills_root" == "$antigravity_ide_skills" ]] || additional_skill_roots+=("$antigravity_ide_skills")
-fi
-if [[ "$provider_scope" == global && ",$skill_providers," == *,claude,* ]]; then
-  claude_skills="$claude_home/skills"
-  [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
-elif [[ "$provider_scope" == workspace && ",$skill_providers," == *,claude,* ]]; then
-  claude_skills="$workspace_root/.claude/skills"
-  [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
-fi
-
   printf 'AFYX Engineering Kit v%s — Linux/macOS installer (Bash)\n' "$kit_pkg_version"
 
 valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == '---' ]]; }
@@ -189,6 +161,7 @@ valid_manifest() { [[ -s "$1/SKILL.md" ]] && [[ "$(head -n 1 "$1/SKILL.md")" == 
 . "$PACKAGE_ROOT/scripts/lib/afyx-components.sh"
 # shellcheck source=scripts/lib/afyx-skill-lifecycle.sh
 . "$PACKAGE_ROOT/scripts/lib/afyx-skill-lifecycle.sh"
+afyx_resolve_skill_roots install "$skill_providers"
 retired_component_error() {
   printf "Component '%s' is retired from Afyx Kit and remains externally/user managed; no changes were made.\n" "$1" >&2
   exit 2
@@ -518,10 +491,15 @@ for provider_id in $provider_list; do
     else
       provider_path="${claude_config_dir:-$HOME}/.claude.json"
     fi
+  elif [[ "$provider_id" == claude-desktop ]]; then
+    provider_name="Claude Desktop"
+    if [[ "$(uname -s)" == Darwin ]]; then provider_path="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+    else provider_path="${XDG_CONFIG_HOME:-$HOME/.config}/Claude/claude_desktop_config.json"; fi
+    if [[ -d "${provider_path%/*}" ]]; then provider_detected=true; else provider_detected=false; fi
   fi
   printf '%s: detected=%s; scope=%s; planned-config=%s\n' "$provider_name" "$provider_detected" "$provider_scope" "$provider_path"
   if [[ "$provider_id" == antigravity ]]; then
-    if [[ "$provider_scope" == workspace ]]; then provider_skills="$workspace_root/.agents/skills"; else provider_skills="$gemini_home/config/skills;$gemini_home/antigravity-cli/skills;$gemini_home/antigravity/skills"; fi
+    if [[ "$provider_scope" == workspace && "$shared_skill_hosts" == *antigravity* ]]; then provider_skills="$HOME/.agents/skills"; elif [[ "$provider_scope" == workspace ]]; then provider_skills="$workspace_root/.agents/skills"; else provider_skills="$gemini_home/config/skills;$gemini_home/antigravity-cli/skills;$gemini_home/antigravity/skills"; fi
     printf 'Antigravity planned skills: %s\n' "$provider_skills"
   elif [[ "$provider_id" == claude ]]; then
     if [[ "$provider_scope" == workspace ]]; then provider_skills="$workspace_root/.claude/skills"; else provider_skills="$claude_home/skills"; fi
@@ -912,12 +890,20 @@ if "$forge_companion_desired" && { [[ "$forge_action" != skip ]] || [[ "$afyx_fo
   done
 fi
 
-# Earlier versions also copied the skills into Codex's own folder. Unchanged copies go to the backups; changed ones stay and are named.
-if [[ -n "$codex_duplicate_root" ]] && ! "$dry_run"; then
-  for skill_id in afyx-efficient-coding afyx-odoo-engineering afyx-engineering-expert afyx-ui-architect afyx-context afyx-forge; do
-    [[ -e "$codex_duplicate_root/$skill_id" && -e "$skills_root/$skill_id" ]] || continue
-    (skills_root="$codex_duplicate_root"; afyx_remove_skill "$skill_id" "$codex_duplicate_root/$skill_id" afyx) ||
-      printf 'Warning: Codex cannot run $%s while %s also exists.\n' "$skill_id" "$codex_duplicate_root/$skill_id" >&2
+# Codex must find one copy of each skill. Unchanged second copies go to the backups; changed ones stay and are named.
+if ! "$dry_run"; then
+  # A copy in the project was there for Antigravity, which now reads the shared one. Record that before the copy goes.
+  for duplicate_root in ${duplicate_skill_roots[@]+"${duplicate_skill_roots[@]}"}; do
+    [[ "$duplicate_root" == "$workspace_root/.agents/skills" ]] || continue
+    for marker in "$duplicate_root"/afyx-*/.afyx-install.json; do [[ ! -f "$marker" ]] || shared_skill_hosts="$shared_skill_hosts antigravity"; done
+  done
+  if "$record_shared_hosts" && [[ -n "$shared_skill_hosts" ]]; then afyx_record_shared_skill_hosts "$shared_skill_hosts"; fi
+  for duplicate_root in ${duplicate_skill_roots[@]+"${duplicate_skill_roots[@]}"}; do
+    for skill_id in afyx-efficient-coding afyx-odoo-engineering afyx-engineering-expert afyx-ui-architect afyx-context afyx-forge; do
+      [[ -e "$duplicate_root/$skill_id" && -e "$skills_root/$skill_id" ]] || continue
+      (skills_root="$duplicate_root"; afyx_remove_skill "$skill_id" "$duplicate_root/$skill_id" afyx) ||
+        printf 'Warning: Codex cannot run $%s while %s also exists.\n' "$skill_id" "$duplicate_root/$skill_id" >&2
+    done
   done
 fi
 

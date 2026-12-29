@@ -205,7 +205,7 @@
     {
       "path": "afyx-forge/src/classifier.js",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9ee36ed9662ed368ba24f967141b7012666c3900732ffe1bded63ba806f0775f",
+      "reviewedSha256": "50edbafd4e1263d311b9a5258e9637a9432f0a4f3deacf32c701f5372286764b",
       "evidence": "AFYX native source: authored from AFYX functional requirements; verified clean room implementation with zero third-party code import."
     },
     {
@@ -2815,14 +2815,14 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "df31e13e37654076abb59dec4bccdd897b95e1d4e0da83825db5f680faf99561",
+      "reviewedSha256": "c13bfce8ab1645871448f89147536b88534e9ca91c49479584115dd5d0d70f0c",
       "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "8407c2559ca464bb9a7c860fba40eeeaac5ea7d5b6a4c42f08ab0470c69d790a",
+      "reviewedSha256": "1e65ea980bd58d9cc876750d16bf3f1654d28832c56030b47aa71d05086b3795",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. Registrasi workflow MCP POSIX melalui adapter dan host bridge. AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus). TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "fe4d62437afb4545323a6acff5a9067cdba566097c6fe00f080ad093fcb4686f"
     },
@@ -3324,7 +3324,7 @@
     {
       "path": "scripts/lib/afyx-skill-lifecycle.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5adcbf1d66c332ac8ff28ae90345b50f36af703dcad1fd34a46c4487e4ab24c1",
+      "reviewedSha256": "6a34555b2370e4b859745f0802e8df977c9dd7a849a88af09a7545ac0e3157e9",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash."
     },
     {
@@ -3336,7 +3336,7 @@
     {
       "path": "scripts/lib/AfyxSkillLifecycle.psm1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "042c0a6d4d017372a124387aaded27e5d8f09ce38364b12850fe6cf7772569a3",
+      "reviewedSha256": "504914993d693a5153dd55155da1ca075760ad36a62c150ae8de73a7f7c68d1a",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {
@@ -3426,21 +3426,21 @@
     {
       "path": "uninstall.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1c2ddefd09d102a6f9c9589e1aa87180e713d6348fa1d43400dfef94f05986e2",
+      "reviewedSha256": "3c0039aca74260da1444b6b0c6d72e5edd83521243f2c2a4851536f065a92b1d",
       "evidence": "TP08 pemulihan: AFYX_GRAPH_OPT_IN=0 mematikan server MCP; pelepasan konfigurasi host mencakup skill pendamping; tanpa kode pihak ketiga",
       "sha256": "3c211bce99fc4292c161dd68f63a0aa5267e75d8a502bfa053ce7318ed091b52"
     },
     {
       "path": "uninstall.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "694d2d97254659af8cc6fa783eda65c5f88dea8cd1420f0befa8231a9341c682",
+      "reviewedSha256": "33e13d0accb0319a33b9be562d0ddd1b1334d6f8802a694e5df3cabf54c70145",
       "evidence": "AFYX-463: scope lifecycle POSIX dan ekstraksi ekspresi f-string Python. AFYX-463: pelepasan provider dan workflow memakai node_cmd (node atau node.exe) yang sama. AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus).",
       "sha256": "694d2d97254659af8cc6fa783eda65c5f88dea8cd1420f0befa8231a9341c682"
     },
     {
       "path": "update.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "aff437967dbe416889ac816b7f9d1c0365f26f6ab70183c22548c7e02598939e",
+      "reviewedSha256": "15e41e3a9d909e5bb12818c7b87394c59002c40702ac1e18057e9b5e695db83b",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing.",
       "sha256": "92004228e2d609e3143fcb520ed27a4123f797b51552718e52ab64b649eeb8b1"
     },
@@ -3454,14 +3454,14 @@
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "58c538d6aef819e66be553021a5089935df7493de84dbcfdb817af2a4041027d",
+      "reviewedSha256": "de2905ddb178659a943030bfabb72faa81328662bb3ca0c47cb197480de39350",
       "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "75272e6ef61d8f97d92de60a4888ed35a74b6833d0f75f9fb91b5612abe575bf"
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "e0e4935954845b8139acbd8fe42078492e54e9b2ec2f2815b3eddb6b10ea92e5",
+      "reviewedSha256": "46df387db2cb02fff3295f39f1399bb253be81f4df65c85f5a423e8d1a630ce3",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "fe7bb3c37726ddcf6095c06dfe94ddaf5a72849d8884e2c52e3ec9e5d58bc7ee"
     }

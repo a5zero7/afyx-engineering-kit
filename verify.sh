@@ -62,32 +62,6 @@ fi
 if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi
 for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude|claude-desktop) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
 IFS=$old_ifs
-if [[ "$skills_root_explicit" == false && "$provider_scope" == workspace && ",$provider_list," == *,antigravity,* ]]; then
-  skills_root="$workspace_root/.agents/skills"
-fi
-additional_skill_roots=()
-if [[ ",$provider_list," == *,codex,* ]]; then
-  codex_home_skills="$codex_home/skills"
-  # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
-  if [[ "$skills_root" == "$HOME/.agents/skills" ]]; then :
-  elif [[ "$skills_root" != "$codex_home_skills" ]]; then additional_skill_roots+=("$codex_home_skills"); fi
-fi
-if [[ ",$provider_list," == *,claude,* ]]; then
-  claude_skills="$claude_home/skills"
-  [[ "$provider_scope" == workspace ]] && claude_skills="$workspace_root/.claude/skills"
-  if [[ "$skills_root_explicit" == false && "$provider_list" == claude ]]; then skills_root="$claude_skills"; fi
-  [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
-fi
-if [[ "$provider_scope" == global && ",$provider_list," == *,antigravity,* ]]; then
-  antigravity_config_skills="$gemini_home/config/skills"
-  antigravity_cli_skills="$gemini_home/antigravity-cli/skills"
-  antigravity_ide_skills="$gemini_home/antigravity/skills"
-  if [[ "$skills_root_explicit" == false && "$provider_list" == antigravity ]]; then skills_root="$antigravity_config_skills"; fi
-  [[ "$skills_root" == "$antigravity_config_skills" ]] || additional_skill_roots+=("$antigravity_config_skills")
-  [[ "$skills_root" == "$antigravity_cli_skills" ]] || additional_skill_roots+=("$antigravity_cli_skills")
-  [[ "$skills_root" == "$antigravity_ide_skills" ]] || additional_skill_roots+=("$antigravity_ide_skills")
-fi
-
 result() {
   local state="$1" label="$2" detail="${3:-}"
   verification_rows+=("$state" "$label" "$detail")
@@ -99,6 +73,7 @@ result() {
 . "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/scripts/lib/afyx-components.sh"
 # shellcheck source=scripts/lib/afyx-skill-lifecycle.sh
 . "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/scripts/lib/afyx-skill-lifecycle.sh"
+afyx_resolve_skill_roots install "$provider_list"
 if [[ -n "$preset" ]] && ! afyx_preset_valid "$preset"; then printf 'Unknown preset: %s\n' "$preset" >&2; exit 2; fi
 if [[ -n "$custom_component_list" && "$preset" != custom ]]; then printf '%s\n' '--custom-component requires --preset custom.' >&2; exit 2; fi
 old_ifs=$IFS; IFS=';'
@@ -170,6 +145,13 @@ for additional_root in ${additional_skill_roots[@]+"${additional_skill_roots[@]}
     if [[ "$AFYX_OWNERSHIP_STATE" == AFYX_OWNED_UNMODIFIED ]]; then result OK "Provider skill/$component_id" "$additional_root; ownership verified"
     elif [[ "$desired" == true ]] && { ! "$skip_provider_configuration" || [[ "$AFYX_OWNERSHIP_STATE" != NOT_INSTALLED ]]; }; then result FAIL "Provider skill/$component_id" "$additional_root; $AFYX_OWNERSHIP_STATE"; core_failure=true
     else result INFO "Provider skill/$component_id" "$additional_root; not selected"; fi
+  done
+done
+for duplicate_root in ${duplicate_skill_roots[@]+"${duplicate_skill_roots[@]}"}; do
+  [[ ",$provider_list," == *,codex,* ]] || break
+  for duplicate in "$duplicate_root"/afyx-*; do
+    [[ -d "$duplicate" && -f "$skills_root/${duplicate##*/}/SKILL.md" ]] || continue
+    result WARN "Codex skill/${duplicate##*/}" "a second copy in $duplicate_root keeps Codex from running \$${duplicate##*/}; remove or rename it"
   done
 done
 if [[ -n "$preset" ]] && ! "$skip_provider_configuration" && [[ -n "$provider_list" ]]; then

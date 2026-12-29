@@ -320,4 +320,67 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     // Without its configuration the host itself is not ready; the skill check must still not ask for a second copy.
     assert.doesNotMatch(run('verify'), /(?:MISSING|NOT INSTALLED|FAIL)[^\n]*\.codex[\\/]skills/);
   });
+
+  test('Step 9: Codex and Antigravity share one copy in a project, and it stays until the last of them is removed', () => {
+    const home = join(tempRoot, 'shared-skills');
+    const ws = join(home, 'project');
+    const shared = join(home, '.agents', 'skills');
+    const project = join(ws, '.agents', 'skills');
+    const claude = join(ws, '.claude', 'skills');
+    const id = 'afyx-ui-architect';
+    const has = (root, skill = id) => existsSync(join(root, skill, 'SKILL.md'));
+    for (const dir of [ws, join(home, '.codex'), join(home, '.gemini'), join(home, '.claude')]) mkdirSync(dir, { recursive: true });
+    const run = (verb, provider, root = ws, codexHome = join(home, '.codex'), scope = 'workspace') => {
+      const install = verb === 'install';
+      const [cmd, args] = process.platform === 'win32'
+        ? ['pwsh', ['-NoProfile', '-Command', `& '${join(REPO_ROOT, `${verb}.ps1`)}' ${install ? `-Preset custom -CustomComponent ${id} -SkipProviderConfiguration` : '-NonInteractive'} -Provider ${provider} -ProviderScope ${scope} -WorkspaceRoot '${root}' -Confirm:$false`]]
+        : ['bash', [join(REPO_ROOT, `${verb}.sh`), ...(install ? ['--preset', 'custom', '--custom-component', id, '--skip-provider-configuration'] : ['--non-interactive']), '--provider', provider, '--provider-scope', scope, '--workspace-root', root]];
+      const res = spawnSync(cmd, args, { cwd: home, env: { ...isolatedEnv, HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, AFYX_GEMINI_HOME: join(home, '.gemini'), CLAUDE_CONFIG_DIR: join(home, '.claude'), AFYX_INSTALL_ROOT: join(home, '.afyx'), AFYX_BACKUP_ROOT: join(home, 'backups'), AFYX_GRAPH_RUNTIME_ROOT: join(home, 'graph') }, encoding: 'utf8' });
+      const text = `exit ${res.status}\n${res.stdout}${res.stderr}`;
+      assert.equal(res.status, 0, text);
+      return text;
+    };
+    run('install', 'antigravity');
+    assert.ok(has(project) && !has(shared), 'Antigravity alone keeps its skills in the project');
+
+    run('install', 'codex');
+    assert.ok(has(shared) && !has(project), 'Codex must not find a second copy in the project');
+    assert.ok(existsSync(join(home, 'backups', id)), 'the retired project copy is in the backups');
+
+    run('install', 'antigravity,claude');
+    assert.ok(has(shared) && !has(project) && has(claude));
+
+    run('uninstall', 'claude');
+    assert.ok(has(shared) && !has(claude), 'removing Claude Code leaves the copy of the others');
+
+    assert.match(run('uninstall', 'codex'), /kept for antigravity/);
+    assert.ok(has(shared), 'Antigravity still needs the shared copy');
+
+    run('install', 'codex');
+    cpSync(join(shared, id), join(project, id), { recursive: true });
+    const edited = join(project, id, 'SKILL.md');
+    writeFileSync(edited, 'edited by the user');
+    assert.match(run('install', 'codex,antigravity'), /Codex cannot run \$afyx-ui-architect while /);
+    assert.equal(readFileSync(edited, 'utf8'), 'edited by the user');
+    rmSync(join(project, id), { recursive: true });
+
+    assert.match(run('uninstall', 'antigravity'), /kept for codex/);
+    run('uninstall', 'codex');
+    assert.ok(!has(shared), 'the last host takes the shared copy with it');
+    assert.ok(!existsSync(join(home, '.afyx', 'shared-skills-hosts')));
+
+    // Claude Desktop has no skills folder of its own; removing it must not take the copy of Codex.
+    for (const [verb, provider] of [['install', 'codex'], ['install', 'claude-desktop'], ['uninstall', 'claude-desktop']]) run(verb, provider, ws, undefined, 'global');
+    assert.ok(has(shared));
+    run('uninstall', 'codex');
+
+    // The home folder as the project, or a Codex home beside the shared folder: one folder, so nothing is a second copy.
+    run('install', 'codex', '.', join(home, '.agents'));
+    assert.ok(has(shared), 'the only copy must stay');
+    run('uninstall', 'codex', '.');
+    run('install', 'antigravity', '.');
+    run('install', 'codex', '.');
+    assert.match(run('uninstall', 'codex', '.'), /kept for antigravity/);
+    assert.ok(has(shared));
+  });
 });

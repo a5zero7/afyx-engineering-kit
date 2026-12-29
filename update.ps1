@@ -37,9 +37,6 @@ $kitPkgVersion = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'packag
 Write-Host "AFYX Engineering Kit v$kitPkgVersion — Windows updater (PowerShell)"
 $installer = Join-Path $PSScriptRoot 'install.ps1'
 $root = $PSScriptRoot
-if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $ProviderScope -eq 'workspace' -and 'antigravity' -in $Provider) {
-    $SkillsRoot = Join-Path $WorkspaceRoot '.agents\skills'
-}
 
 if ($InstallUsageTracker -and $SkipUsageTracker) {
     Write-Error '-InstallUsageTracker and -SkipUsageTracker cannot be used together.'

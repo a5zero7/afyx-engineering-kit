@@ -28,6 +28,11 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 
 ### Perbaikan
 - **Codex:** `$afyx-efficient-coding` dan nama skill AFYX lain kini benar-benar memuat skill. Sebelumnya pemasang menaruh skill di dua folder, dan Codex tidak memuat apa pun bila satu nama ada dua. Skill kini hanya ada di `~/.agents/skills`; salinan lama di `~/.codex/skills` yang tidak diubah dipindahkan ke cadangan saat `install` atau `update`.
+- **Codex bersama Antigravity di satu proyek:** keduanya kini memakai satu salinan skill di `~/.agents/skills`, folder yang dibaca kedua host. Sebelumnya folder proyek juga mendapat salinan, sehingga `$nama-skill` di Codex tidak memuat apa pun. Antigravity tanpa Codex tetap memakai `<proyek>/.agents/skills`.
+- **Mencopot satu host** tidak lagi menghapus skill yang masih dipakai host lain. Salinan bersama dihapus bersama host terakhir, dan pencopot menyebut siapa yang masih memakainya. Di Linux dan macOS, mencopot Claude Code atau Antigravity dulu juga menghapus skill Codex.
+- Di Linux dan macOS, memasang untuk Claude Code saja tidak lagi menaruh salinan kedua di `~/.agents/skills`.
+- Di Linux dan macOS, `install --provider claude-desktop` tidak lagi berhenti dengan `unbound variable`.
+- `verify` memperingatkan bila Codex menemukan salinan kedua dari sebuah skill.
 - Bila satu komponen gagal di tengah pemasangan, pemasang kini menyebut komponen yang sudah terpasang dan cara melanjutkannya: jalankan perintah yang sama lagi.
 - Paket lama tidak lagi diam-diam menurunkan versi. Tanpa `--allow-downgrade`, runtime dan salinan skill di folder host yang lebih baru kini juga dipertahankan, dan pemasang menyebutkannya. Untuk kembali penuh ke rilis lama, jalankan `update --allow-downgrade` dari paket rilis itu.
 - Berkas versi lama yang sedang dipakai program lain tidak lagi membatalkan pemasangan skill atau Context yang sudah lulus pemeriksaan (Windows).

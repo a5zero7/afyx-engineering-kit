@@ -119,6 +119,8 @@ export function extractReferencedFiles(text) {
   let match;
   while ((match = fileRegex.exec(text)) !== null) {
     const candidate = match[0].trim();
+    // `Node.js` in a sentence is a product, not a file.
+    if (/^(?:Node|Next|Nuxt|Vue|React|Express|Three|D3)\.js$/.test(candidate)) continue;
     if (!candidate.startsWith('http://') && !candidate.startsWith('https://')) {
       matches.add(candidate.replace(/\\/g, '/'));
     }

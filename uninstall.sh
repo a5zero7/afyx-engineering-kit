@@ -79,35 +79,15 @@ old_ifs=$IFS; IFS=','
 if [[ ",$provider_list," == *,claude-desktop,* && "$provider_scope" != global ]]; then printf "%s\n" "Claude Desktop requires global scope." >&2; exit 2; fi
 for provider_id in $provider_list; do case "$provider_id" in codex|antigravity|claude|claude-desktop) ;; *) printf 'Unknown provider: %s\n' "$provider_id" >&2; exit 2 ;; esac; done
 IFS=$old_ifs
-if [[ "$skills_root_explicit" == false && "$provider_scope" == workspace && ",$provider_list," == *,antigravity,* ]]; then
-  skills_root="$workspace_root/.agents/skills"
-fi
-additional_skill_roots=()
-if [[ ",$provider_list," == *,codex,* ]]; then
-  codex_home_skills="$codex_home/skills"
-  [[ "$skills_root" == "$codex_home_skills" ]] || additional_skill_roots+=("$codex_home_skills")
-fi
-if [[ "$provider_scope" == global && ",$provider_list," == *,antigravity,* ]]; then
-  antigravity_config_skills="$gemini_home/config/skills"
-  antigravity_cli_skills="$gemini_home/antigravity-cli/skills"
-  antigravity_ide_skills="$gemini_home/antigravity/skills"
-  if [[ "$skills_root_explicit" == false && "$provider_list" == antigravity ]]; then skills_root="$antigravity_config_skills"; fi
-  [[ "$skills_root" == "$antigravity_config_skills" ]] || additional_skill_roots+=("$antigravity_config_skills")
-  [[ "$skills_root" == "$antigravity_cli_skills" ]] || additional_skill_roots+=("$antigravity_cli_skills")
-  [[ "$skills_root" == "$antigravity_ide_skills" ]] || additional_skill_roots+=("$antigravity_ide_skills")
-fi
-if [[ "$provider_scope" == global && ",$provider_list," == *,claude,* ]]; then
-  claude_skills="$claude_home/skills"
-  [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
-elif [[ "$provider_scope" == workspace && ",$provider_list," == *,claude,* ]]; then
-  claude_skills="$workspace_root/.claude/skills"
-  [[ "$skills_root" == "$claude_skills" ]] || additional_skill_roots+=("$claude_skills")
-fi
-
 # One component truth: scripts/components.json. Only Afyx-owned skills are removable.
 # shellcheck source=scripts/lib/afyx-components.sh
 . "$root/scripts/lib/afyx-components.sh"
 . "$root/scripts/lib/afyx-skill-lifecycle.sh"
+afyx_resolve_skill_roots uninstall "$provider_list"
+if [[ -n "$kept_skills_root" ]]; then
+  kept_hosts="${shared_skill_hosts# }"
+  printf 'AFYX skills in %s: kept for %s. To remove them too, uninstall with --provider %s.\n' "$kept_skills_root" "${kept_hosts// / and }" "$provider_list,${kept_hosts// /,}"
+fi
 retired_component_error() {
   printf "Component '%s' is retired from Afyx Kit and remains externally/user managed; no changes were made.\n" "$1" >&2
   exit 2
@@ -152,6 +132,7 @@ if "$purge_backups" || "$prune_backups"; then
   fi
 fi
 for component_id in $(afyx_component_ids); do
+  ! "$skip_primary_skills" || break
   [[ "$(afyx_component_field "$component_id" type)" == skill ]] || continue
   ownership="$(afyx_component_field "$component_id" ownership)"
   if [[ "$ownership" == afyx ]] && component_selected "$component_id"; then
@@ -286,7 +267,9 @@ remove_companions=false
 if "$remove_provider_configuration" && (("${#selected_components[@]}" == 0)); then remove_companions=true; fi
 if "$remove_afyx_context" || "$remove_companions"; then
   # A companion is removed only after existing Afyx ownership is verified.
-  for context_skill_root in "$skills_root" ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
+  # Without the runtime the companion is useless to every host, so a kept folder loses it too.
+  for context_skill_root in "$skills_root" ${kept_skills_root:+"$kept_skills_root"} ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
+    if [[ -n "$kept_skills_root" && "$context_skill_root" == "$kept_skills_root" ]] && ! "$remove_afyx_context"; then continue; fi
     context_skill_target="$context_skill_root/afyx-context"
     if "$dry_run"; then
       afyx_classify_skill "$context_skill_target" afyx-context afyx
@@ -305,7 +288,8 @@ if "$remove_afyx_context"; then
   else bash "$root/scripts/install-afyx-context.sh" --runtime-root "$context_root" --uninstall; fi
 elif [[ -e "$context_root" ]]; then printf 'Afyx Context Engine: kept\n'; fi
 if "$remove_afyx_forge" || "$remove_companions"; then
-  for forge_skill_root in "$skills_root" ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
+  for forge_skill_root in "$skills_root" ${kept_skills_root:+"$kept_skills_root"} ${additional_skill_roots[@]+"${additional_skill_roots[@]}"}; do
+    if [[ -n "$kept_skills_root" && "$forge_skill_root" == "$kept_skills_root" ]] && ! "$remove_afyx_forge"; then continue; fi
     forge_skill_target="$forge_skill_root/afyx-forge"
     if "$dry_run"; then
       afyx_classify_skill "$forge_skill_target" afyx-forge afyx
@@ -365,6 +349,7 @@ if [[ ",$provider_list," == *,claude,* && "$provider_scope" == global ]] && "$re
   node "$root/scripts/afyx-global-routing.mjs" --providers claude --claude-home "$claude_home" --apply --uninstall
 fi
 
+if (("${#selected_components[@]}" == 0)) && "$record_shared_hosts" && ! "$dry_run"; then afyx_record_shared_skill_hosts "$shared_skill_hosts"; fi
 if "$dry_run"; then
   printf 'Dry-run complete: %s installed skill(s) would be backed up and removed. Runtimes and provider entries are kept unless selected with --all or a --remove option. Nothing was changed.\n' "$planned_skills"
 fi

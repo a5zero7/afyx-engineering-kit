@@ -49,23 +49,10 @@ if ($All) {
     $RemoveAfyxForge = $true
     $RemoveHostBridge = $true
 }
-$providerSkillRoots = @()
-if ('codex' -in $Provider) {
-    $providerSkillRoots += $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot } else { Join-Path $env:USERPROFILE '.agents\skills' })
-    $codexHomeSkills = Join-Path $codexHome 'skills'
-    $providerSkillRoots += $codexHomeSkills
-}
-if ('antigravity' -in $Provider) {
-    if ($ProviderScope -eq 'workspace') { $providerSkillRoots += (Join-Path $WorkspaceRoot '.agents\skills') }
-    else {
-        $providerSkillRoots += @((Join-Path $GeminiHome 'config\skills'), (Join-Path $GeminiHome 'antigravity-cli\skills'))
-        $antigravityIdeSkills = Join-Path $GeminiHome 'antigravity\skills'
-        $providerSkillRoots += $antigravityIdeSkills
-    }
-}
-if ('claude' -in $Provider) {
-    $providerSkillRoots += $(if ($ProviderScope -eq 'workspace') { Join-Path $WorkspaceRoot '.claude\skills' } else { Join-Path $ClaudeHome 'skills' })
-}
+Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxSkillLifecycle.psm1') -Force -DisableNameChecking
+$skillRoots = Get-AfyxSkillRoots -Provider $Provider -ProviderScope $ProviderScope -SkillsRoot $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot }) -CodexHome $codexHome -WorkspaceRoot $WorkspaceRoot `
+    -GeminiHome $GeminiHome -ClaudeHome $ClaudeHome -AfyxInstallRoot $AfyxInstallRoot -Uninstall
+$providerSkillRoots = @($skillRoots.Roots)
 if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $providerSkillRoots.Count) { $SkillsRoot = $providerSkillRoots[0] }
 $primarySkillsPath = [System.IO.Path]::GetFullPath($SkillsRoot)
 $additionalSkillRoots = @($providerSkillRoots |
@@ -74,7 +61,6 @@ $additionalSkillRoots = @($providerSkillRoots |
 
 # One component truth: scripts/components.json. Only Afyx-owned skills are removable.
 Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxComponents.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxSkillLifecycle.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'scripts\lib\AfyxTerminal.psm1') -Force
 $providerIds = @(Get-AfyxProviderRegistry | ForEach-Object { [string]$_.provider })
 $unknownProviders = @($Provider | Where-Object { $_ -notin $providerIds })
@@ -117,6 +103,10 @@ if ($PurgeBackups -and -not $WhatIfPreference -and -not $NonInteractive -and $en
     if (-not $PSCmdlet.ShouldContinue('Remove all completed, verified AFYX backups in scope?', 'Backup purge')) { return }
 }
 if ($PurgeBackups -or $PruneBackups) { Assert-AfyxBackupPurgeRoot }
+if ($skillRoots.Kept) {
+    Write-Host "AFYX skills in $($skillRoots.Kept): kept for $($skillRoots.Hosts -join ' and '). To remove them too, uninstall with -Provider $((@($Provider) + @($skillRoots.Hosts)) -join ',')."
+    if (-not $providerSkillRoots.Count) { $targets = @() }
+}
 $plannedSkills = @($targets | Where-Object { Test-Path -LiteralPath $_.Target }).Count
 foreach ($entry in $targets) {
     Remove-AfyxSkillSafely -SkillsRoot $SkillsRoot -Component $entry.Component -Target $entry.Target -ExpectedOwner $entry.Owner -Confirm:$false -WhatIf:$WhatIfPreference
@@ -254,7 +244,8 @@ $removeCompanions = $RemoveProviderConfiguration -and -not $SelectedComponent.Co
 if ($RemoveAfyxContext -or $removeCompanions) {
     # Remove only ownership-verified ACE companions for selected providers.
     # A foreign or user-modified skill is never adopted or deleted implicitly.
-    foreach ($root in @($providerSkillRoots | Select-Object -Unique)) {
+    # Without the runtime the companion is useless to every host, so a kept folder loses it too.
+    foreach ($root in @($providerSkillRoots) + @(if ($RemoveAfyxContext -and $skillRoots.Kept) { $skillRoots.Kept })) {
         $target = Join-Path $root 'afyx-context'
         Remove-AfyxSkillSafely -SkillsRoot $root -Component 'afyx-context' -Target $target -ExpectedOwner 'afyx' -Confirm:$false -WhatIf:$WhatIfPreference
     }
@@ -265,7 +256,7 @@ if ($RemoveAfyxContext) {
 } elseif (Test-Path -LiteralPath $ContextRuntimeRoot) { Write-Host 'Afyx Context Engine: kept' }
 
 if ($RemoveAfyxForge -or $removeCompanions) {
-    foreach ($root in @($providerSkillRoots | Select-Object -Unique)) {
+    foreach ($root in @($providerSkillRoots) + @(if ($RemoveAfyxForge -and $skillRoots.Kept) { $skillRoots.Kept })) {
         $target = Join-Path $root 'afyx-forge'
         Remove-AfyxSkillSafely -SkillsRoot $root -Component 'afyx-forge' -Target $target -ExpectedOwner 'afyx' -Confirm:$false -WhatIf:$WhatIfPreference
     }
@@ -298,7 +289,7 @@ if ('claude' -in $Provider -and $ProviderScope -eq 'global' -and $RemoveProvider
 if ($PurgeBackups -or $PruneBackups) {
     $backupKeep = if ($PruneBackups) { 5 } else { 0 }
     # Context and Forge companions are runtime components, so they are not in $targets.
-    $backupComponents = @($targets.Component) + @(if ($RemoveAfyxContext -or $removeCompanions) { 'afyx-context' }) + @(if ($RemoveAfyxForge -or $removeCompanions) { 'afyx-forge' })
+    $backupComponents = @($targets | ForEach-Object { $_.Component }) + @(if ($RemoveAfyxContext -or $removeCompanions) { 'afyx-context' }) + @(if ($RemoveAfyxForge -or $removeCompanions) { 'afyx-forge' })
     foreach ($backupComponent in $backupComponents) {
         Remove-AfyxRetainedBackups -Component $backupComponent -Keep $backupKeep -Confirm:$false -WhatIf:$WhatIfPreference
     }
@@ -310,6 +301,7 @@ if ($PurgeBackups -or $PruneBackups) {
     & $backupNode.Source @backupArguments
     if ($LASTEXITCODE -ne 0) { throw 'Some provider backups could not be verified and were preserved.' }
 }
+if ($skillRoots.Record -and -not $SelectedComponent.Count -and -not $WhatIfPreference) { Set-AfyxSharedSkillHosts -Path $skillRoots.HostsPath -Hosts $skillRoots.Hosts }
 $backupRootDir = if ($env:AFYX_BACKUP_ROOT) { [IO.Path]::GetFullPath($env:AFYX_BACKUP_ROOT) } else { Join-Path $HOME '.afyx\backups' }
 $preservedDirs = @(@($graphRoot, $ContextRuntimeRoot, $ForgeRuntimeRoot, $backupRootDir) | Where-Object { (Test-Path -LiteralPath $_) -and ($_ -ne $backupRootDir -or (Get-ChildItem -LiteralPath $_ -Recurse -File -Force | Select-Object -First 1)) })
 if ($preservedDirs.Count -gt 0) {

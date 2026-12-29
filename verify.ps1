@@ -64,24 +64,9 @@ $providerIds = @(Get-AfyxProviderRegistry | ForEach-Object { [string]$_.provider
 $Provider = @($Provider | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 $unknownProviders = @($Provider | Where-Object { $_ -notin $providerIds })
 if ($unknownProviders.Count) { throw "Unknown provider(s): $($unknownProviders -join ', ')" }
-$providerSkillRoots = @()
-if ('codex' -in $Provider) {
-    $providerSkillRoots += $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot } else { Join-Path $env:USERPROFILE '.agents\skills' })
-    $codexHomeSkills = Join-Path $codexHome 'skills'
-    # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
-    if ([IO.Path]::GetFullPath($providerSkillRoots[0]) -ne [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE '.agents\skills'))) { $providerSkillRoots += $codexHomeSkills }
-}
-if ('antigravity' -in $Provider) {
-    if ($ProviderScope -eq 'workspace') { $providerSkillRoots += (Join-Path $WorkspaceRoot '.agents\skills') }
-    else {
-        $providerSkillRoots += @((Join-Path $GeminiHome 'config\skills'), (Join-Path $GeminiHome 'antigravity-cli\skills'))
-        $antigravityIdeSkills = Join-Path $GeminiHome 'antigravity\skills'
-        $providerSkillRoots += $antigravityIdeSkills
-    }
-}
-if ('claude' -in $Provider) {
-    $providerSkillRoots += $(if ($ProviderScope -eq 'workspace') { Join-Path $WorkspaceRoot '.claude\skills' } else { Join-Path $ClaudeHome 'skills' })
-}
+$skillRoots = Get-AfyxSkillRoots -Provider $Provider -ProviderScope $ProviderScope -SkillsRoot $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot }) -CodexHome $codexHome -WorkspaceRoot $WorkspaceRoot `
+    -GeminiHome $GeminiHome -ClaudeHome $ClaudeHome -AfyxInstallRoot $AfyxInstallRoot
+$providerSkillRoots = @($skillRoots.Roots)
 if (-not $PSBoundParameters.ContainsKey('SkillsRoot') -and $providerSkillRoots.Count) { $SkillsRoot = $providerSkillRoots[0] }
 $primarySkillsPath = [System.IO.Path]::GetFullPath($SkillsRoot)
 $additionalSkillRoots = @($providerSkillRoots |
@@ -194,6 +179,11 @@ foreach ($additionalRoot in $additionalSkillRoots) {
         if ($ownership -eq 'AFYX_OWNED_UNMODIFIED') { Write-Result 'OK' "Provider skill/$($component.id)" "$additionalRoot; ownership verified" }
         elseif ($ownership -eq 'NOT_INSTALLED' -and (-not $desired -or $SkipProviderConfiguration)) { Write-Result 'INFO' "Provider skill/$($component.id)" "$additionalRoot; not selected" }
         elseif ($desired) { Write-Result 'FAIL' "Provider skill/$($component.id)" "$additionalRoot; $ownership"; $coreFailure = $true }
+    }
+}
+foreach ($duplicateRoot in $skillRoots.Duplicates) {
+    foreach ($copy in @(Get-ChildItem -LiteralPath $duplicateRoot -Directory -Filter 'afyx-*' -ErrorAction SilentlyContinue)) {
+        if ('codex' -in $Provider -and (Test-Path -LiteralPath (Join-Path (Join-Path $SkillsRoot $copy.Name) 'SKILL.md'))) { Write-Result 'WARN' "Codex skill/$($copy.Name)" "a second copy in $duplicateRoot keeps Codex from running `$$($copy.Name); remove or rename it" }
     }
 }
 # Inspect effective on-disk provider companion ownership instead of inferring

@@ -19,7 +19,7 @@ test('a referenced file keeps its whole extension', () => {
 });
 
 test('a name that only starts like a supported extension is not a file reference', () => {
-  for (const text of ['open dist/app.js.map', 'see run.shx', 'see cache.pyc', 'see build.tsbuildinfo', 'visit https']) {
+  for (const text of ['open dist/app.js.map', 'see run.shx', 'see cache.pyc', 'see build.tsbuildinfo', 'visit https', 'Requires Node.js 22 or newer.', 'Vue.js and Next.js apps']) {
     assert.deepEqual(extractReferencedFiles(text), [], text);
   }
 });

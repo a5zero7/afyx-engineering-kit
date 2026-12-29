@@ -576,7 +576,11 @@ function Remove-AfyxSkillSafely {
     if ($state -notin @('AFYX_OWNED_UNMODIFIED', 'EXTERNAL_UPSTREAM')) { throw "Refusing to remove $Target because installed ownership is $state." }
     if ($PSCmdlet.ShouldProcess($Target, 'Back up and remove installed skill')) {
         $backup = Backup-AfyxSkill -Component $Component -Target $Target -Protect
-        Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction Stop
+        # Set the folder aside whole, so a locked file cannot leave a half-deleted skill that nothing accepts any more.
+        $discard = Join-Path (Split-Path -Parent $Target) (".afyx-$Component.discard." + [guid]::NewGuid().ToString('N'))
+        Move-Item -LiteralPath $Target -Destination $discard -ErrorAction Stop
+        Remove-Item -LiteralPath $discard -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $discard) { Write-Warning "$Component is removed. A file in it is still in use; delete the rest later: $discard" }
         Remove-Item -LiteralPath "$backup.afyx-active" -Force -ErrorAction Stop
         Write-Host "Removed: $Target (backup: $backup)"
     }
@@ -641,4 +645,70 @@ function Migrate-AfyxLegacySkills {
     }
 }
 
-Export-ModuleMember -Function Assert-AfyxSkillTarget, Restore-AfyxInterruptedSkillTransaction, Get-AfyxSkillDigest, Write-AfyxSkillMarker, Get-AfyxSkillOwnership, Get-AfyxLegacySkillProvenance, Adopt-AfyxLegacySkill, Backup-AfyxSkill, Assert-AfyxBackupPurgeRoot, Remove-AfyxRetainedBackups, Install-AfyxSkillTransaction, Remove-AfyxSkillSafely, Migrate-AfyxLegacySkills
+# Which folders receive the skills of the selected hosts; install, verify and uninstall all ask here.
+# Codex and Antigravity both read ~/.agents/skills, and Codex loads nothing for $name when two skills share that name,
+# so both use that one copy. shared-skills-hosts records which hosts need it: it is removed with the last of them.
+function Get-AfyxSkillRoots {
+    param(
+        [string[]]$Provider = @(), [string]$ProviderScope = 'global', [string]$SkillsRoot,
+        [Parameter(Mandatory)][string]$CodexHome, [Parameter(Mandatory)][string]$WorkspaceRoot, [Parameter(Mandatory)][string]$GeminiHome,
+        [Parameter(Mandatory)][string]$ClaudeHome, [Parameter(Mandatory)][string]$AfyxInstallRoot, [switch]$Uninstall
+    )
+    $WorkspaceRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkspaceRoot)
+    $shared = Join-Path $env:USERPROFILE '.agents\skills'
+    $workspaceSkills = Join-Path $WorkspaceRoot '.agents\skills'
+    $codexHomeSkills = Join-Path $CodexHome 'skills'
+    $main = if ($SkillsRoot) { $SkillsRoot } else { $shared }
+    $sharedId = Get-AfyxPathIdentity $shared
+    $mainShared = (Get-AfyxPathIdentity $main) -eq $sharedId
+    $codex = 'codex' -in $Provider
+    $workspaceAntigravity = 'antigravity' -in $Provider -and $ProviderScope -eq 'workspace'
+    $installed = [bool](Get-ChildItem -Path (Join-Path $shared 'afyx-*\.afyx-install.json') -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $hostsPath = Join-Path $AfyxInstallRoot 'shared-skills-hosts'
+    # An installation from before this record belongs to Codex.
+    $recorded = Test-Path -LiteralPath $hostsPath -PathType Leaf
+    $hosts = @(if ($recorded) { Get-Content -LiteralPath $hostsPath | ForEach-Object { $_.Trim() } | Where-Object { $_ -in @('codex', 'antigravity') } } elseif ($installed) { 'codex' })
+    $usesShared = $workspaceAntigravity -and $mainShared -and ($codex -or $installed -or (Get-AfyxPathIdentity $workspaceSkills) -eq $sharedId)
+    $roots = @(); $duplicates = @(); $kept = $null
+    if ($Uninstall) {
+        $leaving = @($hosts | Where-Object { $_ -in $Provider })
+        $hosts = @($hosts | Where-Object { $_ -notin $Provider })
+        if ($codex -or $leaving.Count) {
+            if ($mainShared -and -not $SkillsRoot -and $hosts.Count) { $kept = $shared } else { $roots += $main }
+        }
+        if ($codex) { $roots += $codexHomeSkills }
+        if ($workspaceAntigravity) { $roots += $workspaceSkills }
+    } else {
+        if ($codex) {
+            $roots += $main
+            # Beside AFYX skills in the shared folder, a copy here would be the second one Codex finds.
+            if (-not $mainShared -and -not $workspaceAntigravity -and -not $installed) { $roots += $codexHomeSkills }
+        }
+        if ($workspaceAntigravity) { $roots += $(if ($usesShared) { $shared } else { $workspaceSkills }) }
+        if ($mainShared -and $codex) { $duplicates += $codexHomeSkills }
+        if ($mainShared -and ($codex -or $usesShared)) { $duplicates += $workspaceSkills }
+        # The same folder under another name is not a second copy.
+        $duplicates = @($duplicates | Where-Object { $id = Get-AfyxPathIdentity $_; $id -and $id -ne $sharedId })
+        if ($mainShared -and $codex -and 'codex' -notin $hosts) { $hosts += 'codex' }
+        if ($usesShared -and 'antigravity' -notin $hosts) { $hosts += 'antigravity' }
+    }
+    if ('antigravity' -in $Provider -and $ProviderScope -ne 'workspace') {
+        $roots += @('config\skills', 'antigravity-cli\skills', 'antigravity\skills' | ForEach-Object { Join-Path $GeminiHome $_ })
+    }
+    if ('claude' -in $Provider) {
+        $roots += $(if ($ProviderScope -eq 'workspace') { Join-Path $WorkspaceRoot '.claude\skills' } else { Join-Path $ClaudeHome 'skills' })
+    }
+    # Without a host folder of its own (Claude Desktop) the shared copy is never its to remove.
+    if ($Uninstall -and -not $roots.Count -and $hosts.Count) { $kept = $shared }
+    $seen = @{}
+    $roots = @($roots | Where-Object { $id = Get-AfyxPathIdentity $_; if (-not $id) { $id = $_ }; -not $seen.ContainsKey($id) -and ($seen[$id] = $true) })
+    [pscustomobject]@{ Roots = $roots; Duplicates = $duplicates; WorkspaceSkills = $workspaceSkills; Kept = $kept; Hosts = $hosts; HostsPath = $hostsPath; Record = $recorded -or (-not $Uninstall -and $mainShared -and ($codex -or $usesShared)) }
+}
+
+function Set-AfyxSharedSkillHosts([string]$Path, [string[]]$Hosts) {
+    if (-not $Hosts.Count) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue; return }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Path) -Force | Out-Null
+    [IO.File]::WriteAllText($Path, (@($Hosts | Select-Object -Unique) -join "`n") + "`n")
+}
+
+Export-ModuleMember -Function Get-AfyxSkillRoots, Set-AfyxSharedSkillHosts, Assert-AfyxSkillTarget, Restore-AfyxInterruptedSkillTransaction, Get-AfyxSkillDigest, Write-AfyxSkillMarker, Get-AfyxSkillOwnership, Get-AfyxLegacySkillProvenance, Adopt-AfyxLegacySkill, Backup-AfyxSkill, Assert-AfyxBackupPurgeRoot, Remove-AfyxRetainedBackups, Install-AfyxSkillTransaction, Remove-AfyxSkillSafely, Migrate-AfyxLegacySkills

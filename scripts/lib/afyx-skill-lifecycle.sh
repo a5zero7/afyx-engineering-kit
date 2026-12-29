@@ -188,6 +188,86 @@ afyx_path_identity() {
   fi
 }
 
+# Which folders receive the skills of the selected hosts; install, verify and uninstall all ask here.
+# Codex and Antigravity both read ~/.agents/skills, and Codex loads nothing for $name when two skills share that name,
+# so both use that one copy. shared-skills-hosts records which hosts need it: it is removed with the last of them.
+#   afyx_resolve_skill_roots <install|uninstall> <host,host>
+# Reads and sets skills_root; sets additional_skill_roots, duplicate_skill_roots, shared_skill_hosts and kept_skills_root.
+afyx_resolve_skill_roots() {
+  [[ "$workspace_root" == /* || "$workspace_root" =~ ^[A-Za-z]:[\\/] ]] || workspace_root="$PWD/$workspace_root"
+  workspace_root="$(cd -- "$workspace_root" 2>/dev/null && pwd || printf '%s' "$workspace_root")"
+  local mode="$1" providers=",$2," shared="$HOME/.agents/skills" workspace_skills="$workspace_root/.agents/skills" codex_skills="$codex_home/skills"
+  local main="$skills_root" shared_id workspace_id main_shared=false codex=false workspace_antigravity=false installed=false recorded=false uses_shared=false leaving=false host marker root seen id
+  local roots=()
+  shared_skill_hosts=""; duplicate_skill_roots=(); additional_skill_roots=(); kept_skills_root=""
+  shared_hosts_path="${AFYX_INSTALL_ROOT:-$HOME/.afyx}/shared-skills-hosts"
+  shared_id="$(afyx_path_identity "$shared" || printf '%s' "$shared")"
+  workspace_id="$(afyx_path_identity "$workspace_skills" || printf '%s' "$workspace_skills")"
+  [[ "$(afyx_path_identity "$main" || printf '%s' "$main")" != "$shared_id" ]] || main_shared=true
+  [[ "$providers" != *,codex,* ]] || codex=true
+  [[ "$providers" != *,antigravity,* || "$provider_scope" != workspace ]] || workspace_antigravity=true
+  for marker in "$shared"/afyx-*/.afyx-install.json; do [[ ! -f "$marker" ]] || installed=true; done
+  # An installation from before this record belongs to Codex.
+  if [[ -f "$shared_hosts_path" ]]; then
+    recorded=true
+    for host in codex antigravity; do ! tr -d '\r' < "$shared_hosts_path" | grep -qx "$host" || shared_skill_hosts="$shared_skill_hosts $host"; done
+  elif "$installed"; then shared_skill_hosts=" codex"; fi
+  if "$workspace_antigravity" && "$main_shared" && { "$codex" || "$installed" || [[ "$workspace_id" == "$shared_id" ]]; }; then uses_shared=true; fi
+  if [[ "$mode" == uninstall ]]; then
+    local remaining=""
+    for host in $shared_skill_hosts; do
+      if [[ "$providers" == *",$host,"* ]]; then leaving=true; else remaining="$remaining $host"; fi
+    done
+    shared_skill_hosts="$remaining"
+    if "$codex" || "$leaving"; then
+      if "$main_shared" && ! "$skills_root_explicit" && [[ -n "$shared_skill_hosts" ]]; then kept_skills_root="$shared"; else roots+=("$main"); fi
+    fi
+    ! "$codex" || roots+=("$codex_skills")
+    ! "$workspace_antigravity" || roots+=("$workspace_skills")
+  else
+    if "$codex"; then
+      roots+=("$main")
+      # Beside AFYX skills in the shared folder, a copy here would be the second one Codex finds.
+      if ! "$main_shared" && ! "$workspace_antigravity" && ! "$installed"; then roots+=("$codex_skills"); fi
+    fi
+    if "$uses_shared"; then roots+=("$shared"); elif "$workspace_antigravity"; then roots+=("$workspace_skills"); fi
+    if "$main_shared"; then
+      # The same folder under another name is not a second copy.
+      if "$codex" && id="$(afyx_path_identity "$codex_skills")" && [[ "$id" != "$shared_id" ]]; then duplicate_skill_roots+=("$codex_skills"); fi
+      if { "$codex" || "$uses_shared"; } && [[ "$workspace_id" != "$shared_id" ]]; then duplicate_skill_roots+=("$workspace_skills"); fi
+      if "$codex" && [[ "$shared_skill_hosts" != *codex* ]]; then shared_skill_hosts="$shared_skill_hosts codex"; fi
+      if "$uses_shared" && [[ "$shared_skill_hosts" != *antigravity* ]]; then shared_skill_hosts="$shared_skill_hosts antigravity"; fi
+    fi
+  fi
+  if [[ "$providers" == *,antigravity,* && "$provider_scope" != workspace ]]; then
+    roots+=("$gemini_home/config/skills" "$gemini_home/antigravity-cli/skills" "$gemini_home/antigravity/skills")
+  fi
+  if [[ "$providers" == *,claude,* ]]; then
+    if [[ "$provider_scope" == workspace ]]; then roots+=("$workspace_root/.claude/skills"); else roots+=("$claude_home/skills"); fi
+  fi
+  # Without a host folder of its own (Claude Desktop) the shared copy is never its to remove.
+  if [[ "$mode" == uninstall ]] && (("${#roots[@]}" == 0)) && [[ -n "$shared_skill_hosts" ]]; then kept_skills_root="$shared"; fi
+  if ! "$skills_root_explicit" && (("${#roots[@]}" > 0)); then skills_root="${roots[0]}"; fi
+  seen="$(afyx_path_identity "$skills_root" || printf '%s' "$skills_root")"
+  for root in ${roots[@]+"${roots[@]}"}; do
+    id="$(afyx_path_identity "$root" || printf '%s' "$root")"
+    ! printf '%s\n' "$seen" | grep -Fqx -- "$id" || continue
+    seen="$seen"$'\n'"$id"; additional_skill_roots+=("$root")
+  done
+  record_shared_hosts="$recorded"
+  if [[ "$mode" != uninstall ]] && "$main_shared" && { "$codex" || "$uses_shared"; }; then record_shared_hosts=true; fi
+  # Nothing is selected in the primary folder when the only copy there belongs to other hosts.
+  skip_primary_skills=false
+  if [[ -n "$kept_skills_root" ]] && (("${#roots[@]}" == 0)); then skip_primary_skills=true; fi
+}
+
+# afyx_record_shared_skill_hosts "<host host>"; no host removes the record.
+afyx_record_shared_skill_hosts() {
+  local host
+  if [[ -z "${1// /}" ]]; then rm -f -- "$shared_hosts_path"; return 0; fi
+  mkdir -p -- "$(dirname -- "$shared_hosts_path")" && for host in $1; do printf '%s\n' "$host"; done | sort -u > "$shared_hosts_path"
+}
+
 afyx_assert_backup_isolation() {
   [[ -n "${NODE_TEST_CONTEXT:-}${PYTEST_CURRENT_TEST:-}${VITEST:-}${AFYX_TEST_RUNNER:-}" ]] || return 0
   [[ -z "${AFYX_BACKUP_ROOT:-}" && "${AFYX_ALLOW_PRODUCTION_BACKUP_IN_TEST:-}" != 1 ]] || return 0

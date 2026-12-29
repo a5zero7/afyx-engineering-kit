@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { spawn } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import {
   parseWatchdogTimeoutMs,
@@ -147,6 +148,15 @@ describe('liveness watchdog (spawned, real watchdog process)', () => {
   // when the watched DB files keep advancing (a slow synchronous SQLite
   // statement on degraded storage). ---
 
+  const tempDirs: string[] = [];
+  function tempDir(): string {
+    tempDirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-wd-')));
+    return tempDirs[tempDirs.length - 1];
+  }
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+
   /** Grow `file` every 150ms for `forMs`; resolves when done. */
   function growFile(file: string, forMs: number): Promise<void> {
     return new Promise((resolve) => {
@@ -156,7 +166,7 @@ describe('liveness watchdog (spawned, real watchdog process)', () => {
   }
 
   it('does NOT kill a blocked loop while the watched files advance (slow store, not a wedge)', async () => {
-    const tmp = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'cg-wd-')), 'db-wal');
+    const tmp = path.join(tempDir(), 'db-wal');
     fs.writeFileSync(tmp, 'seed');
     // Base timeout 500ms; the loop blocks for 2.5s (5 timeouts, under the 10×
     // cap) while the test process grows the watched file. Old behavior: killed
@@ -175,7 +185,7 @@ describe('liveness watchdog (spawned, real watchdog process)', () => {
   }, 15000);
 
   it('still kills a blocked loop when the watched files do NOT advance (a true wedge)', async () => {
-    const tmp = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'cg-wd-')), 'db-wal');
+    const tmp = path.join(tempDir(), 'db-wal');
     fs.writeFileSync(tmp, 'seed');
     // Same blocked loop, nobody grows the file: the base timeout kills it long
     // before its own exit(5) at 2.5s.
@@ -189,7 +199,7 @@ describe('liveness watchdog (spawned, real watchdog process)', () => {
   }, 15000);
 
   it('kills at the hard cap even with ongoing file activity (bounded deferral)', async () => {
-    const tmp = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'cg-wd-')), 'db-wal');
+    const tmp = path.join(tempDir(), 'db-wal');
     fs.writeFileSync(tmp, 'seed');
     // Base timeout 300ms ⇒ cap 3s. The loop blocks for 8s with continuous file
     // growth: deferral carries it past 300ms but the cap kills it around ~3s,
