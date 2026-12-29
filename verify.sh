@@ -68,7 +68,9 @@ fi
 additional_skill_roots=()
 if [[ ",$provider_list," == *,codex,* ]]; then
   codex_home_skills="$codex_home/skills"
-  [[ "$skills_root" == "$codex_home_skills" ]] || additional_skill_roots+=("$codex_home_skills")
+  # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
+  if [[ "$skills_root" == "$HOME/.agents/skills" ]]; then :
+  elif [[ "$skills_root" != "$codex_home_skills" ]]; then additional_skill_roots+=("$codex_home_skills"); fi
 fi
 if [[ ",$provider_list," == *,claude,* ]]; then
   claude_skills="$claude_home/skills"

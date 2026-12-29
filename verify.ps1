@@ -68,7 +68,8 @@ $providerSkillRoots = @()
 if ('codex' -in $Provider) {
     $providerSkillRoots += $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot } else { Join-Path $env:USERPROFILE '.agents\skills' })
     $codexHomeSkills = Join-Path $codexHome 'skills'
-    $providerSkillRoots += $codexHomeSkills
+    # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
+    if ([IO.Path]::GetFullPath($providerSkillRoots[0]) -ne [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE '.agents\skills'))) { $providerSkillRoots += $codexHomeSkills }
 }
 if ('antigravity' -in $Provider) {
     if ($ProviderScope -eq 'workspace') { $providerSkillRoots += (Join-Path $WorkspaceRoot '.agents\skills') }

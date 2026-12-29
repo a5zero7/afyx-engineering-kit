@@ -2815,16 +2815,16 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "30c5d81693ea5af84ec09faa6ca24663298f8ef61f75bdfc64105f11dadbbc5e",
+      "reviewedSha256": "eedeba7641d941ad1ed1db016d64ff56963de6d3e41e0a4113f1af1456dc4480",
       "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
-      "sha256": "84a447e9559e51aae25469862ea9da7c968a57d89d11d59148ad4ab3c384474a"
+      "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "9187cbafb1dd6a0431879f3b679fccb071f8111599232bcf491b54ffa9c0102e",
+      "reviewedSha256": "8407c2559ca464bb9a7c860fba40eeeaac5ea7d5b6a4c42f08ab0470c69d790a",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. Registrasi workflow MCP POSIX melalui adapter dan host bridge. AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus). TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
-      "sha256": "84bbe10f2cdb42a7e185040cf5d44bd8a7d256db79444e9a2f28139e3947fa12"
+      "sha256": "fe4d62437afb4545323a6acff5a9067cdba566097c6fe00f080ad093fcb4686f"
     },
     {
       "path": "package-lock.json",
@@ -3454,14 +3454,14 @@
     {
       "path": "verify.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "ead5c13b2c610ae1ac5f45a8e8d389ca7570c1729e4765d849b7dfef070fc048",
+      "reviewedSha256": "58c538d6aef819e66be553021a5089935df7493de84dbcfdb817af2a4041027d",
       "evidence": "AFYX-458: selaraskan versi dev.3 dengan metadata paket dan banner lifecycle. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "75272e6ef61d8f97d92de60a4888ed35a74b6833d0f75f9fb91b5612abe575bf"
     },
     {
       "path": "verify.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "5faf8dbcabe9e74acf3ed4a9d658d739d6d41a75cde98a05f2712e16d2b5a297",
+      "reviewedSha256": "e0e4935954845b8139acbd8fe42078492e54e9b2ec2f2815b3eddb6b10ea92e5",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "fe7bb3c37726ddcf6095c06dfe94ddaf5a72849d8884e2c52e3ec9e5d58bc7ee"
     }

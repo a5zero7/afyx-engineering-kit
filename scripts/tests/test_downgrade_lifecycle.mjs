@@ -284,4 +284,40 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     assert.ok(existsSync(join(blocker, 'forge', 'metadata.json')), second.text);
     assert.ok(existsSync(join(tempRoot, 'incomplete', 'afyx', 'install-receipt.json')));
   });
+
+  // Codex reads ~/.agents/skills and its own folder, and $name loads nothing when both hold that name.
+  test('Step 8: Codex gets one copy of each skill, and old second copies are retired without losing changes', () => {
+    const home = join(tempRoot, 'codex-single');
+    const codexHome = join(home, '.codex');
+    const main = join(home, '.agents', 'skills');
+    mkdirSync(codexHome, { recursive: true });
+    // The scripts accept a host without its configuration; the command line does not.
+    const ids = ['afyx-efficient-coding', 'afyx-ui-architect'];
+    const run = (verb) => {
+      const [cmd, args] = process.platform === 'win32'
+        ? ['pwsh', ['-NoProfile', '-Command', `& '${join(REPO_ROOT, `${verb}.ps1`)}' -Preset custom -CustomComponent ${ids.join()} -Provider codex${verb === 'install' ? ' -SkipProviderConfiguration -Confirm:$false' : ''}`]]
+        : ['bash', [join(REPO_ROOT, `${verb}.sh`), '--preset', 'custom', ...ids.flatMap((id) => ['--custom-component', id]), '--provider', 'codex', ...(verb === 'install' ? ['--skip-provider-configuration'] : [])]];
+      const res = spawnSync(cmd, args, { env: { ...isolatedEnv, HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, AFYX_INSTALL_ROOT: join(home, '.afyx'), AFYX_BACKUP_ROOT: join(home, 'backups'), AFYX_GRAPH_RUNTIME_ROOT: testGraphRoot }, encoding: 'utf8' });
+      const text = `exit ${res.status}\n${res.stdout}${res.stderr}`;
+      if (verb === 'install') assert.equal(res.status, 0, text);
+      return text;
+    };
+    run('install');
+    for (const id of ids) {
+      assert.ok(existsSync(join(main, id, 'SKILL.md')));
+      assert.ok(!existsSync(join(codexHome, 'skills', id)), `${id} must not have a second copy`);
+      cpSync(join(main, id), join(codexHome, 'skills', id), { recursive: true });
+    }
+    const edited = join(codexHome, 'skills', 'afyx-ui-architect', 'SKILL.md');
+    writeFileSync(edited, 'edited by the user');
+
+    const text = run('install');
+    assert.ok(!existsSync(join(codexHome, 'skills', 'afyx-efficient-coding')), text);
+    assert.ok(existsSync(join(home, 'backups', 'afyx-efficient-coding')), 'the retired copy is in the backups');
+    assert.equal(readFileSync(edited, 'utf8'), 'edited by the user');
+    assert.match(text, /Codex cannot run \$afyx-ui-architect while /);
+    assert.ok(existsSync(join(main, 'afyx-efficient-coding', 'SKILL.md')));
+    // Without its configuration the host itself is not ready; the skill check must still not ask for a second copy.
+    assert.doesNotMatch(run('verify'), /(?:MISSING|NOT INSTALLED|FAIL)[^\n]*\.codex[\\/]skills/);
+  });
 });

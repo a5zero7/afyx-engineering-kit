@@ -154,12 +154,15 @@ if "$skip_provider_configuration" && ! "$provider_explicit"; then
   skill_providers=
 fi
 additional_skill_roots=()
+codex_duplicate_root=""
 if [[ "$skills_root_explicit" == false && "$provider_scope" == workspace && ",$skill_providers," == *,antigravity,* ]]; then
   skills_root="$workspace_root/.agents/skills"
 fi
 if [[ ",$skill_providers," == *,codex,* ]]; then
   codex_home_skills="$codex_home/skills"
-  [[ "$skills_root" == "$codex_home_skills" ]] || additional_skill_roots+=("$codex_home_skills")
+  # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
+  if [[ "$skills_root" == "$HOME/.agents/skills" ]]; then codex_duplicate_root="$codex_home_skills"
+  elif [[ "$skills_root" != "$codex_home_skills" ]]; then additional_skill_roots+=("$codex_home_skills"); fi
 fi
 if [[ "$provider_scope" == global && ",$skill_providers," == *,antigravity,* ]]; then
   antigravity_config_skills="$gemini_home/config/skills"
@@ -906,6 +909,15 @@ if "$forge_companion_desired" && { [[ "$forge_action" != skip ]] || [[ "$afyx_fo
     esac
     forge_skill_result="$(skills_root="$forge_skill_root"; safe_skill_install afyx-forge 'Afyx Forge Companion' "$forge_skill_source" "$forge_skill_target" "$forge_skill_replace" "$forge_skill_root")"
     printf 'Afyx Forge Companion [%s]: %s\n' "$forge_skill_root" "$forge_skill_result"
+  done
+fi
+
+# Earlier versions also copied the skills into Codex's own folder. Unchanged copies go to the backups; changed ones stay and are named.
+if [[ -n "$codex_duplicate_root" ]] && ! "$dry_run"; then
+  for skill_id in afyx-efficient-coding afyx-odoo-engineering afyx-engineering-expert afyx-ui-architect afyx-context afyx-forge; do
+    [[ -e "$codex_duplicate_root/$skill_id" && -e "$skills_root/$skill_id" ]] || continue
+    (skills_root="$codex_duplicate_root"; afyx_remove_skill "$skill_id" "$codex_duplicate_root/$skill_id" afyx) ||
+      printf 'Warning: Codex cannot run $%s while %s also exists.\n' "$skill_id" "$codex_duplicate_root/$skill_id" >&2
   done
 fi
 

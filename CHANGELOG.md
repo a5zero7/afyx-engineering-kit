@@ -27,6 +27,7 @@ Rilis mayor. Perintah, nama paket, preset, dan nama tool MCP tetap, tetapi beber
 - Forge punya kategori `UNCLASSIFIED` untuk tugas yang tidak dikenalinya.
 
 ### Perbaikan
+- **Codex:** `$afyx-efficient-coding` dan nama skill AFYX lain kini benar-benar memuat skill. Sebelumnya pemasang menaruh skill di dua folder, dan Codex tidak memuat apa pun bila satu nama ada dua. Skill kini hanya ada di `~/.agents/skills`; salinan lama di `~/.codex/skills` yang tidak diubah dipindahkan ke cadangan saat `install` atau `update`.
 - Bila satu komponen gagal di tengah pemasangan, pemasang kini menyebut komponen yang sudah terpasang dan cara melanjutkannya: jalankan perintah yang sama lagi.
 - Paket lama tidak lagi diam-diam menurunkan versi. Tanpa `--allow-downgrade`, runtime dan salinan skill di folder host yang lebih baru kini juga dipertahankan, dan pemasang menyebutkannya. Untuk kembali penuh ke rilis lama, jalankan `update --allow-downgrade` dari paket rilis itu.
 - Berkas versi lama yang sedang dipakai program lain tidak lagi membatalkan pemasangan skill atau Context yang sudah lulus pemeriksaan (Windows).

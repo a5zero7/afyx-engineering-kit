@@ -174,7 +174,7 @@ governed separately by each host's verified discovery contract:
 
 | Provider | Supported MCP Scope | MCP Config Path | Supported Skill Scopes | Skill Root(s) |
 |---|---|---|---|---|
-| **Codex** | `global` only | `~/.codex/config.toml` | `global`, `workspace` | `~/.agents/skills`, `~/.codex/skills` |
+| **Codex** | `global` only | `~/.codex/config.toml` | `global`, `workspace` | `~/.agents/skills`; `~/.codex/skills` only with another `--skills-root` |
 | **Antigravity** | `global` only | `~/.gemini/config/mcp_config.json` | `global`, `workspace` (skills-only) | Global: `~/.gemini/config/skills/` (plus compatibility roots); Workspace skills-only: `<workspace>/.agents/skills/` |
 | **Claude Code** | `global`, `workspace` | Global: `~/.claude.json`; Workspace: `<workspace>/.mcp.json` | `global`, `workspace` | Global: `~/.claude/skills`; Workspace: `<workspace>/.claude/skills` |
 | **Claude Desktop Chat** | `global` | `Claude/claude_desktop_config.json` in the platform configuration directory | Manual upload | `desktop-skills/` under `AFYX_INSTALL_ROOT` (default `~/.afyx`) |

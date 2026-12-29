@@ -299,10 +299,13 @@ if ($unknownProviders.Count) { throw "Unknown provider(s): $($unknownProviders -
 if ('claude-desktop' -in $Provider -and $ProviderScope -ne 'global') { throw 'Claude Desktop requires global scope.' }
 $Provider = @($providerIds | Where-Object { $_ -in $Provider })
 $providerSkillRoots = @()
+$codexDuplicateRoot = $null
 if ('codex' -in $Provider) {
     $providerSkillRoots += $(if ($PSBoundParameters.ContainsKey('SkillsRoot')) { $SkillsRoot } else { Join-Path $env:USERPROFILE '.agents\skills' })
     $codexHomeSkills = Join-Path $codexHome 'skills'
-    $providerSkillRoots += $codexHomeSkills
+    # Codex reads ~/.agents/skills itself, and $name loads nothing when two skills share that name. Its own folder is only for another skills root.
+    if ([IO.Path]::GetFullPath($providerSkillRoots[0]) -ne [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE '.agents\skills'))) { $providerSkillRoots += $codexHomeSkills }
+    else { $codexDuplicateRoot = $codexHomeSkills }
 }
 if ('antigravity' -in $Provider) {
     if ($ProviderScope -eq 'workspace') { $providerSkillRoots += (Join-Path $WorkspaceRoot '.agents\skills') }
@@ -1358,6 +1361,16 @@ if ($forgeCompanionDesired -and $forgeReadyForCompanion -and $Provider.Count) {
         }
         $summary["Afyx Forge Companion [$root]"] = Install-ManagedSkillSafely 'afyx-forge' 'Afyx Forge Companion' $forgeCompanionSource $target ($ownership -ne 'NOT_INSTALLED') $root ($ownership -eq 'AFYX_OWNED_MODIFIED')
         if (-not $WhatIfPreference) { $changesApplied = $true }
+    }
+}
+
+# Earlier versions also copied the skills into Codex's own folder. Unchanged copies go to the backups; changed ones stay and are named.
+if ($codexDuplicateRoot -and -not $WhatIfPreference) {
+    foreach ($id in @($skillDefinitions.Id) + @('afyx-context', 'afyx-forge')) {
+        $copy = Join-Path $codexDuplicateRoot $id
+        if (-not (Test-Path -LiteralPath $copy) -or -not (Test-Path -LiteralPath (Join-Path $SkillsRoot $id))) { continue }
+        try { Remove-AfyxSkillSafely -SkillsRoot $codexDuplicateRoot -Component $id -Target $copy -ExpectedOwner 'afyx' -Confirm:$false; $changesApplied = $true }
+        catch { Write-Warning "Codex cannot run `$$id while $copy also exists. $($_.Exception.Message)" }
     }
 }
 
