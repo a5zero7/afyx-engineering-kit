@@ -202,7 +202,7 @@ if (-not (Test-AfyxDashboard -Terminal $terminal)) {
     Show-AfyxBanner -Terminal $terminal -Subtitle "v$kitPkgVersion — Installer"
 }
 
-$summary = [ordered]@{}
+$summary = $null
 try {
 if ($wizardMode) {
     try {
@@ -1125,6 +1125,7 @@ if ($ExpectedPlan) {
         if ($LASTEXITCODE -ne 0) { throw 'PLAN_CHANGED: state changed before mutation; review a new plan.' }
     } finally { $OutputEncoding = $previousOutputEncoding }
 }
+$summary = [ordered]@{}
 $providerFailures = @()
 $changesApplied = $false
 $skillActions = @{}
@@ -1487,7 +1488,7 @@ else { Write-AfyxStatus -Status 'NO CHANGE' -Name 'Installation' -Detail 'existi
         Write-AfyxStatus -Status FAILED -Name 'Installation stopped' -Detail $_.Exception.Message -Terminal $terminal
     }
     # Each component is replaced or restored as a whole; the ones before the failure stay installed, so name them and the way on.
-    $finished = @(if (-not $WhatIfPreference) {
+    $finished = @(if ($summary -and -not $WhatIfPreference) {
         $summary.GetEnumerator() | Where-Object { $_.Value -notin @('skipped', 'current', 'BLOCKED', 'INCOMPATIBLE') } | ForEach-Object { $_.Key }
     })
     if ($finished.Count) {

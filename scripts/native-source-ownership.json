@@ -2815,7 +2815,7 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "eedeba7641d941ad1ed1db016d64ff56963de6d3e41e0a4113f1af1456dc4480",
+      "reviewedSha256": "df31e13e37654076abb59dec4bccdd897b95e1d4e0da83825db5f680faf99561",
       "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
