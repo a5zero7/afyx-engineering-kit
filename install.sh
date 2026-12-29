@@ -662,6 +662,13 @@ if [[ -n "$expected_plan" ]]; then
   node "$PACKAGE_ROOT/scripts/afyx-install-contract.mjs" ${contract_args[@]+"${contract_args[@]}"} >/dev/null || exit $?
 fi
 if ! "$dry_run"; then
+  # Before the first skill is written, so a failure later on never leaves a copy whose user is unknown.
+  # A copy in the project was there for Antigravity, which now reads the shared one.
+  for duplicate_root in ${duplicate_skill_roots[@]+"${duplicate_skill_roots[@]}"}; do
+    [[ "$duplicate_root" == "$workspace_root/.agents/skills" ]] || continue
+    for marker in "$duplicate_root"/afyx-*/.afyx-install.json; do [[ ! -f "$marker" ]] || shared_skill_hosts="$shared_skill_hosts antigravity"; done
+  done
+  if "$record_shared_hosts" && [[ -n "$shared_skill_hosts" ]]; then afyx_record_shared_skill_hosts "$shared_skill_hosts"; fi
   target_migration_roots=("$skills_root" ${additional_skill_roots[@]+"${additional_skill_roots[@]}"})
   AFYX_MIGRATE_EXCLUDE=""
   [[ "$efficient_action" == adopt ]] && AFYX_MIGRATE_EXCLUDE+=" efficient-coding afyx-efficient-coding "
@@ -892,12 +899,6 @@ fi
 
 # Codex must find one copy of each skill. Unchanged second copies go to the backups; changed ones stay and are named.
 if ! "$dry_run"; then
-  # A copy in the project was there for Antigravity, which now reads the shared one. Record that before the copy goes.
-  for duplicate_root in ${duplicate_skill_roots[@]+"${duplicate_skill_roots[@]}"}; do
-    [[ "$duplicate_root" == "$workspace_root/.agents/skills" ]] || continue
-    for marker in "$duplicate_root"/afyx-*/.afyx-install.json; do [[ ! -f "$marker" ]] || shared_skill_hosts="$shared_skill_hosts antigravity"; done
-  done
-  if "$record_shared_hosts" && [[ -n "$shared_skill_hosts" ]]; then afyx_record_shared_skill_hosts "$shared_skill_hosts"; fi
   for duplicate_root in ${duplicate_skill_roots[@]+"${duplicate_skill_roots[@]}"}; do
     for skill_id in afyx-efficient-coding afyx-odoo-engineering afyx-engineering-expert afyx-ui-architect afyx-context afyx-forge; do
       [[ -e "$duplicate_root/$skill_id" && -e "$skills_root/$skill_id" ]] || continue

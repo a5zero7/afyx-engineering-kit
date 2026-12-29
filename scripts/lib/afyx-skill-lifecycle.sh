@@ -207,11 +207,12 @@ afyx_resolve_skill_roots() {
   [[ "$providers" != *,codex,* ]] || codex=true
   [[ "$providers" != *,antigravity,* || "$provider_scope" != workspace ]] || workspace_antigravity=true
   for marker in "$shared"/afyx-*/.afyx-install.json; do [[ ! -f "$marker" ]] || installed=true; done
-  # An installation from before this record belongs to Codex.
-  if [[ -f "$shared_hosts_path" ]]; then
-    recorded=true
+  [[ ! -f "$shared_hosts_path" ]] || recorded=true
+  # An installation from before this record belongs to Codex. A record without skills is a leftover.
+  if ! "$installed"; then :
+  elif "$recorded"; then
     for host in codex antigravity; do ! tr -d '\r' < "$shared_hosts_path" | grep -qx "$host" || shared_skill_hosts="$shared_skill_hosts $host"; done
-  elif "$installed"; then shared_skill_hosts=" codex"; fi
+  else shared_skill_hosts=" codex"; fi
   if "$workspace_antigravity" && "$main_shared" && { "$codex" || "$installed" || [[ "$workspace_id" == "$shared_id" ]]; }; then uses_shared=true; fi
   if [[ "$mode" == uninstall ]]; then
     local remaining=""
@@ -220,10 +221,18 @@ afyx_resolve_skill_roots() {
     done
     shared_skill_hosts="$remaining"
     if "$codex" || "$leaving"; then
-      if "$main_shared" && ! "$skills_root_explicit" && [[ -n "$shared_skill_hosts" ]]; then kept_skills_root="$shared"; else roots+=("$main"); fi
+      roots+=("$main")
     fi
     ! "$codex" || roots+=("$codex_skills")
     ! "$workspace_antigravity" || roots+=("$workspace_skills")
+    # Whatever the folder is called here (home as the project, Codex home beside it), the shared copy stays while another host needs it.
+    if ! "$skills_root_explicit" && [[ -n "$shared_skill_hosts" ]]; then
+      local own=()
+      for root in ${roots[@]+"${roots[@]}"}; do
+        if [[ "$(afyx_path_identity "$root" || printf '%s' "$root")" == "$shared_id" ]]; then kept_skills_root="$shared"; else own+=("$root"); fi
+      done
+      roots=(${own[@]+"${own[@]}"})
+    fi
   else
     if "$codex"; then
       roots+=("$main")
@@ -246,7 +255,7 @@ afyx_resolve_skill_roots() {
     if [[ "$provider_scope" == workspace ]]; then roots+=("$workspace_root/.claude/skills"); else roots+=("$claude_home/skills"); fi
   fi
   # Without a host folder of its own (Claude Desktop) the shared copy is never its to remove.
-  if [[ "$mode" == uninstall ]] && (("${#roots[@]}" == 0)) && [[ -n "$shared_skill_hosts" ]]; then kept_skills_root="$shared"; fi
+  if [[ "$mode" == uninstall ]] && ! "$skills_root_explicit" && (("${#roots[@]}" == 0)) && [[ -n "$shared_skill_hosts" ]]; then kept_skills_root="$shared"; fi
   if ! "$skills_root_explicit" && (("${#roots[@]}" > 0)); then skills_root="${roots[0]}"; fi
   seen="$(afyx_path_identity "$skills_root" || printf '%s' "$skills_root")"
   for root in ${roots[@]+"${roots[@]}"}; do

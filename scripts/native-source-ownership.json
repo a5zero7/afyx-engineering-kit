@@ -2815,14 +2815,14 @@
     {
       "path": "install.ps1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "c13bfce8ab1645871448f89147536b88534e9ca91c49479584115dd5d0d70f0c",
+      "reviewedSha256": "741337d3605f2d70f62e0c104eeff48da3fa9375606fe89a43e6833da6508769",
       "evidence": "TP05: pesan lifecycle, trace workflow dan teks doctor; tidak ada sumber asing TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "91121caf52c98efc2dc28e394686570af5763c408813b53517237f4671faaa6b"
     },
     {
       "path": "install.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "1e65ea980bd58d9cc876750d16bf3f1654d28832c56030b47aa71d05086b3795",
+      "reviewedSha256": "260564b9da3b5d2fc8e85025c213d31134b1edccad3508e689dac24c8bffcd53",
       "evidence": "TP05: harmonisasi presentasi, kebenaran status, dan identitas produk; ditulis untuk AFYX tanpa sumber asing. Registrasi workflow MCP POSIX melalui adapter dan host bridge. AFYX-AEK-FULL-CLOSURE 2026-12-19: temuan ShellCheck B17 diperbaiki (argumen berkoma dikutip, deklarasi dan penugasan dipisah, variabel sisa dihapus). TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash.",
       "sha256": "fe4d62437afb4545323a6acff5a9067cdba566097c6fe00f080ad093fcb4686f"
     },
@@ -3324,7 +3324,7 @@
     {
       "path": "scripts/lib/afyx-skill-lifecycle.sh",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "6a34555b2370e4b859745f0802e8df977c9dd7a849a88af09a7545ac0e3157e9",
+      "reviewedSha256": "e477d77e6e4f7a20c74d7153de61d5334d66ab11babfa49b5f202c7939434531",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository. TP01 final (27 Desember 2026): Node terendah untuk Graph 22.13.0, database ditutup di Node 22.13-22.14, dan pemeriksaan jalur cadangan yang selalu selesai di Git Bash."
     },
     {
@@ -3336,7 +3336,7 @@
     {
       "path": "scripts/lib/AfyxSkillLifecycle.psm1",
       "classification": "AFYX_NATIVE_IMPLEMENTATION",
-      "reviewedSha256": "504914993d693a5153dd55155da1ca075760ad36a62c150ae8de73a7f7c68d1a",
+      "reviewedSha256": "76d91cab0a0cf4240e9462f8355cab2bf6f1cea1d9866af4d40b0f3314720a2d",
       "evidence": "AFYX post-v1 audit remediation: AFYX-owned installer and lifecycle implementation maintained in this repository."
     },
     {

@@ -665,19 +665,24 @@ function Get-AfyxSkillRoots {
     $workspaceAntigravity = 'antigravity' -in $Provider -and $ProviderScope -eq 'workspace'
     $installed = [bool](Get-ChildItem -Path (Join-Path $shared 'afyx-*\.afyx-install.json') -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
     $hostsPath = Join-Path $AfyxInstallRoot 'shared-skills-hosts'
-    # An installation from before this record belongs to Codex.
+    # An installation from before this record belongs to Codex. A record without skills is a leftover.
     $recorded = Test-Path -LiteralPath $hostsPath -PathType Leaf
-    $hosts = @(if ($recorded) { Get-Content -LiteralPath $hostsPath | ForEach-Object { $_.Trim() } | Where-Object { $_ -in @('codex', 'antigravity') } } elseif ($installed) { 'codex' })
+    $hosts = @(if (-not $installed) { } elseif ($recorded) { Get-Content -LiteralPath $hostsPath | ForEach-Object { $_.Trim() } | Where-Object { $_ -in @('codex', 'antigravity') } } else { 'codex' })
     $usesShared = $workspaceAntigravity -and $mainShared -and ($codex -or $installed -or (Get-AfyxPathIdentity $workspaceSkills) -eq $sharedId)
     $roots = @(); $duplicates = @(); $kept = $null
     if ($Uninstall) {
         $leaving = @($hosts | Where-Object { $_ -in $Provider })
         $hosts = @($hosts | Where-Object { $_ -notin $Provider })
         if ($codex -or $leaving.Count) {
-            if ($mainShared -and -not $SkillsRoot -and $hosts.Count) { $kept = $shared } else { $roots += $main }
+            $roots += $main
         }
         if ($codex) { $roots += $codexHomeSkills }
         if ($workspaceAntigravity) { $roots += $workspaceSkills }
+        # Whatever the folder is called here (home as the project, Codex home beside it), the shared copy stays while another host needs it.
+        if (-not $SkillsRoot -and $hosts.Count) {
+            $own = @($roots | Where-Object { (Get-AfyxPathIdentity $_) -ne $sharedId })
+            if ($own.Count -ne $roots.Count) { $kept = $shared; $roots = $own }
+        }
     } else {
         if ($codex) {
             $roots += $main
@@ -699,7 +704,7 @@ function Get-AfyxSkillRoots {
         $roots += $(if ($ProviderScope -eq 'workspace') { Join-Path $WorkspaceRoot '.claude\skills' } else { Join-Path $ClaudeHome 'skills' })
     }
     # Without a host folder of its own (Claude Desktop) the shared copy is never its to remove.
-    if ($Uninstall -and -not $roots.Count -and $hosts.Count) { $kept = $shared }
+    if ($Uninstall -and -not $SkillsRoot -and -not $roots.Count -and $hosts.Count) { $kept = $shared }
     $seen = @{}
     $roots = @($roots | Where-Object { $id = Get-AfyxPathIdentity $_; if (-not $id) { $id = $_ }; -not $seen.ContainsKey($id) -and ($seen[$id] = $true) })
     [pscustomobject]@{ Roots = $roots; Duplicates = $duplicates; WorkspaceSkills = $workspaceSkills; Kept = $kept; Hosts = $hosts; HostsPath = $hostsPath; Record = $recorded -or (-not $Uninstall -and $mainShared -and ($codex -or $usesShared)) }

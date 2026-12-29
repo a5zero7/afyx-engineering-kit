@@ -380,7 +380,16 @@ describe('AFYX-72: Downgrade, Recovery & Rollback Lifecycle Suite', () => {
     run('uninstall', 'codex', '.');
     run('install', 'antigravity', '.');
     run('install', 'codex', '.');
+    assert.match(run('uninstall', 'antigravity', '.'), /kept for codex/);
+    assert.ok(has(shared), 'the project folder is the copy of Codex here');
+    run('install', 'antigravity', '.');
     assert.match(run('uninstall', 'codex', '.'), /kept for antigravity/);
     assert.ok(has(shared));
+
+    // An older package removes the skills but not the record; that must not keep a later copy for a host that is gone.
+    rmSync(join(shared, id), { recursive: true });
+    run('install', 'codex');
+    run('uninstall', 'codex');
+    assert.ok(!has(shared));
   });
 });

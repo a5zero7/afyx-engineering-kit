@@ -1149,6 +1149,11 @@ if (-not $WhatIfPreference) {
             $adoptExcludes[($k -replace '^afyx-', '')] = $true
         }
     }
+    # Before the first skill is written, so a failure later on never leaves a copy whose user is unknown.
+    $sharedHosts = @($skillRoots.Hosts)
+    # A copy in the project was there for Antigravity, which now reads the shared one. 
+    if ($skillRoots.WorkspaceSkills -in $skillRoots.Duplicates -and (Test-Path -Path (Join-Path $skillRoots.WorkspaceSkills 'afyx-*\.afyx-install.json'))) { $sharedHosts += 'antigravity' }
+    if ($skillRoots.Record -and $sharedHosts.Count) { Set-AfyxSharedSkillHosts -Path $skillRoots.HostsPath -Hosts $sharedHosts }
     Migrate-AfyxLegacySkills -TargetRoots (@($SkillsRoot) + @($additionalSkillRoots) + @($providerSkillRoots)) `
         -BundledEfficientCoding $bundledEfficientCoding -BundledOdooEngineering $bundledOdooEngineering `
         -ExcludeComponents $adoptExcludes
@@ -1350,10 +1355,6 @@ if ($forgeCompanionDesired -and $forgeReadyForCompanion -and $Provider.Count) {
 
 # Codex must find one copy of each skill. Unchanged second copies go to the backups; changed ones stay and are named.
 if (-not $WhatIfPreference) {
-    $sharedHosts = @($skillRoots.Hosts)
-    # A copy in the project was there for Antigravity, which now reads the shared one. Record that before the copy goes.
-    if ($skillRoots.WorkspaceSkills -in $skillRoots.Duplicates -and (Test-Path -Path (Join-Path $skillRoots.WorkspaceSkills 'afyx-*\.afyx-install.json'))) { $sharedHosts += 'antigravity' }
-    if ($skillRoots.Record -and $sharedHosts.Count) { Set-AfyxSharedSkillHosts -Path $skillRoots.HostsPath -Hosts $sharedHosts }
     foreach ($duplicateRoot in $skillRoots.Duplicates) {
         foreach ($id in @($skillDefinitions.Id) + @('afyx-context', 'afyx-forge')) {
             $copy = Join-Path $duplicateRoot $id
